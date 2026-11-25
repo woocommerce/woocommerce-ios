@@ -1,3 +1,4 @@
+import Fakes
 import XCTest
 import TestKit
 
@@ -114,6 +115,27 @@ final class HubMenuCoordinatorTests: XCTestCase {
         assertEmpty(noticePresenter.queuedNotices)
     }
 
+    func test_when_viewing_a_review_notification_then_opens_the_hub_menu_for_the_review_store() throws {
+        // Given
+        let reviewSiteID: Int64 = 2
+        let parcel = ProductReviewFromNoteParcel(note: nil, review: .fake().copy(siteID: reviewSiteID), product: .fake())
+        var openedSiteID: Int64?
+        let coordinator = makeHubMenuCoordinator(openHubMenu: { siteID, _ in openedSiteID = siteID })
+        coordinator.activate(siteID: siteID)
+
+        // When
+        pushNotificationsManager.sendForegroundNotificationToView(
+            .init(noteID: 1, siteID: siteID, kind: .comment, title: "", subtitle: "", message: "", note: nil, meta: nil))
+        let action = try XCTUnwrap(storesManager.receivedActions.first as? ProductReviewAction)
+        guard case let .retrieveProductReviewFromNote(_, completion) = action else {
+            return XCTFail("Expected review lookup")
+        }
+        completion(.success(parcel))
+
+        // Then
+        XCTAssertEqual(openedSiteID, reviewSiteID)
+    }
+
     func test_when_failing_to_retrieve_ProductReview_details_then_it_will_present_a_notice() throws {
         // Given
         let coordinator = makeHubMenuCoordinator()
@@ -154,7 +176,8 @@ final class HubMenuCoordinatorTests: XCTestCase {
 // MARK: - Utils
 private extension HubMenuCoordinatorTests {
     @MainActor
-    func makeHubMenuCoordinator(beginNavigation: @escaping () -> (() -> Bool)? = { { true } }) -> HubMenuCoordinator {
+    func makeHubMenuCoordinator(beginNavigation: @escaping () -> (() -> Bool)? = { { true } },
+                                openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void = { _, _ in }) -> HubMenuCoordinator {
         HubMenuCoordinator(tabContainerController: TabContainerController(),
                            pushNotificationsManager: pushNotificationsManager,
                            storesManager: storesManager,
@@ -162,6 +185,6 @@ private extension HubMenuCoordinatorTests {
                            httpsConfigurationWarningViewModel: HTTPSConfigurationWarningViewModel(stores: storesManager),
                            tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
                            beginNavigation: beginNavigation,
-                           showReview: { _ in })
+                           openHubMenu: openHubMenu)
     }
 }

@@ -714,16 +714,6 @@ extension MainTabBarController {
         })
     }
 
-    private func showReviewNotification(_ review: ProductReviewFromNoteParcel) {
-        performStoreSwitch(to: review.review.siteID, storedSiteOnly: false) { [weak self] result in
-            guard let self, result != nil else { return }
-            navigateTo(.hubMenu) { [weak self] in
-                self?.hubMenuTabCoordinator?.hubMenuController?.pushReviewDetailsViewController(using: review)
-                ServiceLocator.analytics.track(.reviewOpen)
-            }
-        }
-    }
-
     /// Presents the order details if the `note` is for an order push notification.
     ///
     private static func presentNotificationDetails(for notification: PushNotification) {
@@ -1315,7 +1305,12 @@ private extension MainTabBarController {
                            httpsConfigurationWarningViewModel: httpsConfigurationWarningViewModel,
                            tapToPayBadgePromotionChecker: viewModel.tapToPayBadgePromotionChecker,
                            beginNavigation: { [weak self] in self?.beginExternalNavigation() },
-                           showReview: { [weak self] in self?.showReviewNotification($0) })
+                           openHubMenu: { [weak self] siteID, completion in
+            self?.performStoreSwitch(to: siteID, storedSiteOnly: false) { [weak self] result in
+                guard result != nil else { return }
+                self?.navigateTo(.hubMenu, completion: completion)
+            }
+        })
     }
 
     func observeBookingsEligibilityForBookingsTabVisibility(site: Site) {

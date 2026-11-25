@@ -20,7 +20,7 @@ final class HubMenuCoordinator {
     private var notificationsSubscription: AnyCancellable?
 
     private let beginNavigation: () -> (() -> Bool)?
-    private let showReview: (ProductReviewFromNoteParcel) -> Void
+    private let openHubMenu: @MainActor (Int64, @escaping () -> Void) -> Void
 
     private let tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker
 
@@ -31,7 +31,7 @@ final class HubMenuCoordinator {
          httpsConfigurationWarningViewModel: HTTPSConfigurationWarningViewModel,
          tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker,
          beginNavigation: @escaping () -> (() -> Bool)?,
-         showReview: @escaping (ProductReviewFromNoteParcel) -> Void) {
+         openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void) {
 
         self.pushNotificationsManager = pushNotificationsManager
         self.storesManager = storesManager
@@ -39,7 +39,7 @@ final class HubMenuCoordinator {
         self.httpsConfigurationWarningViewModel = httpsConfigurationWarningViewModel
         self.tapToPayBadgePromotionChecker = tapToPayBadgePromotionChecker
         self.beginNavigation = beginNavigation
-        self.showReview = showReview
+        self.openHubMenu = openHubMenu
         self.tabContainerController = tabContainerController
     }
 
@@ -79,7 +79,10 @@ final class HubMenuCoordinator {
             case .failure:
                 noticePresenter.enqueue(notice: Notice(title: Localization.failedToRetrieveReviewNotificationDetails))
             case .success(let review):
-                showReview(review)
+                openHubMenu(review.review.siteID) { [weak self] in
+                    self?.hubMenuController?.pushReviewDetailsViewController(using: review)
+                    ServiceLocator.analytics.track(.reviewOpen)
+                }
             }
         }
         if let noteID = notification.noteID {

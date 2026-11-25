@@ -186,6 +186,7 @@ final class MainTabBarController: UITabBarController {
     /// subsequent site switches don't keep yanking the user back into POS.
     private var needsPOSAutoReopenCheck = true
     private let posStartupCover = UIView()
+    private var posReopenRetry: Task<Void, Never>?
     private var posPresentationGeneration = UUID()
 
     private let bookingsContainerController = TabContainerController()
@@ -547,7 +548,9 @@ extension MainTabBarController: UITabBarControllerDelegate {
         let isSelectingPOSTab = viewController == posContainerController
         if isSelectingPOSTab {
             if let siteID = stores.sessionManager.defaultStoreID {
-                if !openLockedPOSIfNeeded(siteID: siteID) {
+                if hasSavedPOSLockToReopen {
+                    openLockedPOSIfNeeded(siteID: siteID)
+                } else {
                     openPOS(entryPoint: .posTab)
                 }
             }
@@ -747,10 +750,10 @@ extension MainTabBarController {
 
         let generation = posPresentationGeneration
         let proceed = { [weak self] in
-            guard let self, generation == posPresentationGeneration, !isPOSExitBlocked else { return onCompletion(nil) }
+            guard let self, generation == posPresentationGeneration else { return onCompletion(nil) }
             let switcher = SwitchStoreUseCase(stores: stores)
             let completed: (Bool) -> Void = { [weak self] siteChanged in
-                guard let self, generation == posPresentationGeneration, !isPOSExitBlocked else { return onCompletion(nil) }
+                guard let self, generation == posPresentationGeneration else { return onCompletion(nil) }
                 if siteChanged {
                     let presenter = SwitchStoreNoticePresenter(siteID: siteID, stores: stores, noticePresenter: noticePresenter)
                     presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
@@ -1304,7 +1307,7 @@ private extension MainTabBarController {
                            storesManager: stores,
                            httpsConfigurationWarningViewModel: httpsConfigurationWarningViewModel,
                            tapToPayBadgePromotionChecker: viewModel.tapToPayBadgePromotionChecker,
-                           beginNavigation: { [weak self] in self?.beginExternalNavigation() },
+                           canOpenNotification: { [weak self] in self?.isPOSExitBlocked == false },
                            openHubMenu: { [weak self] siteID, completion in
             self?.performStoreSwitch(to: siteID, storedSiteOnly: false) { [weak self] result in
                 guard result != nil else { return }
@@ -1504,20 +1507,38 @@ private extension MainTabBarController {
 
 private extension MainTabBarController {
     /// Reopen POS on cold launch if the active site's persisted key says it was locked.
-    @discardableResult
-    func openLockedPOSIfNeeded(siteID: Int64) -> Bool {
+    func openLockedPOSIfNeeded(siteID: Int64) {
         guard hasSavedPOSLockToReopen else {
             posStartupCover.removeFromSuperview()
-            return false
+            return
         }
-        guard viewIfLoaded?.window != nil, presentedViewController == nil,
+        guard viewIfLoaded?.window != nil,
               stores.sessionManager.defaultStoreID == siteID,
-              posTabCoordinator != nil else { return false }
+              posTabCoordinator != nil else { return }
+        guard presentedViewController == nil else {
+            retryLockedPOSReopen()
+            return
+        }
         openPOS(entryPoint: .autoReopen)
-        guard presentedViewController is POSHostingController else { return false }
+        guard presentedViewController is POSHostingController else {
+            retryLockedPOSReopen()
+            return
+        }
         needsPOSAutoReopenCheck = false
         posStartupCover.removeFromSuperview()
-        return true
+    }
+
+    func retryLockedPOSReopen() {
+        guard posReopenRetry == nil else { return }
+        // Dismissing a sheet does not always call viewDidAppear on its presenter.
+        posReopenRetry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let self else { return }
+            posReopenRetry = nil
+            if let siteID = stores.sessionManager.defaultStoreID {
+                openLockedPOSIfNeeded(siteID: siteID)
+            }
+        }
     }
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {

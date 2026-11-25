@@ -19,7 +19,7 @@ final class HubMenuCoordinator {
 
     private var notificationsSubscription: AnyCancellable?
 
-    private let beginNavigation: () -> (() -> Bool)?
+    private let canOpenNotification: @MainActor () -> Bool
     private let openHubMenu: @MainActor (Int64, @escaping () -> Void) -> Void
 
     private let tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker
@@ -30,7 +30,7 @@ final class HubMenuCoordinator {
          noticePresenter: NoticePresenter = ServiceLocator.noticePresenter,
          httpsConfigurationWarningViewModel: HTTPSConfigurationWarningViewModel,
          tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker,
-         beginNavigation: @escaping () -> (() -> Bool)?,
+         canOpenNotification: @escaping @MainActor () -> Bool,
          openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void) {
 
         self.pushNotificationsManager = pushNotificationsManager
@@ -38,7 +38,7 @@ final class HubMenuCoordinator {
         self.noticePresenter = noticePresenter
         self.httpsConfigurationWarningViewModel = httpsConfigurationWarningViewModel
         self.tapToPayBadgePromotionChecker = tapToPayBadgePromotionChecker
-        self.beginNavigation = beginNavigation
+        self.canOpenNotification = canOpenNotification
         self.openHubMenu = openHubMenu
         self.tabContainerController = tabContainerController
     }
@@ -71,10 +71,10 @@ final class HubMenuCoordinator {
 
     @MainActor
     private func handleNotification(_ notification: WooCommerce.PushNotification) {
-        guard notification.kind == .comment, let isCurrent = beginNavigation() else { return }
+        guard notification.kind == .comment, canOpenNotification() else { return }
 
         let completion: (Result<ProductReviewFromNoteParcel, Error>) -> Void = { [weak self] result in
-            guard let self, isCurrent() else { return }
+            guard let self else { return }
             switch result {
             case .failure:
                 noticePresenter.enqueue(notice: Notice(title: Localization.failedToRetrieveReviewNotificationDetails))

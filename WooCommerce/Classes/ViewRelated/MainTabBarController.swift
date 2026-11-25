@@ -186,6 +186,7 @@ final class MainTabBarController: UITabBarController {
     /// subsequent site switches don't keep yanking the user back into POS.
     private var needsPOSAutoReopenCheck = true
     private let posStartupCover = UIView()
+    private var isWaitingForStartupDismissal = false
     private var posPresentationGeneration = UUID()
 
     private let bookingsContainerController = TabContainerController()
@@ -1511,9 +1512,28 @@ private extension MainTabBarController {
             posStartupCover.removeFromSuperview()
             return
         }
-        guard viewIfLoaded?.window != nil, presentedViewController == nil,
+        guard viewIfLoaded?.window != nil, !isWaitingForStartupDismissal,
               stores.sessionManager.defaultStoreID == siteID,
               posTabCoordinator != nil else { return }
+        if let presentedViewController {
+            guard presentedViewController.presentedViewController == nil,
+                  presentedViewController is UIAlertController || presentedViewController is WhatsNewHostingController else { return }
+            isWaitingForStartupDismissal = true
+            let resume: () -> Void = { [weak self] in
+                guard let self else { return }
+                isWaitingForStartupDismissal = false
+                if let activeSiteID = stores.sessionManager.defaultStoreID {
+                    openLockedPOSIfNeeded(siteID: activeSiteID)
+                }
+            }
+            if presentedViewController.isBeingPresented || presentedViewController.isBeingDismissed,
+               let transition = presentedViewController.transitionCoordinator,
+               transition.animate(alongsideTransition: nil, completion: { _ in resume() }) {
+                return
+            }
+            dismiss(animated: false, completion: resume)
+            return
+        }
         openPOS(entryPoint: .autoReopen)
         guard presentedViewController is POSHostingController else { return }
         needsPOSAutoReopenCheck = false

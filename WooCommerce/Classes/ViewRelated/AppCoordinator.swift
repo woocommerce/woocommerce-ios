@@ -251,6 +251,7 @@ private extension AppCoordinator {
     func showWhatsNewIfNeeded() {
         stores.dispatch(AnnouncementsAction.loadSavedAnnouncement(onCompletion: { [weak self] result in
             guard let self else { return }
+            guard !tabBarController.isPOSExitBlocked else { return }
             guard let (announcement, displayed) = try? result.get(), !displayed else {
                 return DDLogInfo("📣 There are no announcements to show!")
             }

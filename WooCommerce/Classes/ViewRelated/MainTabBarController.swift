@@ -186,7 +186,6 @@ final class MainTabBarController: UITabBarController {
     /// subsequent site switches don't keep yanking the user back into POS.
     private var needsPOSAutoReopenCheck = true
     private let posStartupCover = UIView()
-    private var posReopenRetry: Task<Void, Never>?
     private var posPresentationGeneration = UUID()
 
     private let bookingsContainerController = TabContainerController()
@@ -1512,33 +1511,13 @@ private extension MainTabBarController {
             posStartupCover.removeFromSuperview()
             return
         }
-        guard viewIfLoaded?.window != nil,
+        guard viewIfLoaded?.window != nil, presentedViewController == nil,
               stores.sessionManager.defaultStoreID == siteID,
               posTabCoordinator != nil else { return }
-        guard presentedViewController == nil else {
-            retryLockedPOSReopen()
-            return
-        }
         openPOS(entryPoint: .autoReopen)
-        guard presentedViewController is POSHostingController else {
-            retryLockedPOSReopen()
-            return
-        }
+        guard presentedViewController is POSHostingController else { return }
         needsPOSAutoReopenCheck = false
         posStartupCover.removeFromSuperview()
-    }
-
-    func retryLockedPOSReopen() {
-        guard posReopenRetry == nil else { return }
-        // Dismissing a sheet does not always call viewDidAppear on its presenter.
-        posReopenRetry = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, let self else { return }
-            posReopenRetry = nil
-            if let siteID = stores.sessionManager.defaultStoreID {
-                openLockedPOSIfNeeded(siteID: siteID)
-            }
-        }
     }
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {

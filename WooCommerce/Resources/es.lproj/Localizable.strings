@@ -538,7 +538,7 @@ which should be translated separately and considered part of this sentence. */
 /* Country option for a site address. */
 "Algeria" = "Argelia";
 
-/* Header bar label on top of order list when no filters are applied */
+/* Header title on the Orders list when no filters are applied. */
 "All Orders" = "Todos los pedidos";
 
 /* Button indicating that coupon can be applied to all products in the view for adding or editing a coupon.
@@ -2794,9 +2794,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title in the navigation bar when the survey is completed */
 "Feedback Sent!" = "¡Comentario enviado!";
 
-/* Line description for 'Fees' cart total on the receipt. Only shown when non-zero. */
-"Fees" = "Comisiones";
-
 /* Blocking indicator text when fetching existing variations prior generating them. */
 "Fetching Variations..." = "Recuperando variaciones…";
 
@@ -2815,14 +2812,14 @@ which should be translated separately and considered part of this sentence. */
 "Fill out customs form" = "Rellena los formularios de aduanas";
 
 /* Accessibility label for the filter menu on a Dashboard card.
+   Title of the button that opens order filters when no filters are applied.
    Title of the button to select all products on the Select Product screen
-   Title of the toolbar button to filter orders without filters applied.
    Title of the toolbar button to filter products by different attributes.
    Title of the toolbar button to filter products without any filters applied. */
 "Filter" = "Filtro";
 
-/* Title of the button to filter products with filters applied on the Select Product screen
-   Title of the toolbar button to filter orders with filters applied.
+/* Title of the button that opens order filters. %ld is the number of active filters.
+   Title of the button to filter products with filters applied on the Select Product screen
    Title of the toolbar button to filter products with filters applied. */
 "Filter (%ld)" = "Filtrar (%ld)";
 
@@ -2832,11 +2829,10 @@ which should be translated separately and considered part of this sentence. */
 /* Placeholder on the search field to search for a specific state */
 "Filter States" = "Estados del filtro";
 
-/* Header bar label on top of order list when filters are applied */
+/* Header title on the Orders list when one or more filters are applied. */
 "Filtered Orders" = "Pedidos filtrados";
 
-/* Filters button text on header bar on top of order list
-   Navigation bar title format for filtering a list of products without filters applied. */
+/* Navigation bar title format for filtering a list of products without filters applied. */
 "Filters" = "Filtros";
 
 /* Navigation bar title format for filtering a list of products with filters applied. */
@@ -3602,9 +3598,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Section title for last sold products on the Select Product screen. */
 "Last Sold" = "Última venta";
 
-/* Time for when the orders were last updated
-   Time for when the performance card was last updated
-   Time for when the top performers card was last updated */
+/* Time for when the performance card was last updated
+   Time for when the top performers card was last updated
+   Time when the orders were last updated. %@ is a localized time or date and time. */
 "Last Updated: %@" = "Última actualización: %@";
 
 /* Title of the Analytics Hub Last Week selection range */
@@ -10191,7 +10187,7 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility hint for an applied coupon card in the coupon list. Activating the card removes the coupon from the cart. */
 "couponCardView.appliedAccessibilityHint" = "Elimina el cupón del carrito";
 
-/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. */
+/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. Also shown on the card at large text sizes. */
 "couponCardView.appliedAccessibilityValue" = "Se ha aplicado";
 
 /* Expiration date for a given coupon, displayed in the coupon card. Reads as 'Expired · 18 April 2025'. */
@@ -12924,9 +12920,6 @@ which should be translated separately and considered part of this sentence. */
 /* Phone-only overflow menu item to open Point of Sale settings. */
 "pointOfSaleDashboard.phone.menu.settings" = "Ajustes";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the view-settings permission tries to open Point of Sale settings. */
-"pointOfSaleDashboard.settings.overrideReason" = "Abrir los ajustes requiere aprobación";
-
 /* Button to dismiss the support form from the POS dashboard. */
 "pointOfSaleDashboard.support.cancel" = "Cancelar";
 
@@ -13092,9 +13085,6 @@ which should be translated separately and considered part of this sentence. */
 /* Navigation title for the store details in POS settings. */
 "pointOfSaleSettingsStoreDetailView.storeTitle" = "Tienda";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the edit-settings permission tries to change a Point of Sale setting. */
-"pointOfSaleSettingsView.editOverrideReason" = "Cambiar los ajustes requiere aprobación";
-
 /* Title of the Point of Sale settings view. */
 "pointOfSaleSettingsView.navigationTitle" = "Ajustes";
 
@@ -13140,17 +13130,8 @@ which should be translated separately and considered part of this sentence. */
 /* Default name used for a Point of Sale custom amount when the merchant leaves the name field empty. */
 "pos.addCustomAmount.defaultName" = "Importe personalizado";
 
-/* Title of the full-screen Point of Sale form when editing an existing custom amount on the order. */
-"pos.addCustomAmount.editTitle" = "Editar importe personalizado";
-
-/* Label above the name field in the Point of Sale add custom amount form. */
-"pos.addCustomAmount.nameLabel" = "Nombre";
-
 /* Placeholder for the name field in the Point of Sale add custom amount form. */
 "pos.addCustomAmount.namePlaceholder" = "Importe personalizado";
-
-/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
-"pos.addCustomAmount.title" = "Importe personalizado";
 
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "Actualizar importe personalizado";
@@ -13380,9 +13361,6 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "Crear cupón";
 
-/* Button on the exit Point of Sale modal that dismisses it without exiting Point of Sale. */
-"pos.exitPOSModal.cancelButton" = "Cancelar";
-
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "Cerrar";
 
@@ -13503,9 +13481,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "Productos";
 
-/* Text shown when there's nothing to show before a search term is typed in POS */
-"pos.itemsearch.before.search.emptyListText" = "Buscar en tu tienda";
-
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "Productos populares";
 
@@ -13514,9 +13489,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "Salir de POS";
-
-/* Title shown on the POS lock screen. */
-"pos.lockScreen.enterYourPIN.title" = "Introduce tu PIN";
 
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "Aprobación necesaria";
@@ -13629,9 +13601,6 @@ which should be translated separately and considered part of this sentence. */
 /* Button text for reloading the orders list when it's empty. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "Actualizar";
 
-/* Subtitle appearing when order search returns no results. */
-"pos.orderListView.emptyOrdersSearchSubtitle.2" = "No hemos podido encontrar ningún pedido con ese nombre. Prueba a ajustar el término de búsqueda.";
-
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "No se han encontrado pedidos";
 
@@ -13725,14 +13694,11 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "%1$d de %2$d dígitos introducidos";
 
-/* VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
+/* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "Se ha producido un error. Inténtalo de nuevo.";
 
-/* VoiceOver announcement when an entered POS PIN is incorrect. */
+/* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "PIN incorrecto. Inténtalo de nuevo.";
-
-/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration such as 30s or 1m 30s. */
-"pos.pinEntry.lockout.countdown" = "Demasiados intentos. Inténtalo de nuevo en %1$@.";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "No hemos podido encontrar ningún cupón con ese nombre. Prueba a ajustar el término de búsqueda.";
@@ -13748,12 +13714,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text hinting the merchant to create a product. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "Para añadir uno, sal del TPV y ve a Productos.";
-
-/* Text providing additional search tips when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint" = "No se pueden buscar nombres de variaciones, así que usa el nombre del producto principal.";
-
-/* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.3" = "No hemos podido encontrar ningún producto que coincida. Prueba a ajustar el término de búsqueda.";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "No se han encontrado productos";
@@ -13826,9 +13786,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.title" = "Se ha producido un error";
-
-/* Button to close the receipt printer setup without connecting in POS settings. */
-"pos.printerSetup.foundMultiple.cancelButton" = "Cancelar";
 
 /* Button in a printer row to connect to that receipt printer in POS settings. */
 "pos.printerSetup.foundMultiple.connectButton" = "Conectar";
@@ -16173,9 +16130,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the 'How to accept contactless card' Tap to Pay merchant education */
 "tapToPay.education.step.contactlessCard.title" = "Cómo aceptar una tarjeta de pago sin contacto con Tap to Pay on iPhone.";
-
-/* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
-"tapToPay.education.step.fallbackMethod.description" = "Algunas tarjetas no pueden completar transacciones sin contacto usando un PIN, lo que puede dar lugar a un error en el pago.\n\nPregúntale al cliente si dispone de otra tarjeta de pago sin contacto o de una cartera digital, y selecciona \"Intentar efectuar el pago de nuevo\" para continuar la transacción con Tap to Pay on iPhone.\n\nEn caso de que no sea posible, selecciona \"Utilizar otro método de pago\" y escoge una alternativa compatible como Efectivo, Compartir el enlace para realizar el pago, Cash Reader o Escanear para pagar.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "Cómo aceptar un método de pago alternativo.";

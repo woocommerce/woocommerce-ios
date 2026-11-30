@@ -31,10 +31,10 @@ struct POSOnboardingVideoView: View {
     private var swipeDownToDismiss: some Gesture {
         DragGesture(minimumDistance: Constants.minimumDragDistance)
             .onChanged { value in
-                dragOffset = max(value.translation.height, 0)
+                dragOffset = isMostlyVertical(value.translation) ? max(value.translation.height, 0) : 0
             }
             .onEnded { value in
-                if value.predictedEndTranslation.height > Constants.dismissDistance {
+                if isMostlyVertical(value.translation) && value.predictedEndTranslation.height > Constants.dismissDistance {
                     dismiss()
                 } else {
                     withAnimation(.spring) {
@@ -42,6 +42,11 @@ struct POSOnboardingVideoView: View {
                     }
                 }
             }
+    }
+
+    /// Ignores sideways drags, like scrubbing the player's seek bar, so they don't close the video.
+    private func isMostlyVertical(_ translation: CGSize) -> Bool {
+        abs(translation.width) * 2 < translation.height
     }
 
     private enum Constants {

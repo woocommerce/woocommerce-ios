@@ -916,7 +916,8 @@ private extension ProductFormViewController {
         if usesStoreRenderer {
             storeRenderer.update(sections: tableViewModel.sections)
             storeRenderer.updateImageStatuses(statuses)
-            storeRenderer.updateAITooltipEligibility(tooltipUseCase.shouldShowTooltip(for: product))
+            let isEligible = tooltipUseCase.shouldShowTooltip(for: product, isAlreadyPresented: storeRenderer.isShowingAITooltip)
+            storeRenderer.updateAITooltipEligibility(isEligible)
             return
         }
         tableViewDataSource = ProductFormTableViewDataSource(viewModel: tableViewModel,

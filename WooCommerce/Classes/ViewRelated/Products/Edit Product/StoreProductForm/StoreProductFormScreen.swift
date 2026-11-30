@@ -113,15 +113,16 @@ struct StoreProductFormScreen: View {
                 .background(Color.storeSurfaceBright)
             }
         case .name(_, let isEditable, let status):
-            VStack(alignment: .leading, spacing: StoreSpacing.s0) {
+            HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s2) {
+                productName(isEditable: isEditable)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if isEditable && status != .published {
                     StoreBadge(status == .privateStatus ? LabeledTextViewTableViewCell.privateStatusTitle : status.description,
                                tone: status == .pending ? .warning : .neutral)
-                        .padding(.horizontal, StorePadding.p7)
-                        .padding(.top, StorePadding.p4)
+                        .layoutPriority(1)
                 }
-                productName(isEditable: isEditable)
             }
+            .modifier(NameStyle())
             .background(Color.storeSurfaceBright)
         case .variationName(let name):
             readOnlyName(name)
@@ -229,7 +230,6 @@ struct StoreProductFormScreen: View {
                 readOnlyName(store.productName)
             }
         }
-        .modifier(NameStyle())
         .accessibilityIdentifier("product-title")
     }
 

@@ -186,6 +186,8 @@ private func onboardingGuidePreview(page: Int) -> some View {
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
                            onExit: {})
+        // POS provides this at its root; Learn more's full screen cover needs it.
+        .environmentObject(POSFullScreenCoverManager())
         .posPreviewSmallestPhone()
 }
 

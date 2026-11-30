@@ -347,24 +347,6 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_siteURLToShare_return_nil_if_site_is_not_public() {
-        // Given
-        let sessionManager = SessionManager.makeForTesting()
-        sessionManager.defaultSite = Site.fake().copy(visibility: .privateSite)
-        let localStores = MockStoresManager(sessionManager: sessionManager)
-        setUpBasicMocks(for: localStores)
-        let viewModel = DashboardViewModel(siteID: 123,
-                                           stores: localStores,
-                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
-
-        // When
-        let siteURLToShare = viewModel.siteURLToShare
-
-        // Then
-        XCTAssertNil(siteURLToShare)
-    }
-
-    @MainActor
     func test_siteURLToShare_return_url_if_site_is_public() {
         // Given
         let sessionManager = SessionManager.makeForTesting()

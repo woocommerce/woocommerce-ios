@@ -3,11 +3,19 @@ import Testing
 import Yosemite
 @testable import WooCommerce
 
-struct SiteURLToShareTests {
-    private let storeURL = "https://example.com"
+private let storeURL = "https://example.com"
 
-    @Test(arguments: [(false, SiteVisibility.privateSite), (true, .publicSite)])
-    func test_urlToShare_when_store_is_public_then_returns_store_url(isWordPressComStore: Bool, visibility: SiteVisibility) {
+struct SiteURLToShareTests {
+    // Visitors can't open a private or coming soon WordPress.com store, so it has no address to share.
+    @Test(arguments: [
+        (false, SiteVisibility.privateSite, URL(string: storeURL)), // Self-hosted stores always share.
+        (true, .publicSite, URL(string: storeURL)),
+        (true, .privateSite, nil),
+        (true, .comingSoon, nil)
+    ])
+    func test_urlToShare_then_returns_store_url_only_for_stores_visitors_can_open(isWordPressComStore: Bool,
+                                                                                  visibility: SiteVisibility,
+                                                                                  expectedURL: URL?) {
         // Given
         let site = Site.fake().copy(url: storeURL, isWordPressComStore: isWordPressComStore, visibility: visibility)
 
@@ -15,19 +23,6 @@ struct SiteURLToShareTests {
         let url = site.urlToShare
 
         // Then
-        #expect(url?.absoluteString == storeURL)
-    }
-
-    // Visitors can't open a private or coming soon store, so sharing its address would mislead them.
-    @Test(arguments: [SiteVisibility.privateSite, .comingSoon])
-    func test_urlToShare_when_WordPressCom_store_is_not_public_then_returns_nil(visibility: SiteVisibility) {
-        // Given
-        let site = Site.fake().copy(url: storeURL, isWordPressComStore: true, visibility: visibility)
-
-        // When
-        let url = site.urlToShare
-
-        // Then
-        #expect(url == nil)
+        #expect(url == expectedURL)
     }
 }

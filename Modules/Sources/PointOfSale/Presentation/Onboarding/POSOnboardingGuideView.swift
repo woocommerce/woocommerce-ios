@@ -135,8 +135,13 @@ private struct POSOnboardingGuideLearnMoreButton: View {
             }
             .font(.posBodyLargeRegular())
             .foregroundStyle(Color.posPrimary)
+            // The link is a single line of text, so this grows its tap area to about 44 points tall.
+            .padding(metrics.padding.medium)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Keeps the link where it was: only the tap area grows.
+        .padding(-metrics.padding.medium)
         .accessibilityLabel(Localization.accessibilityLabel)
     }
 

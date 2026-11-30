@@ -538,7 +538,7 @@ which should be translated separately and considered part of this sentence. */
 /* Country option for a site address. */
 "Algeria" = "Cezayir";
 
-/* Header bar label on top of order list when no filters are applied */
+/* Header title on the Orders list when no filters are applied. */
 "All Orders" = "Tüm Siparişler";
 
 /* Button indicating that coupon can be applied to all products in the view for adding or editing a coupon.
@@ -2794,9 +2794,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title in the navigation bar when the survey is completed */
 "Feedback Sent!" = "Geri Bildirim Gönderildi";
 
-/* Line description for 'Fees' cart total on the receipt. Only shown when non-zero. */
-"Fees" = "Masraflar";
-
 /* Blocking indicator text when fetching existing variations prior generating them. */
 "Fetching Variations..." = "Varyasyonlar Getiriliyor…";
 
@@ -2815,14 +2812,14 @@ which should be translated separately and considered part of this sentence. */
 "Fill out customs form" = "Gümrük formunu doldurun";
 
 /* Accessibility label for the filter menu on a Dashboard card.
+   Title of the button that opens order filters when no filters are applied.
    Title of the button to select all products on the Select Product screen
-   Title of the toolbar button to filter orders without filters applied.
    Title of the toolbar button to filter products by different attributes.
    Title of the toolbar button to filter products without any filters applied. */
 "Filter" = "Filtreleme";
 
-/* Title of the button to filter products with filters applied on the Select Product screen
-   Title of the toolbar button to filter orders with filters applied.
+/* Title of the button that opens order filters. %ld is the number of active filters.
+   Title of the button to filter products with filters applied on the Select Product screen
    Title of the toolbar button to filter products with filters applied. */
 "Filter (%ld)" = "Filtreleme (%ld)";
 
@@ -2832,11 +2829,10 @@ which should be translated separately and considered part of this sentence. */
 /* Placeholder on the search field to search for a specific state */
 "Filter States" = "Durumları Filtrele";
 
-/* Header bar label on top of order list when filters are applied */
+/* Header title on the Orders list when one or more filters are applied. */
 "Filtered Orders" = "Filtrelenmiş Siparişler";
 
-/* Filters button text on header bar on top of order list
-   Navigation bar title format for filtering a list of products without filters applied. */
+/* Navigation bar title format for filtering a list of products without filters applied. */
 "Filters" = "Filtreler";
 
 /* Navigation bar title format for filtering a list of products with filters applied. */
@@ -3602,9 +3598,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Section title for last sold products on the Select Product screen. */
 "Last Sold" = "Son Satılan";
 
-/* Time for when the orders were last updated
-   Time for when the performance card was last updated
-   Time for when the top performers card was last updated */
+/* Time for when the performance card was last updated
+   Time for when the top performers card was last updated
+   Time when the orders were last updated. %@ is a localized time or date and time. */
 "Last Updated: %@" = "Son Güncellenme: %@";
 
 /* Title of the Analytics Hub Last Week selection range */
@@ -10188,7 +10184,7 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility hint for an applied coupon card in the coupon list. Activating the card removes the coupon from the cart. */
 "couponCardView.appliedAccessibilityHint" = "Kuponu sepetten çıkarır";
 
-/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. */
+/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. Also shown on the card at large text sizes. */
 "couponCardView.appliedAccessibilityValue" = "Uygulandı";
 
 /* Expiration date for a given coupon, displayed in the coupon card. Reads as 'Expired · 18 April 2025'. */
@@ -12921,9 +12917,6 @@ which should be translated separately and considered part of this sentence. */
 /* Phone-only overflow menu item to open Point of Sale settings. */
 "pointOfSaleDashboard.phone.menu.settings" = "Ayarlar";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the view-settings permission tries to open Point of Sale settings. */
-"pointOfSaleDashboard.settings.overrideReason" = "Açılış ayarları onay gerektirir";
-
 /* Button to dismiss the support form from the POS dashboard. */
 "pointOfSaleDashboard.support.cancel" = "İptal Et";
 
@@ -13089,9 +13082,6 @@ which should be translated separately and considered part of this sentence. */
 /* Navigation title for the store details in POS settings. */
 "pointOfSaleSettingsStoreDetailView.storeTitle" = "Mağaza";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the edit-settings permission tries to change a Point of Sale setting. */
-"pointOfSaleSettingsView.editOverrideReason" = "Ayarları değiştirmek onay gerektirir";
-
 /* Title of the Point of Sale settings view. */
 "pointOfSaleSettingsView.navigationTitle" = "Ayarlar";
 
@@ -13137,17 +13127,8 @@ which should be translated separately and considered part of this sentence. */
 /* Default name used for a Point of Sale custom amount when the merchant leaves the name field empty. */
 "pos.addCustomAmount.defaultName" = "Özel tutar";
 
-/* Title of the full-screen Point of Sale form when editing an existing custom amount on the order. */
-"pos.addCustomAmount.editTitle" = "Özel tutarı düzenleyin";
-
-/* Label above the name field in the Point of Sale add custom amount form. */
-"pos.addCustomAmount.nameLabel" = "Ad";
-
 /* Placeholder for the name field in the Point of Sale add custom amount form. */
 "pos.addCustomAmount.namePlaceholder" = "Özel tutar";
-
-/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
-"pos.addCustomAmount.title" = "Özel tutar";
 
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "Özel tutarı güncelle";
@@ -13377,9 +13358,6 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "Kupon oluşturun";
 
-/* Button on the exit Point of Sale modal that dismisses it without exiting Point of Sale. */
-"pos.exitPOSModal.cancelButton" = "İptal Et";
-
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "Kapat";
 
@@ -13500,9 +13478,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "Ürünler";
 
-/* Text shown when there's nothing to show before a search term is typed in POS */
-"pos.itemsearch.before.search.emptyListText" = "Mağazanızda arayın";
-
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "Popüler ürünler";
 
@@ -13511,9 +13486,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "POS'tan çık";
-
-/* Title shown on the POS lock screen. */
-"pos.lockScreen.enterYourPIN.title" = "PIN kodunuzu girin";
 
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "Onay gerekli";
@@ -13626,9 +13598,6 @@ which should be translated separately and considered part of this sentence. */
 /* Button text for reloading the orders list when it's empty. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "Yenile";
 
-/* Subtitle appearing when order search returns no results. */
-"pos.orderListView.emptyOrdersSearchSubtitle.2" = "Bu ada sahip herhangi bir sipariş bulamadık. Arama teriminizi düzenlemeyi deneyin.";
-
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "Sipariş bulunamadı";
 
@@ -13722,14 +13691,11 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "%1$d\/%2$d basamak girildi";
 
-/* VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
+/* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "Bir sorun oluştu. Tekrar deneyin.";
 
-/* VoiceOver announcement when an entered POS PIN is incorrect. */
+/* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "Yanlış PIN. Tekrar deneyin.";
-
-/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration such as 30s or 1m 30s. */
-"pos.pinEntry.lockout.countdown" = "Çok fazla deneme. %1$@ içinde tekrar deneyin.";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "Bu ada sahip herhangi bir kupon bulamadık. Arama teriminizi düzenlemeyi deneyin.";
@@ -13745,12 +13711,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text hinting the merchant to create a product. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "Birini eklemek için POS'tan çıkın ve Ürünler'e gidin.";
-
-/* Text providing additional search tips when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint" = "Varyasyon adlarında arama yapılamaz, bu nedenle ana ürün adını kullanın.";
-
-/* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.3" = "Eşleşen ürün bulamadık. Arama teriminizi düzenlemeyi deneyin.";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "Hiç ürün bulunamadı";
@@ -13823,9 +13783,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.title" = "Bir sorun oluştu";
-
-/* Button to close the receipt printer setup without connecting in POS settings. */
-"pos.printerSetup.foundMultiple.cancelButton" = "İptal Et";
 
 /* Button in a printer row to connect to that receipt printer in POS settings. */
 "pos.printerSetup.foundMultiple.connectButton" = "Bağlan";
@@ -16170,9 +16127,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the 'How to accept contactless card' Tap to Pay merchant education */
 "tapToPay.education.step.contactlessCard.title" = "iPhone'da Tap to Pay ile temassız kart nasıl kabul edilir?";
-
-/* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
-"tapToPay.education.step.fallbackMethod.description" = "Bazı kartlarda Pin kodu kullanılarak temassız işlem yapılamaz, bu da ödemenin başarısız olmasına neden olur.\n\nMüşteriye başka bir temassız kartı veya dijital cüzdanı olup olmadığını sorun ve işleme iPhone'da Tap to Pay ile devam etmek için Yeniden Almayı Dene seçeneğini belirleyin.\n\nYoksa Başka Ödeme Yöntemi Dene seçeneğini belirleyin ve Nakit, Ödeme Bağlantısı Paylaş, Nakit Okuyucu veya Ödemek İçin Tara gibi başka bir desteklenen alternatifi seçin.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "Alternatif bir ödeme yöntemi nasıl kabul edilir?";

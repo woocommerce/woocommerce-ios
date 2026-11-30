@@ -6,7 +6,8 @@ import WooFoundation
 struct POSOnboardingGuideView: View {
     @Environment(\.posMetrics) private var metrics
     @State var currentPage = 0
-    @State private var videoURL: URL?
+    @State private var isShowingVideo = false
+    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo.asURL())
 
     let model: POSOnboardingGuideModel
     let onExit: () -> Void
@@ -38,9 +39,12 @@ struct POSOnboardingGuideView: View {
         .environment(\.posLayoutScale, .compact)
         .background(Color.posSurfaceBright.ignoresSafeArea())
         .interactiveDismissDisabled()
-        .safariSheet(url: $videoURL)
+        .posFullScreenCover(isPresented: $isShowingVideo) {
+            POSOnboardingVideoView(player: videoPlayer)
+        }
         .onAppear {
             model.stepViewed(currentStep)
+            videoPlayer.preload()
         }
         .onChange(of: currentPage) {
             model.stepViewed(currentStep)
@@ -53,7 +57,7 @@ struct POSOnboardingGuideView: View {
 
     private func learnMore() {
         model.videoTapped(on: currentStep)
-        videoURL = POSConstants.URLs.pointOfSaleOnboardingVideo.asURL()
+        isShowingVideo = true
     }
 
     private var buttonConfiguration: PointOfSaleFlowButtonConfiguration {

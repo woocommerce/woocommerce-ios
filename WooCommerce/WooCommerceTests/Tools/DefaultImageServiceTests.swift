@@ -402,6 +402,76 @@ final class DefaultImageServiceTests: XCTestCase {
         XCTAssertEqual(resource?.cacheKey, "http://woocommerce.com/my%20image.jpg")
     }
 
+    func test_imageResource_when_string_has_percent_escapes_then_keeps_them_unchanged() {
+        // Given
+        let urlString = "https://cdn.woocommerce.com/my%20image%2Fv2.jpg?signature=a%2Bb"
+
+        // When
+        let resource = DefaultImageService.imageResource(from: urlString)
+
+        // Then
+        XCTAssertEqual(resource?.downloadURL.absoluteString, urlString)
+        XCTAssertEqual(resource?.cacheKey, urlString)
+    }
+
+    func test_downloadAndCacheImageForImageView_when_url_has_percent_escapes_then_loads_and_caches_unchanged_url() throws {
+        // Given
+        let urlString = "https://cdn.woocommerce.com/my%20image%2Fv2.jpg?signature=a%2Bb"
+        let escapedURL = try XCTUnwrap(URL(string: urlString))
+        let imageView = UIImageView()
+        let mockDownloader = MockKingfisherImageDownloader(imagesByKey: [urlString: testImage])
+        imageService = DefaultImageService(imageCache: MockImageCache(name: "Testing"), imageDownloader: mockDownloader)
+
+        // When
+        let waitForCacheRetrieval = expectation(description: "Wait for retrieving image from cache")
+        var downloadedImage: UIImage?
+        var cachedImage: UIImage?
+        imageService.downloadAndCacheImageForImageView(imageView,
+                                                       with: urlString,
+                                                       placeholder: nil,
+                                                       progressBlock: nil) { image, _ in
+            downloadedImage = image
+            self.imageService.retrieveImageFromCache(with: escapedURL) { image in
+                cachedImage = image
+                waitForCacheRetrieval.fulfill()
+            }
+        }
+        waitForExpectations(timeout: Constants.expectationTimeout, handler: nil)
+
+        // Then
+        XCTAssertNotNil(downloadedImage)
+        XCTAssertNotNil(cachedImage)
+    }
+
+    func test_downloadAndCacheImageForImageView_when_url_has_raw_space_then_loads_and_caches_encoded_url() throws {
+        // Given
+        let encodedURLString = "https://woocommerce.com/my%20image.jpg"
+        let encodedURL = try XCTUnwrap(URL(string: encodedURLString))
+        let imageView = UIImageView()
+        let mockDownloader = MockKingfisherImageDownloader(imagesByKey: [encodedURLString: testImage])
+        imageService = DefaultImageService(imageCache: MockImageCache(name: "Testing"), imageDownloader: mockDownloader)
+
+        // When
+        let waitForCacheRetrieval = expectation(description: "Wait for retrieving image from cache")
+        var downloadedImage: UIImage?
+        var cachedImage: UIImage?
+        imageService.downloadAndCacheImageForImageView(imageView,
+                                                       with: "https://woocommerce.com/my image.jpg",
+                                                       placeholder: nil,
+                                                       progressBlock: nil) { image, _ in
+            downloadedImage = image
+            self.imageService.retrieveImageFromCache(with: encodedURL) { image in
+                cachedImage = image
+                waitForCacheRetrieval.fulfill()
+            }
+        }
+        waitForExpectations(timeout: Constants.expectationTimeout, handler: nil)
+
+        // Then
+        XCTAssertNotNil(downloadedImage)
+        XCTAssertNotNil(cachedImage)
+    }
+
     func test_imageResource_when_string_is_https_then_returns_same_url() {
         // When
         let resource = DefaultImageService.imageResource(from: "https://woocommerce.com/image.jpg")

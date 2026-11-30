@@ -169,9 +169,15 @@ struct DefaultImageService: ImageService {
 }
 
 private extension DefaultImageService {
+    /// Parses first so existing escapes like `%2F` are not encoded again, which would break signed CDN URLs.
     static func encodedURL(from string: String?) -> URL? {
-        let encodedString = string?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
-        return URL(string: encodedString ?? "")
+        guard let string else {
+            return nil
+        }
+        if let url = URL(string: string) {
+            return url
+        }
+        return string.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap { URL(string: $0) }
     }
 
     /// Caches under the caller's URL, so `retrieveImageFromCache` and `storeImageInCache` with that URL still match.

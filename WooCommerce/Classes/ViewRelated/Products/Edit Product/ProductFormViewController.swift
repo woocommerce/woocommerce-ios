@@ -239,6 +239,17 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
         tableView?.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
     }
 
+    override func present(_ viewControllerToPresent: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        hideStoreAITooltip()
+        super.present(viewControllerToPresent, animated: animated, completion: completion)
+    }
+
+    func hideStoreAITooltip() {
+        guard usesStoreRenderer else { return }
+        // The tooltip lives above the app window, including modals that keep this form visible.
+        storeRenderer.isShowingAITooltip = false
+    }
+
     override var shouldShowOfflineBanner: Bool {
         return true
     }
@@ -1142,6 +1153,7 @@ private extension ProductFormViewController {
                                                               productDescription: product.description ?? product.shortDescription ?? "",
                                                               shareSheetAnchorItem: sourceView,
                                                               navigationController: navigationController)
+        hideStoreAITooltip()
         shareProductCoordinator.start()
         self.shareProductCoordinator = shareProductCoordinator
     }
@@ -1269,6 +1281,7 @@ private extension ProductFormViewController {
                 )
             }
         )
+        hideStoreAITooltip()
         coordinator.start()
         blazeCampaignCreationCoordinator = coordinator
     }
@@ -1395,6 +1408,7 @@ private extension ProductFormViewController {
                         completion([])
                         return
                     }
+                    self.hideStoreAITooltip()
                     let options = await self.moreOptions(from: moreButton)
                     completion(options.map { option in
                         UIAction(title: option.title, attributes: option.isDestructive ? .destructive : []) { _ in

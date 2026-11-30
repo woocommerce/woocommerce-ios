@@ -3,12 +3,11 @@ import SwiftUI
 import Yosemite
 
 struct StoreProductFormScreen: View {
-    let store: StoreProductFormRendererStore
+    @Bindable var store: StoreProductFormRendererStore
     @FocusState private var isNameFocused: Bool
     @State private var isShowingMoreDetails = false
     @State private var selectedDetail: ProductFormBottomSheetAction?
     @State private var isAIButtonVisible = false
-    @State private var isShowingAITooltip = false
     @State private var didShowAITooltip = false
 
     var body: some View {
@@ -72,7 +71,7 @@ struct StoreProductFormScreen: View {
 
     private func showMoreDetails() {
         isNameFocused = false
-        isShowingAITooltip = false
+        store.isShowingAITooltip = false
         isShowingMoreDetails = true
     }
 
@@ -171,11 +170,11 @@ struct StoreProductFormScreen: View {
 
     private var descriptionAIButton: some View {
         StoreButton(Localization.writeWithAI, icon: StoreIcon.Sparkles.regular, variant: .tonal) {
-            isShowingAITooltip = false
+            store.isShowingAITooltip = false
             store.onInlineAction(.descriptionAI)
         }
         .accessibilityIdentifier("product-description-ai")
-        .storeTooltip(isPresented: $isShowingAITooltip,
+        .storeTooltip(isPresented: $store.isShowingAITooltip,
                       preferredPlacement: .below,
                       title: ProductFormAITooltipLocalization.title,
                       message: ProductFormAITooltipLocalization.message,
@@ -183,9 +182,9 @@ struct StoreProductFormScreen: View {
         .onScrollVisibilityChange(threshold: 0.99) { isAIButtonVisible = $0 }
         .onChange(of: isAIButtonVisible && store.canShowAITooltip) { _, canShowTooltip in
             if !canShowTooltip {
-                isShowingAITooltip = false
+                store.isShowingAITooltip = false
             } else if !didShowAITooltip {
-                isShowingAITooltip = true
+                store.isShowingAITooltip = true
                 didShowAITooltip = true
                 store.onAITooltipShown()
             }

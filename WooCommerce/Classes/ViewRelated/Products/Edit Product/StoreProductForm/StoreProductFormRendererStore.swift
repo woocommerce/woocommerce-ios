@@ -10,6 +10,7 @@ final class StoreProductFormRendererStore {
     private(set) var imageStatuses: [ProductImageStatus] = []
     private(set) var moreDetailsActions: [ProductFormBottomSheetAction] = []
     private(set) var canShowAITooltip = false
+    var isShowingAITooltip = false
 
     private var name = ""
     var productName: String {

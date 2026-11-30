@@ -384,6 +384,21 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_trackShareStoreButtonTapped_then_tracks_event_once() {
+        // Given
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           analytics: analytics,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
+
+        // When
+        viewModel.trackShareStoreButtonTapped()
+
+        // Then
+        XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "dashboard_share_your_store_button_tapped" }.count, 1)
+    }
+
+    @MainActor
     func test_different_timezones_correctly_trigger_tracks_with_parameters() {
         // Given
         let localTimezone = TimeZone(secondsFromGMT: -3600)

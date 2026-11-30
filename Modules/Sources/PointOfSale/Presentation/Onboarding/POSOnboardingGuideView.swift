@@ -44,10 +44,13 @@ struct POSOnboardingGuideView: View {
         }
         .onAppear {
             model.stepViewed(currentStep)
-            videoPlayer.preload()
         }
         .onChange(of: currentPage) {
             model.stepViewed(currentStep)
+            // From step 2, so merchants who leave on step 1 never load YouTube, and it's ready by the last step.
+            if currentPage > 0 {
+                videoPlayer.preload()
+            }
         }
     }
 

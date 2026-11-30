@@ -22,9 +22,9 @@ enum POSConstants {
                 "https://woocommerce.com/document/getting-started-with-in-person-payments-woopayments/"
 
         /// Privacy-enhanced embed of the video of a POS sale, played from the onboarding guide's Learn more link.
-        /// It doesn't autoplay because the guide preloads it; `enablejsapi` lets the app start it.
+        /// It doesn't autoplay because the guide preloads it while the merchant reads.
         ///
-        case pointOfSaleOnboardingVideo = "https://www.youtube-nocookie.com/embed/WjeOYVoAITY?playsinline=1&rel=0&enablejsapi=1"
+        case pointOfSaleOnboardingVideo = "https://www.youtube-nocookie.com/embed/WjeOYVoAITY?playsinline=1&rel=0"
     }
 }
 

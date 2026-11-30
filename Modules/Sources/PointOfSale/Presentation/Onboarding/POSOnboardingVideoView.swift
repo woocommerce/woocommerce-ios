@@ -23,11 +23,8 @@ struct POSOnboardingVideoView: View {
         .offset(y: dragOffset)
         // Full screen covers have no swipe to dismiss, so this restores the sheet's swipe down.
         .simultaneousGesture(swipeDownToDismiss)
-        .onAppear {
-            player.play()
-        }
         .onDisappear {
-            player.pause()
+            player.stop()
         }
     }
 

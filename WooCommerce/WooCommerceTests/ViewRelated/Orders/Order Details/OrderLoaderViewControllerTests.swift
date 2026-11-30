@@ -7,65 +7,37 @@ import Yosemite
 @Suite(.serialized)
 struct OrderLoaderViewControllerTests {
     @Test
-    func test_loading_order_when_retrieval_fails_then_title_is_cleared() async throws {
-        // Given
+    func test_loading_order_when_it_fails_then_title_is_cleared_until_retry() async throws {
+        // Given only the first load fails; later loads never complete, so the loader stays loading.
         let originalStores = ServiceLocator.stores
         let stores = MockStoresManager(sessionManager: .testingInstance)
         ServiceLocator.setStores(stores)
         defer { ServiceLocator.setStores(originalStores) }
-        stubRetrieveOrder(in: stores, failures: 1)
-        let loader = OrderLoaderViewController(orderID: 4856, siteID: 123)
+        var hasFailed = false
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            guard case let .retrieveOrder(_, _, onCompletion) = action, !hasFailed else {
+                return
+            }
+            hasFailed = true
+            onCompletion(nil, NSError(domain: "load failed", code: 500))
+        }
+        let loader = OrderLoaderViewController(orderID: 987654, siteID: 123)
 
         // When
         loader.loadViewIfNeeded()
-        try await waitUntil { loader.view.firstSubview(ofType: OverlayMessageView.self) != nil }
+        var overlay: OverlayMessageView?
+        for _ in 0..<100 where overlay == nil {
+            try await Task.sleep(for: .milliseconds(10))
+            overlay = loader.view.firstSubview(ofType: OverlayMessageView.self)
+        }
 
         // Then
         #expect(loader.title == nil)
-    }
-
-    @Test
-    func test_retry_when_previous_load_failed_then_title_shows_loading_again() async throws {
-        // Given
-        let originalStores = ServiceLocator.stores
-        let stores = MockStoresManager(sessionManager: .testingInstance)
-        ServiceLocator.setStores(stores)
-        defer { ServiceLocator.setStores(originalStores) }
-        stubRetrieveOrder(in: stores, failures: 1)
-        let loader = OrderLoaderViewController(orderID: 4856, siteID: 123)
-        loader.loadViewIfNeeded()
-        try await waitUntil { loader.view.firstSubview(ofType: OverlayMessageView.self) != nil }
-        let overlay = try #require(loader.view.firstSubview(ofType: OverlayMessageView.self))
 
         // When
-        overlay.buttonWasPressed()
+        try #require(overlay).buttonWasPressed()
 
         // Then
         #expect(loader.title == "Loading Order")
-    }
-}
-
-@MainActor
-private extension OrderLoaderViewControllerTests {
-    /// Fails the first `failures` calls to `retrieveOrder`; later calls never complete and stay loading.
-    func stubRetrieveOrder(in stores: MockStoresManager, failures: Int) {
-        var remainingFailures = failures
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrder(_, _, onCompletion) = action, remainingFailures > 0 else {
-                return
-            }
-            remainingFailures -= 1
-            onCompletion(nil, NSError(domain: "test", code: 500))
-        }
-    }
-
-    func waitUntil(_ condition: @escaping @MainActor () -> Bool) async throws {
-        for _ in 0..<100 {
-            if condition() {
-                return
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        #expect(condition())
     }
 }

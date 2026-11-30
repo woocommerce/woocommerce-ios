@@ -3,6 +3,7 @@
 
 26.3
 -----
+- [*] Products and orders that fail to load, or products that were deleted, no longer keep a "Loading" title. [https://github.com/woocommerce/woocommerce-ios/pull/18499]
 
 
 26.2

@@ -6,6 +6,8 @@ struct POSOnboardingVideoView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.posMetrics) private var metrics
 
+    @State private var dragOffset: CGFloat = 0
+
     let player: POSOnboardingVideoPlayer
 
     var body: some View {
@@ -18,12 +20,36 @@ struct POSOnboardingVideoView: View {
             POSYouTubeEmbedView(player: player)
         }
         .background(Color.black.ignoresSafeArea())
+        .offset(y: dragOffset)
+        // Full screen covers have no swipe to dismiss, so this restores the sheet's swipe down.
+        .simultaneousGesture(swipeDownToDismiss)
         .onAppear {
             player.play()
         }
         .onDisappear {
             player.pause()
         }
+    }
+
+    private var swipeDownToDismiss: some Gesture {
+        DragGesture(minimumDistance: Constants.minimumDragDistance)
+            .onChanged { value in
+                dragOffset = max(value.translation.height, 0)
+            }
+            .onEnded { value in
+                if value.predictedEndTranslation.height > Constants.dismissDistance {
+                    dismiss()
+                } else {
+                    withAnimation(.spring) {
+                        dragOffset = 0
+                    }
+                }
+            }
+    }
+
+    private enum Constants {
+        static let minimumDragDistance: CGFloat = 20
+        static let dismissDistance: CGFloat = 200
     }
 }
 

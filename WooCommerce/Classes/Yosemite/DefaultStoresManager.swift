@@ -195,6 +195,7 @@ class DefaultStoresManager: StoresManager {
         self.wordPressComSiteInfoFetcher = wordPressComSiteInfoFetcher
 
         isLoggedIn = isAuthenticated
+        PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom = isLoggedIn && isAuthenticatedWithoutWPCom
         if isLoggedIn, case .some(.wpcom) = sessionManager.defaultCredentials {
             startObservingNetworkNotifications()
         } else if isLoggedIn {
@@ -268,6 +269,7 @@ class DefaultStoresManager: StoresManager {
                                    sessionManager: sessionManager,
                                    cookieNonceAuthenticationEndpoints: cookieNonceAuthenticationEndpoints)
         sessionManager.defaultCredentials = credentials
+        PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom = isAuthenticatedWithoutWPCom
 
         if case .wpcom = credentials {
             stopObservingApplicationPasswordInvalidation()
@@ -463,7 +465,10 @@ class DefaultStoresManager: StoresManager {
     ///
     @discardableResult
     func deauthenticate() -> StoresManager {
-        PushNotificationRegistrationState(defaults: pushNotificationDefaults).clearConnectedSiteIDs()
+        let registrationState = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+        registrationState.clearConnectedSiteIDs()
+        registrationState.isAuthenticatedWithoutWPCom = false
+        registrationState.siteCredentialsBlogID = nil
         let pushNotesManager = ServiceLocator.pushNotesManager
         pushNotesManager.resetBadgeCountForAllStores(onCompletion: {})
 
@@ -1060,7 +1065,8 @@ private extension DefaultStoresManager {
         let checkAvailabilityAction = AppSettingsAction.getTelemetryInfo(siteID: siteID) { [weak self] isAvailable, telemetryLastReportedTime in
             guard let self else { return }
 
-            if isAvailable {
+            // The availability flag comes from a WP.com-only request, so site-credential sessions send regardless.
+            if isAvailable || self.isAuthenticatedWithoutWPCom {
                 self.sendTelemetry(siteID: siteID,
                                    telemetryLastReportedTime: telemetryLastReportedTime,
                                    installationDate: self.defaults.object(forKey: .installationDate))
@@ -1080,14 +1086,14 @@ private extension DefaultStoresManager {
 
             switch result {
             case .success:
-                let saveTimestampAction = AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date())
-                self.dispatch(saveTimestampAction)
                 DDLogInfo("Successfully sent telemetry for siteID: \(siteID).")
+            case .failure(let error as TelemetryError) where error == .requestThrottled:
+                return
             case .failure(let error):
-                if error as? TelemetryError != .requestThrottled {
-                    DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
-                }
+                DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
             }
+            // Saved after failures too, as on Android, so a store that can't record usage is retried daily.
+            self.dispatch(AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date()))
         }
         dispatch(action)
     }

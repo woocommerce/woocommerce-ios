@@ -1,5 +1,8 @@
 import Foundation
 import Yosemite
+#if DEBUG
+import enum Hardware.FakePrinterScenario
+#endif
 
 /// Provides process-based configurations for screenshot generation and UI tests.
 struct ProcessConfiguration {
@@ -71,6 +74,11 @@ struct ProcessConfiguration {
     }
 
     #if DEBUG
+    /// The scripted fake receipt printer to use instead of a Star printer, set with `-fake-receipt-printer <scenario>`.
+    static var fakeReceiptPrinterScenario: FakePrinterScenario? {
+        FakePrinterScenario(launchArguments: ProcessInfo.processInfo.arguments)
+    }
+
     /// Credentials to auto-authenticate with at launch, for local debugging against a real store
     /// (e.g. a Jurassic Ninja site) without going through the login UI. Only ever populated when
     /// running a DEBUG build with the required environment variables set on a personal Xcode scheme

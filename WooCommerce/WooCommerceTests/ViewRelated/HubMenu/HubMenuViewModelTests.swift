@@ -280,6 +280,39 @@ final class HubMenuViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_storeURLToShare_when_site_is_public_then_returns_storeURL() {
+        // Given
+        let sampleStoreURL = "https://testshop.com/"
+        let sessionManager = SessionManager.testingInstance
+        let site = Site.fake().copy(url: sampleStoreURL, isWordPressComStore: true, visibility: .publicSite)
+        sessionManager.defaultSite = site
+        let stores = MockStoresManager(sessionManager: sessionManager)
+
+        // When
+        let viewModel = HubMenuViewModel(siteID: site.siteID,
+                                         tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
+                                         stores: stores)
+
+        // Then
+        XCTAssertEqual(viewModel.storeURLToShare, try sampleStoreURL.asURL())
+    }
+
+    @MainActor
+    func test_trackViewStoreShareButtonTapped_then_tracks_event_once() {
+        // Given
+        let analyticsProvider = MockAnalyticsProvider()
+        let viewModel = HubMenuViewModel(siteID: sampleSiteID,
+                                         tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
+                                         analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+
+        // When
+        viewModel.trackViewStoreShareButtonTapped()
+
+        // Then
+        XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "view_store_share_button_tapped" }.count, 1)
+    }
+
+    @MainActor
     func test_woocommerceAdminURL_when_site_has_adminURL_then_returns_adminURL() {
         // Given
         let sampleAdminURL = "https://testshop.com/wp-admin/"

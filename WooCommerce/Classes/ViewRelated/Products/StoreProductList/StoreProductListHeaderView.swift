@@ -199,11 +199,12 @@ private struct StoreProductListSortSheet: View {
             ForEach(command.data, id: \.rawValue) { sortOrder in
                 let isSelected = command.isSelected(model: sortOrder)
                 StoreCell(sortOrder.actionSheetTitle, action: { command.handleSelectedChange(selected: sortOrder) }) {
-                    if isSelected {
-                        StoreIcon.Check.solid.image(size: .large)
-                            .foregroundStyle(.storePrimary)
-                            .accessibilityHidden(true)
-                    }
+                    // On every row: its frame is taller than one title line, so only the selected row would grow.
+                    StoreIcon.Check.solid.image(size: .extraLarge)
+                        .foregroundStyle(.storePrimary)
+                        .frame(width: StoreSpacing.s7, height: StoreSpacing.s7)
+                        .opacity(isSelected ? 1 : 0)
+                        .accessibilityHidden(true)
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }

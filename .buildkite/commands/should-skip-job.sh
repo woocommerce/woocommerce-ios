@@ -66,9 +66,6 @@ else
   run_job
 fi
 
-if [[ "$job_type" != localization ]]; then
-  COMMON_PATTERNS+=("Gemfile" "Gemfile.lock")
-fi
 if [[ "$job_type" == validation ]]; then
   COMMON_PATTERNS+=("*.strings" "*.stringsdict")
 fi

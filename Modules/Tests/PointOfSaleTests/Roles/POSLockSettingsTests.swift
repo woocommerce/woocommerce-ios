@@ -11,7 +11,6 @@ struct POSLockSettingsTests {
         let sut = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults)
 
         // Then
-        #expect(sut.preferences.locksWhenPOSOpens)
         #expect(sut.preferences.locksInBackground)
         #expect(!sut.preferences.locksAfterSale)
         #expect(sut.preferences.inactivityTimeout == .fiveMinutes)
@@ -23,7 +22,6 @@ struct POSLockSettingsTests {
 
         // When
         sut.update {
-            $0.locksWhenPOSOpens = false
             $0.locksInBackground = false
             $0.locksAfterSale = true
             $0.inactivityTimeout = .fifteenMinutes
@@ -31,8 +29,7 @@ struct POSLockSettingsTests {
 
         // Then
         let recreated = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults)
-        #expect(recreated.preferences == POSLockPreferences(locksWhenPOSOpens: false,
-                                                            locksInBackground: false,
+        #expect(recreated.preferences == POSLockPreferences(locksInBackground: false,
                                                             locksAfterSale: true,
                                                             inactivityTimeout: .fifteenMinutes))
         #expect(POSLockSettings(siteID: 2, userDefaults: defaultsScope.defaults).preferences == POSLockPreferences())
@@ -60,6 +57,18 @@ struct POSLockSettingsTests {
 
         // Then
         #expect(sut.preferences == POSLockPreferences())
+    }
+
+    @Test func test_preferences_when_saved_data_has_removed_launch_lock_setting_then_keeps_other_values() {
+        // Given
+        let saved = #"{"locksWhenPOSOpens":false,"locksInBackground":false,"locksAfterSale":true,"inactivityTimeout":15}"#
+        defaultsScope.defaults.set(Data(saved.utf8), forKey: "com.woocommerce.pos.lockSettings.1")
+
+        // When
+        let sut = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults)
+
+        // Then
+        #expect(sut.preferences == POSLockPreferences(locksInBackground: false, locksAfterSale: true, inactivityTimeout: .fifteenMinutes))
     }
 
     @Test(arguments: POSInactivityLockTimeout.allCases)

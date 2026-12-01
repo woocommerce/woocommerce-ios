@@ -17,7 +17,7 @@ struct StoreProductListRow: View {
 
     var body: some View {
         VStack(spacing: StoreSpacing.s0) {
-            HStack(alignment: .center, spacing: StoreSpacing.s5) {
+            HStack(alignment: .top, spacing: StoreSpacing.s5) {
                 if let isChecked {
                     // `accessibilityHidden` leaves this Button exposed; the cell's selected trait carries the state.
                     StoreCheckbox(isOn: .constant(isChecked))
@@ -99,7 +99,7 @@ struct StoreProductListSkeletonRow: View {
 
     var body: some View {
         VStack(spacing: StoreSpacing.s0) {
-            HStack(alignment: .center, spacing: StoreSpacing.s5) {
+            HStack(alignment: .top, spacing: StoreSpacing.s5) {
                 RoundedRectangle(cornerRadius: StoreRadius.medium).fill(.storeStateLayerOnSurfaceOpacity16)
                     .frame(width: imageSize, height: imageSize)
                 VStack(alignment: .leading, spacing: StoreSpacing.s2) {

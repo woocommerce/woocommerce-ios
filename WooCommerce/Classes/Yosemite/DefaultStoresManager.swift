@@ -1065,7 +1065,8 @@ private extension DefaultStoresManager {
         let checkAvailabilityAction = AppSettingsAction.getTelemetryInfo(siteID: siteID) { [weak self] isAvailable, telemetryLastReportedTime in
             guard let self else { return }
 
-            if isAvailable {
+            // The availability flag comes from a WP.com-only request, so site-credential sessions send regardless.
+            if isAvailable || self.isAuthenticatedWithoutWPCom {
                 self.sendTelemetry(siteID: siteID,
                                    telemetryLastReportedTime: telemetryLastReportedTime,
                                    installationDate: self.defaults.object(forKey: .installationDate))

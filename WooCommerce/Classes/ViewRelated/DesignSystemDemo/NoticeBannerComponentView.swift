@@ -49,7 +49,7 @@ struct NoticeBannerComponentView: View {
             Toggle("Description", isOn: $showsDescription)
             Toggle("Action", isOn: $showsAction)
             Toggle("Prominent action", isOn: $showsProminentAction)
-            Toggle("Long action titles", isOn: $showsLongActionTitles)
+            Toggle("Long titles in a narrow column", isOn: $showsLongActionTitles)
             Toggle("Dismiss", isOn: $showsDismiss)
             TextField("Title", text: $title)
             TextField("Description", text: $description)
@@ -65,6 +65,8 @@ struct NoticeBannerComponentView: View {
                               prominentAction: showsProminentAction ? {} : nil,
                               onDismiss: showsDismiss ? {} : nil,
                               accessibilityStatus: accessibilityStatus.isEmpty ? nil : accessibilityStatus)
+                // The iPad list column width, so long titles stack on any device.
+                .frame(maxWidth: showsLongActionTitles ? 320 : nil)
                 .padding()
         }
     }

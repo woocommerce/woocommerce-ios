@@ -12,7 +12,9 @@ import UIKit
                                                    tone: .error)
 
     private func size(of view: some View, width: CGFloat) -> CGSize {
-        UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        // A fixed text size keeps the widths meaningful whatever the simulator's Dynamic Type setting is.
+        UIHostingController(rootView: view.dynamicTypeSize(.large))
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
     }
 
     private var buttonHeight: CGFloat {

@@ -73,14 +73,16 @@ struct StoreProductListRow: View {
 
     /// Legacy cell composition: status • stock • price • variations, then the SKU on its own line.
     private var metadata: Text {
-        var text = Text(verbatim: viewModel.detailsText)
+        var text = AttributedString(viewModel.detailsText)
         if let statusText = viewModel.statusText {
-            text = Text(verbatim: statusText).foregroundStyle(statusColor) + Text(verbatim: " • ") + text
+            var status = AttributedString(statusText)
+            status.foregroundColor = statusColor
+            text = status + AttributedString(" • ") + text
         }
         if let skuText = viewModel.skuText {
-            text = text + Text(verbatim: "\n" + skuText)
+            text += AttributedString("\n" + skuText)
         }
-        return text
+        return Text(text)
     }
 
     private var statusColor: Color {

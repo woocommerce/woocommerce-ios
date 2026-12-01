@@ -242,6 +242,8 @@ struct ProductSearchFilterHeader: View {
             .padding(.horizontal, StorePadding.p7)
             .padding(.bottom, StorePadding.p4)
             .background(Color.storeSurfaceBright)
+            // Stops growing with the search field above it, so the labels fit at the largest text sizes.
+            .dynamicTypeSize(...StoreDynamicTypeScaling.chromeMaximum)
     }
 }
 

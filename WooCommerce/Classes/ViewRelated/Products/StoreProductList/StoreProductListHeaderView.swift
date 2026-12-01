@@ -76,36 +76,66 @@ struct StoreProductListRail: View {
     /// Asked when Sort is tapped, so an open picker keeps its style until dismissed.
     let prefersSortPopover: () -> Bool
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var sortPresentation: SortPresentation?
 
     var body: some View {
-        HStack(spacing: StoreSpacing.s3) {
-            StoreFilterChip(sortTitle, icon: sortIcon, isSelected: false) {
-                onSortTapped()
-                sortPresentation = prefersSortPopover() ? .popover : .sheet
+        chips
+            .padding(.horizontal, StorePadding.p5)
+            .padding(.vertical, StorePadding.p2)
+            .storeSheet(isPresented: isShowingSortSheet) {
+                sortOptions
             }
-            .accessibilityValue(sortOrder.actionSheetTitle)
-            .popover(isPresented: isShowingSortPopover, arrowEdge: .top) {
-                ScrollView {
-                    sortOptions
+    }
+
+    // `ViewThatFits` builds every candidate, so only the side-by-side Sort chip anchors the popover.
+    @ViewBuilder
+    private var chips: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            stackedChips
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: StoreSpacing.s3) {
+                    sortChip(allowsPopover: true)
+                        .popover(isPresented: isShowingSortPopover, arrowEdge: .top) {
+                            ScrollView {
+                                sortOptions
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
+                            .frame(width: Layout.popoverWidth)
+                            .presentationCompactAdaptation(.popover)
+                            .presentationBackground(Color.storeSurfaceBright)
+                        }
+                    Spacer(minLength: StoreSpacing.s0)
+                    filterChip
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(width: Layout.popoverWidth)
-                .presentationCompactAdaptation(.popover)
-                .presentationBackground(Color.storeSurfaceBright)
+                stackedChips
             }
-            Spacer(minLength: StoreSpacing.s0)
-            StoreFilterChip(filterTitle,
-                            icon: StoreIcon.BarsFilter.regular,
-                            isSelected: hasActiveFilters,
-                            action: onFilter)
-                .accessibilityIdentifier("product-filter-button")
         }
-        .padding(.horizontal, StorePadding.p5)
-        .padding(.vertical, StorePadding.p2)
-        .storeSheet(isPresented: isShowingSortSheet) {
-            sortOptions
+    }
+
+    private var stackedChips: some View {
+        VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+            sortChip(allowsPopover: false)
+            filterChip
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sortChip(allowsPopover: Bool) -> some View {
+        StoreFilterChip(sortTitle, icon: sortIcon, isSelected: false) {
+            onSortTapped()
+            sortPresentation = allowsPopover && prefersSortPopover() ? .popover : .sheet
+        }
+        .accessibilityValue(sortOrder.actionSheetTitle)
+    }
+
+    private var filterChip: some View {
+        StoreFilterChip(filterTitle,
+                        icon: StoreIcon.BarsFilter.regular,
+                        isSelected: hasActiveFilters,
+                        action: onFilter)
+            .accessibilityIdentifier("product-filter-button")
     }
 
     private var isShowingSortSheet: Binding<Bool> {

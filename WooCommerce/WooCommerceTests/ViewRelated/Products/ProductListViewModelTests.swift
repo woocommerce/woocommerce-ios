@@ -103,6 +103,61 @@ final class ProductListViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.productIsSelected(sampleProduct1))
     }
 
+    func test_deselectProduct_when_copy_differs_in_a_field_then_count_is_zero() {
+        // Given
+        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
+        let product = Product.fake().copy(productID: 1, regularPrice: "10")
+        viewModel.selectProduct(product)
+
+        // When
+        viewModel.deselectProduct(product.copy(regularPrice: "12"))
+
+        // Then
+        XCTAssertEqual(viewModel.selectedProductsCount, 0, "Each tap fetches a fresh copy, so the title count must follow the ticked rows")
+        XCTAssertFalse(viewModel.productIsSelected(product))
+    }
+
+    func test_selectProduct_when_changed_copy_of_selected_product_then_count_stays_one() {
+        // Given
+        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
+        let product = Product.fake().copy(productID: 1, regularPrice: "10")
+        viewModel.selectProduct(product)
+
+        // When
+        viewModel.selectProduct(product.copy(regularPrice: "12"))
+
+        // Then
+        XCTAssertEqual(viewModel.selectedProductsCount, 1, "One product must not count twice in bulk update")
+        XCTAssertTrue(viewModel.productIsSelected(product))
+    }
+
+    func test_updateSelectedProducts_when_product_changed_after_selection_then_sends_stored_values() throws {
+        // Given
+        let storage = MockStorageManager()
+        let storedProduct = Product.fake().copy(siteID: sampleSiteID, productID: 1, name: "Edited", statusKey: "draft")
+        insert([storedProduct], into: storage)
+        let viewModel = makeViewModel(storage: storage)
+        viewModel.selectProduct(storedProduct.copy(name: "Original"))
+        var sentProducts: [Product] = []
+        storesManager.whenReceivingAction(ofType: ProductAction.self) { action in
+            if case let .updateProducts(_, products, completion) = action {
+                sentProducts = products
+                completion(.success(products))
+            }
+        }
+
+        // When
+        _ = waitFor { promise in
+            viewModel.updateSelectedProducts(with: .published) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertEqual(sentProducts.map(\.name), ["Edited"], "The batch request sends every field, so a stale copy would undo the edit")
+        XCTAssertEqual(sentProducts.map(\.statusKey), ["publish"])
+    }
+
     func test_bulk_edit_bool_is_set_correctly() {
         // Given
         let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)

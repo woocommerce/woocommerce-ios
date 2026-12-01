@@ -23,7 +23,14 @@ final class ProductListViewModel: ObservableObject {
     private let analytics: Analytics
     private let pluginsService: PluginsServiceProtocol
 
-    private(set) var selectedProducts: Set<Product> = .init()
+    // Keyed by ID: `Product` equality covers every field, so a re-fetched copy wouldn't match.
+    private var selectedProductsByID: [Int64: Product] = [:]
+
+    /// Current stored copies, so a bulk edit doesn't send fields changed since the product was selected.
+    var selectedProducts: [Product] {
+        let storedProducts = Dictionary(fetchedProducts.map { ($0.productID, $0) }, uniquingKeysWith: { first, _ in first })
+        return selectedProductsByID.map { storedProducts[$0.key] ?? $0.value }
+    }
 
     private var wooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEligibilityCheckerProtocol
 
@@ -122,7 +129,7 @@ final class ProductListViewModel: ObservableObject {
     }
 
     var selectedProductsCount: Int {
-        selectedProducts.count
+        selectedProductsByID.count
     }
 
     var selectedVariableProductsCount: Int {
@@ -146,37 +153,37 @@ final class ProductListViewModel: ObservableObject {
     /// Boolean indicating if all of selected products are incompatible with bulk update of regular price
     ///
     var onlyPriceIncompatibleProductsSelected: Bool {
-        !selectedProducts.isEmpty && onlyPriceCompatibleSelectedProducts.isEmpty
+        !selectedProductsByID.isEmpty && onlyPriceCompatibleSelectedProducts.isEmpty
     }
 
     /// Subset of selected products filtered for types that support bulk update of regular price
     ///
-    private var onlyPriceCompatibleSelectedProducts: Set<Product> {
+    private var onlyPriceCompatibleSelectedProducts: [Product] {
         selectedProducts.filter({ !priceIncompatibleProductsTypes.contains($0.productType) })
     }
 
     var bulkEditActionIsEnabled: Bool {
-        !selectedProducts.isEmpty
+        !selectedProductsByID.isEmpty
     }
 
     func productIsSelected(_ productToCheck: Product) -> Bool {
-        return selectedProducts.contains(productToCheck)
+        selectedProductsByID[productToCheck.productID] != nil
     }
 
     func selectProduct(_ product: Product) {
-        selectedProducts.insert(product)
+        selectedProductsByID[product.productID] = product
     }
 
     func selectProducts(_ products: [Product]) {
-        selectedProducts.formUnion(products)
+        products.forEach { selectedProductsByID[$0.productID] = $0 }
     }
 
     func deselectProduct(_ product: Product) {
-        selectedProducts.remove(product)
+        selectedProductsByID[product.productID] = nil
     }
 
     func deselectAll() {
-        selectedProducts.removeAll()
+        selectedProductsByID.removeAll()
     }
 
     /// Represents if a property in a collection of `Product`  has the same value or different values or is missing.

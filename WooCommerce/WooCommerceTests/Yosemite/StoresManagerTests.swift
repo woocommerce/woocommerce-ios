@@ -1541,6 +1541,34 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(manager.sentTelemetrySiteIDs, [siteID])
     }
 
+    func test_updateDefaultStore_when_telemetry_send_fails_then_saves_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(NetworkError.timeout()))
+
+        // Then
+        XCTAssertEqual(manager.savedTelemetryTimeSiteIDs, [siteID])
+    }
+
+    func test_updateDefaultStore_when_telemetry_send_is_throttled_then_does_not_save_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(TelemetryError.requestThrottled))
+
+        // Then
+        XCTAssertTrue(manager.savedTelemetryTimeSiteIDs.isEmpty)
+    }
+
     func test_updateDefaultStore_when_wpcom_credentials_and_telemetry_unavailable_then_does_not_send_telemetry() throws {
         // Given
         let siteID: Int64 = 123
@@ -1693,16 +1721,21 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
     private var paymentGatewaySyncSiteIDs: Set<Int64> = []
     private var telemetryInfoCompletions: [Int64: (Bool, Date?) -> Void] = [:]
     private(set) var sentTelemetrySiteIDs: Set<Int64> = []
+    private var telemetrySendCompletions: [Int64: (Result<Void, Error>) -> Void] = [:]
+    private(set) var savedTelemetryTimeSiteIDs: Set<Int64> = []
 
     override func dispatch(_ action: Action) {
         switch action {
         case let action as AppSettingsAction:
             if case let .getTelemetryInfo(siteID, onCompletion) = action {
                 telemetryInfoCompletions[siteID] = onCompletion
+            } else if case let .setTelemetryLastReportedTime(siteID, _) = action {
+                savedTelemetryTimeSiteIDs.insert(siteID)
             }
         case let action as TelemetryAction:
-            if case let .sendTelemetry(siteID, _, _, _, _) = action {
+            if case let .sendTelemetry(siteID, _, _, _, onCompletion) = action {
                 sentTelemetrySiteIDs.insert(siteID)
+                telemetrySendCompletions[siteID] = onCompletion
             }
         case let action as AccountAction:
             if case let .synchronizeSitePlan(_, onCompletion) = action {
@@ -1753,6 +1786,10 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
 
     func telemetryInfoCompletion(siteID: Int64) -> ((Bool, Date?) -> Void)? {
         telemetryInfoCompletions[siteID]
+    }
+
+    func telemetrySendCompletion(siteID: Int64) -> ((Result<Void, Error>) -> Void)? {
+        telemetrySendCompletions[siteID]
     }
 }
 

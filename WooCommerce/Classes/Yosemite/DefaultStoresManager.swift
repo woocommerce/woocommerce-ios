@@ -1086,14 +1086,14 @@ private extension DefaultStoresManager {
 
             switch result {
             case .success:
-                let saveTimestampAction = AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date())
-                self.dispatch(saveTimestampAction)
                 DDLogInfo("Successfully sent telemetry for siteID: \(siteID).")
+            case .failure(let error as TelemetryError) where error == .requestThrottled:
+                return
             case .failure(let error):
-                if error as? TelemetryError != .requestThrottled {
-                    DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
-                }
+                DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
             }
+            // Saved after failures too, as on Android, so a store that can't record usage is retried daily.
+            self.dispatch(AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date()))
         }
         dispatch(action)
     }

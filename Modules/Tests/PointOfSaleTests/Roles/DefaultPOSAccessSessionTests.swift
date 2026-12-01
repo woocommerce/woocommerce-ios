@@ -436,6 +436,23 @@ struct DefaultPOSAccessSessionTests {
         #expect(scope.defaults.object(forKey: POSLockStateKey.key(for: 123)) == nil)
     }
 
+    @Test func test_init_when_previous_launch_left_POS_unlocked_then_requires_PIN() {
+        // Given
+        let scope = UserDefaultsTestScope()
+        scope.defaults.set(false, forKey: POSLockStateKey.key(for: 123))
+
+        // When
+        let session = DefaultPOSAccessSession(siteID: 123, authenticator: MockPOSPINAuthenticator(),
+                                              rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
+                                              credentialProvider: MockPOSPINCredentialProvider(credentialsResult: .success([makeAdminCredential()])),
+                                              userDefaults: scope.defaults)
+
+        // Then
+        #expect(session.isLocked)
+        #expect(session.currentStaff == nil)
+        #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
+    }
+
     @Test func test_init_when_known_locked_marker_exists_and_credentials_fail_then_preserves_marker() {
         // Given
         let scope = UserDefaultsTestScope()

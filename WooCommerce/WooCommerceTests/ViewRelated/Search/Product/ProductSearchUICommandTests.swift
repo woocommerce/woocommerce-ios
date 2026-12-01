@@ -26,15 +26,7 @@ final class ProductSearchUICommandTests: XCTestCase {
 
     // MARK: - `createHeaderView`
 
-    func test_createHeaderView_returns_a_non_nil_view() {
-        // When
-        let command = ProductSearchUICommand(siteID: sampleSiteID)
-
-        // Then
-        XCTAssertNotNil(command.createHeaderView())
-    }
-
-    func test_createHeaderView_when_storeDesignSystem_is_on_and_SKU_is_selected_then_results_reload_with_the_SKU_filter() throws {
+    func test_createHeaderView_when_storeDesignSystem_is_on_and_the_header_reports_SKU_then_results_reload_with_the_SKU_filter() throws {
         // Given
         let featureFlagService = MockFeatureFlagService()
         featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = true

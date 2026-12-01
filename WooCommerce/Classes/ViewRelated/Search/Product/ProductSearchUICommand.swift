@@ -31,6 +31,8 @@ final class ProductSearchUICommand: SearchUICommand {
 
     var resynchronizeModels: (() -> Void) = {}
 
+    private static let filters: [ProductSearchFilter] = [.all, .sku]
+
     private var lastSearchQueryByFilter: [ProductSearchFilter: String] = [:]
     private var filter: ProductSearchFilter = .all
 
@@ -86,7 +88,7 @@ final class ProductSearchUICommand: SearchUICommand {
         let segmentedControl: UISegmentedControl = {
             let segmentedControl = UISegmentedControl()
 
-            let filters: [ProductSearchFilter] = [.all, .sku]
+            let filters = Self.filters
             for (index, filter) in filters.enumerated() {
                 segmentedControl.insertSegment(withTitle: filter.title, at: index, animated: false)
                 if filter == self.filter {
@@ -201,7 +203,7 @@ private extension ProductSearchUICommand {
     }
 
     func createStoreHeaderView() -> UIView {
-        let header = ProductSearchFilterHeader(selection: filter) { [weak self] filter in
+        let header = ProductSearchFilterHeader(selection: filter, options: Self.filters) { [weak self] filter in
             self?.showResults(filter: filter)
         }
         let hostingController = UIHostingController(rootView: header)
@@ -223,15 +225,17 @@ private extension ProductSearchUICommand {
 
 struct ProductSearchFilterHeader: View {
     @State private var selection: ProductSearchFilter
+    let options: [ProductSearchFilter]
     let onSelect: (ProductSearchFilter) -> Void
 
-    init(selection: ProductSearchFilter, onSelect: @escaping (ProductSearchFilter) -> Void) {
+    init(selection: ProductSearchFilter, options: [ProductSearchFilter], onSelect: @escaping (ProductSearchFilter) -> Void) {
         _selection = State(initialValue: selection)
+        self.options = options
         self.onSelect = onSelect
     }
 
     var body: some View {
-        StoreSegmentedControl(selection: $selection, options: [ProductSearchFilter.all, .sku], title: \.title)
+        StoreSegmentedControl(selection: $selection, options: options, title: \.title)
             .onChange(of: selection) { _, filter in
                 onSelect(filter)
             }

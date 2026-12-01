@@ -170,7 +170,7 @@ private extension ProductsSplitViewCoordinator {
             case let .addProduct(sourceView, isFirstProduct):
                 startProductCreationIfNoUnsavedChanges(sourceView: sourceView, isFirstProduct: isFirstProduct)
             case .search:
-                let searchCommand = ProductSearchUICommand(siteID: siteID, onProductSelection: { [weak self] product in
+                let searchCommand = ProductSearchUICommand(siteID: siteID, featureFlagService: featureFlagService, onProductSelection: { [weak self] product in
                     self?.showProductFormIfNoUnsavedChanges(product: product)
                 }, onCancel: { [weak self] in
                     self?.cancelProductSearch()

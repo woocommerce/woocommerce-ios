@@ -128,7 +128,14 @@ final class ServiceLocator {
 
     /// Support for discovering and connecting to external receipt printers
     ///
-    private static var _printerDiscovery: PrinterDiscoveryService = StarPrinterService()
+    private static var _printerDiscovery: PrinterDiscoveryService = {
+        #if DEBUG
+        if let scenario = ProcessConfiguration.fakeReceiptPrinterScenario {
+            return FakePrinterDiscoveryService(scenario: scenario)
+        }
+        #endif
+        return StarPrinterService()
+    }()
 
     /// Observer for network connectivity
     ///

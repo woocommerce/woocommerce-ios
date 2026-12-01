@@ -27,7 +27,7 @@ struct StoreProductListRow: View {
                         }
                 }
                 thumbnail
-                VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+                VStack(alignment: .leading, spacing: StoreSpacing.s2) {
                     Text(viewModel.createNameLabel())
                         .storeTextStyle(.bodyLarge.emphasized)
                         .foregroundStyle(.storeOnSurface)
@@ -102,7 +102,7 @@ struct StoreProductListSkeletonRow: View {
             HStack(alignment: .center, spacing: StoreSpacing.s5) {
                 RoundedRectangle(cornerRadius: StoreRadius.medium).fill(.storeStateLayerOnSurfaceOpacity16)
                     .frame(width: imageSize, height: imageSize)
-                VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+                VStack(alignment: .leading, spacing: StoreSpacing.s2) {
                     bar.frame(width: StoreSpacing.s12 * 3, height: StoreSpacing.s5)
                     bar.frame(width: StoreSpacing.s12 * 2, height: StoreSpacing.s4)
                 }

@@ -831,7 +831,7 @@ extension POSPaymentModel {
             order = paymentOrder.order
             currentOrder = order
         }
-        try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
+        currentOrder = try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
         try? await postPaymentStep?()
         cashPaymentSuccess(order: order)
     }
@@ -926,7 +926,9 @@ extension POSPaymentModel {
             currentOrder = try await orderProvider.provideOrder().order
         }
         guard let order = currentOrder else { return }
-        try await scanToPayHandler.completeScanToPayPayment()
+        if let recordedOrder = try await scanToPayHandler.completeScanToPayPayment() {
+            currentOrder = recordedOrder
+        }
         try? await postPaymentStep?()
         scanToPayPaymentSuccess(order: order)
     }
@@ -1013,7 +1015,11 @@ extension POSPaymentModel {
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
-            await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            // The merchant may have moved on to a new order while the title was being recorded.
+            if let recordedOrder, self?.currentOrder?.orderID == recordedOrder.orderID {
+                self?.currentOrder = recordedOrder
+            }
         }
     }
 }
@@ -1082,7 +1088,7 @@ extension POSPaymentModel {
             }
             analytics.track(.pointOfSaleMarkAsPaidConfirmed)
             paymentState.markAsPaid = .processing
-            try await markAsPaidHandler.markOrderAsPaid(for: order, note: note)
+            currentOrder = try await markAsPaidHandler.markOrderAsPaid(for: order, note: note)
             try? await postPaymentStep?()
             markAsPaidPaymentSuccess(order: order)
         } catch {

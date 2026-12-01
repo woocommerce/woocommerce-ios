@@ -3,8 +3,6 @@ import UIKit
 import Yosemite
 @testable import WooCommerce
 
-/// Serialized because the tests share the app's key window state for real UIKit presentations.
-@Suite(.serialized)
 @MainActor
 final class CouponSearchUICommandTests {
     private var window: UIWindow?
@@ -17,19 +15,17 @@ final class CouponSearchUICommandTests {
         }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .first { $0.activationState != .unattached })
-        let previousKeyWindow = scene.keyWindow
         let source = UIViewController()
         let navigationController = UINavigationController(rootViewController: source)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = navigationController
-        window.makeKeyAndVisible()
+        window.isHidden = false
         self.window = window
         defer {
             navigationController.topViewController?.dismiss(animated: false)
             window.rootViewController = nil
             window.isHidden = true
             self.window = nil
-            previousKeyWindow?.makeKey()
         }
         let mockStores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         let command = CouponSearchUICommand(siteID: 123)

@@ -85,6 +85,10 @@ struct PointOfSaleDashboardView: View {
                 POSCustomAmountFlowView(flow: flow)
             }
         }
+        // Over the push container so the offline banner stays visible while Custom amount is open.
+        .overlay {
+            POSConnectivityView()
+        }
         .environment(\.floatingControlAreaSize,
                       CGSizeMake(floatingSize.width + metrics.padding.medium,
                                  floatingSize.height + Constants.floatingControlVerticalOffset))
@@ -253,9 +257,6 @@ struct PointOfSaleDashboardView: View {
             .trackSize(size: $floatingSize)
             .accessibilitySortPriority(1)
             .renderedIf(viewState.showsFloatingControl && !isPhoneLayout && !floatingControlSuppressed)
-        }
-        .overlay {
-            POSConnectivityView()
         }
     }
 

@@ -16,7 +16,6 @@ enum POSInactivityLockTimeout: Int, CaseIterable, Codable, Sendable {
 }
 
 struct POSLockPreferences: Codable, Equatable, Sendable {
-    var locksWhenPOSOpens = true
     var locksInBackground = true
     var locksAfterSale = false
     var inactivityTimeout: POSInactivityLockTimeout = .fiveMinutes

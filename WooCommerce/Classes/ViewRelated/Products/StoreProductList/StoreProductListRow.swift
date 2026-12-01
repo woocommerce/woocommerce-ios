@@ -25,6 +25,8 @@ struct StoreProductListRow: View {
                         .accessibilityRepresentation {
                             Color.clear.accessibilityHidden(true)
                         }
+                        // Centred on the thumbnail, which grows with the text size while the checkbox does not.
+                        .frame(height: imageSize)
                 }
                 thumbnail
                 VStack(alignment: .leading, spacing: StoreSpacing.s2) {

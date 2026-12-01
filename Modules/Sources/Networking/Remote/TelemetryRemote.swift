@@ -1,4 +1,5 @@
 import Foundation
+import enum Alamofire.AFError
 
 
 /// Site API: Remote Endpoints
@@ -30,6 +31,13 @@ public class TelemetryRemote: Remote, @unchecked Sendable {
                                      availableAsRESTRequest: true)
         let mapper = IgnoringResponseMapper()
 
-        enqueue(request, mapper: mapper, completion: completion)
+        enqueue(request, mapper: mapper) { result in
+            // WooCommerce's tracker endpoint replies 200 with an empty body over direct REST.
+            if case .failure(let error) = result,
+               case .responseSerializationFailed(reason: .inputDataNilOrZeroLength) = error as? AFError {
+                return completion(.success(()))
+            }
+            completion(result)
+        }
     }
 }

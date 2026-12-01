@@ -1,4 +1,5 @@
 import XCTest
+import Alamofire
 @testable import Networking
 @testable import NetworkingCore
 
@@ -80,6 +81,41 @@ final class TelemetryRemoteTests: XCTestCase {
     func test_sendTelemetry_properly_relays_networking_errors() {
         // Given
         let remote = TelemetryRemote(network: network)
+
+        // When
+        let result: Result<Void, Error> = waitFor { promise in
+            remote.sendTelemetry(for: self.sampleSiteID, versionString: "1.2", installationDate: nil) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertTrue(result.isFailure)
+    }
+
+    /// An empty 200 still records usage on the site, so it must count as sent or the daily throttle never starts.
+    func test_sendTelemetry_when_response_body_is_empty_then_succeeds() {
+        // Given
+        let remote = TelemetryRemote(network: network)
+        network.simulateError(requestUrlSuffix: "tracker",
+                              error: AFError.responseSerializationFailed(reason: .inputDataNilOrZeroLength))
+
+        // When
+        let result: Result<Void, Error> = waitFor { promise in
+            remote.sendTelemetry(for: self.sampleSiteID, versionString: "1.2", installationDate: nil) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertTrue(result.isSuccess)
+    }
+
+    func test_sendTelemetry_when_site_returns_server_error_then_fails() {
+        // Given
+        let remote = TelemetryRemote(network: network)
+        network.simulateError(requestUrlSuffix: "tracker",
+                              error: AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 500)))
 
         // When
         let result: Result<Void, Error> = waitFor { promise in

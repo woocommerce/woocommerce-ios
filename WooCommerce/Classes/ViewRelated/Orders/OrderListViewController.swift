@@ -1109,7 +1109,7 @@ private extension OrderListViewController {
 }
 
 extension OrderListViewController {
-    static func itemsWithChangedSectionBoundaries<SectionIdentifier: Hashable, ItemIdentifier: Hashable>(
+    static func itemsWithChangedSectionBoundaries<SectionIdentifier: Hashable & Sendable, ItemIdentifier: Hashable & Sendable>(
         from previousSnapshot: NSDiffableDataSourceSnapshot<SectionIdentifier, ItemIdentifier>,
         to snapshot: NSDiffableDataSourceSnapshot<SectionIdentifier, ItemIdentifier>
     ) -> Set<ItemIdentifier> {

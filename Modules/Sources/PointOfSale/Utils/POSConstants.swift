@@ -21,9 +21,10 @@ enum POSConstants {
         case inPersonPaymentsLearnMoreWCPay =
                 "https://woocommerce.com/document/getting-started-with-in-person-payments-woopayments/"
 
-        /// URL for the video of a POS sale, opened from the onboarding guide's Learn more link
+        /// Privacy-enhanced embed of the video of a POS sale, played from the onboarding guide's Learn more link.
+        /// It doesn't autoplay because the guide preloads it while the merchant reads.
         ///
-        case pointOfSaleOnboardingVideo = "https://www.youtube.com/shorts/WjeOYVoAITY"
+        case pointOfSaleOnboardingVideo = "https://www.youtube-nocookie.com/embed/WjeOYVoAITY?playsinline=1&rel=0"
     }
 }
 

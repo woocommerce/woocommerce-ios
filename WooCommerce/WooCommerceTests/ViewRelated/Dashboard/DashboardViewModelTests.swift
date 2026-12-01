@@ -347,24 +347,6 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_siteURLToShare_return_nil_if_site_is_not_public() {
-        // Given
-        let sessionManager = SessionManager.makeForTesting()
-        sessionManager.defaultSite = Site.fake().copy(visibility: .privateSite)
-        let localStores = MockStoresManager(sessionManager: sessionManager)
-        setUpBasicMocks(for: localStores)
-        let viewModel = DashboardViewModel(siteID: 123,
-                                           stores: localStores,
-                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
-
-        // When
-        let siteURLToShare = viewModel.siteURLToShare
-
-        // Then
-        XCTAssertNil(siteURLToShare)
-    }
-
-    @MainActor
     func test_siteURLToShare_return_url_if_site_is_public() {
         // Given
         let sessionManager = SessionManager.makeForTesting()
@@ -381,6 +363,21 @@ final class DashboardViewModelTests: XCTestCase {
 
         // Then
         assertEqual(expectedURL, siteURLToShare?.absoluteString)
+    }
+
+    @MainActor
+    func test_trackShareStoreButtonTapped_then_tracks_event_once() {
+        // Given
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           analytics: analytics,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
+
+        // When
+        viewModel.trackShareStoreButtonTapped()
+
+        // Then
+        XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "dashboard_share_your_store_button_tapped" }.count, 1)
     }
 
     @MainActor

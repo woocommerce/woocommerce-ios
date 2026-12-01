@@ -166,8 +166,6 @@ struct POSSecuritySettingsView: View {
 
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
         securityCard(title: Localization.lockSettings) {
-            lockToggleRow(Localization.lockWhenPOSOpens, \.locksWhenPOSOpens, in: preferences)
-            Divider()
             lockToggleRow(Localization.lockInBackground, \.locksInBackground, in: preferences)
             Divider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
@@ -391,8 +389,6 @@ struct POSSecuritySettingsView: View {
                                                    comment: "Accessibility label of the menu with PIN actions. %1$@ is the Cashier role.")
         static let lockSettings = NSLocalizedString("pos.security.lockSettings", value: "Lock settings",
                                                     comment: "Title of the Security card with automatic lock settings.")
-        static let lockWhenPOSOpens = NSLocalizedString("pos.security.lockWhenPOSOpens", value: "Require PIN to launch POS",
-                                                        comment: "Switch that locks POS whenever it opens.")
         static let lockInBackground = NSLocalizedString("pos.security.lockInBackground", value: "Lock POS when app goes to background",
                                                         comment: "Switch that locks POS when the app goes to the background.")
         static let lockAfterSale = NSLocalizedString("pos.security.lockAfterSale", value: "Lock POS after each sale",

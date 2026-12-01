@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-16 23:54:53+0000 */
+/* Translation-Revision-Date: 2026-11-30 22:54:50+0000 */
 /* Plural-Forms: nplurals=2; plural=(n > 1); */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: pt_BR */
@@ -11014,6 +11014,39 @@ which should be translated separately and considered part of this sentence. */
 /* Error message when the reader's IP address is unknown. */
 "hardware.cardReader.underlyingError.unknownReaderIpAddress" = "O leitor que a descoberta retornou não tem um endereço de IP e não pode ser conectado.";
 
+/* Notice shown when a barcode scanner sends a code without Enter at the end. */
+"hardwareBarcodeScanner.missingEnterSuffix" = "Leitura não concluída. Configure o leitor para simular o comando \"Enter\" após cada código de barras.";
+
+/* Explains how to connect an external barcode scanner. */
+"hardwareBarcodeScannerInfo.setup" = "Emparelhe o leitor nas configurações de Bluetooth do seu dispositivo ou o conecte com USB. Configure no modo de teclado (HID).";
+
+/* Accessibility label of the barcode to scan when testing an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testBarcode.accessibilityLabel" = "Testar código de barras";
+
+/* Asks the merchant to scan the test barcode with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testInstruction" = "Leia este código de barras com o leitor.";
+
+/* Shown when the test barcode was scanned correctly with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testSuccess" = "Seu leitor funciona";
+
+/* Heading of the test scan section in the external barcode scanner sheet. */
+"hardwareBarcodeScannerInfo.testTitle" = "Teste seu leitor";
+
+/* Title of the sheet that explains how to use an external barcode scanner. */
+"hardwareBarcodeScannerInfo.title" = "Use um leitor Bluetooth ou USB";
+
+/* Explains where an external barcode scanner can be used. */
+"hardwareBarcodeScannerInfo.usage" = "Verifique nas telas Pedidos e Produtos ou ao criar um pedido. Você não precisa abrir a câmera.";
+
+/* Shown when an external barcode scanner sends a different code than the test barcode. */
+"hardwareBarcodeScannerInfo.wrongValue" = "O código lido não coincide. Defina no leitor o mesmo layout de teclado do seu dispositivo.";
+
+/* Separates scanning with the camera from using an external barcode scanner. Shown in uppercase. */
+"hardwareBarcodeScannerOffer.or" = "ou";
+
+/* Button on the camera barcode scanner that explains how to use a Bluetooth or USB barcode scanner. */
+"hardwareBarcodeScannerOffer.useExternalScanner" = "Usar um leitor externo";
+
 /* Subtitle for the AI support chat history row on the Help screen */
 "helpAndSupport.chatHistory.aiChatsSubtitle" = "Revisar chats anteriores de suporte com IA";
 
@@ -11174,6 +11207,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Error when loading refund history before a new refund. */
 "issueRefund.fetchRefunds.failed" = "Não foi possível carregar reembolsos anteriores.";
 
+/* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
+"issueRefund.preview.failed" = "Não foi possível calcular o reembolso. Tente novamente.";
+
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "Conectar Jetpack";
 
@@ -11248,6 +11284,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the local notification to inform the user that product images are uploading in the background. */
 "localNotification.ProductImageUploader.title" = "Upload de imagem em andamento";
+
+/* Error message when the application password approval page belongs to a different site than the store being logged into */
+"login.applicationPassword.siteMismatch" = "Esta página de aprovação pertence a outro site. Para sua segurança, interrompemos o login.";
+
+/* Button to contact support from the alert shown when the application password approval page belongs to a different site */
+"login.applicationPassword.siteMismatch.contactSupport" = "Falar com o suporte";
 
 /* Description text for the magic link request form. */
 "login.magicLinkRequest.description" = "Enviaremos um e-mail com um link que fará você se conectar instantaneamente, sem precisar de senha.";
@@ -11914,6 +11956,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the banner shown on the Orders list when the store's currency couldn't be loaded. */
 "orderList.currencyUnavailable.banner.title" = "Moeda da loja indisponível";
+
+/* Accessibility status announced for an error banner on the Orders list. */
+"orderList.error.banner.accessibilityStatus" = "Erro";
+
+/* Accessibility status announced for a warning banner on the Orders list. */
+"orderList.warning.banner.accessibilityStatus" = "Aviso";
 
 /* Discount label for payment view */
 "orderPaymentDetails.discount.title" = "Desconto";
@@ -12746,6 +12794,9 @@ which should be translated separately and considered part of this sentence. */
 /* Error shown on the Point of Sale Mark as paid confirmation when the network call fails. */
 "pointOfSale.markAsPaid.failureMessage" = "Não foi possível marcar este pedido como pago. Tente novamente.";
 
+/* Accessibility label for the ellipsis button that opens a Point of Sale action menu. */
+"pointOfSale.menu.moreActions.accessibilityLabel" = "Mais ações";
+
 /* Error displayed in Point of Sale checkout when the created order does not match the cart contents. */
 "pointOfSale.orderController.orderDoesNotMatchCart2" = "Ocorreu um problema ao criar este pedido. Os itens não correspondem à sua seleção. Verifique o conteúdo do carrinho e tente novamente.";
 
@@ -13136,6 +13187,39 @@ which should be translated separately and considered part of this sentence. */
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "Atualizar valor personalizado";
 
+/* Accessibility label of the button that returns to choosing the admin PIN. */
+"pos.adminPINOnboarding.back" = "Voltar";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.adminPINOnboarding.choose.title" = "Escolha seu PIN de administrador";
+
+/* Accessibility label of the button that closes admin PIN setup. */
+"pos.adminPINOnboarding.close" = "Fechar";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.adminPINOnboarding.confirm.title" = "Confirme seu PIN de administrador";
+
+/* Button that skips the Guided Access offer and returns to Security. */
+"pos.adminPINOnboarding.guidedAccess.maybeLater" = "Talvez depois";
+
+/* Explains the optional iOS Guided Access feature after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.message" = "Ative o Acesso Guiado para impedir que os usuários fiquem indo e voltado de outros aplicativos.";
+
+/* Button that starts setting up iOS Guided Access. */
+"pos.adminPINOnboarding.guidedAccess.setUp" = "Configurar acesso guiado";
+
+/* Title of the optional Guided Access offer after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.title" = "Mantenha seu dispositivo no POS";
+
+/* Button after the admin PIN is saved. Shows the Guided Access offer. */
+"pos.adminPINOnboarding.saved.continue" = "Continuar";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.message" = "Use seu PIN de administrador para desbloquear o POS com acesso completo.";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.title" = "Seu PIN de administrador foi configurado";
+
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "Escaneamento de código de barras";
 
@@ -13238,6 +13322,9 @@ which should be translated separately and considered part of this sentence. */
 /* Instruction for scanning the Bluetooth HID barcode during scanner setup */
 "pos.barcodeScannerSetup.hidSetup.instruction" = "Use seu leitor de código de barras para escanear o código abaixo e ativar o modo HID do Bluetooth.";
 
+/* Title in the header of the full-screen barcode scanner setup flow on phone. */
+"pos.barcodeScannerSetup.modal.title" = "Leitor de código de barras";
+
 /* Title for Netum 1228BC scanner option in barcode scanner setup */
 "pos.barcodeScannerSetup.netum1228BC.title" = "Netum 1228BC";
 
@@ -13307,8 +13394,14 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the scanner testing step */
 "pos.barcodeScannerSetup.test.title" = "Teste seu leitor";
 
+/* Title in the header of the full-screen card payments onboarding flow on phone. */
+"pos.cardPaymentsOnboarding.modal.title" = "Pagamentos com cartão";
+
 /* Navigation title for the webview shown when the merchant needs to update their store address for card reader connection */
 "pos.cardReader.updateAddress.webview.title" = "Configurações do WooCommerce";
+
+/* Title in the header of the full-screen card reader connection flow on phone. */
+"pos.cardReaderConnection.modal.title" = "Leitor de cartão";
 
 /* Number of items in the cart when there are multiple items. %1$d is the number of items. */
 "pos.cart.itemCount.plural" = "%1$d itens";
@@ -13361,6 +13454,30 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "Criar cupom";
 
+/* Button on the Point of Sale custom amount entry screen that goes to the next step of the flow. */
+"pos.customAmount.amountStep.continueButton" = "Continuar";
+
+/* Button that saves an edited custom amount and returns to its details. */
+"pos.customAmount.amountStep.saveButton" = "Salvar";
+
+/* Title of the Point of Sale screen where the merchant enters the value of a new custom amount. */
+"pos.customAmount.amountStep.title" = "Quantidade";
+
+/* Title of the POS custom amount editor and accessibility label for the Amount card that opens it. */
+"pos.customAmount.details.editAmount" = "Editar valor";
+
+/* Accessibility label for the name card in POS custom amount details. */
+"pos.customAmount.details.editName" = "Editar nome";
+
+/* Label above the name field in the Point of Sale add custom amount form. */
+"pos.customAmount.details.nameLabel" = "Nome (opcional)";
+
+/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
+"pos.customAmount.details.title" = "Detalhes do valor personalizado";
+
+/* Title of the editor for the optional POS custom amount name. */
+"pos.customAmount.nameStep.title" = "Nome";
+
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "Fechar";
 
@@ -13372,6 +13489,51 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the exit Point of Sale modal alert */
 "pos.exitPOSModal.exitTitle" = "Sair do modo de ponto de venda?";
+
+/* Accessibility label of the button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.close" = "Fechar";
+
+/* Button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.done" = "Concluído";
+
+/* Name of the Accessibility section of the iOS Settings app, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.accessibility" = "Acessibilidade";
+
+/* Message that confirms a Guided Access session has started, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.active" = "Acesso Guiado ativo";
+
+/* Header of the group that lists Guided Access in iOS Accessibility settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.general" = "Geral";
+
+/* Name of the passcode row in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.passcodeSettings" = "Configurações de senha";
+
+/* Name of the row that sets the passcode in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.setPasscode" = "Definir senha do Acesso Guiado";
+
+/* Accessibility label of the arrow that shows the next step of the Guided Access guide. */
+"pos.guidedAccessGuide.next" = "Próxima etapa";
+
+/* Button in the Guided Access guide that opens the iOS Settings app. */
+"pos.guidedAccessGuide.openSettings" = "Abrir Ajustes";
+
+/* Accessibility label of the arrow that shows the previous step of the Guided Access guide. */
+"pos.guidedAccessGuide.previous" = "Etapa anterior";
+
+/* Second step of the Guided Access guide. */
+"pos.guidedAccessGuide.separatePasscode.caption" = "Ative o Acesso Guiado e defina a senha do recurso. É uma senha separada do PIN do POS.";
+
+/* Explains that Settings may open this app's page, requiring Back navigation first. */
+"pos.guidedAccessGuide.settingsDestinationHint" = "Abra Ajustes. Volte para a tela principal se necessário.";
+
+/* First step of the Guided Access guide. Names the path in the iOS Settings app. */
+"pos.guidedAccessGuide.settingsPath.caption" = "Em Ajustes, vá para Acessibilidade → Acesso Guiado.";
+
+/* Last step of the Guided Access guide. */
+"pos.guidedAccessGuide.startSession.caption" = "Voltar ao POS. Clique três vezes no botão lateral, superior ou Início, escolha Acesso Guiado se solicitado e toque em Iniciar.";
+
+/* Title of the guide that explains how to turn on iOS Guided Access. */
+"pos.guidedAccessGuide.title" = "Configurar acesso guiado";
 
 /* Button title to dismiss POS ineligible view */
 "pos.ineligible.dismiss.button.title" = "Sair do PDV";
@@ -13472,6 +13634,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the button at the top of Point of Sale to switch to Coupons list. */
 "pos.itemlistview.couponsTitle" = "Cupons";
 
+/* Accessibility label of the button at the top of the Point of Sale coupon list that creates a new coupon, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.createCouponButton.title" = "Criar cupom";
+
+/* Accessibility label of the search button at the top of the Point of Sale item list, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.searchButton.title" = "Pesquisar";
+
 /* Message shown when the product catalog hasn't synced in the specified number of days. %1$ld will be replaced with the number of days. Reads like: The catalog hasn't been synced in the last 7 days. */
 "pos.itemlistview.staleSyncWarning.description" = "O catálogo não foi sincronizado nos últimos %1$ld dias. Verifique sua conexão com a Internet e sincronize novamente nas Configurações do PDV.";
 
@@ -13480,6 +13648,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "Produtos";
+
+/* Subtitle shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptySubtitle" = "Digite um código de cupom para pesquisar.";
+
+/* Title shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptyTitle" = "Encontre um cupom";
 
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "Produtos populares";
@@ -13490,14 +13664,56 @@ which should be translated separately and considered part of this sentence. */
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "Sair do PDV";
 
+/* Title shown on the POS lock screen. */
+"pos.lockScreen.unlockPOS.title" = "Insira seu PIN para desbloquear o POS";
+
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "Aprovação obrigatória";
 
 /* Accessibility label for dismissing the POS manager approval screen. */
 "pos.managerOverride.close" = "Fechar";
 
+/* Accessibility label for the grabber at the top of a POS bottom sheet on phone. Activating it closes the sheet. */
+"pos.modal.bottomSheet.grabber.accessibilityLabel" = "Fechar";
+
+/* Accessibility label of the back arrow in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.backButton.accessibilityLabel" = "Voltar";
+
+/* Accessibility label of the X in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.closeButton.accessibilityLabel" = "Fechar";
+
 /* Accessibility label for button to dismiss a notice banner */
 "pos.noticeView.dismiss.button.accessibiltyLabel" = "Ignorar";
+
+/* Secondary button in the POS onboarding guide. Leaves POS. */
+"pos.onboardingGuide.exitButton" = "Sair do POS";
+
+/* Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale. */
+"pos.onboardingGuide.learnMore.accessibilityLabel" = "Saiba mais: assista a um vídeo de uma promoção";
+
+/* Link on the last step of the POS onboarding guide that opens a video of a sale. */
+"pos.onboardingGuide.learnMore.title" = "Saiba mais";
+
+/* Message of the second step of the POS onboarding guide shown on iPhone. \"in‑person\" uses a non-breaking hyphen so it doesn't split across lines. */
+"pos.onboardingGuide.sameStore.message" = "Uma única fonte da verdade para produtos, preços, estoque e pedidos, seja em vendas online ou presenciais.";
+
+/* Title of the second step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sameStore.title" = "Mesma loja, mais formas de vender";
+
+/* Message of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.message" = "Receba pagamentos com o Tap to Pay on iPhone, um leitor de cartão ou dinheiro.";
+
+/* Title of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.title" = "Venda presencialmente com o POS";
+
+/* Message of the third step of the POS onboarding guide shown on iPhone. Check out is the name of the button that starts the payment. */
+"pos.onboardingGuide.simpleSale.message" = "Adicione itens ao carrinho, toque em Finalizar compra e escolha uma forma de pagamento.";
+
+/* Title of the third step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.simpleSale.title" = "Vender presencialmente é simples";
+
+/* Primary button in the POS onboarding guide. Closes the guide and opens POS. */
+"pos.onboardingGuide.startSellingButton" = "Comece a vender presencialmente";
 
 /* Accessibility label for order status badge. %1$@ is the status name (e.g., Completed, Failed, Processing). */
 "pos.orderBadgeView.accessibilityLabel" = "Status do pedido: %1$@";
@@ -13601,6 +13817,9 @@ which should be translated separately and considered part of this sentence. */
 /* Button text for reloading the orders list when it's empty. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "Atualizar";
 
+/* Subtitle appearing when order search returns no results. */
+"pos.orderListView.emptyOrdersSearchSubtitle.3" = "Tente uma pesquisa diferente.";
+
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "Nenhum pedido encontrado";
 
@@ -13679,6 +13898,15 @@ which should be translated separately and considered part of this sentence. */
 /* Row title in the Other Payment Methods sheet for switching card payments to Tap to Pay. */
 "pos.otherPaymentMethods.tapToPay.title" = "Tap to Pay";
 
+/* Accessibility label of the page dots in POS. */
+"pos.pageIndicator.label" = "Página";
+
+/* Accessibility value of the page dots in POS when pages have names. %1$@ is the page name, %2$@ is its position, e.g. \"2 of 3\". Example: One store for every sale, 2 of 3 */
+"pos.pageIndicator.namedPosition" = "%1$@, %2$@";
+
+/* Accessibility value of the page dots in POS. %1$d is the current page number, %2$d is the number of pages. Example: 1 of 3 */
+"pos.pageIndicator.position" = "%1$d de %2$d";
+
 /* Text indicating that there are options available for a parent product */
 "pos.parentProductCard.optionsAvailable" = "Opções disponíveis";
 
@@ -13694,11 +13922,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "%1$d de %2$d dígitos inseridos";
 
+/* VoiceOver announcement on a POS PIN screen when a wait or temporary problem ends and the keypad is enabled again. */
+"pos.pinEntry.entryAvailable.accessibilityAnnouncement" = "Você pode inserir seu PIN agora.";
+
 /* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "Ocorreu um erro. Tente novamente.";
 
 /* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "PIN incorreto. Tente novamente.";
+
+/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration, such as 0:30 on screen or 30 seconds for VoiceOver. */
+"pos.pinEntry.lockout.incorrectAttemptsCountdown" = "Muitas tentativas incorretas.\nTente novamente em %1$@.";
+
+/* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
+"pos.pinEntry.unavailable.retrying" = "Ocorreu um erro. Tentando novamente…";
+
+/* Title while choosing a Cashier PIN in POS. */
+"pos.pinSetup.cashier.choose.title" = "Escolha um PIN de operador";
+
+/* Title while confirming a Cashier PIN in POS. */
+"pos.pinSetup.cashier.confirm.title" = "Confirme o PIN do operador";
+
+/* Explains what the saved Cashier PIN permits in POS. */
+"pos.pinSetup.cashier.saved.message" = "Sua equipe pode usar este PIN para desbloquear POS e processar vendas. É necessária a aprovação do administrador para criar cupons, emitir reembolsos e sair do POS.";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.saved.title" = "O PIN do operador foi configurado";
+
+/* Closes Cashier PIN setup or an Admin PIN change after saving. */
+"pos.pinSetup.saved.done" = "Concluído";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "Não foi possível encontrar nenhum cupom com esse nome. Tente ajustar o termo de pesquisa.";
@@ -13714,6 +13966,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text hinting the merchant to create a product. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "Para adicionar, saia do ponto de venda e acesse Produtos.";
+
+/* Text providing additional search tips when no products are found in the POS product search. */
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2" = "Para encontrar uma variação, pesquise o produto principal.";
+
+/* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4" = "Tente uma pesquisa diferente.";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "Nenhum produto encontrado";
@@ -13738,6 +13996,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the OK button on the pos information modal */
 "pos.posInformationModal.ok.button.title" = "OK";
+
+/* Accessibility label of the button that closes the POS print failure dialog. */
+"pos.printReceiptFailure.closeButton.accessibilityLabel" = "Fechar";
 
 /* Message of the modal shown when a POS receipt can't print because the printer cover is open. */
 "pos.printReceiptFailure.coverOpen.message" = "Feche a tampa da impressora e tente novamente.";
@@ -13811,6 +14072,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title shown when a single receipt printer is discovered in POS settings. %1$@ is the printer name. */
 "pos.printerSetup.foundOne.titleFormat" = "%1$@ encontrada";
 
+/* Title in the header of the full-screen receipt printer setup flow on phone. */
+"pos.printerSetup.modal.title" = "Impressora de recibo";
+
 /* Message shown when no receipt printers are discovered in POS settings. */
 "pos.printerSetup.noPrinters.pairInSettingsMessage" = "Verifique se a impressora está ligada e emparelhada em Bluetooth no aplicativo Ajustes e pesquise novamente.";
 
@@ -13819,6 +14083,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Instruction shown on the receipt printer pairing step when the app's Bluetooth permission is disabled, telling the merchant to enable it in the iOS Settings app. */
 "pos.printerSetup.pair.enableBluetoothInstruction" = "O acesso Bluetooth está desativado. Toque em Abrir configurações para ativá-la e emparelhe sua impressora por Bluetooth.";
+
+/* Title for the receipt printer pairing step in POS settings when the app's Bluetooth permission is disabled. */
+"pos.printerSetup.pair.enableBluetoothTitle" = "Ativar acesso por Bluetooth";
 
 /* Instruction for pairing a receipt printer in POS settings. Tells the user to pair the printer in the iOS Settings app under Bluetooth before searching in the app. */
 "pos.printerSetup.pair.pairInSettingsInstruction" = "Ligue sua impressora de recibos Star Micronics e a emparelhe em Bluetooth no aplicativo Ajustes. Depois de emparelhar, toque em Conectar impressora para encontrá-la.";
@@ -14142,6 +14409,123 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for the clear button in the Point of Sale search screen. */
 "pos.searchview.searchField.clearButton.accessibilityLabel" = "Limpar pesquisa";
 
+/* Button on POS Security that starts setting the admin PIN. */
+"pos.security.accessControl.getStarted" = "Começar";
+
+/* Explanation on POS Security before any PIN is set. */
+"pos.security.accessControl.message" = "Use PINs para gerenciar o que sua equipe pode fazer no aplicativo.";
+
+/* Title on POS Security before any PIN is set. */
+"pos.security.accessControl.title" = "Configurar controle de acesso";
+
+/* Explains what the Admin PIN allows. */
+"pos.security.adminPIN.detail" = "Acesso total ao POS e respectivas configurações.";
+
+/* Explains what the Cashier PIN allows. */
+"pos.security.cashierPIN.detail" = "Desbloqueie o POS sem acesso às configurações protegidas.";
+
+/* Button to change an existing PIN. */
+"pos.security.change" = "Alterar";
+
+/* Explains the fresh approval required before changing the Admin PIN. */
+"pos.security.changeAdminPINReason" = "Insira seu PIN de administrador atual para alterá-lo.";
+
+/* Change PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.changeRolePIN" = "Alterar PIN de %1$@";
+
+/* Menu action that deletes a PIN. */
+"pos.security.deletePINAction" = "Excluir";
+
+/* Delete PIN accessibility label. %1$@ is the Cashier role. */
+"pos.security.deleteRolePIN" = "Excluir PIN de %1$@";
+
+/* Title of the Security card with device-level protections. */
+"pos.security.deviceSecurity" = "Segurança do dispositivo";
+
+/* Explains the action requiring Admin approval before PIN protection is turned off. */
+"pos.security.disableProtectionReason" = "A desativação da proteção de PIN remove ambos os PINs. O POS não solicitará mais um PIN.";
+
+/* Error shown when Admin and Cashier PINs match. */
+"pos.security.distinctPINs" = "Os PINs de administrador e de operador devem ser diferentes.";
+
+/* Label of the switch that turns off PIN protection. */
+"pos.security.enableProtection" = "Ativar proteção por PIN";
+
+/* Explains the PIN protection switch. */
+"pos.security.enableProtection.detail" = "Exija um PIN para desbloquear o POS e acessar configurações protegidas.";
+
+/* Name of the iOS Guided Access feature. */
+"pos.security.guidedAccess" = "Acesso guiado";
+
+/* Badge shown while a Guided Access session is running. */
+"pos.security.guidedAccess.active" = "Ativo";
+
+/* Explains what Guided Access does. */
+"pos.security.guidedAccess.detail" = "Evite que os usuários saiam do POS ou mudem para outros aplicativos.";
+
+/* Inactivity lock option. %1$d is a number of minutes greater than one. */
+"pos.security.inactivity.minutes" = "%1$d minutos";
+
+/* Inactivity lock option that never locks POS after inactivity. */
+"pos.security.inactivity.never" = "Nunca";
+
+/* Inactivity lock option of one minute. */
+"pos.security.inactivity.oneMinute" = "1 minuto";
+
+/* Link to more information about POS roles. */
+"pos.security.learnMoreAboutRoles" = "Saiba mais sobre funções";
+
+/* Label of the menu that selects how long POS can be inactive before it locks. */
+"pos.security.lockAfterInactivity" = "Bloquear POS após";
+
+/* Switch that locks POS when a new order starts after a completed sale. */
+"pos.security.lockAfterSale" = "Bloquear POS após cada venda";
+
+/* Switch that locks POS when the app goes to the background. */
+"pos.security.lockInBackground" = "Bloquear POS quando o aplicativo estiver em segundo plano";
+
+/* Title of the Security card with automatic lock settings. */
+"pos.security.lockSettings" = "Bloquear configurações";
+
+/* Switch that locks POS whenever it opens. */
+"pos.security.lockWhenPOSOpens" = "Exigir PIN para iniciar o POS";
+
+/* PIN confirmation mismatch. */
+"pos.security.pinMismatchRetry" = "Os PINs não coincidem. Tente novamente.";
+
+/* Title of the Security card with the PIN protection switch and PINs. */
+"pos.security.pinProtection" = "Proteção por PIN";
+
+/* Security settings subtitle. */
+"pos.security.pinsAndLockSubtitle" = "Gerenciar PINs e bloquear configurações";
+
+/* Button to retry loading PIN settings. */
+"pos.security.retry" = "Tentar novamente";
+
+/* PIN label. %1$@ is the Admin or Cashier role. */
+"pos.security.rolePIN" = "PIN de %1$@";
+
+/* Accessibility label of the menu with PIN actions. %1$@ is the Cashier role. */
+"pos.security.rolePINActions" = "Ações de PIN de %1$@";
+
+/* Set PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.setRolePIN" = "Configurar PIN de %1$@";
+
+/* Accessibility label of the button that sets up Guided Access. */
+"pos.security.setUpGuidedAccess" = "Configurar acesso guiado";
+
+/* Label of the Guided Access setup button in POS Security. */
+"pos.security.setUpGuidedAccess.button" = "Configurar";
+
+/* Button to create a PIN. */
+"pos.security.setUpPIN" = "Configurar";
+
+/* POS Security settings title. */
+"pos.security.title" = "Segurança";
+
+/* Error shown when PIN settings cannot be read or saved. */
+"pos.security.updatePINsError" = "Não foi possível atualizar PINs. Tente novamente.";
+
 /* Action text in the simple products information modal in POS */
 "pos.simpleProductsModal.action" = "Criar um pedido no gerenciamento da loja";
 
@@ -14330,6 +14714,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text shown when catalog size cannot be determined. */
 "posSettingsLocalCatalogViewModel.catalogSizeUnavailable" = "Tamanho do catálogo indisponível";
+
+/* Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data. */
+"posSettingsLocalCatalogViewModel.cellularSync.approvalReason" = "Alterar o uso de dados móveis requer aprovação";
 
 /* Text shown when no update has been performed yet. */
 "posSettingsLocalCatalogViewModel.neverSynced" = "Não atualizado";
@@ -14838,6 +15225,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Products tab — plural form of Product */
 "productsTab.tabTitle" = "Produtos";
 
+/* Title of the error notice shown on the products list when the product for a scanned barcode cannot be loaded. */
+"productsViewController.scanProducts.errorNoticeTitle" = "Não foi possível carregar o produto.";
+
 /* Button to submit selected products to the order, when some product has been selected. */
 "productselectorview.doneButtonTitle.addProductsText" = "Adicionar produtos";
 
@@ -15158,6 +15548,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Label above the payment date on a printed receipt. */
 "receipt.datePaid" = "Data do pagamento";
+
+/* Line description on the receipt for a fee or custom amount whose name is missing or blank. Only shown when non-zero. */
+"receipt.defaultFeeLineDescription" = "Valor personalizado";
 
 /* A purchased line item on a printed receipt. %1$@ is the item title, %2$@ is the quantity. */
 "receipt.itemTitleAndQuantity" = "%2$@ x %1$@";
@@ -16068,6 +16461,9 @@ which should be translated separately and considered part of this sentence. */
 /* A description of the contactless limit, shown on the About Tap to Pay screen. This string is for the UK specifically. %1$@ will be replaced with the limit amount in £ formatted correctly for the locale. */
 "tapToPay.aboutTapToPay.contactlessLimit.gb" = "No Reino Unido, você pode aceitar pagamentos com cartão usando o Tap to Pay em transações de até %1$@. No caso de pagamentos de mais de %1$@, alguns cartões permitem que os clientes insiram o PIN diretamente no telefone, mas outros exigem um leitor de cartão para concluir a transação.";
 
+/* A description of the contactless limit, shown on the About Tap to Pay screen for countries other than the UK. %1$@ will be replaced with the limit amount in the store currency, formatted correctly for the locale. */
+"tapToPay.aboutTapToPay.contactlessLimit.pin" = "Para pagamentos com cartão superiores a %1$@, os clientes podem precisar inserir o PIN no iPhone. Se não for possível concluir o pagamento com cartão usando um PIN, peça outro cartão ou para usar outra forma de pagamento.";
+
 /* A suggestion to buy a hardware card reader to handle transactions above the contactless limit, shown on the About Tap to Pay screen */
 "tapToPay.aboutTapToPay.overLimitSuggestion" = "Para aceitar todos os pagamentos acima deste limite, considere comprar um leitor de cartão.";
 
@@ -16130,6 +16526,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the 'How to accept contactless card' Tap to Pay merchant education */
 "tapToPay.education.step.contactlessCard.title" = "Como aceitar cartões de pagamento por aproximação com o Tap to Pay no iPhone.";
+
+/* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
+"tapToPay.education.step.fallbackMethod.descriptionWithCardReader" = "Não é possível concluir transações por aproximação usando o PIN com alguns cartões, o que leva à falha de pagamento.\n\nPergunte ao cliente se ele tem outro cartão ou carteira digital e selecione Tentar receber novamente para continuar a transação usando o Tap to Pay no iPhone.\n\nCaso contrário, selecione Tentar outro método de pagamento e escolha outra opção aceita, como dinheiro, link de pagamento, leitor de cartão ou QR code.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "Como aceitar outro método de pagamento.";

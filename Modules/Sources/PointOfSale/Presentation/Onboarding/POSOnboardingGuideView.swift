@@ -6,7 +6,8 @@ import WooFoundation
 struct POSOnboardingGuideView: View {
     @Environment(\.posMetrics) private var metrics
     @State var currentPage = 0
-    @State private var videoURL: URL?
+    @State private var isShowingVideo = false
+    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo.asURL())
 
     let model: POSOnboardingGuideModel
     let onExit: () -> Void
@@ -38,12 +39,18 @@ struct POSOnboardingGuideView: View {
         .environment(\.posLayoutScale, .compact)
         .background(Color.posSurfaceBright.ignoresSafeArea())
         .interactiveDismissDisabled()
-        .safariSheet(url: $videoURL)
+        .posFullScreenCover(isPresented: $isShowingVideo) {
+            POSOnboardingVideoView(player: videoPlayer)
+        }
         .onAppear {
             model.stepViewed(currentStep)
         }
         .onChange(of: currentPage) {
             model.stepViewed(currentStep)
+            // From step 2, so merchants who leave on step 1 never load YouTube, and it's ready by the last step.
+            if currentPage > 0 {
+                videoPlayer.preload()
+            }
         }
     }
 
@@ -53,7 +60,7 @@ struct POSOnboardingGuideView: View {
 
     private func learnMore() {
         model.videoTapped(on: currentStep)
-        videoURL = POSConstants.URLs.pointOfSaleOnboardingVideo.asURL()
+        isShowingVideo = true
     }
 
     private var buttonConfiguration: PointOfSaleFlowButtonConfiguration {
@@ -131,8 +138,13 @@ private struct POSOnboardingGuideLearnMoreButton: View {
             }
             .font(.posBodyLargeRegular())
             .foregroundStyle(Color.posPrimary)
+            // The link is a single line of text, so this grows its tap area to about 44 points tall.
+            .padding(metrics.padding.medium)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Keeps the link where it was: only the tap area grows.
+        .padding(-metrics.padding.medium)
         .accessibilityLabel(Localization.accessibilityLabel)
     }
 
@@ -174,6 +186,8 @@ private func onboardingGuidePreview(page: Int) -> some View {
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
                            onExit: {})
+        // POS provides this at its root; Learn more's full screen cover needs it.
+        .environmentObject(POSFullScreenCoverManager())
         .posPreviewSmallestPhone()
 }
 

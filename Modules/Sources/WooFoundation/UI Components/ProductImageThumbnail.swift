@@ -20,7 +20,7 @@ public struct ProductImageThumbnail<Placeholder: View>: View {
             width: sideSize,
             height: sideSize
         )
-        // Downsampling never decodes the full-size image, which keeps peak memory low in long lists.
+        // Decodes at thumbnail size when loading from data, which keeps peak memory low in long lists.
         if downsamplesImageData {
             return DownsamplingImageProcessor(size: pixelSize)
         }

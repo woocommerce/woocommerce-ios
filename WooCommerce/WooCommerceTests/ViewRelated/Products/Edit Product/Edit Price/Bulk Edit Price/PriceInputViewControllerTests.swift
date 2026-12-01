@@ -73,8 +73,9 @@ final class PriceInputViewControllerTests: XCTestCase {
     @MainActor
     private func makeListViewModel(selecting product: Product) -> ProductListViewModel {
         let storage = MockStorageManager()
+        let storedProduct = product.copy(siteID: sampleSiteID)
         storage.performAndSave({ storage in
-            storage.insertNewObject(ofType: StorageProduct.self).update(with: product.copy(siteID: self.sampleSiteID))
+            storage.insertNewObject(ofType: StorageProduct.self).update(with: storedProduct)
         }, completion: nil, on: .main)
         let listViewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager, storageManager: storage)
         listViewModel.selectProduct(product)

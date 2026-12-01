@@ -32,14 +32,24 @@ final class POSExitFlow {
     }
 
     func request(session: POSAccessSession) {
-        guard !session.isLocked else { return }
+        guard let request = makeRequest(session: session) else { return }
+        stage = .confirming(request)
+    }
+
+    func requestWithoutConfirmation(session: POSAccessSession, reason: String, onExit: @escaping () -> Void) {
+        guard let request = makeRequest(session: session) else { return }
+        authorize(request, session: session, reason: reason, onExit: onExit)
+    }
+
+    private func makeRequest(session: POSAccessSession) -> Confirmation? {
+        guard !session.isLocked else { return nil }
         switch stage {
         case .idle: break
         case .authorizing where approvalHandler.request == nil: break
-        case .confirming, .dismissing, .authorizing, .exited: return
+        case .confirming, .dismissing, .authorizing, .exited: return nil
         }
         approvalHandler.configure(session: session)
-        stage = .confirming(Confirmation(sessionID: ObjectIdentifier(session), scope: session.accessScope))
+        return Confirmation(sessionID: ObjectIdentifier(session), scope: session.accessScope)
     }
 
     func confirm(_ request: Confirmation) {
@@ -57,11 +67,15 @@ final class POSExitFlow {
                                reason: String,
                                onExit: @escaping () -> Void) {
         guard case .dismissing(let pending) = stage, pending == request else { return }
+        // Wait for the shared dialog's removal before presenting approval in the same modal host.
+        authorize(request, session: session, reason: reason, onExit: onExit)
+    }
+
+    private func authorize(_ request: Confirmation, session: POSAccessSession, reason: String, onExit: @escaping () -> Void) {
         guard request.belongs(to: session) else {
             cancel()
             return
         }
-        // Wait for the shared dialog's removal before presenting approval in the same modal host.
         stage = .authorizing(request)
         approvalHandler.gate(.exitPOS, reason: reason) { _ in
             guard case .authorizing(let pending) = self.stage,

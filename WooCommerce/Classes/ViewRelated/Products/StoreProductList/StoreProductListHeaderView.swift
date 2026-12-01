@@ -86,6 +86,10 @@ struct StoreProductListRail: View {
             .storeSheet(isPresented: isShowingSortSheet) {
                 sortOptions
             }
+            // An accessibility size drops the popover's chip, so a stale state could reopen it later.
+            .onChange(of: dynamicTypeSize) {
+                sortPresentation = nil
+            }
     }
 
     // `ViewThatFits` builds every candidate, so only the side-by-side Sort chip anchors the popover.

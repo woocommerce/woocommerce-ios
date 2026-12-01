@@ -1180,6 +1180,10 @@ private extension ProductsViewController {
         if !isEmpty {
             isShowingLoadingRows = false
         }
+        // The empty state's Add product popover anchors to the add button, which select mode removes.
+        if isEmpty, isSelectingProducts {
+            finishBulkEditing()
+        }
         showOrHideToolbar()
         updateEmptyState()
         if reloadsRows {

@@ -204,6 +204,47 @@ struct ProductsViewControllerTests {
         #expect(bulkSelectItem.isHidden)
     }
 
+    @Test(arguments: [false, true])
+    func test_select_mode_when_list_becomes_empty_then_ends_and_restores_add_button(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        try await insert(makeProducts(["Shirt"], firstID: 1), into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+        let startBulkEditing = try #require(bulkSelectItem.action)
+        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+        let hasAddButton = {
+            controller.navigationItem.rightBarButtonItems?.contains { $0.action == NSSelectorFromString("addProduct:") } == true
+        }
+        #expect(table.isEditing)
+        #expect(!hasAddButton())
+
+        // When: the last product goes away while selecting
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            storage.performAndSave({ storage in
+                if let product = storage.loadProduct(siteID: 123, productID: 1) {
+                    storage.deleteObject(product)
+                }
+            }, completion: { continuation.resume(with: $0) }, on: .main)
+        }
+
+        // Then: the empty state's Add product action needs the add button back as its popover anchor
+        #expect(!table.isEditing)
+        #expect(hasAddButton())
+    }
+
     @Test
     func test_sync_when_products_arrive_during_initial_load_then_replaces_placeholders_before_selection() async throws {
         // Given

@@ -191,30 +191,16 @@ private extension ProductFormTableViewDataSource {
         }
 
         defer {
-            cell.accessibilityLabel = NSLocalizedString(
-                "List of images of the product",
-                comment: "VoiceOver accessibility hint, informing the user about the image section header of a product in product detail screen."
-            )
+            cell.accessibilityLabel = Localization.imagesAccessibilityLabel
         }
 
-        guard isEditable else {
-            cell.configure(with: productImageStatuses,
-                           config: .images,
-                           productUIImageLoader: productUIImageLoader)
-            return
-        }
-        if !productImageStatuses.isEmpty {
-            if allowsMultipleImages {
-                cell.configure(with: productImageStatuses,
-                               config: .addImages,
-                               productUIImageLoader: productUIImageLoader)
-            } else {
-                cell.configure(with: productImageStatuses, config: .images, productUIImageLoader: productUIImageLoader)
-            }
-        }
-        else {
-            cell.configure(with: productImageStatuses, config: .extendedAddImages(isVariation: isVariation), productUIImageLoader: productUIImageLoader)
-        }
+        let config = ProductImagesCellConfig(statuses: productImageStatuses,
+                                             isEditable: isEditable,
+                                             allowsMultiple: allowsMultipleImages,
+                                             isVariation: isVariation)
+        cell.configure(with: productImageStatuses, config: config, productUIImageLoader: productUIImageLoader)
+        guard isEditable else { return }
+
         cell.onImageSelected = { [weak self] _, _ in
             self?.onAddImage?()
         }
@@ -242,21 +228,16 @@ private extension ProductFormTableViewDataSource {
         cell.accessoryType = .none
         cell.accessibilityIdentifier = "product-title"
 
-        let placeholder = NSLocalizedString("Title", comment: "Placeholder in the Product Title row on Product form screen.")
-
         let cellViewModel = LabeledTextViewTableViewCell.ViewModel(text: name,
                                                                    productStatus: productStatus,
-                                                                   placeholder: placeholder,
+                                                                   placeholder: Localization.namePlaceholder,
                                                                    textViewMinimumHeight: 10.0,
                                                                    shouldDismissOnReturn: true,
                                                                    isScrollEnabled: false,
                                                                    onNameChange: { [weak self] newName in self?.onNameChange?(newName) },
                                                                    style: .headline)
         cell.configure(with: cellViewModel)
-        cell.accessibilityLabel = NSLocalizedString(
-            "Title of the product",
-            comment: "VoiceOver accessibility hint, informing the user about the title of a product in product detail screen."
-        )
+        cell.accessibilityLabel = Localization.nameAccessibilityLabel
     }
 
     func configureReadonlyName(cell: UITableViewCell, name: String) {
@@ -276,17 +257,14 @@ private extension ProductFormTableViewDataSource {
             guard let cell = cell as? ImageAndTitleAndTextTableViewCell else {
                 fatalError()
             }
-            let title = NSLocalizedString("Description",
-                                          comment: "Title in the Product description row on Product form screen when the description is non-empty.")
-            let viewModel = ImageAndTitleAndTextTableViewCell.ViewModel(title: title, text: description, isActionable: isEditable)
+            let viewModel = ImageAndTitleAndTextTableViewCell.ViewModel(title: Localization.descriptionTitle, text: description, isActionable: isEditable)
             cell.updateUI(viewModel: viewModel)
             cell.accessibilityHint = Localization.Accessibility.descriptionHint
         } else {
             guard let cell = cell as? BasicTableViewCell else {
                 fatalError()
             }
-            let placeholder = NSLocalizedString("Describe your product", comment: "Placeholder in the Product description row on Product form screen.")
-            cell.textLabel?.text = placeholder
+            cell.textLabel?.text = Localization.descriptionPlaceholder
             cell.textLabel?.applyBodyStyle()
             cell.textLabel?.textColor = .textSubtle
             cell.accessibilityIdentifier = "product-description"
@@ -303,12 +281,8 @@ private extension ProductFormTableViewDataSource {
         guard let cell = cell as? ButtonTableViewCell else {
             fatalError()
         }
-        let title = NSLocalizedString(
-            "Write with AI",
-            comment: "Product description AI row on Product form screen when the feature is available."
-        )
         cell.configure(style: .subtle,
-                       title: title,
+                       title: Localization.writeWithAI,
                        image: .sparklesImage,
                        accessibilityIdentifier: "product-description-ai",
                        topSpacing: 6,
@@ -345,7 +319,7 @@ private extension ProductFormTableViewDataSource {
                                                             .foregroundColor: linkColor,
                                                             .underlineStyle: NSUnderlineStyle.single.rawValue,
                                                             .underlineColor: UIColor.clear,
-                                                            .link: Constants.legalURL])
+                                                            .link: Self.legalURL])
             attributedString.replaceFirstOccurrence(of: linkContent, with: legalLink)
             return attributedString
         }()
@@ -367,26 +341,16 @@ private extension ProductFormTableViewDataSource {
         guard let cell = cell as? LeftImageTableViewCell else {
             fatalError("Unexpected table view cell for the promote with Blaze cell")
         }
-        let title = NSLocalizedString(
-            "productFormTableViewDataSource.promoteWithBlazeButton",
-            value: "Promote with Blaze",
-            comment: "Label for button on product form to open Blaze flow"
-        )
-
         cell.configure(
-            image: .blaze.resize(to: Constants.blazeButtonIconSize),
-            text: title,
+            image: .blaze.resize(to: Self.blazeButtonIconSize),
+            text: Localization.promoteWithBlaze,
             textColor: .accent
         )
         cell.hideSeparator()
 
         // Configure accessibility for VoiceOver
         cell.accessibilityTraits = .button
-        cell.accessibilityHint = NSLocalizedString(
-            "productFormTableViewDataSource.promoteWithBlazeAccessibilityHint",
-            value: "Opens Blaze campaign creation flow for this product",
-            comment: "VoiceOver accessibility hint for the Promote with Blaze button"
-        )
+        cell.accessibilityHint = Localization.promoteWithBlazeAccessibilityHint
     }
 
     func configureSeparator(cell: UITableViewCell) {
@@ -527,13 +491,38 @@ private extension ProductFormTableViewDataSource {
 
 private extension ProductFormTableViewDataSource {
     enum Constants {
-        static let legalURL = URL(string: "https://automattic.com/ai-guidelines/")!
         static let learnMoreTextHeight: CGFloat = 16
         static let learnMoreTextInsets: UIEdgeInsets = .init(top: 4, left: 0, bottom: 4, right: 0)
         static let settingsHeaderHeight = CGFloat(16)
-        static let blazeButtonIconSize = CGSize(width: 20, height: 20)
     }
+}
+
+extension ProductFormTableViewDataSource {
+    static let blazeButtonIconSize = CGSize(width: 20, height: 20)
+    static let legalURL = URL(string: "https://automattic.com/ai-guidelines/")!
+
     enum Localization {
+        static let imagesAccessibilityLabel = NSLocalizedString(
+            "List of images of the product",
+            comment: "VoiceOver accessibility hint, informing the user about the image section header of a product in product detail screen."
+        )
+        static let namePlaceholder = NSLocalizedString("Title", comment: "Placeholder in the Product Title row on Product form screen.")
+        static let nameAccessibilityLabel = NSLocalizedString(
+            "Title of the product",
+            comment: "VoiceOver accessibility hint, informing the user about the title of a product in product detail screen."
+        )
+        static let descriptionTitle = NSLocalizedString(
+            "Description",
+            comment: "Title in the Product description row on Product form screen when the description is non-empty."
+        )
+        static let descriptionPlaceholder = NSLocalizedString(
+            "Describe your product",
+            comment: "Placeholder in the Product description row on Product form screen."
+        )
+        static let writeWithAI = NSLocalizedString(
+            "Write with AI",
+            comment: "Product description AI row on Product form screen when the feature is available."
+        )
         static let legalText = NSLocalizedString(
             "Powered by AI. %1$@.",
             comment: "Label to indicate AI-generated content in the product detail screen. " +
@@ -542,6 +531,20 @@ private extension ProductFormTableViewDataSource {
         static let learnMore = NSLocalizedString(
             "Learn more",
             comment: "Title for the link to open the legal URL for AI-generated content in the product detail screen"
+        )
+        static let promoteWithBlaze = NSLocalizedString(
+            "productFormTableViewDataSource.promoteWithBlazeButton",
+            value: "Promote with Blaze",
+            comment: "Label for button on product form to open Blaze flow"
+        )
+        static let promoteWithBlazeAccessibilityHint = NSLocalizedString(
+            "productFormTableViewDataSource.promoteWithBlazeAccessibilityHint",
+            value: "Opens Blaze campaign creation flow for this product",
+            comment: "VoiceOver accessibility hint for the Promote with Blaze button"
+        )
+        static let addMoreDetails = NSLocalizedString(
+            "Add more details",
+            comment: "Title of the button at the bottom of the product form to add more product details."
         )
         static let wpComStoreNotPublicTitle = NSLocalizedString(
             "productFormTableViewDataSource.wpComStoreNotPublicTitle",

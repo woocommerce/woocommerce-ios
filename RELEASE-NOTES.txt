@@ -3,6 +3,11 @@
 
 26.3
 -----
+- [*] Notifications: After signing in with store credentials, order notifications from other stores are no longer synced or opened in the selected store, and they're removed from Notification Center. Requires WooCommerce 11.4 or later. [https://github.com/woocommerce/woocommerce-ios/pull/18434]
+- [*] Product images that a store serves over http:// now show in Products and order details instead of a placeholder. [https://github.com/woocommerce/woocommerce-ios/pull/18478]
+- [*] Login: When a store gives an unexpected response to site credentials, like a two-factor code page, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18492]
+- [*] Products and orders that fail to load, or products that were deleted, no longer keep a "Loading" title. [https://github.com/woocommerce/woocommerce-ios/pull/18499]
+- [*] More menu: View Store has a Share button to share your store's address. [https://github.com/woocommerce/woocommerce-ios/pull/18504]
 
 
 26.2

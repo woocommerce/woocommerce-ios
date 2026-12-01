@@ -3,6 +3,7 @@ import Combine
 import XCTest
 import Networking
 import Storage
+import Synchronization
 import TestKit
 import WordPressAuthenticator
 @testable import WooCommerce
@@ -156,6 +157,67 @@ final class StoresManagerTests: XCTestCase {
 
         // Then
         XCTAssertTrue(try XCTUnwrap(session.defaultSite).isWordPressComStore)
+    }
+
+    func test_push_session_flag_is_true_for_restored_site_credentials() {
+        // Given
+        let sessionManager = MockSessionManager()
+        sessionManager.defaultCredentials = SessionSettings.applicationPasswordCredentials
+
+        // When
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+
+        // Then
+        XCTAssertTrue(manager.isAuthenticated)
+        XCTAssertTrue(PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom)
+    }
+
+    func test_push_session_flag_is_false_for_restored_wpcom_session_and_clears_stale_flag() {
+        // Given
+        pushNotificationDefaults.set(true, forKey: PushNotificationSharedConstants.UserDefaultsKeys.isAuthenticatedWithoutWPCom)
+        let sessionManager = MockSessionManager()
+        sessionManager.defaultCredentials = SessionSettings.wpcomCredentials
+
+        // When
+        _ = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+
+        // Then
+        XCTAssertFalse(PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom)
+    }
+
+    func test_authenticate_updates_push_session_flag_from_credentials() {
+        // Given
+        let sessionManager = MockSessionManager()
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+        let state = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+
+        // Then
+        XCTAssertTrue(state.isAuthenticatedWithoutWPCom)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
+
+        // Then
+        XCTAssertFalse(state.isAuthenticatedWithoutWPCom)
+    }
+
+    func test_deauthenticate_clears_push_session_flag_and_saved_blog_id() {
+        // Given
+        let sessionManager = MockSessionManager()
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+        let state = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+        state.isAuthenticatedWithoutWPCom = true
+        state.siteCredentialsBlogID = 123
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertFalse(state.isAuthenticatedWithoutWPCom)
+        XCTAssertNil(state.siteCredentialsBlogID)
     }
 
     func test_authenticated_state_relaunch_passes_restored_custom_endpoints_to_network_factory() throws {
@@ -1304,18 +1366,48 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(pushNotificationDefaults.string(forKey: PushNotificationSharedConstants.UserDefaultsKeys.connectedSiteIDs), "123")
     }
 
+    @MainActor
+    func test_loadAndSynchronizeSite_when_cancelled_off_main_then_delivers_cancellation_on_the_same_thread() async throws {
+        // Given
+        let (manager, state, _) = makeSiteSynchronizationTestContext()
+        let cancellationThreadMarker = UUID().uuidString
+
+        // When
+        let deliveredOnCancellationThread: Bool = try await waitForCompletion { completion in
+            manager.dispatch(AccountAction.loadAndSynchronizeSite(siteID: 123, forcedUpdate: true, shouldSynchronize: true) { result in
+                let isCancellationThread = Thread.current.threadDictionary[cancellationThreadMarker] as? Bool == true
+                completion(result.failure is CancellationError && isCancellationThread)
+            })
+            guard let action = state.receivedActions.first as? AccountAction,
+                  case let .loadAndSynchronizeSite(_, _, _, onCompletion) = action else {
+                XCTFail("Expected loadAndSynchronizeSite action")
+                completion(false)
+                return
+            }
+            DispatchQueue.global().async {
+                let threadDictionary = Thread.current.threadDictionary
+                threadDictionary[cancellationThreadMarker] = true
+                defer { threadDictionary.removeObject(forKey: cancellationThreadMarker) }
+                onCompletion(.failure(CancellationError()))
+            }
+        }
+
+        // Then
+        XCTAssertTrue(deliveredOnCancellationThread)
+    }
+
     func test_synchronizeSites_when_authenticated_with_site_credentials_then_bypasses_wpcom_sync() {
         // Given
         let (manager, state, _) = makeSiteSynchronizationTestContext(credentials: SessionSettings.wporgCredentials)
-        var completionError: Error?
+        let completionError = Mutex<Error?>(nil)
 
         // When
         manager.dispatch(AccountAction.synchronizeSites { result in
-            completionError = result.failure
+            completionError.withLock { $0 = result.failure }
         })
 
         // Then
-        XCTAssertNotNil(completionError)
+        XCTAssertNotNil(completionError.withLock { $0 })
         XCTAssertTrue(state.receivedActions.isEmpty)
     }
 

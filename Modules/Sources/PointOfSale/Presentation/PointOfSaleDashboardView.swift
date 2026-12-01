@@ -209,13 +209,13 @@ struct PointOfSaleDashboardView: View {
             case .loading(let catalogSyncState):
                 PointOfSaleLoadingView(
                     catalogSyncState: catalogSyncState,
-                    onExit: { requestExit() }
+                    onExit: { requestExit(confirmingFirst: false) }
                 )
                     .transition(.opacity)
             case .ineligible(let reason):
                 POSIneligibleView(reason: reason, onRefresh: {
                     try await posModel.entryPointController.refreshEligibility(reason: reason)
-                }, onExit: { requestExit() })
+                }, onExit: { requestExit(confirmingFirst: false) })
                 .frame(maxWidth: .infinity)
             case .error(let error):
                 PointOfSaleItemListFullscreenErrorView(error: error, onAction: {
@@ -236,7 +236,7 @@ struct PointOfSaleDashboardView: View {
                         }
                     }
                 }, onExit: error.errorType == .initialCatalogSyncError ? { // TODO: WOOMOB-1692 remove specialisation of errors if possible
-                    requestExit()
+                    requestExit(confirmingFirst: false)
                 } : nil)
             case .content:
                 contentView
@@ -760,9 +760,14 @@ private extension PointOfSaleDashboardView {
         showOrders = true
     }
 
-    /// Every way out of POS needs confirmation and the exit capability, including startup errors.
-    func requestExit() {
-        exitFlow.request(session: session)
+    func requestExit(confirmingFirst: Bool = true) {
+        if confirmingFirst {
+            exitFlow.request(session: session)
+        } else {
+            exitFlow.requestWithoutConfirmation(session: session, reason: Localization.exitOverrideDescription) {
+                dismiss()
+            }
+        }
     }
 }
 

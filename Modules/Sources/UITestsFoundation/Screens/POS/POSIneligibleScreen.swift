@@ -54,7 +54,7 @@ public final class POSIneligibleScreen: ScreenObject {
         let closeButton = app.buttons["pos-exit-modal-close-button"]
         XCTAssertTrue(closeButton.waitForIsHittable(timeout: 5), "Exit POS confirmation close button should be tappable.")
         closeButton.tap()
-        XCTAssertTrue(closeButton.waitForNonExistence(timeout: 5), "Exit POS confirmation should close after Cancel.")
+        XCTAssertTrue(closeButton.waitForNonExistence(timeout: 5), "Exit POS confirmation should close after tapping Close.")
         XCTAssertTrue(dismissButton.waitForIsHittable(timeout: 5), "POS ineligible screen should remain visible after cancelling exit.")
         return self
     }

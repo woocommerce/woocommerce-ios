@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 import Yosemite
+import YosemiteTestHelpers
 
 @testable import WooCommerce
 
@@ -24,9 +25,8 @@ final class PriceInputViewControllerTests: XCTestCase {
     func test_view_controller_displays_notice_on_selected_regular_price_is_less_than_sale_price_validation_error() throws {
         // Given
         let noticePresenter = MockNoticePresenter()
-        let listViewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, dateOnSaleStart: Date(), dateOnSaleEnd: Date(), regularPrice: "100", salePrice: "42")
-        listViewModel.selectProduct(sampleProduct1)
+        let listViewModel = makeListViewModel(selecting: sampleProduct1)
 
         let viewModel = PriceInputViewModel(productListViewModel: listViewModel)
         let viewController = PriceInputViewController(viewModel: viewModel, noticePresenter: noticePresenter)
@@ -49,9 +49,8 @@ final class PriceInputViewControllerTests: XCTestCase {
     func test_view_controller_displays_notice_on_no_regular_price_validation_error() throws {
         // Given
         let noticePresenter = MockNoticePresenter()
-        let listViewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, dateOnSaleStart: Date(), dateOnSaleEnd: Date(), regularPrice: "100", salePrice: "42")
-        listViewModel.selectProduct(sampleProduct1)
+        let listViewModel = makeListViewModel(selecting: sampleProduct1)
 
         let viewModel = PriceInputViewModel(productListViewModel: listViewModel)
         let viewController = PriceInputViewController(viewModel: viewModel, noticePresenter: noticePresenter)
@@ -68,5 +67,17 @@ final class PriceInputViewControllerTests: XCTestCase {
         // Then
         let notice = try XCTUnwrap(noticePresenter.queuedNotices.first)
         XCTAssertEqual(notice.feedbackType, .error)
+    }
+
+    /// Selection is read back from storage, so the product is stored for the sample site.
+    @MainActor
+    private func makeListViewModel(selecting product: Product) -> ProductListViewModel {
+        let storage = MockStorageManager()
+        storage.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageProduct.self).update(with: product.copy(siteID: self.sampleSiteID))
+        }, completion: nil, on: .main)
+        let listViewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager, storageManager: storage)
+        listViewModel.selectProduct(product)
+        return listViewModel
     }
 }

@@ -158,6 +158,61 @@ final class ProductListViewModelTests: XCTestCase {
         XCTAssertEqual(sentProducts.map(\.statusKey), ["publish"])
     }
 
+    func test_updateSelectedProducts_when_product_left_the_filtered_list_then_sends_stored_values() throws {
+        // Given
+        let storage = MockStorageManager()
+        let storedProduct = Product.fake().copy(siteID: sampleSiteID, productID: 1, statusKey: "draft", regularPrice: "10")
+        insert([storedProduct], into: storage)
+        let publishedOnly = ResultsController<StorageProduct>(storageManager: storage,
+                                                              matching: NSPredicate(format: "siteID == %lld AND statusKey == %@", sampleSiteID, "publish"),
+                                                              sortOrder: .nameAscending)
+        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager, storageManager: storage, resultsController: publishedOnly)
+        viewModel.loadProducts()
+        viewModel.selectProduct(storedProduct.copy(statusKey: "publish"))
+        var sentProducts: [Product] = []
+        storesManager.whenReceivingAction(ofType: ProductAction.self) { action in
+            if case let .updateProducts(_, products, completion) = action {
+                sentProducts = products
+                completion(.success(products))
+            }
+        }
+
+        // When
+        _ = waitFor { promise in
+            viewModel.updateSelectedProducts(with: "12") { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertEqual(sentProducts.map(\.statusKey), ["draft"], "An edit that moves the product out of the filtered list must not be undone")
+        XCTAssertEqual(sentProducts.map(\.regularPrice), ["12"])
+    }
+
+    func test_updateSelectedProducts_when_selected_product_was_deleted_then_does_not_send_it() {
+        // Given
+        let viewModel = makeViewModel()
+        viewModel.selectProduct(Product.fake().copy(siteID: sampleSiteID, productID: 1))
+        var didSendUpdate = false
+        storesManager.whenReceivingAction(ofType: ProductAction.self) { action in
+            if case let .updateProducts(_, products, completion) = action {
+                didSendUpdate = true
+                completion(.success(products))
+            }
+        }
+
+        // When
+        let result = waitFor { promise in
+            viewModel.updateSelectedProducts(with: .published) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertFalse(didSendUpdate, "A deleted product's old copy would set a status on a trashed product")
+        XCTAssertTrue(result.isFailure)
+    }
+
     func test_bulk_edit_bool_is_set_correctly() {
         // Given
         let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
@@ -202,9 +257,9 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_variation_helpers_work_correctly() {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, productTypeKey: "simple")
         let sampleProduct2 = Product.fake().copy(productID: 2, productTypeKey: "variable")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2])
 
         // When
         viewModel.selectProduct(sampleProduct1)
@@ -226,7 +281,6 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_product_type_helpers_work_correctly() {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
 
         // products compatible with bulk price update
         let sampleProduct1 = Product.fake().copy(productID: 1, productTypeKey: "simple")
@@ -237,6 +291,7 @@ final class ProductListViewModelTests: XCTestCase {
         let sampleProduct4 = Product.fake().copy(productID: 4, productTypeKey: "variable")
         let sampleProduct5 = Product.fake().copy(productID: 5, productTypeKey: "grouped")
         let sampleProduct6 = Product.fake().copy(productID: 6, productTypeKey: "booking")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2, sampleProduct3, sampleProduct4, sampleProduct5, sampleProduct6])
 
         // When
         viewModel.selectProduct(sampleProduct1)
@@ -264,10 +319,10 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_common_status_works_correctly() {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, statusKey: "draft")
         let sampleProduct2 = Product.fake().copy(productID: 2, statusKey: "draft")
         let sampleProduct3 = Product.fake().copy(productID: 3, statusKey: "publish")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2, sampleProduct3])
         XCTAssertNil(viewModel.commonStatusForSelectedProducts)
 
         // When
@@ -286,10 +341,10 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_common_price_works_correctly() {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, regularPrice: "100")
         let sampleProduct2 = Product.fake().copy(productID: 2, regularPrice: "100")
         let sampleProduct3 = Product.fake().copy(productID: 3, regularPrice: "200")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2, sampleProduct3])
         XCTAssertEqual(viewModel.commonPriceForSelectedProducts, .none)
 
         // When
@@ -308,10 +363,10 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_updating_products_with_status_sets_correct_status() throws {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, statusKey: "draft")
         let sampleProduct2 = Product.fake().copy(productID: 2, statusKey: "draft")
         let sampleProduct3 = Product.fake().copy(productID: 3, statusKey: "publish")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2, sampleProduct3])
 
         storesManager.whenReceivingAction(ofType: ProductAction.self) { action in
             switch action {
@@ -339,10 +394,10 @@ final class ProductListViewModelTests: XCTestCase {
 
     func test_updating_products_with_price_sets_correct_price_and_filters_simple_products() throws {
         // Given
-        let viewModel = ProductListViewModel(siteID: sampleSiteID, stores: storesManager)
         let sampleProduct1 = Product.fake().copy(productID: 1, productTypeKey: "simple", regularPrice: "100")
         let sampleProduct2 = Product.fake().copy(productID: 2, productTypeKey: "affiliate", regularPrice: "200")
         let sampleProduct3 = Product.fake().copy(productID: 3, productTypeKey: "variable", regularPrice: "200")
+        let viewModel = makeViewModel(storing: [sampleProduct1, sampleProduct2, sampleProduct3])
 
         storesManager.whenReceivingAction(ofType: ProductAction.self) { action in
             switch action {
@@ -907,6 +962,7 @@ private extension ProductListViewModelTests {
                                              stores: storesManager,
                                              analytics: analytics,
                                              favoriteProductsUseCase: favoriteProductsUseCase,
+                                             storageManager: storage,
                                              resultsController: resultsController)
         recordProductsSettings()
         recordProductSyncs(of: viewModel)
@@ -914,6 +970,13 @@ private extension ProductListViewModelTests {
             viewModel.loadProducts()
         }
         return viewModel
+    }
+
+    /// Selection is read back from storage, so the products are stored for the sample site.
+    func makeViewModel(storing products: [Product]) -> ProductListViewModel {
+        let storage = MockStorageManager()
+        insert(products.map { $0.copy(siteID: sampleSiteID) }, into: storage)
+        return makeViewModel(storage: storage)
     }
 
     /// Counts each set argument as an active filter, like the filter screen.

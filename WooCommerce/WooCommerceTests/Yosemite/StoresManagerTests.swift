@@ -1525,9 +1525,82 @@ final class StoresManagerTests: XCTestCase {
         // Then
         XCTAssertEqual(sessionManager.cachedWooCommerceVersion, "11.1.0")
     }
+
+    // MARK: - Telemetry
+
+    func test_updateDefaultStore_when_site_credentials_and_telemetry_unavailable_then_sends_telemetry() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        let telemetryInfoCompletion = try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))
+
+        // When
+        telemetryInfoCompletion(false, nil)
+
+        // Then
+        XCTAssertEqual(manager.sentTelemetrySiteIDs, [siteID])
+    }
+
+    func test_updateDefaultStore_when_telemetry_send_fails_then_saves_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(NetworkError.timeout()))
+
+        // Then
+        XCTAssertEqual(manager.savedTelemetryTimeSiteIDs, [siteID])
+    }
+
+    func test_updateDefaultStore_when_telemetry_send_is_throttled_then_does_not_save_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(TelemetryError.requestThrottled))
+
+        // Then
+        XCTAssertTrue(manager.savedTelemetryTimeSiteIDs.isEmpty)
+    }
+
+    func test_updateDefaultStore_when_wpcom_credentials_and_telemetry_unavailable_then_does_not_send_telemetry() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.wpcomCredentials, siteID: siteID)
+        let telemetryInfoCompletion = try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))
+
+        // When
+        telemetryInfoCompletion(false, nil)
+
+        // Then
+        XCTAssertTrue(manager.sentTelemetrySiteIDs.isEmpty)
+    }
 }
 
 private extension StoresManagerTests {
+    func makeManagerAwaitingTelemetryInfo(credentials: Credentials, siteID: Int64) -> CapturingSiteSyncStoresManager {
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: credentials)
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.telemetryInfoCompletion(siteID: siteID) != nil
+        }
+        return manager
+    }
+
     func generationFailureUserInfo(for credentials: Credentials) -> [AnyHashable: Any] {
         [ApplicationPasswordGenerationUserInfoKey.siteAddress: credentials.siteAddress,
          ApplicationPasswordGenerationUserInfoKey.username: credentials.username]
@@ -1646,9 +1719,28 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
     private var orderStatusesCompletions: [Int64: (Result<[Yosemite.OrderStatus], Error>) -> Void] = [:]
     private var systemInformationCompletions: [Int64: (Result<SystemInformation, Error>) -> Void] = [:]
     private var paymentGatewaySyncSiteIDs: Set<Int64> = []
+    private var telemetryInfoCompletions: [Int64: (Bool, Date?) -> Void] = [:]
+    private(set) var sentTelemetrySiteIDs: Set<Int64> = []
+    private var telemetrySendCompletions: [Int64: (Result<Void, Error>) -> Void] = [:]
+    private(set) var savedTelemetryTimeSiteIDs: Set<Int64> = []
 
     override func dispatch(_ action: Action) {
         switch action {
+        case let action as AppSettingsAction:
+            if case let .getTelemetryInfo(siteID, onCompletion) = action {
+                telemetryInfoCompletions[siteID] = onCompletion
+            } else if case let .setTelemetryLastReportedTime(siteID, _) = action {
+                savedTelemetryTimeSiteIDs.insert(siteID)
+            }
+        case let action as TelemetryAction:
+            if case let .sendTelemetry(siteID, _, _, _, onCompletion) = action {
+                sentTelemetrySiteIDs.insert(siteID)
+                telemetrySendCompletions[siteID] = onCompletion
+            }
+        case let action as AccountAction:
+            if case let .synchronizeSitePlan(_, onCompletion) = action {
+                MainActor.assumeIsolated { onCompletion(.success(())) }
+            }
         case let action as SettingAction:
             switch action {
             case let .synchronizeGeneralSiteSettings(siteID, onCompletion):
@@ -1690,6 +1782,14 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
 
     func didStartNonEssentialSync(siteID: Int64) -> Bool {
         paymentGatewaySyncSiteIDs.contains(siteID)
+    }
+
+    func telemetryInfoCompletion(siteID: Int64) -> ((Bool, Date?) -> Void)? {
+        telemetryInfoCompletions[siteID]
+    }
+
+    func telemetrySendCompletion(siteID: Int64) -> ((Result<Void, Error>) -> Void)? {
+        telemetrySendCompletions[siteID]
     }
 }
 

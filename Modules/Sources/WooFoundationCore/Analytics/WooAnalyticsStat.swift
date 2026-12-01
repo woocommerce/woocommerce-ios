@@ -1128,6 +1128,7 @@ public enum WooAnalyticsStat: String {
     case hubMenuSwitchStoreTapped = "hub_menu_switch_store_tapped"
     case hubMenuOptionTapped = "hub_menu_option_tapped"
     case hubMenuSettingsTapped = "hub_menu_settings_tapped"
+    case viewStoreShareButtonTapped = "view_store_share_button_tapped"
 
     // MARK: Coupons
     case couponsLoaded = "coupons_loaded"

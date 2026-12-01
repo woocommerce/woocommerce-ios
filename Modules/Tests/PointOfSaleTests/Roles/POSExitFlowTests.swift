@@ -4,6 +4,118 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct POSExitFlowTests {
+    @Test func test_request_without_confirmation_when_authorized_then_exits_once() {
+        // Given
+        for session: POSAccessSession in [MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff), UnrestrictedPOSAccessSession()] {
+            let sut = POSExitFlow()
+            var exits = 0
+
+            // When
+            sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+            sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+
+            // Then
+            #expect(exits == 1)
+            #expect(sut.confirmation == nil)
+            #expect(sut.approvalHandler.request == nil)
+        }
+    }
+
+    @Test func test_request_without_confirmation_when_cashier_then_requires_approval() async {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        let sut = POSExitFlow()
+        var exits = 0
+
+        // When
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+        #expect(exits == 0)
+        #expect(sut.confirmation == nil)
+        #expect(sut.approvalHandler.request?.capability == .exitPOS)
+        _ = await sut.approvalHandler.submit(pin: "1234")
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+
+        // Then
+        #expect(exits == 1)
+        #expect(session.currentStaff == POSLocalRole.cashier.staff)
+        #expect(session.managerApprovalCapabilities == [.exitPOS])
+    }
+
+    @Test(arguments: [POSAuthError.invalidPIN, .unknown])
+    func test_request_without_confirmation_when_approval_fails_then_can_cancel_and_retry(error: POSAuthError) async {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff, managerApprovalResult: .failure(error))
+        let sut = POSExitFlow()
+        var exits = 0
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+
+        // When
+        #expect(await sut.approvalHandler.submit(pin: "9999") == false)
+        #expect(exits == 0)
+        sut.approvalHandler.cancel()
+        #expect(exits == 0)
+        session.managerApprovalResult = .success(())
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+        _ = await sut.approvalHandler.submit(pin: "1234")
+
+        // Then
+        #expect(exits == 1)
+        #expect(sut.confirmation == nil)
+        #expect(session.currentStaff == POSLocalRole.cashier.staff)
+    }
+
+    @Test(arguments: [true, false])
+    func test_request_without_confirmation_when_session_changes_during_approval_then_does_not_exit(locks: Bool) async {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        let sut = POSExitFlow()
+        var exits = 0
+        session.onManagerApproval = {
+            if locks { session.lock() } else { session.endSession() }
+        }
+
+        // When
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+        _ = await sut.approvalHandler.submit(pin: "1234")
+
+        // Then
+        #expect(exits == 0)
+        #expect(sut.confirmation == nil)
+        #expect(sut.approvalHandler.request == nil)
+    }
+
+    @Test func test_request_without_confirmation_when_locked_then_does_not_exit_or_request_approval() {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff, isLocked: true)
+        let sut = POSExitFlow()
+        var exits = 0
+
+        // When
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+
+        // Then
+        #expect(exits == 0)
+        #expect(sut.confirmation == nil)
+        #expect(sut.approvalHandler.request == nil)
+    }
+
+    @Test func test_request_without_confirmation_when_confirmation_is_pending_then_does_not_bypass_it() throws {
+        // Given
+        let session = UnrestrictedPOSAccessSession()
+        let sut = POSExitFlow()
+        var exits = 0
+        sut.request(session: session)
+        let request = try #require(sut.confirmation)
+
+        // When
+        sut.requestWithoutConfirmation(session: session, reason: "Exit") { exits += 1 }
+
+        // Then
+        #expect(exits == 0)
+        #expect(sut.confirmation == request)
+        #expect(sut.approvalHandler.request == nil)
+    }
+
     @Test func test_request_when_cancelled_then_never_requests_approval_or_exits() throws {
         // Given
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)

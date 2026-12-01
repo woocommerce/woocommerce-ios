@@ -31,6 +31,7 @@ Shared task definitions live in `.agents/agents/`. Read the relevant definition 
 | [Maestro lab-store setup](../.maestro/scripts/setup-jn-store.sh) | Prepares a Jurassic Ninja store and local configuration for the smoke suite | Setting up or replacing a disposable lab store | `.maestro/scripts/setup-jn-store.sh --site your-site.jurassic.ninja` | Woo Mobile | Repo. Authorized site and SSH access, WordPress.com test account, and local app credentials; see [provisioning](../.maestro/README.md#provisioning-a-lab-store) |
 | [UI navigation references](../.agents/references/screen-identifiers.md), [feature map](../.agents/references/feature-map.json), [2FA UI-test screen](../Modules/Sources/UITestsFoundation/Screens/Login/TwoFAScreen.swift), and [POS UI-test screen](../Modules/Sources/UITestsFoundation/Screens/POS/POSScreen.swift) | Maps screens and changed files to verification flows. The 2FA helper submits once and waits for My Store. The POS helper follows custom amount Amount, Details and Name steps and waits for final submission to be tappable | Planning simulator checks | Used by the verify skill | Woo Mobile | Repo. Follow [verification guidance](../.agents/rules/verification.md) for device setup |
 | [App Store screenshots](../.agents/skills/app-store-screenshots/SKILL.md) | Captures and reviews locally; uploads to a draft when requested | Capture, recapture or screenshot upload | `/app-store-screenshots` | Woo Mobile | Repo. Uses the existing screenshot UI tests and Fastlane lanes |
+| [Fake receipt printer](../Modules/Sources/Hardware/Printer/FakePrinterDiscoveryService.swift) | Replaces the Star printer with scripted discovery, connect and print outcomes, and logs each receipt's text | Trying POS receipt printing without a printer, simulator included | Launch with `-fake-receipt-printer several-printers` (scenarios: `no-printers`, `one-printer`, `several-printers`, `connect-fails`, `paper-empty`, `cover-open`, `offline`, `print-fails`) | Woo Mobile | Repo. DEBUG builds only; scripted failures happen once per launch |
 | [View snapshots](../.agents/skills/snapshot/SKILL.md) | Renders SwiftUI states for design comparison | Layout and styling iteration | `/snapshot <view-name>` | Woo Mobile | Repo. Compatible SnapshotTesting dependency and simulator; follow the skill for temporary fixtures and capture paths |
 
 ## MCP servers
@@ -44,7 +45,6 @@ Shared task definitions live in `.agents/agents/`. Read the relevant definition 
 
 | Name | What it does | When to use | Example | Owner | Availability |
 |---|---|---|---|---|---|
-| [AI Code Review](../.github/workflows/ai-code-review.yml) | Runs the shared AI PR review workflow | PR opened, reopened, ready for review, or a `@claude review` PR comment | Comment `@claude review` on a PR | Woo Mobile | CI |
 | [Claude Review Recommendation](../.github/workflows/claude-review-recommendation.yml) | Runs the shared reviewer recommendation workflow | PR opened or updated | Automatic | Woo Mobile | CI |
 | [Claude Build Analysis](../.buildkite/claude-analysis.yml) | Explains failed builds and comments on the PR | A Buildkite build fails | Automatic | Woo Mobile | CI |
 

@@ -132,6 +132,18 @@ final class ProductsViewController: UIViewController {
         return button
     }()
 
+    /// The navbar item that enters select mode.
+    private lazy var bulkSelectButton: UIBarButtonItem = {
+        let button = UIBarButtonItem(image: .multiSelectIcon,
+                                     style: .plain,
+                                     target: self,
+                                     action: #selector(startBulkEditing))
+        button.accessibilityTraits = .button
+        button.accessibilityLabel = Localization.bulkEditingNavBarButtonTitle
+        button.accessibilityHint = Localization.bulkEditingNavBarButtonHint
+        return button
+    }()
+
     /// Container of the top banner that shows that the Products feature is still work in progress.
     ///
     private lazy var topBannerContainerView = SwappableSubviewContainerView()
@@ -702,18 +714,7 @@ private extension ProductsViewController {
         }()
         rightBarButtonItems.append(searchItem)
 
-        let bulkEditItem: UIBarButtonItem = {
-            let button = UIBarButtonItem(image: .multiSelectIcon,
-                                         style: .plain,
-                                         target: self,
-                                         action: #selector(startBulkEditing))
-            button.accessibilityTraits = .button
-            button.accessibilityLabel = Localization.bulkEditingNavBarButtonTitle
-            button.accessibilityHint = Localization.bulkEditingNavBarButtonHint
-
-            return button
-        }()
-        rightBarButtonItems.append(bulkEditItem)
+        rightBarButtonItems.append(bulkSelectButton)
 
 
         navigationItem.rightBarButtonItems = rightBarButtonItems
@@ -1057,6 +1058,9 @@ private extension ProductsViewController {
     /// if there is 1 or more products, toolbar will be visible
     ///
     func showOrHideToolbar() {
+        // Nothing to select, and select mode drops the add button the empty state's iPad popover anchors to.
+        bulkSelectButton.isHidden = isEmpty
+
         guard !tableView.isEditing else {
             toolbar.isHidden = true
             updateLiquidGlassHeaderVisibility()

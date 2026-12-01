@@ -164,6 +164,46 @@ struct ProductsViewControllerTests {
         #expect(controller.tableView(table, shouldIndentWhileEditingRowAt: firstRow))
     }
 
+    @Test(arguments: [false, true])
+    func test_bulk_select_button_when_list_has_no_products_then_is_hidden(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+
+        // Then: an empty store has nothing to select, and select mode would drop the empty state's add anchor
+        #expect(bulkSelectItem.isHidden)
+
+        // When
+        try await insert(makeProducts(["Shirt"], firstID: 1), into: storage)
+
+        // Then
+        #expect(!bulkSelectItem.isHidden)
+
+        // When: the last product is deleted
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            storage.performAndSave({ storage in
+                if let product = storage.loadProduct(siteID: 123, productID: 1) {
+                    storage.deleteObject(product)
+                }
+            }, completion: { continuation.resume(with: $0) }, on: .main)
+        }
+
+        // Then
+        #expect(bulkSelectItem.isHidden)
+    }
+
     @Test
     func test_sync_when_products_arrive_during_initial_load_then_replaces_placeholders_before_selection() async throws {
         // Given

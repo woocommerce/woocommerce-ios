@@ -8,17 +8,22 @@ public struct ProductImageThumbnail<Placeholder: View>: View {
     private let productImageCornerRadius: CGFloat
     private let foregroundColor: Color
     private let cachesOriginalImage: Bool
+    private let downsamplesImageData: Bool
     private let placeholder: Placeholder
 
     /// Image processor to resize images in a background thread to avoid blocking the UI
     ///
-    private var imageProcessor: ImageProcessor {
+    var imageProcessor: ImageProcessor {
         let screenPixelScale = UIScreen.main.scale
         let sideSize = productImageSize * screenPixelScale * scale
         let pixelSize = CGSize(
             width: sideSize,
             height: sideSize
         )
+        // Downsampling never decodes the full-size image, which keeps peak memory low in long lists.
+        if downsamplesImageData {
+            return DownsamplingImageProcessor(size: pixelSize)
+        }
         return ResizingImageProcessor(
             referenceSize: pixelSize,
             mode: .aspectFill
@@ -31,6 +36,7 @@ public struct ProductImageThumbnail<Placeholder: View>: View {
                 productImageCornerRadius: CGFloat = 0,
                 foregroundColor: Color,
                 cachesOriginalImage: Bool = false,
+                downsamplesImageData: Bool = false,
                 @ViewBuilder placeholder: () -> Placeholder) {
         self.productImageURL = productImageURL
         self.productImageSize = productImageSize
@@ -38,6 +44,7 @@ public struct ProductImageThumbnail<Placeholder: View>: View {
         self.productImageCornerRadius = productImageCornerRadius
         self.foregroundColor = foregroundColor
         self.cachesOriginalImage = cachesOriginalImage
+        self.downsamplesImageData = downsamplesImageData
         self.placeholder = placeholder()
     }
 

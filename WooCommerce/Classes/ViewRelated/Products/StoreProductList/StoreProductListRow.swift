@@ -58,7 +58,8 @@ struct StoreProductListRow: View {
                               productImageSize: imageSize,
                               scale: 1,
                               productImageCornerRadius: StoreRadius.medium,
-                              foregroundColor: .storeOnSurfaceVariant) {
+                              foregroundColor: .storeOnSurfaceVariant,
+                              downsamplesImageData: true) {
             Image(uiImage: .productPlaceholderImage.withRenderingMode(.alwaysTemplate))
                 .foregroundStyle(.storeOnSurfaceVariant)
         }

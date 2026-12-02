@@ -1122,13 +1122,16 @@ extension POSPaymentModel {
     /// Prints the current order's receipt on the connected printer. The aggregate model supplies
     /// best-effort `storeInformation`; the printer assembles the receipt content from the order.
     func printReceipt(storeInformation: ReceiptStoreInformation) async throws {
-        await scanToPayDetectedPaymentTask?.value
-        guard let order = currentOrder else {
+        guard let tappedOrder = currentOrder else {
             throw POSPaymentError.noOrder
         }
         guard let receiptPrinter else {
             return
         }
+        await scanToPayDetectedPaymentTask?.value
+        // Takes the title recorded while waiting, but never an order the merchant started in the meantime.
+        let latestOrder = currentOrder ?? tappedOrder
+        let order = latestOrder.orderID == tappedOrder.orderID ? latestOrder : tappedOrder
         let cardDetails = cardPaymentDetails?.orderID == order.orderID ? cardPaymentDetails?.cardDetails : nil
         try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: cardDetails)
     }

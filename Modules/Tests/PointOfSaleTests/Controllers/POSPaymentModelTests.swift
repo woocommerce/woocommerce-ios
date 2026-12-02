@@ -1879,6 +1879,46 @@ struct POSPaymentModelTests {
         #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
     }
 
+    @Test("printReceipt keeps the tapped order when a new checkout starts during the Scan to Pay title write")
+    @MainActor
+    func test_printReceipt_when_new_checkout_starts_while_scan_to_pay_title_is_recorded_then_prints_tapped_order() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+
+        // When: Print is tapped while the title write is in flight, then the merchant starts a new cash checkout.
+        var printTask: Task<Void, Error>?
+        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+            printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
+            await Task.yield()
+            sut.reset()
+            orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "20.00", paymentMethodTitle: "")
+            try? await sut.collectCashPayment(changeDueAmount: nil)
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        try await printTask?.value
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+    }
+
     @Test("printReceipt does not reuse card details from a previous payment")
     @MainActor
     func test_printReceipt_when_cash_payment_follows_card_payment_then_prints_without_card_details() async throws {

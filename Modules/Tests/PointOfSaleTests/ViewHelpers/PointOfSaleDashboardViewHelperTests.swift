@@ -22,7 +22,7 @@ struct PointOfSaleDashboardViewHelperTests {
         (false, false, false, true, false, .none),
         (false, true, true, true, false, .acknowledge),
         (false, true, false, false, false, .none),
-        (false, true, false, true, true, .none),
+        (false, true, false, true, true, .deferred),
         (false, true, true, true, true, .acknowledge)
     ])
     func test_pin_reminder_when_ready_then_applies_access_and_presentation_policy(

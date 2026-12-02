@@ -2,7 +2,7 @@ import Foundation
 
 struct PointOfSaleDashboardViewHelper {
     enum PINSetupReminderAction {
-        case none, show, acknowledge
+        case none, deferred, show, acknowledge
     }
 
     static func pinSetupReminderAction(viewState: PointOfSaleDashboardView.ViewState, isLocked: Bool,
@@ -10,7 +10,8 @@ struct PointOfSaleDashboardViewHelper {
                                       isPresentationBlocked: Bool) -> PINSetupReminderAction {
         guard viewState == .content, !isLocked, isPending else { return .none }
         if hasAdminPIN { return .acknowledge }
-        return isSecurityVisible && !isPresentationBlocked ? .show : .none
+        guard isSecurityVisible else { return .none }
+        return isPresentationBlocked ? .deferred : .show
     }
 
     static func determineViewState(

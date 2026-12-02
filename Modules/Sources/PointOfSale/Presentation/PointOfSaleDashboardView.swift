@@ -18,7 +18,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
     @State private var settingsDestination: SettingsDestination?
-    @State private var showPINSetupReminder = false
+    @State private var pinSetupReminder = POSPINSetupReminderPresentation.idle
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -205,19 +205,24 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showPINSetupReminder) {
+        .posDialog(isPresented: $pinSetupReminder.isPresented) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderAction,
                                            accessibilityIdentifier: "pos-pin-recovery-reminder-okay", action: {
                 pinRecovery.acknowledgePINSetupReminder()
-                showPINSetupReminder = false
+                pinSetupReminder.isPresented = false
                 settingsDestination = .security
             }))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
                 trackElapsedTimeForInitialLoadingState()
+                refreshPINSetupReminder()
+            }
+        }
+        .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
+            if pinSetupReminder.shouldRetry(isCoverPresented: coverManager.isPresented, isModalPresented: modalManager.isPresented) {
                 refreshPINSetupReminder()
             }
         }
@@ -723,15 +728,14 @@ struct PointOfSaleDashboardView: View {
     }
 
     private func refreshPINSetupReminder() {
-        switch PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
             viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
             hasAdminPIN: session.isPINProtectionEnabled,
             isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
             isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
-        ) {
-        case .none: break
-        case .acknowledge: pinRecovery.acknowledgePINSetupReminder()
-        case .show: showPINSetupReminder = true
+        )
+        if pinSetupReminder.apply(action) == .acknowledge {
+            pinRecovery.acknowledgePINSetupReminder()
         }
     }
 }

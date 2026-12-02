@@ -3,15 +3,18 @@ import SwiftUI
 struct StoreNoticeBannerActionButton: View {
     private let title: String
     private let isProminent: Bool
+    private let isFullWidth: Bool
     private let tone: StoreNoticeBannerTone
     private let action: () -> Void
 
     init(_ title: String,
          isProminent: Bool,
+         isFullWidth: Bool = false,
          tone: StoreNoticeBannerTone,
          action: @escaping () -> Void) {
         self.title = title
         self.isProminent = isProminent
+        self.isFullWidth = isFullWidth
         self.tone = tone
         self.action = action
     }
@@ -20,6 +23,7 @@ struct StoreNoticeBannerActionButton: View {
         StoreButton(
             title,
             variant: isProminent ? filledVariant : outlinedVariant,
+            isFullWidth: isFullWidth,
             action: action
         )
     }

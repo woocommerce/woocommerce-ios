@@ -38,8 +38,10 @@ private extension ExtendedAddProductImageCollectionViewCell {
     }
 
     func configureLabel() {
-        title.applyEmptyStateTitleStyle()
+        title.applySecondaryBodyStyle()
         title.textAlignment = .center
+        title.numberOfLines = 0
+        title.lineBreakMode = .byWordWrapping
     }
 }
 

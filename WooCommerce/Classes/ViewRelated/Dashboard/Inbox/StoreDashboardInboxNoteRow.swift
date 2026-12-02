@@ -4,6 +4,7 @@ import SwiftUI
 struct StoreDashboardInboxNoteRow: View {
     let viewModel: InboxNoteRowViewModel
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var tappedAction: InboxNoteRowActionViewModel?
     @State private var isDismissButtonLoading = false
     @State private var surveyCompleted = false
@@ -37,55 +38,73 @@ struct StoreDashboardInboxNoteRow: View {
             Text(String(repeating: " ", count: 120))
                 .storeTextStyle(.bodyMedium)
         } else {
-            // AttributedText wraps UIKit and needs a UIFont; StoreDesignSystem does not provide a UIFont bridge yet.
-            AttributedText(viewModel.attributedContent.addingAttributes([.font: UIFont.subheadline]))
+            AttributedText(viewModel.attributedContent.addingAttributes([.font: contentFont]))
                 .attributedTextLinkColor(.storePrimary)
         }
     }
 
+    /// `AttributedText` wraps UIKit and needs a fixed `UIFont`, which doesn't follow Dynamic Type on its own.
+    /// Building it from the environment's `dynamicTypeSize` re-renders the content when the text size changes,
+    /// scaled relative to `.body` like `storeTextStyle(.bodyMedium)`.
+    private var contentFont: UIFont {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        return UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: StoreTextStyle.bodyMedium.size),
+                                                             compatibleWith: traits)
+    }
+
     private var actions: some View {
-        HStack(spacing: StoreSpacing.s5) {
-            ForEach(viewModel.actions) { action in
-                if viewModel.isSurvey {
-                    StoreButton(action.title, variant: .outlined, action: {
-                        surveyCompleted = true
-                        viewModel.markInboxNoteAsActioned(actionID: action.id)
-                    })
-                    .fixedSize(horizontal: true, vertical: true)
-                    .renderedIf(!surveyCompleted && !viewModel.isActioned)
-                } else if action.url != nil {
-                    Button(action.title) {
-                        tappedAction = action
-                        viewModel.markInboxNoteAsActioned(actionID: action.id)
-                    }
-                    .storeTextStyle(.bodyMedium)
-                    .foregroundStyle(.storeOnSecondaryContainer)
-                    .buttonStyle(.plain)
-                } else {
-                    Text(action.title)
-                        .storeTextStyle(.bodyMedium)
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: StoreSpacing.s5) {
+                actionItems
             }
 
-            Text(Localization.surveyCompleted)
-                .storeTextStyle(.bodyMedium)
-                .renderedIf(surveyCompleted || viewModel.isSurvey && viewModel.isActioned)
+            VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+                actionItems
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-            if isDismissButtonLoading {
-                ActivityIndicator(isAnimating: .constant(true), style: .medium)
-            } else {
-                Button(Localization.dismiss) {
-                    isDismissButtonLoading = true
-                    viewModel.dismissInboxNote { _ in
-                        isDismissButtonLoading = false
-                    }
+    @ViewBuilder private var actionItems: some View {
+        ForEach(viewModel.actions) { action in
+            if viewModel.isSurvey {
+                StoreButton(action.title, variant: .outlined, action: {
+                    surveyCompleted = true
+                    viewModel.markInboxNoteAsActioned(actionID: action.id)
+                })
+                .fixedSize(horizontal: true, vertical: true)
+                .renderedIf(!surveyCompleted && !viewModel.isActioned)
+            } else if action.url != nil {
+                Button(action.title) {
+                    tappedAction = action
+                    viewModel.markInboxNoteAsActioned(actionID: action.id)
                 }
                 .storeTextStyle(.bodyMedium)
-                .foregroundStyle(.storeOnSurfaceVariant)
+                .foregroundStyle(.storeOnSecondaryContainer)
                 .buttonStyle(.plain)
-                .renderedIf(!surveyCompleted || viewModel.isSurvey && !viewModel.isActioned)
+            } else {
+                Text(action.title)
+                    .storeTextStyle(.bodyMedium)
             }
-            Spacer(minLength: StoreSpacing.s0)
+        }
+
+        Text(Localization.surveyCompleted)
+            .storeTextStyle(.bodyMedium)
+            .renderedIf(surveyCompleted || viewModel.isSurvey && viewModel.isActioned)
+
+        if isDismissButtonLoading {
+            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+        } else {
+            Button(Localization.dismiss) {
+                isDismissButtonLoading = true
+                viewModel.dismissInboxNote { _ in
+                    isDismissButtonLoading = false
+                }
+            }
+            .storeTextStyle(.bodyMedium)
+            .foregroundStyle(.storeOnSurfaceVariant)
+            .buttonStyle(.plain)
+            .renderedIf(!surveyCompleted || viewModel.isSurvey && !viewModel.isActioned)
         }
     }
 

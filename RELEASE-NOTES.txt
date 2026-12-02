@@ -5,6 +5,7 @@
 -----
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
+- [*] Order details now shows additional checkout fields: address fields under the billing and shipping addresses, and contact and order fields in a new "Additional checkout information" section. [https://github.com/woocommerce/woocommerce-ios/pull/18523]
 
 
 26.3

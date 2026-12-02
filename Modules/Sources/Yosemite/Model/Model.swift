@@ -344,6 +344,7 @@ public typealias StorageInboxNote = Storage.InboxNote
 public typealias StorageInboxAction = Storage.InboxAction
 public typealias StorageNote = Storage.Note
 public typealias StorageOrder = Storage.Order
+public typealias StorageOrderAdditionalCheckoutField = Storage.OrderAdditionalCheckoutField
 public typealias StorageOrderFeeLine = Storage.OrderFeeLine
 public typealias StorageOrderFulfillment = Storage.OrderFulfillment
 public typealias StorageOrderItem = Storage.OrderItem

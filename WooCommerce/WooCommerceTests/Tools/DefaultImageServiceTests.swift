@@ -4,20 +4,17 @@ import XCTest
 @testable import WooCommerce
 @testable import Kingfisher
 
+@MainActor
 final class DefaultImageServiceTests: XCTestCase {
     private let testImage = UIImage.productPlaceholderImage
 
     private let url = URL(string: "https://woocommerce.com/fun")!
 
-    private var imageService: ImageService!
-
-    override func setUp() {
-        super.setUp()
-
+    private lazy var imageService: ImageService = {
         let mockCache = MockImageCache(name: "Testing")
         let mockDownloader = MockImageDownloader(imagesByKey: [url.absoluteString: testImage])
-        imageService = DefaultImageService(imageCache: mockCache, imageDownloader: mockDownloader)
-    }
+        return DefaultImageService(imageCache: mockCache, imageDownloader: mockDownloader)
+    }()
 
     func testDownloadingAndCachingAndRetrievingAnImageFromTheSameCache() {
         // Retrieves the image while the cache is empty.
@@ -158,7 +155,7 @@ final class DefaultImageServiceTests: XCTestCase {
         let waitForFirstRetrieval = expectation(description: "Wait for first image retrieval")
         let waitForSecondRetrieval = expectation(description: "Wait for second image retrieval")
 
-        let task = imageService.retrieveImage(
+        _ = imageService.retrieveImage(
             with: url,
             targetSize: nil,
             shouldCacheImage: true
@@ -187,7 +184,7 @@ final class DefaultImageServiceTests: XCTestCase {
         let waitForRetrieval = expectation(description: "Wait for image retrieval")
         let waitForCacheCheck = expectation(description: "Wait for cache check")
 
-        let task = imageService.retrieveImage(
+        _ = imageService.retrieveImage(
             with: url,
             targetSize: nil,
             shouldCacheImage: false
@@ -216,7 +213,7 @@ final class DefaultImageServiceTests: XCTestCase {
         // When
         let waitForRetrieval = expectation(description: "Wait for image retrieval")
 
-        let task = imageService.retrieveImage(
+        _ = imageService.retrieveImage(
             with: url,
             targetSize: targetSize,
             shouldCacheImage: true
@@ -253,7 +250,7 @@ final class DefaultImageServiceTests: XCTestCase {
         // When
         let waitForRetrieval = expectation(description: "Wait for image retrieval")
 
-        let task = imageService.retrieveImage(
+        _ = imageService.retrieveImage(
             with: encodedURL,
             targetSize: nil,
             shouldCacheImage: true

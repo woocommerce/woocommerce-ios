@@ -29,16 +29,11 @@ struct StoreOrderListRow: View {
                     }
 
                     VStack(alignment: .leading, spacing: StoreSpacing.s3) {
-                        HStack(spacing: StoreSpacing.s3) {
-                            orderNumber
-                                .lineLimit(1)
-                            customerName
-                                .lineLimit(2)
-                        }
+                        orderNumber
+                        customerName
                         total
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .storeTextStyle(.bodyLarge)
 

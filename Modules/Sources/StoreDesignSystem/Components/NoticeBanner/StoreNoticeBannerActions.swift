@@ -10,15 +10,30 @@ struct StoreNoticeBannerActions: View {
     var body: some View {
         if let actionTitle, let action {
             if let prominentActionTitle, let prominentAction {
-                HStack(spacing: StoreSpacing.s3) {
-                    StoreNoticeBannerActionButton(actionTitle,
-                                                  isProminent: false,
-                                                  tone: tone,
-                                                  action: action)
-                    StoreNoticeBannerActionButton(prominentActionTitle,
-                                                  isProminent: true,
-                                                  tone: tone,
-                                                  action: prominentAction)
+                // Stacks only when the single-line titles don't fit side by side, so no title breaks mid-word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: StoreSpacing.s3) {
+                        StoreNoticeBannerActionButton(actionTitle,
+                                                      isProminent: false,
+                                                      tone: tone,
+                                                      action: action)
+                        StoreNoticeBannerActionButton(prominentActionTitle,
+                                                      isProminent: true,
+                                                      tone: tone,
+                                                      action: prominentAction)
+                    }
+                    VStack(spacing: StoreSpacing.s3) {
+                        StoreNoticeBannerActionButton(prominentActionTitle,
+                                                      isProminent: true,
+                                                      isFullWidth: true,
+                                                      tone: tone,
+                                                      action: prominentAction)
+                        StoreNoticeBannerActionButton(actionTitle,
+                                                      isProminent: false,
+                                                      isFullWidth: true,
+                                                      tone: tone,
+                                                      action: action)
+                    }
                 }
             } else {
                 Button(actionTitle, action: action)

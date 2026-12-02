@@ -96,6 +96,7 @@ public typealias OrderFeeLine = Networking.OrderFeeLine
 public typealias OrderFulfillment = Networking.OrderFulfillment
 public typealias OrderFeeTaxStatus = Networking.OrderFeeTaxStatus
 public typealias OrderGiftCard = Networking.OrderGiftCard
+public typealias OrderAdditionalCheckoutField = Networking.OrderAdditionalCheckoutField
 public typealias OrderAttributionInfo = Networking.OrderAttributionInfo
 public typealias OrderNote = Networking.OrderNote
 public typealias OrderTaxLine = Networking.OrderTaxLine

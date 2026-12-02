@@ -43,10 +43,12 @@ final class OrdersRemoteTests: XCTestCase {
     func test_order_fields_parameter_values_do_not_contain_whitespace() throws {
         // When
         let fieldValues = OrdersRemote.ParameterValues.fieldValues
+        let singleOrderFieldValues = OrdersRemote.ParameterValues.singleOrderFieldValues
         let listFieldValues = OrdersRemote.ParameterValues.listFieldValues
 
         // Then
         XCTAssertFalse(fieldValues.contains(" "))
+        XCTAssertFalse(singleOrderFieldValues.contains(" "))
         XCTAssertFalse(listFieldValues.contains(" "))
     }
 
@@ -66,6 +68,16 @@ final class OrdersRemoteTests: XCTestCase {
         // Then
         XCTAssertFalse(listFieldValues.contains("meta_data"), "listFieldValues should not include 'meta_data'")
         XCTAssertEqual(fieldValues.filter { $0 != "meta_data" }, listFieldValues)
+    }
+
+    func test_single_order_fields_parameter_is_fieldValues_plus_additional_checkout_fields() throws {
+        // When
+        let fieldValues = OrdersRemote.ParameterValues.fieldValues.components(separatedBy: ",")
+        let singleOrderFieldValues = OrdersRemote.ParameterValues.singleOrderFieldValues.components(separatedBy: ",")
+
+        // Then
+        XCTAssertFalse(fieldValues.contains("additional_checkout_fields"))
+        XCTAssertEqual(fieldValues + ["additional_checkout_fields"], singleOrderFieldValues)
     }
 
     // MARK: - Load All Orders Tests
@@ -172,6 +184,21 @@ final class OrdersRemoteTests: XCTestCase {
         XCTAssertFalse(received.contains("meta_data"))
     }
 
+    @MainActor
+    func test_loadAllOrders_excludes_additional_checkout_fields_from_fields_parameter() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+
+        // When
+        _ = try await remote.loadAllOrders(for: sampleSiteID)
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertFalse(fields.contains("additional_checkout_fields"))
+    }
+
     // MARK: - Load Orders by IDs Tests
 
     func test_loadBookingOrders_by_ids_when_request_succeeds_returns_parsed_orders() async throws {
@@ -222,6 +249,22 @@ final class OrdersRemoteTests: XCTestCase {
         let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
         XCTAssertTrue(fields.contains("meta_data"), "Bookings consume `_payment_status`, so `meta_data` must stay in the response")
         XCTAssertEqual(request.parameters["include_meta"] as? String, "_payment_status")
+    }
+
+    @MainActor
+    func test_loadBookingOrders_by_ids_excludes_additional_checkout_fields_from_fields_parameter() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+
+        // When
+        _ = try await remote.loadBookingOrders(for: sampleSiteID, orderIDs: [1])
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertFalse(fields.components(separatedBy: ",").contains("additional_checkout_fields"))
+        XCTAssertEqual(fields, OrdersRemote.ParameterValues.fieldValues)
     }
 
     func test_loadBookingOrders_by_ids_with_empty_ids_returns_empty_array_and_makes_no_request() async throws {
@@ -305,6 +348,19 @@ final class OrdersRemoteTests: XCTestCase {
         XCTAssertTrue(received.contains("meta_data"))
     }
 
+    func test_loadOrder_requests_additional_checkout_fields() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        remote.loadOrder(for: sampleSiteID, orderID: sampleOrderID) { _, _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertTrue(fields.components(separatedBy: ",").contains("additional_checkout_fields"))
+    }
+
 
     // MARK: - Search Orders
 
@@ -335,6 +391,21 @@ final class OrdersRemoteTests: XCTestCase {
         let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
         let received = try XCTUnwrap(request.parameters["_fields"] as? String)
         XCTAssertFalse(received.contains("meta_data"))
+    }
+
+    @MainActor
+    func test_searchOrders_excludes_additional_checkout_fields_from_fields_parameter() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+
+        // When
+        _ = try await remote.searchOrders(for: sampleSiteID, keyword: String())
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertFalse(fields.contains("additional_checkout_fields"))
     }
 
     /// Verifies that searchOrders properly relays Networking Layer errors.

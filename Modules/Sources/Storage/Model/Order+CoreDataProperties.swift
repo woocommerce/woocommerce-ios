@@ -61,6 +61,7 @@ extension Order {
     @NSManaged public var statusKey: String
     @NSManaged public var total: String?
     @NSManaged public var totalTax: String?
+    @NSManaged public var additionalCheckoutFields: NSOrderedSet?
     @NSManaged public var appliedGiftCards: Set<OrderGiftCard>?
     @NSManaged public var coupons: Set<OrderCoupon>?
     @NSManaged public var customFields: Set<MetaData>?
@@ -284,4 +285,38 @@ extension Order {
 
     @objc(removeShipments:)
     @NSManaged public func removeFromShipments(_ values: NSSet)
+}
+
+// MARK: Generated accessors for additionalCheckoutFields
+extension Order {
+
+    @objc(insertObject:inAdditionalCheckoutFieldsAtIndex:)
+    @NSManaged public func insertIntoAdditionalCheckoutFields(_ value: OrderAdditionalCheckoutField, at idx: Int)
+
+    @objc(removeObjectFromAdditionalCheckoutFieldsAtIndex:)
+    @NSManaged public func removeFromAdditionalCheckoutFields(at idx: Int)
+
+    @objc(insertAdditionalCheckoutFields:atIndexes:)
+    @NSManaged public func insertIntoAdditionalCheckoutFields(_ values: [OrderAdditionalCheckoutField], at indexes: NSIndexSet)
+
+    @objc(removeAdditionalCheckoutFieldsAtIndexes:)
+    @NSManaged public func removeFromAdditionalCheckoutFields(at indexes: NSIndexSet)
+
+    @objc(replaceObjectInAdditionalCheckoutFieldsAtIndex:withObject:)
+    @NSManaged public func replaceAdditionalCheckoutFields(at idx: Int, with value: OrderAdditionalCheckoutField)
+
+    @objc(replaceAdditionalCheckoutFieldsAtIndexes:withAdditionalCheckoutFields:)
+    @NSManaged public func replaceAdditionalCheckoutFields(at indexes: NSIndexSet, with values: [OrderAdditionalCheckoutField])
+
+    @objc(addAdditionalCheckoutFieldsObject:)
+    @NSManaged public func addToAdditionalCheckoutFields(_ value: OrderAdditionalCheckoutField)
+
+    @objc(removeAdditionalCheckoutFieldsObject:)
+    @NSManaged public func removeFromAdditionalCheckoutFields(_ value: OrderAdditionalCheckoutField)
+
+    @objc(addAdditionalCheckoutFields:)
+    @NSManaged public func addToAdditionalCheckoutFields(_ values: NSOrderedSet)
+
+    @objc(removeAdditionalCheckoutFields:)
+    @NSManaged public func removeFromAdditionalCheckoutFields(_ values: NSOrderedSet)
 }

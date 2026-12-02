@@ -5,8 +5,8 @@ import struct Yosemite.Order
 /// merchant confirms the payment was received (or polling detects it server-side).
 @MainActor
 protocol POSScanToPayHandling {
-    /// Returns the order with the recorded payment method title, or `nil` when it was not recorded.
+    /// Returns the latest order with its payment method title, or `nil` when there is no order.
     func completeScanToPayPayment() async throws -> Order?
-    /// Returns the order with the recorded payment method title, or `nil` when it was not recorded.
+    /// Returns the latest order with its payment method title, or `nil` when there is no order.
     func recordScanToPayPaymentMethod() async -> Order?
 }

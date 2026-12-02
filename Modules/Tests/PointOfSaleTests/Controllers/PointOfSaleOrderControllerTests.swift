@@ -833,7 +833,28 @@ struct PointOfSaleOrderControllerTests {
         #expect(recordedOrder?.paymentMethodTitle == "Scan to Pay")
     }
 
-    @Test func recordScanToPayPaymentMethod_when_gateway_already_set_a_title_then_returns_nil() async throws {
+    @Test func confirmScanToPayPayment_when_a_poll_loaded_a_gateway_title_then_returns_order_with_that_title() async throws {
+        // Given: a pending poll refreshed the order after the customer picked a gateway.
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 125, paymentMethodTitle: "", items: [OrderItem.fake()])
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 125,
+                                                           paymentMethodTitle: "Credit card (WooPayments)",
+                                                           items: [OrderItem.fake()])
+        _ = try await sut.reloadCurrentOrder()
+
+        // When
+        let order = try await sut.confirmScanToPayPayment()
+
+        // Then
+        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == false)
+        #expect(order?.paymentMethodTitle == "Credit card (WooPayments)")
+    }
+
+    @Test func recordScanToPayPaymentMethod_when_gateway_already_set_a_title_then_returns_order_with_that_title() async throws {
         // Given
         let sut = PointOfSaleOrderController(orderService: mockOrderService,
                                              receiptSender: mockReceiptSender,
@@ -845,10 +866,10 @@ struct PointOfSaleOrderControllerTests {
         await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
 
         // When
-        let recordedOrder = await sut.recordScanToPayPaymentMethod()
+        let order = await sut.recordScanToPayPaymentMethod()
 
         // Then
-        #expect(recordedOrder == nil)
+        #expect(order?.paymentMethodTitle == "Credit card (WooPayments)")
     }
 
     @Test func recordScanToPayPaymentMethod_when_gateway_already_set_a_title_then_does_not_overwrite_it() async throws {

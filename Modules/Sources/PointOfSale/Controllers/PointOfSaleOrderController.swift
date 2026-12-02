@@ -57,14 +57,14 @@ protocol PointOfSaleOrderControllerProtocol {
     /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
     /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
     /// flipped the status yet. The note is best-effort: only a missing order throws.
-    /// Returns the order with the recorded title, or `nil` when the title was not recorded.
+    /// Returns the cached order with its payment method title, as `recordScanToPayPaymentMethod()` does.
     @discardableResult
     func confirmScanToPayPayment() async throws -> Order?
     /// Records Scan to Pay as the cached order's visible payment method title, but only when the
     /// order does not already carry a gateway-supplied title. This is best-effort display
     /// metadata: neither its failures nor its latency should block payment success, so callers
     /// run it after the success transition rather than before it.
-    /// Returns the order with the recorded title, or `nil` when the title was not recorded.
+    /// Returns the cached order, with the recorded title when one was recorded, or `nil` when there is no order.
     @discardableResult
     func recordScanToPayPaymentMethod() async -> Order?
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
@@ -266,14 +266,14 @@ protocol PointOfSaleOrderControllerProtocol {
         }
 
         guard order.hasReplaceablePaymentMethodTitle else {
-            return nil
+            return order
         }
 
         do {
             return try await orderService.recordScanToPayPaymentMethod(order: order)
         } catch {
             DDLogWarn("⚠️ [ScanToPay] Failed to record payment method title: \(error)")
-            return nil
+            return order
         }
     }
 

@@ -56,9 +56,9 @@ struct POSLockScreenView: View {
         }
         .background(Color.posSurfaceBright.ignoresSafeArea())
         .posDialog(isPresented: $showSignOutAlert) {
-            POSDialog(title: Localization.signOutTitle,
-                      message: Localization.signOutMessage,
-                      primaryAction: .init(title: Localization.signOut, accessibilityIdentifier: "pos-pin-recovery-sign-out", action: {
+            POSDialog(title: Localization.logOutTitle,
+                      message: Localization.logOutMessage,
+                      primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
                           showSignOutAlert = false
                           pinRecovery.signOut()
                       }),
@@ -200,25 +200,25 @@ private extension POSLockScreenView {
     enum Localization {
         static let forgotPIN = NSLocalizedString(
             "pos.lockScreen.forgotPIN.button", value: "Forgot PIN?",
-            comment: "Button on the POS lock screen that offers signing out to reset local PIN protection."
+            comment: "Button on the POS lock screen that offers logging out to remove POS PINs."
         )
-        static let signOutTitle = NSLocalizedString(
-            "pos.lockScreen.forgotPIN.signOutConfirmation.title", value: "Sign out to reset your PINs?",
-            comment: "Title of the confirmation before signing out from the POS PIN lock."
+        static let logOutTitle = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOutConfirmation.title", value: "Log out and remove PINs?",
+            comment: "Title of the confirmation before logging out from the POS PIN lock to remove forgotten PINs."
         )
-        static let signOutMessage = NSLocalizedString(
-            "pos.lockScreen.forgotPIN.signOutConfirmation.message",
-            value: "Sign out and sign in again to reset POS access. " +
-                "This clears POS PINs and lock settings for all stores on this device. Your current cart will be lost.",
-            comment: "Explains the consequences of using sign-out recovery for forgotten POS PINs."
+        static let logOutMessage = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOutConfirmation.message",
+            value: "This removes all POS PINs and lock settings on this device. Any orders in progress will be lost. " +
+                "You'll need to log in again to use POS.",
+            comment: "Explains the consequences of logging out from the POS PIN lock to remove forgotten PINs."
         )
-        static let signOut = NSLocalizedString(
-            "pos.lockScreen.forgotPIN.signOut", value: "Sign out",
-            comment: "Confirms signing out to reset local POS PIN protection."
+        static let logOut = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOut", value: "Log out",
+            comment: "Confirms logging out to remove POS PINs and lock settings on this device."
         )
         static let cancel = NSLocalizedString(
             "pos.lockScreen.forgotPIN.cancel", value: "Cancel",
-            comment: "Closes the sign-out confirmation and keeps POS locked."
+            comment: "Closes the log out confirmation and keeps POS locked."
         )
         static let title = NSLocalizedString(
             "pos.lockScreen.unlockPOS.title",

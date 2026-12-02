@@ -239,6 +239,7 @@ extension NetworkingCore.Order {
         fees: CopiableProp<[OrderFeeLine]> = .copy,
         taxes: CopiableProp<[OrderTaxLine]> = .copy,
         customFields: CopiableProp<[MetaData]> = .copy,
+        additionalCheckoutFields: CopiableProp<[OrderAdditionalCheckoutField]> = .copy,
         renewalSubscriptionID: NullableCopiableProp<String> = .copy,
         appliedGiftCards: CopiableProp<[OrderGiftCard]> = .copy,
         attributionInfo: NullableCopiableProp<OrderAttributionInfo> = .copy,
@@ -283,6 +284,7 @@ extension NetworkingCore.Order {
         let fees = fees ?? self.fees
         let taxes = taxes ?? self.taxes
         let customFields = customFields ?? self.customFields
+        let additionalCheckoutFields = additionalCheckoutFields ?? self.additionalCheckoutFields
         let renewalSubscriptionID = renewalSubscriptionID ?? self.renewalSubscriptionID
         let appliedGiftCards = appliedGiftCards ?? self.appliedGiftCards
         let attributionInfo = attributionInfo ?? self.attributionInfo
@@ -328,12 +330,37 @@ extension NetworkingCore.Order {
             fees: fees,
             taxes: taxes,
             customFields: customFields,
+            additionalCheckoutFields: additionalCheckoutFields,
             renewalSubscriptionID: renewalSubscriptionID,
             appliedGiftCards: appliedGiftCards,
             attributionInfo: attributionInfo,
             shippingLabels: shippingLabels,
             fulfillments: fulfillments,
             createdVia: createdVia
+        )
+    }
+}
+
+extension NetworkingCore.OrderAdditionalCheckoutField {
+    public func copy(
+        group: CopiableProp<OrderAdditionalCheckoutField.Group> = .copy,
+        fieldID: CopiableProp<String> = .copy,
+        label: CopiableProp<String> = .copy,
+        type: CopiableProp<String> = .copy,
+        value: CopiableProp<String> = .copy
+    ) -> NetworkingCore.OrderAdditionalCheckoutField {
+        let group = group ?? self.group
+        let fieldID = fieldID ?? self.fieldID
+        let label = label ?? self.label
+        let type = type ?? self.type
+        let value = value ?? self.value
+
+        return NetworkingCore.OrderAdditionalCheckoutField(
+            group: group,
+            fieldID: fieldID,
+            label: label,
+            type: type,
+            value: value
         )
     }
 }

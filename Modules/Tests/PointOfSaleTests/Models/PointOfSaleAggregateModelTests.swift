@@ -741,7 +741,7 @@ struct PointOfSaleAggregateModelTests {
             #expect(printer.printedStoreInformation != nil)
         }
 
-        @Test func printReceipt_refreshes_store_information_before_printing() async throws {
+        @Test func printReceipt_after_refreshReceiptStoreInformation_prints_fresh_store_information() async throws {
             // Given a connected printer, a current order, and store settings that changed this session
             let printer = MockReceiptPrinterService()
             let order = Order.fake().copy(orderID: 42)
@@ -779,6 +779,7 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // When
+            await sut.refreshReceiptStoreInformation()
             try await sut.printReceipt()
 
             // Then the settings are re-fetched and the fresh values reach the printout

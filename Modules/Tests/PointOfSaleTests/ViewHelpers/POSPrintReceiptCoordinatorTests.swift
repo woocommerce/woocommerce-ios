@@ -48,6 +48,18 @@ struct POSPrintReceiptCoordinatorTests {
         #expect(buttonStateDuringPrint == .loading)
     }
 
+    @Test func test_printButtonTapped_when_printer_connected_then_refreshes_store_information_before_printing() async {
+        // Given
+        var refreshCountWhenPrinting: Int?
+        let sut = makeCoordinator(printReceipt: { [spy] in refreshCountWhenPrinting = spy.refreshCallCount })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(refreshCountWhenPrinting == 1)
+    }
+
     @Test func test_printButtonTapped_when_printer_disconnected_then_presents_setup_and_tracks_tapped_only() async {
         // Given
         let sut = makeCoordinator()
@@ -214,6 +226,19 @@ struct POSPrintReceiptCoordinatorTests {
         #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "1200")
     }
 
+    @Test func test_printButtonTapped_when_store_information_refresh_is_slow_then_duration_excludes_refresh_time() async {
+        // Given
+        let sut = makeCoordinator(refreshReceiptStoreInformation: { [spy] in spy.advanceTime(by: .seconds(5)) },
+                                  printReceipt: { [spy] in spy.advanceTime(by: .milliseconds(2500)) })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(analytics.events.last?.eventName == "receipt_print_success")
+        #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "2500")
+    }
+
     @Test func test_setupModalVisibilityChanged_when_printing_after_setup_then_duration_excludes_setup_time() async {
         // Given
         let sut = makeCoordinator(printReceipt: { [spy] in spy.advanceTime(by: .milliseconds(2500)) })
@@ -248,8 +273,13 @@ struct POSPrintReceiptCoordinatorTests {
 }
 
 private extension POSPrintReceiptCoordinatorTests {
-    func makeCoordinator(printReceipt: (() async throws -> Void)? = nil) -> POSPrintReceiptCoordinator {
+    func makeCoordinator(refreshReceiptStoreInformation: (() async -> Void)? = nil,
+                         printReceipt: (() async throws -> Void)? = nil) -> POSPrintReceiptCoordinator {
         POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: { [spy] in
+                                       spy.refreshCallCount += 1
+                                       await refreshReceiptStoreInformation?()
+                                   },
                                    printReceipt: { [spy] in
                                        spy.printCallCount += 1
                                        try await printReceipt?()
@@ -269,6 +299,7 @@ private extension POSPrintReceiptCoordinatorTests {
 
 @MainActor
 private final class EffectsSpy {
+    var refreshCallCount = 0
     var printCallCount = 0
     var presentSetupCallCount = 0
     var presentEmailCallCount = 0

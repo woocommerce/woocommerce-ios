@@ -18,6 +18,7 @@ enum POSPrintReceiptFailureAction {
 @MainActor
 struct POSPrintReceiptCoordinator {
     private let analytics: POSAnalyticsProviding
+    private let refreshReceiptStoreInformation: () async -> Void
     private let printReceipt: () async throws -> Void
     private let presentPrinterSetup: @MainActor () -> Void
     private let presentEmailReceipt: @MainActor () -> Void
@@ -27,6 +28,7 @@ struct POSPrintReceiptCoordinator {
     private let now: @MainActor () -> ContinuousClock.Instant
 
     init(analytics: POSAnalyticsProviding,
+         refreshReceiptStoreInformation: @escaping () async -> Void,
          printReceipt: @escaping () async throws -> Void,
          presentPrinterSetup: @escaping @MainActor () -> Void,
          presentEmailReceipt: @escaping @MainActor () -> Void,
@@ -35,6 +37,7 @@ struct POSPrintReceiptCoordinator {
          updateButtonState: @escaping @MainActor (POSButtonState) -> Void,
          now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }) {
         self.analytics = analytics
+        self.refreshReceiptStoreInformation = refreshReceiptStoreInformation
         self.printReceipt = printReceipt
         self.presentPrinterSetup = presentPrinterSetup
         self.presentEmailReceipt = presentEmailReceipt
@@ -87,6 +90,8 @@ struct POSPrintReceiptCoordinator {
 
     private func performPrint() async {
         updateButtonState(.loading)
+        await refreshReceiptStoreInformation()
+        // Timed after the settings refresh, so a slow store request doesn't count as print time.
         let printStartedAt = now()
         do {
             try await printReceipt()

@@ -70,7 +70,7 @@ struct StoreLastOrderDashboardRow: View {
     }
 
     private var badgesRow: some View {
-        HStack(spacing: StoreSpacing.s3) {
+        CollapsibleHStack(horizontalAlignment: .leading, spacing: StoreSpacing.s3) {
             StoreBadge(data.statusDescription,
                        tone: data.status.storeBadgeTone)
             if let fulfillmentText = data.fulfillmentBadgeText {

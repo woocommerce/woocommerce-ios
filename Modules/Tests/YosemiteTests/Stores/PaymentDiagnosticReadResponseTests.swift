@@ -145,6 +145,7 @@ private final class MockPaymentDiagnosticResponseNetwork: MockNetwork, @unchecke
     }
 
     override func responseData(for request: URLRequestConvertible, completion: @escaping (Result<Data, Error>) -> Void) {
+        let request = RouteReportingRequest.unwrap(request).request
         #expect((request is UnexpectedResponseRequest) == expectsDetection)
         // Match the metadata recorded by the HTTP network before it calls Remote.
         (request as? UnexpectedResponseRequest)?.recordResponse(status: response == .malformedSchema ? 200 : 503,

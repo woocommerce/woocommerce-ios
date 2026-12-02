@@ -69,7 +69,8 @@ final class UnexpectedResponseRequest: Request {
 
 extension URLRequestConvertible {
     var originalResponseRequest: URLRequestConvertible {
-        (self as? UnexpectedResponseRequest)?.original ?? self
+        let request = RouteReportingRequest.unwrap(self).request
+        return (request as? UnexpectedResponseRequest)?.original ?? request
     }
 }
 

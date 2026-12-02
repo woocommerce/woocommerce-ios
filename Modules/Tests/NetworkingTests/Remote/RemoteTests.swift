@@ -558,6 +558,45 @@ final class RemoteTests: XCTestCase {
         XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
     }
 
+    /// A direct request that failed and was retried through the tunnel is answered by the tunnel, even
+    /// though the network would still send the next request directly.
+    ///
+    func test_enqueue_when_the_network_reports_the_tunnel_route_then_the_tunnel_reply_is_recorded() throws {
+        // Given
+        let responseBody = try XCTUnwrap(#"{"code":"rest_invalid_signature","message":"The request is not signed correctly."}"#.data(using: .utf8))
+        let network = SuccessfulNetwork(data: responseBody, reportedTunneledRoute: true, currentlyUsesJetpackTunnel: false)
+        let recorder = MockStoreConnectionErrorRecorder()
+        let remote = Remote(network: network, storeConnectionErrorRecorder: recorder)
+
+        let expectationForRequest = expectation(description: "Request")
+
+        // When
+        remote.enqueue(request, mapper: DummyMapper()) { _, _ in
+            expectationForRequest.fulfill()
+        }
+        wait(for: [expectationForRequest], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertEqual(recorder.invalidSignatureSiteIDs, [123])
+    }
+
+    /// A request sent directly before the network switched to the tunnel must not clear a store whose
+    /// tunnel may still be broken.
+    ///
+    func test_enqueueWithResponseHeaders_when_the_network_reports_the_direct_route_then_the_store_is_not_recorded_as_reachable() async throws {
+        // Given
+        let responseBody = try XCTUnwrap("{}".data(using: .utf8))
+        let network = SuccessfulNetwork(data: responseBody, reportedTunneledRoute: false, currentlyUsesJetpackTunnel: true)
+        let recorder = MockStoreConnectionErrorRecorder()
+        let remote = Remote(network: network, storeConnectionErrorRecorder: recorder)
+
+        // When
+        _ = try await remote.enqueueWithResponseHeaders(request)
+
+        // Then
+        XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
+    }
+
     /// The `(Output?, Error?)` overload parses the body even when the request failed, because the Jetpack
     /// tunnel returns a body worth reading alongside an error status. A body the validator has nothing to
     /// say about must not be mistaken for the store being reachable.
@@ -1883,31 +1922,48 @@ private final class BodyAndErrorNetwork: Network {
 private final class SuccessfulNetwork: Network {
     private let data: Data
     private let headers: Network.ResponseHeaders?
+    private let reportedTunneledRoute: Bool?
+    private let currentlyUsesJetpackTunnel: Bool
 
-    init(data: Data, headers: Network.ResponseHeaders? = [:]) {
+    /// - Parameters:
+    ///   - reportedTunneledRoute: The route recorded for each answered call, or `nil` to record none.
+    ///   - currentlyUsesJetpackTunnel: Where a Jetpack request would go if it were sent now.
+    init(data: Data, headers: Network.ResponseHeaders? = [:], reportedTunneledRoute: Bool? = nil, currentlyUsesJetpackTunnel: Bool = true) {
         self.data = data
         self.headers = headers
+        self.reportedTunneledRoute = reportedTunneledRoute
+        self.currentlyUsesJetpackTunnel = currentlyUsesJetpackTunnel
     }
 
     var session: URLSession { URLSession(configuration: .default) }
 
-    /// Stands in for a store reached through the tunnel.
+    /// Stands in for a store reached through the tunnel, unless told otherwise.
     ///
     func usesJetpackTunnel(for request: URLRequestConvertible) -> Bool {
-        request is JetpackRequest
+        currentlyUsesJetpackTunnel && request is JetpackRequest
     }
 
     func responseData(for request: URLRequestConvertible, completion: @escaping (Data?, Error?) -> Void) {
+        reportRoute(for: request)
         completion(data, nil)
     }
 
     func responseData(for request: URLRequestConvertible, completion: @escaping (Swift.Result<Data, Error>) -> Void) {
+        reportRoute(for: request)
         completion(.success(data))
     }
 
     func responseDataAndHeaders(for request: URLRequestConvertible,
                                 isolation: isolated (any Actor)?) async throws -> (Data, ResponseHeaders?) {
-        (data, headers)
+        reportRoute(for: request)
+        return (data, headers)
+    }
+
+    private func reportRoute(for request: URLRequestConvertible) {
+        guard let reportedTunneledRoute else {
+            return
+        }
+        RouteReportingRequest.unwrap(request).report?.recordRoute(tunneled: reportedTunneledRoute)
     }
 
     func responseDataPublisher(for request: URLRequestConvertible) -> AnyPublisher<Swift.Result<Data, Error>, Never> {

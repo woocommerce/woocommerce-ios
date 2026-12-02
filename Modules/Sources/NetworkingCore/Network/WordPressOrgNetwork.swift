@@ -67,8 +67,10 @@ public final class WordPressOrgNetwork: Network {
     ///     - completion: Closure to be executed upon completion.
     ///
     public func responseData(for request: URLRequestConvertible, completion: @escaping (Data?, Error?) -> Void) {
-        let responsePolicy = request as? UnexpectedResponseRequest
-        let request = requestConverter.convert(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let responsePolicy = sentRequest as? UnexpectedResponseRequest
+        let request = requestConverter.convert(sentRequest.originalResponseRequest)
+        routeReport?.recordRoute(tunneled: request is JetpackRequest)
         alamofireSession.request(request)
             .validate()
             .responseData { response in
@@ -94,8 +96,10 @@ public final class WordPressOrgNetwork: Network {
     ///     - completion: Closure to be executed upon completion.
     ///
     public func responseData(for request: URLRequestConvertible, completion: @escaping (Swift.Result<Data, Error>) -> Void) {
-        let responsePolicy = request as? UnexpectedResponseRequest
-        let request = requestConverter.convert(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let responsePolicy = sentRequest as? UnexpectedResponseRequest
+        let request = requestConverter.convert(sentRequest.originalResponseRequest)
+        routeReport?.recordRoute(tunneled: request is JetpackRequest)
         alamofireSession.request(request)
             .validate()
             .responseData { response in
@@ -113,8 +117,10 @@ public final class WordPressOrgNetwork: Network {
 
     public func responseDataAndHeaders(for request: URLRequestConvertible,
                                        isolation: isolated (any Actor)?) async throws -> (Data, ResponseHeaders?) {
-        let responsePolicy = request as? UnexpectedResponseRequest
-        let request = requestConverter.convert(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let responsePolicy = sentRequest as? UnexpectedResponseRequest
+        let request = requestConverter.convert(sentRequest.originalResponseRequest)
+        routeReport?.recordRoute(tunneled: request is JetpackRequest)
         let sessionRequest = alamofireSession.request(request).validate()
         let response = await sessionRequest.serializingData().response
         do {
@@ -142,7 +148,9 @@ public final class WordPressOrgNetwork: Network {
     /// - Parameter request: Request that should be performed.
     /// - Returns: A publisher that emits the result of the given request.
     public func responseDataPublisher(for request: URLRequestConvertible) -> AnyPublisher<Swift.Result<Data, Error>, Never> {
-        let request = requestConverter.convert(request)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let request = requestConverter.convert(sentRequest)
+        routeReport?.recordRoute(tunneled: request is JetpackRequest)
         return Future() { [weak self] promise in
             guard let self else { return }
             self.alamofireSession.request(request).validate().responseData { response in
@@ -160,7 +168,9 @@ public final class WordPressOrgNetwork: Network {
     public func uploadMultipartFormData(multipartFormData: @escaping (MultipartFormData) -> Void,
                                         to request: URLRequestConvertible,
                                         completion: @escaping (Data?, Error?) -> Void) {
-        let request = requestConverter.convert(request)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let request = requestConverter.convert(sentRequest)
+        routeReport?.recordRoute(tunneled: request is JetpackRequest)
         alamofireSession
             .upload(multipartFormData: multipartFormData, with: request)
             .responseData() { response in

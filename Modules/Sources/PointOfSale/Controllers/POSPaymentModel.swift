@@ -198,6 +198,9 @@ final class POSPaymentModel {
     /// "still loading the URL" from "no URL available".
     private(set) var isPreparingScanToPay: Bool = false
     private var scanToPayPollingTask: Task<Void, Never>?
+    /// Finishes a payment detected by polling, ending with the payment method title write.
+    /// Printing waits for it so the receipt shows the recorded title.
+    private var scanToPayDetectedPaymentTask: Task<Void, Never>?
     private var scanToPayGeneration = UUID()
 
     /// Coalesces concurrent silent-TTP pre-connect attempts. Without this,
@@ -1011,7 +1014,7 @@ extension POSPaymentModel {
         currentOrder = order
         analytics.track(.pointOfSaleScanToPayPaymentDetectedViaPolling)
         paymentState.scanToPay = .showingQRCode(verification: .confirming)
-        Task { @MainActor [weak self] in
+        scanToPayDetectedPaymentTask = Task { @MainActor [weak self] in
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
@@ -1119,6 +1122,7 @@ extension POSPaymentModel {
     /// Prints the current order's receipt on the connected printer. The aggregate model supplies
     /// best-effort `storeInformation`; the printer assembles the receipt content from the order.
     func printReceipt(storeInformation: ReceiptStoreInformation) async throws {
+        await scanToPayDetectedPaymentTask?.value
         guard let order = currentOrder else {
             throw POSPaymentError.noOrder
         }
@@ -1182,6 +1186,7 @@ extension POSPaymentModel {
         paymentState = .idle
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
+        scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
         formattedOrderTotalPrice = nil
         scanToPayURL = nil

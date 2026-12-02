@@ -15,8 +15,11 @@ final class MockPOSScanToPayHandler: POSScanToPayHandling {
 
     var recordScanToPayPaymentMethodCalled = false
     var onRecordScanToPayPaymentMethodCalled: (@Sendable () -> Void)?
+    /// Runs inside the title write, before it returns, so a test can act while it is in flight.
+    var onRecordScanToPayPaymentMethodInFlight: (@MainActor () async -> Void)?
 
     func recordScanToPayPaymentMethod() async -> Order? {
+        await onRecordScanToPayPaymentMethodInFlight?()
         recordScanToPayPaymentMethodCalled = true
         onRecordScanToPayPaymentMethodCalled?()
         return recordedOrderToReturn

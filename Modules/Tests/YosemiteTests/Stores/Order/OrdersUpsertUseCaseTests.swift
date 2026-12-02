@@ -417,6 +417,51 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         }
     }
 
+    func test_upsert_when_order_has_additional_checkout_fields_then_they_are_stored_in_order() throws {
+        // Given
+        let fields = makeAdditionalCheckoutFields()
+        let order = makeOrder().copy(orderID: 11, additionalCheckoutFields: fields)
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+
+        // When
+        useCase.upsert([order])
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, fields)
+    }
+
+    func test_upsert_when_additional_checkout_fields_change_then_stored_fields_are_replaced() throws {
+        // Given
+        let order = makeOrder().copy(orderID: 11, additionalCheckoutFields: makeAdditionalCheckoutFields())
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+        let newField = OrderAdditionalCheckoutField(group: .order, fieldID: "namespace/notes", label: "Notes", type: "text", value: "Ring twice")
+
+        // When
+        useCase.upsert([order.copy(additionalCheckoutFields: [newField])])
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, [newField])
+        XCTAssertEqual(viewStorage.countObjects(ofType: Storage.OrderAdditionalCheckoutField.self), 1)
+    }
+
+    func test_toReadOnly_when_stored_additional_checkout_field_group_is_unknown_then_field_is_dropped() throws {
+        // Given
+        let fields = makeAdditionalCheckoutFields()
+        let order = makeOrder().copy(orderID: 11, additionalCheckoutFields: fields)
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+
+        // When
+        storageOrder.additionalCheckoutFieldsArray.first?.group = "unknown"
+
+        // Then
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, Array(fields.dropFirst()))
+    }
+
     func test_it_persists_order_gift_card_in_storage() throws {
         // Given
         let giftCard = OrderGiftCard(giftCardID: 2, code: "SU9F-MGB5-KS5V-EZFT", amount: 20)
@@ -548,6 +593,21 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         XCTAssertEqual(storageCustomField.toReadOnly(), customField)
     }
 
+    func test_upsert_when_excluding_metadata_derived_fields_then_existing_additional_checkout_fields_are_preserved() throws {
+        // Given
+        let fields = makeAdditionalCheckoutFields()
+        let order = makeOrder().copy(orderID: 11, additionalCheckoutFields: fields)
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+
+        // When
+        useCase.upsert([order.copy(additionalCheckoutFields: [])], includingMetadataDerivedFields: false)
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, fields)
+    }
+
     func test_upsert_when_excluding_metadata_derived_fields_then_existing_attribution_info_is_preserved() throws {
         // Given
         let siteID: Int64 = 3
@@ -601,6 +661,82 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         XCTAssertEqual(storageOrder.statusKey, OrderStatusEnum.completed.rawValue)
     }
 
+    // MARK: - Full sync flag
+
+    func test_upsert_when_excluding_metadata_derived_fields_and_order_is_new_then_order_needs_full_sync() throws {
+        // Given
+        let order = makeOrder().copy(orderID: 11)
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+
+        // When
+        useCase.upsert([order], includingMetadataDerivedFields: false)
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertTrue(storageOrder.needsFullSync)
+    }
+
+    func test_upsert_when_including_metadata_derived_fields_then_order_does_not_need_full_sync() throws {
+        // Given
+        let order = makeOrder().copy(orderID: 11, additionalCheckoutFields: [])
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order], includingMetadataDerivedFields: false)
+
+        // When
+        useCase.upsert([order])
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertFalse(storageOrder.needsFullSync)
+    }
+
+    func test_upsert_when_excluding_metadata_derived_fields_and_dateModified_is_unchanged_then_full_sync_flag_is_kept() throws {
+        // Given
+        let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000))
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+
+        // When
+        useCase.upsert([order.copy(status: .completed)], includingMetadataDerivedFields: false)
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertFalse(storageOrder.needsFullSync)
+    }
+
+    func test_upsert_when_excluding_metadata_derived_fields_and_dateModified_changed_then_order_needs_full_sync() throws {
+        // Given
+        let fields = makeAdditionalCheckoutFields()
+        let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000), additionalCheckoutFields: fields)
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+
+        // When
+        useCase.upsert([order.copy(dateModified: Date(timeIntervalSince1970: 2_000), additionalCheckoutFields: [])],
+                       includingMetadataDerivedFields: false)
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertTrue(storageOrder.needsFullSync)
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, fields)
+    }
+
+    func test_upsert_when_inserting_search_results_and_dateModified_changed_then_order_needs_full_sync() throws {
+        // Given
+        let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000))
+        let useCase = OrdersUpsertUseCase(storage: viewStorage)
+        useCase.upsert([order])
+
+        // When
+        useCase.upsert([order.copy(dateModified: Date(timeIntervalSince1970: 2_000))],
+                       insertingSearchResults: true,
+                       includingMetadataDerivedFields: false)
+
+        // Then
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+        XCTAssertTrue(storageOrder.needsFullSync)
+    }
+
     func test_it_removes_existing_order_items_from_storage_if_removed_in_remote() throws {
         // Given
         let orderID: Int64 = 11
@@ -645,6 +781,14 @@ private extension OrdersUpsertUseCaseTests {
 
     func makeOrder() -> Networking.Order {
         Order.fake().copy(siteID: defaultSiteID, customerNote: "", items: [])
+    }
+
+    func makeAdditionalCheckoutFields() -> [Networking.OrderAdditionalCheckoutField] {
+        [
+            .init(group: .shipping, fieldID: "namespace/floor", label: "Floor", type: "select", value: "Ground"),
+            .init(group: .contact, fieldID: "namespace/gift-wrap", label: "Gift wrap", type: "checkbox", value: "Yes"),
+            .init(group: .order, fieldID: "namespace/notes", label: "Delivery notes", type: "text", value: "Leave at door")
+        ]
     }
 
     func makeOrderItem(itemID: Int64 = 76, attributes: [Networking.OrderItemAttribute] = []) -> Networking.OrderItem {

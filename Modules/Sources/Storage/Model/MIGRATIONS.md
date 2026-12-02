@@ -6,6 +6,7 @@ This file documents changes in the WCiOS Storage data model. Please explain any 
 - @AdamGrzybkowski 2026-12-02
   - Added `OrderAdditionalCheckoutField` entity with attributes: `group`, `fieldID`, `label`, `type`, `value`.
   - Added ordered `additionalCheckoutFields` to-many relationship to `Order` entity.
+  - Added `needsFullSync` attribute (default `YES`) to `Order` entity. Stored orders get one full fetch before order details serves them from storage.
 
 ## Model 139 (Release 25.2.0.0)
 - @adborbas 2026-07-03

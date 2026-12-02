@@ -2793,7 +2793,7 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(migratedSettings.value(forKey: "crashReportingOptOut") as? Bool, true)
     }
 
-    func test_migrating_from_139_to_140_adds_OrderAdditionalCheckoutField_entity() throws {
+    func test_migrating_from_139_to_140_adds_OrderAdditionalCheckoutField_entity_and_needsFullSync() throws {
         // Given
         let sourceContainer = try startPersistentContainer("Model 139")
         let sourceContext = sourceContainer.viewContext
@@ -2803,6 +2803,7 @@ final class MigrationTests: XCTestCase {
 
         XCTAssertNil(NSEntityDescription.entity(forEntityName: "OrderAdditionalCheckoutField", in: sourceContext), "Precondition. Entity does not exist.")
         XCTAssertNil(order.entity.relationshipsByName["additionalCheckoutFields"], "Precondition. Relationship does not exist.")
+        XCTAssertNil(order.entity.attributesByName["needsFullSync"], "Precondition. Attribute does not exist.")
 
         // When
         let targetContainer = try migrate(sourceContainer, to: "Model 140")
@@ -2814,6 +2815,7 @@ final class MigrationTests: XCTestCase {
 
         let migratedOrder = try XCTUnwrap(targetContext.first(entityName: "Order"))
         XCTAssertEqual(migratedOrder.mutableOrderedSetValue(forKey: "additionalCheckoutFields").count, 0)
+        XCTAssertEqual(migratedOrder.value(forKey: "needsFullSync") as? Bool, true)
 
         // Verify fields can be inserted, saved and read back in order.
         let contactField = insertOrderAdditionalCheckoutField(group: "contact", fieldID: "namespace/gift-wrap", to: targetContext)

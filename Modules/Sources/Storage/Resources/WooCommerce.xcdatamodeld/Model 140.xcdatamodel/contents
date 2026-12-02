@@ -289,6 +289,7 @@
         <attribute name="exclusiveForSearch" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="fulfillmentStatusKey" optional="YES" attributeType="String"/>
         <attribute name="isEditable" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
+        <attribute name="needsFullSync" attributeType="Boolean" defaultValueString="YES" usesScalarValueType="YES"/>
         <attribute name="needsPayment" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="needsProcessing" attributeType="Boolean" defaultValueString="NO" usesScalarValueType="YES"/>
         <attribute name="number" optional="YES" attributeType="String"/>

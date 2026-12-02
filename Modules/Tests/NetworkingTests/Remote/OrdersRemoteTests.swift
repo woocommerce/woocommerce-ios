@@ -361,6 +361,19 @@ final class OrdersRemoteTests: XCTestCase {
         XCTAssertTrue(fields.components(separatedBy: ",").contains("additional_checkout_fields"))
     }
 
+    func test_loadOrder_fields_parameter_equals_singleOrderFieldValues() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        remote.loadOrder(for: sampleSiteID, orderID: sampleOrderID) { _, _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertEqual(fields, OrdersRemote.ParameterValues.singleOrderFieldValues)
+    }
+
 
     // MARK: - Search Orders
 

@@ -5,6 +5,37 @@ import Yosemite
 @testable import PointOfSale
 
 struct PointOfSaleDashboardViewHelperTests {
+    @Test(arguments: [PointOfSaleDashboardView.ViewState.loading(), .ineligible(reason: .siteSettingsNotAvailable)])
+    func test_pin_reminder_when_pos_not_ready_then_defers_without_consuming(viewState: PointOfSaleDashboardView.ViewState) {
+        // Given / When
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: viewState, isLocked: false, isPending: true, hasAdminPIN: false, isSecurityVisible: true)
+
+        // Then
+        #expect(action == .none)
+    }
+
+    @Test func test_pin_reminder_when_ready_then_shows_only_for_unlocked_pending_account_without_pin() {
+        // Given / When
+        let ready = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: false, isPending: true, hasAdminPIN: false, isSecurityVisible: true)
+        let locked = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: true, isPending: true, hasAdminPIN: false, isSecurityVisible: true)
+        let otherAccount = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: false, isPending: false, hasAdminPIN: false, isSecurityVisible: true)
+        let alreadyProtected = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: false, isPending: true, hasAdminPIN: true, isSecurityVisible: true)
+        let noSecurity = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: false, isPending: true, hasAdminPIN: false, isSecurityVisible: false)
+
+        // Then
+        #expect(ready == .show)
+        #expect(locked == .none)
+        #expect(otherAccount == .none)
+        #expect(alreadyProtected == .acknowledge)
+        #expect(noSecurity == .none)
+    }
+
     // MARK: - Eligibility State Tests
 
     @Test func determineViewState_when_eligibilityState_is_nil_returns_loading() async throws {

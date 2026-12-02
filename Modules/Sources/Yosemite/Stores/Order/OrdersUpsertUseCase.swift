@@ -24,9 +24,11 @@ struct OrdersUpsertUseCase {
     ///                               marked as "Search Results Only".
     ///     - includingMetadataDerivedFields: Indicates if the orders were fetched with the `meta_data` field.
     ///                                       Pass `false` for orders from list/search fetches, which omit `meta_data`
-    ///                                       to reduce response size — previously stored metadata-derived values
-    ///                                       (custom fields, attribution info, charge ID, fulfillment status,
-    ///                                       renewal subscription ID) are then preserved instead of overwritten.
+    ///                                       and `additional_checkout_fields` to reduce response size — previously
+    ///                                       stored detail-only values (custom fields, additional checkout fields,
+    ///                                       attribution info, charge ID, fulfillment status, renewal subscription ID)
+    ///                                       are then preserved instead of overwritten.
+    ///                                       `false` also marks the order for a full sync when its `dateModified` changed.
     ///
     @discardableResult
     func upsert(_ readOnlyOrders: [Networking.Order],
@@ -62,7 +64,11 @@ struct OrdersUpsertUseCase {
             ?? storage.insertNewObject(ofType: Storage.Order.self)
         if includingMetadataDerivedFields {
             storageOrder.update(with: readOnlyOrder)
+            storageOrder.needsFullSync = false
         } else {
+            if storageOrder.dateModified != readOnlyOrder.dateModified {
+                storageOrder.needsFullSync = true
+            }
             updatePreservingMetadataDerivedAttributes(storageOrder, with: readOnlyOrder)
         }
 
@@ -77,6 +83,7 @@ struct OrdersUpsertUseCase {
         handleOrderTaxes(readOnlyOrder, storageOrder, storage)
         if includingMetadataDerivedFields {
             handleOrderCustomFields(readOnlyOrder, storageOrder, storage)
+            handleOrderAdditionalCheckoutFields(readOnlyOrder, storageOrder, storage)
         }
         handleOrderGiftCards(readOnlyOrder, storageOrder, storage)
         if includingMetadataDerivedFields {
@@ -353,6 +360,22 @@ struct OrdersUpsertUseCase {
                 storage.deleteObject(storageCustomField)
             }
         }
+    }
+
+    /// Replaces the provided `storageOrder`'s additional checkout fields with the `readOnlyOrder`'s, keeping their order.
+    ///
+    private func handleOrderAdditionalCheckoutFields(_ readOnlyOrder: Networking.Order, _ storageOrder: Storage.Order, _ storage: StorageType) {
+        storageOrder.additionalCheckoutFieldsArray.forEach { existingStorageField in
+            storage.deleteObject(existingStorageField)
+        }
+
+        let storageFields: [Storage.OrderAdditionalCheckoutField] = readOnlyOrder.additionalCheckoutFields
+            .map { readOnlyField in
+                let storageField = storage.insertNewObject(ofType: Storage.OrderAdditionalCheckoutField.self)
+                storageField.update(with: readOnlyField)
+                return storageField
+            }
+        storageOrder.additionalCheckoutFields = NSOrderedSet(array: storageFields)
     }
 
     /// Updates, inserts, or prunes the provided `storageOrder`'s applied gift cards using the provided `readOnlyOrder`'s custom fields

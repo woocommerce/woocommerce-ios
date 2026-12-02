@@ -419,8 +419,8 @@ final class OrderStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "date-modified-gmt")
 
         let dateModified = DateFormatter.Defaults.dateTimeFormatter.date(from: "2023-03-29T03:23:02")
-        let order = sampleOrder().copy(dateModified: dateModified).withMetadataDerivedValues()
-        storageManager.insertSampleOrder(readOnlyOrder: order)
+        let order = sampleOrder().copy(dateModified: dateModified)
+        storageManager.insertSampleOrder(readOnlyOrder: order).needsFullSync = false
 
         // When
         let predicate = NSPredicate(format: "orderID = %ld", order.orderID)
@@ -446,7 +446,7 @@ final class OrderStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
 
-        storageManager.insertSampleOrder(readOnlyOrder: sampleOrderMutated().withMetadataDerivedValues())
+        storageManager.insertSampleOrder(readOnlyOrder: sampleOrderMutated()).needsFullSync = false
 
         // When
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
@@ -462,18 +462,15 @@ final class OrderStoreTests: XCTestCase {
         assertEqual(expectedOrder, fetchedOrder)
     }
 
-    /// Orders stored from list and search fetches carry no metadata-derived values (those fetches omit
-    /// `meta_data`), so the date-modified shortcut is skipped and the order is synced in full.
-    ///
     @MainActor
-    func test_retrieveOrder_when_stored_order_lacks_metadata_then_fetches_full_order_from_remote() async throws {
+    func test_retrieveOrder_when_stored_order_needs_full_sync_then_fetches_full_order_from_remote() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
 
-        // `sampleOrder()` has no custom fields, attribution info, charge ID, or renewal subscription ID —
-        // matching an order stored from a list fetch.
-        storageManager.insertSampleOrder(readOnlyOrder: sampleOrder())
+        // Metadata-derived values alone no longer allow the date-modified shortcut.
+        let storageOrder = storageManager.insertSampleOrder(readOnlyOrder: sampleOrder().copy(chargeID: "ch_123"))
+        storageOrder.needsFullSync = true
 
         // When
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
@@ -489,6 +486,63 @@ final class OrderStoreTests: XCTestCase {
         // (no `date_modified_gmt` probe beforehand).
         assertEqual(sampleOrder(), fetchedOrder)
         XCTAssertEqual(network.requestsForResponseData.count, 1)
+    }
+
+    @MainActor
+    func test_retrieveOrder_when_fetched_from_remote_then_stored_order_no_longer_needs_full_sync() async throws {
+        // Given
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
+        storageManager.insertSampleOrder(readOnlyOrder: sampleOrder())
+        XCTAssertEqual(viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)?.needsFullSync, true)
+
+        // When
+        let _: Yosemite.Order? = try await waitForCompletion { promise in
+            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+                promise(order)
+            }
+
+            orderStore.onAction(action)
+        }
+
+        // Then
+        XCTAssertEqual(viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)?.needsFullSync, false)
+    }
+
+    @MainActor
+    func test_retrieveOrder_when_list_sync_saw_newer_dateModified_then_fetches_full_order_from_remote() async throws {
+        // Given
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+        network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
+        let olderDateModified = DateFormatter.dateFromString(with: "2018-04-01T10:00:00")
+        storageManager.insertSampleOrder(readOnlyOrder: sampleOrder().copy(dateModified: olderDateModified)).needsFullSync = false
+
+        let _: Error? = try await waitForCompletion { promise in
+            let action = OrderAction.synchronizeOrders(siteID: self.sampleSiteID,
+                                                       statuses: nil,
+                                                       pageNumber: self.defaultPageNumber,
+                                                       pageSize: self.defaultPageSize) { _, error in
+                promise(error)
+            }
+            orderStore.onAction(action)
+        }
+        let requestCountAfterListSync = network.requestsForResponseData.count
+
+        // When
+        let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
+            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+                promise(order)
+            }
+            orderStore.onAction(action)
+        }
+
+        // Then
+        // One full order request, with no `date_modified_gmt` probe that could serve the stored list order.
+        assertEqual(sampleOrder(), fetchedOrder)
+        XCTAssertEqual(network.requestsForResponseData.count, requestCountAfterListSync + 1)
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.parameters["_fields"] as? String, OrdersRemote.ParameterValues.singleOrderFieldValues)
     }
 
     // MARK: - OrderAction.retrieveOrderRemotely
@@ -2183,15 +2237,5 @@ private extension OrderStoreTests {
         default:
             return nil
         }
-    }
-}
-
-private extension Networking.Order {
-    /// Returns a copy with a `chargeID`, marking the order as containing metadata-derived values so its
-    /// stored copy is eligible for the date-modified shortcut in `retrieveOrder`.
-    /// `MockStorageManager.insertSampleOrder` persists only scalar attributes (no relationships),
-    /// so the scalar `chargeID` is used as the marker.
-    func withMetadataDerivedValues() -> Networking.Order {
-        copy(chargeID: "ch_123")
     }
 }

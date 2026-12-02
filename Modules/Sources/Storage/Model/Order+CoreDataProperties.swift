@@ -33,6 +33,7 @@ extension Order {
     @NSManaged public var fees: Set<OrderFeeLine>?
     @NSManaged public var fulfillmentStatusKey: String?
     @NSManaged public var isEditable: Bool
+    @NSManaged public var needsFullSync: Bool
     @NSManaged public var needsPayment: Bool
     @NSManaged public var needsProcessing: Bool
     @NSManaged public var number: String?

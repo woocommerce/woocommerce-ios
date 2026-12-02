@@ -1,5 +1,6 @@
 import Foundation
 import CocoaLumberjackSwift
+import struct WooFoundation.WooAnalyticsEvent
 
 /// What the merchant chose in the print failure modal.
 enum POSPrintReceiptFailureAction {
@@ -23,6 +24,7 @@ struct POSPrintReceiptCoordinator {
     private let isOnSuccessScreen: @MainActor () -> Bool
     private let presentFailure: @MainActor (POSPrintReceiptFailure) -> Void
     private let updateButtonState: @MainActor (POSButtonState) -> Void
+    private let now: @MainActor () -> ContinuousClock.Instant
 
     init(analytics: POSAnalyticsProviding,
          printReceipt: @escaping () async throws -> Void,
@@ -30,7 +32,8 @@ struct POSPrintReceiptCoordinator {
          presentEmailReceipt: @escaping @MainActor () -> Void,
          isOnSuccessScreen: @escaping @MainActor () -> Bool,
          presentFailure: @escaping @MainActor (POSPrintReceiptFailure) -> Void,
-         updateButtonState: @escaping @MainActor (POSButtonState) -> Void) {
+         updateButtonState: @escaping @MainActor (POSButtonState) -> Void,
+         now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }) {
         self.analytics = analytics
         self.printReceipt = printReceipt
         self.presentPrinterSetup = presentPrinterSetup
@@ -38,6 +41,7 @@ struct POSPrintReceiptCoordinator {
         self.isOnSuccessScreen = isOnSuccessScreen
         self.presentFailure = presentFailure
         self.updateButtonState = updateButtonState
+        self.now = now
     }
 
     /// Merchant tapped Print. Prints immediately when a printer is connected, otherwise presents
@@ -83,18 +87,26 @@ struct POSPrintReceiptCoordinator {
 
     private func performPrint() async {
         updateButtonState(.loading)
+        let printStartedAt = now()
         do {
             try await printReceipt()
-            analytics.track(.receiptPrintSuccess)
+            analytics.track(event: .PointOfSale.receiptPrintSuccess(
+                millisecondsSincePrintStarted: milliseconds(since: printStartedAt)))
             updateButtonState(.success)
         } catch {
             DDLogError("⛔️ POS receipt print failed: \(error)")
-            analytics.track(.receiptPrintFailed, parameters: [:], error: error)
+            analytics.track(event: .PointOfSale.receiptPrintFailed(
+                millisecondsSincePrintStarted: milliseconds(since: printStartedAt),
+                error: error))
             updateButtonState(.idle)
             // A print can fail after the merchant moved on to emailing the receipt, which must not be interrupted.
             if isOnSuccessScreen() {
                 presentFailure(POSPrintReceiptFailure(error: error))
             }
         }
+    }
+
+    private func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        Int(start.duration(to: now()) / .milliseconds(1))
     }
 }

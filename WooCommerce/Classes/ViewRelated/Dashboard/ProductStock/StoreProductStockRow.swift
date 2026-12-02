@@ -1,6 +1,6 @@
-import Kingfisher
 import StoreDesignSystem
 import SwiftUI
+import struct WooFoundation.ProductImageThumbnail
 
 struct StoreProductStockRow: View {
     @ScaledMetric(relativeTo: .body) private var imageSize = StoreSize.iconContainerSize
@@ -43,15 +43,15 @@ struct StoreProductStockRow: View {
     }
 
     private var thumbnail: some View {
-        KFImage(data.imageURL)
-            .placeholder {
-                Image(uiImage: .productPlaceholderImage)
-                    .foregroundStyle(.storeOnSurfaceVariant)
-            }
-            .resizable()
-            .scaledToFill()
-            .frame(width: imageSize, height: imageSize)
-            .clipShape(.rect(cornerRadius: StoreRadius.small))
+        ProductImageThumbnail(productImageURL: data.imageURL,
+                              productImageSize: imageSize,
+                              scale: 1,
+                              productImageCornerRadius: StoreRadius.small,
+                              foregroundColor: .storeOnSurfaceVariant,
+                              downsamplesImageData: true) {
+            Image(uiImage: .productPlaceholderImage.withRenderingMode(.alwaysTemplate))
+                .foregroundStyle(.storeOnSurfaceVariant)
+        }
     }
 
     private var details: some View {

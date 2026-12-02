@@ -72,7 +72,7 @@ struct StoreDashboardInboxNoteRow: View {
                     surveyCompleted = true
                     viewModel.markInboxNoteAsActioned(actionID: action.id)
                 })
-                .fixedSize(horizontal: true, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
                 .renderedIf(!surveyCompleted && !viewModel.isActioned)
             } else if action.url != nil {
                 Button(action.title) {

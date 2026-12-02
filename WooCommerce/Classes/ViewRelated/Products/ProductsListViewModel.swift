@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import UIKit
 import Yosemite
+import protocol Storage.StorageManagerType
 import protocol WooFoundation.Analytics
 
 /// View model for `ProductsViewController`: sort, filters, saved settings, bulk editing and subscriptions.
@@ -22,8 +23,25 @@ final class ProductListViewModel: ObservableObject {
     private let stores: StoresManager
     private let analytics: Analytics
     private let pluginsService: PluginsServiceProtocol
+    private let storageManager: StorageManagerType
 
-    private(set) var selectedProducts: Set<Product> = .init()
+    // IDs, not products: `Product` equality covers every field, so a re-fetched copy wouldn't match.
+    private var selectedProductIDs: Set<Int64> = []
+
+    /// Read without the list's filters, so a bulk edit sends current values and skips deleted products.
+    var selectedProducts: [Product] {
+        guard !selectedProductIDs.isEmpty else {
+            return []
+        }
+        let predicate = NSPredicate(format: "siteID == %lld AND productID IN %@", siteID, Array(selectedProductIDs))
+        let controller = ResultsController<StorageProduct>(storageManager: storageManager, matching: predicate, sortedBy: [])
+        do {
+            try controller.performFetch()
+        } catch {
+            DDLogError("⛔️ Unable to fetch selected products: \(error)")
+        }
+        return controller.fetchedObjects
+    }
 
     private var wooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEligibilityCheckerProtocol
 
@@ -99,6 +117,7 @@ final class ProductListViewModel: ObservableObject {
          favoriteProductsUseCase: FavoriteProductsUseCase? = nil,
          barcodeScannerItemFinder: BarcodeScannerItemFinder = BarcodeScannerItemFinder(),
          pluginsService: PluginsServiceProtocol = PluginsService(storageManager: ServiceLocator.storageManager),
+         storageManager: StorageManagerType = ServiceLocator.storageManager,
          resultsController: ResultsController<StorageProduct>? = nil) {
         self.siteID = siteID
         self.providedResultsController = resultsController
@@ -108,6 +127,7 @@ final class ProductListViewModel: ObservableObject {
         self.barcodeScannerItemFinder = barcodeScannerItemFinder
         self.favoriteProductsUseCase = favoriteProductsUseCase ?? DefaultFavoriteProductsUseCase(siteID: siteID)
         self.pluginsService = pluginsService
+        self.storageManager = storageManager
 
         paginationTracker.delegate = self
 
@@ -122,7 +142,7 @@ final class ProductListViewModel: ObservableObject {
     }
 
     var selectedProductsCount: Int {
-        selectedProducts.count
+        selectedProductIDs.count
     }
 
     var selectedVariableProductsCount: Int {
@@ -146,37 +166,37 @@ final class ProductListViewModel: ObservableObject {
     /// Boolean indicating if all of selected products are incompatible with bulk update of regular price
     ///
     var onlyPriceIncompatibleProductsSelected: Bool {
-        !selectedProducts.isEmpty && onlyPriceCompatibleSelectedProducts.isEmpty
+        !selectedProductIDs.isEmpty && onlyPriceCompatibleSelectedProducts.isEmpty
     }
 
     /// Subset of selected products filtered for types that support bulk update of regular price
     ///
-    private var onlyPriceCompatibleSelectedProducts: Set<Product> {
+    private var onlyPriceCompatibleSelectedProducts: [Product] {
         selectedProducts.filter({ !priceIncompatibleProductsTypes.contains($0.productType) })
     }
 
     var bulkEditActionIsEnabled: Bool {
-        !selectedProducts.isEmpty
+        !selectedProductIDs.isEmpty
     }
 
     func productIsSelected(_ productToCheck: Product) -> Bool {
-        return selectedProducts.contains(productToCheck)
+        selectedProductIDs.contains(productToCheck.productID)
     }
 
     func selectProduct(_ product: Product) {
-        selectedProducts.insert(product)
+        selectedProductIDs.insert(product.productID)
     }
 
     func selectProducts(_ products: [Product]) {
-        selectedProducts.formUnion(products)
+        selectedProductIDs.formUnion(products.map(\.productID))
     }
 
     func deselectProduct(_ product: Product) {
-        selectedProducts.remove(product)
+        selectedProductIDs.remove(product.productID)
     }
 
     func deselectAll() {
-        selectedProducts.removeAll()
+        selectedProductIDs.removeAll()
     }
 
     /// Represents if a property in a collection of `Product`  has the same value or different values or is missing.
@@ -193,8 +213,9 @@ final class ProductListViewModel: ObservableObject {
     /// Check if selected products share the same common ProductStatus. Returns `nil` otherwise.
     ///
     var commonStatusForSelectedProducts: ProductStatus? {
-        let status = selectedProducts.first?.productStatus
-        if selectedProducts.allSatisfy({ $0.productStatus == status }) {
+        let products = selectedProducts
+        let status = products.first?.productStatus
+        if products.allSatisfy({ $0.productStatus == status }) {
             return status
         } else {
             return nil
@@ -204,9 +225,10 @@ final class ProductListViewModel: ObservableObject {
     /// Check if selected products share the same common ProductStatus. Returns `nil` otherwise.
     ///
     var commonPriceForSelectedProducts: BulkValue {
-        if selectedProducts.allSatisfy({ $0.regularPrice?.isEmpty != false }) {
+        let products = selectedProducts
+        if products.allSatisfy({ $0.regularPrice?.isEmpty != false }) {
             return .none
-        } else if let price = selectedProducts.first?.regularPrice, selectedProducts.allSatisfy({ $0.regularPrice == price }) {
+        } else if let price = products.first?.regularPrice, products.allSatisfy({ $0.regularPrice == price }) {
             return .value(price)
         } else {
             return .mixed
@@ -216,12 +238,13 @@ final class ProductListViewModel: ObservableObject {
     /// Update selected products with new ProductStatus and trigger Network action to save the change remotely.
     ///
     func updateSelectedProducts(with newStatus: ProductStatus, completion: @escaping (Result<Void, Error>) -> Void ) {
-        guard selectedProductsCount > 0 else {
+        let products = selectedProducts
+        guard !products.isEmpty else {
             completion(.failure(BulkEditError.noProductsSelected))
             return
         }
 
-        let updatedProducts = selectedProducts.map({ $0.copy(statusKey: newStatus.rawValue) })
+        let updatedProducts = products.map({ $0.copy(statusKey: newStatus.rawValue) })
         let batchAction = ProductAction.updateProducts(siteID: siteID, products: updatedProducts) { result in
             switch result {
             case .success:

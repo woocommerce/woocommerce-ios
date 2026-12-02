@@ -102,7 +102,8 @@ final class ProductFormSettingsRowActionHandler {
             guard isEditable else { return }
             eventLogger.logSubscriptionsExpirationDateTapped()
             navigator?.navigate(to: .subscriptionExpiry)
-        case .quantityRules:
+        case .quantityRules(let viewModel):
+            guard viewModel.isActionable else { return }
             eventLogger.logQuantityRulesTapped()
             navigator?.navigate(to: .quantityRules)
         case .status, .noVariationsWarning:

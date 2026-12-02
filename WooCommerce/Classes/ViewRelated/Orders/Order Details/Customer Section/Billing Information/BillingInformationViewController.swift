@@ -418,10 +418,13 @@ private extension BillingInformationViewController {
     func setupBillingAddress(cell: BillingAddressTableViewCell) {
         let billingAddress = order.billingAddress
 
-        cell.name = billingAddress?.fullNameWithCompany
-        cell.address = billingAddress?.formattedPostalAddress ??
+        let address = billingAddress?.formattedPostalAddress ??
             NSLocalizedString("No address specified.",
                               comment: "Order details > customer info > billing information. This is where the address would normally display.")
+        let billingFieldLines = AdditionalCheckoutFieldsFormatter.lines(for: order.additionalCheckoutFields(in: [.billing]))
+
+        cell.name = billingAddress?.fullNameWithCompany
+        cell.address = [address, billingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
 
         cell.onEditTapped = editingEnabled ? { [weak self] in
             self?.editBillingAddress()

@@ -10,13 +10,13 @@ final class POSPINRecoveryService: POSPINRecoveryProviding {
     }
 
     private let userDefaults: UserDefaults
-    private let currentIdentity: () -> Identity?
-    private let performSignOut: () -> Void
+    private let currentIdentity: @MainActor () -> Identity?
+    private let performSignOut: @MainActor () -> Void
     private static let reminderKey = "pos.pinRecovery.pendingSetupReminders"
 
     init(userDefaults: UserDefaults = .standard,
-         currentIdentity: @escaping () -> Identity? = { POSPINRecoveryService.identity() },
-         performSignOut: @escaping () -> Void = { ServiceLocator.stores.deauthenticate() }) {
+         currentIdentity: @escaping @MainActor () -> Identity? = { POSPINRecoveryService.identity() },
+         performSignOut: @escaping @MainActor () -> Void = { ServiceLocator.stores.deauthenticate() }) {
         self.userDefaults = userDefaults
         self.currentIdentity = currentIdentity
         self.performSignOut = performSignOut

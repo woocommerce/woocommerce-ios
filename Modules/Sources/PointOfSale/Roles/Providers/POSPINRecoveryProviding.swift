@@ -6,6 +6,8 @@ public protocol POSPINRecoveryProviding {
 }
 
 struct EmptyPOSPINRecovery: POSPINRecoveryProviding {
+    nonisolated init() {}
+
     func signOut() {}
     var isPINSetupReminderPending: Bool { false }
     func acknowledgePINSetupReminder() {}

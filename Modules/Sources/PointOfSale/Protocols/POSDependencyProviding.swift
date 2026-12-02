@@ -78,5 +78,5 @@ public protocol POSDependencyProviding {
 }
 
 extension POSDependencyProviding {
-    public var pinRecovery: POSPINRecoveryProviding { EmptyPOSPINRecovery() }
+    @MainActor public var pinRecovery: POSPINRecoveryProviding { EmptyPOSPINRecovery() }
 }

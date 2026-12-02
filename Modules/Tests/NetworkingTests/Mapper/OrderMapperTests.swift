@@ -545,6 +545,50 @@ final class OrderMapperTests: XCTestCase {
         XCTAssertEqual(order.additionalCheckoutFields.map(\.value), ["B", "S"])
     }
 
+    func test_additionalCheckoutFields_when_a_group_is_a_keyed_object_then_fields_are_sorted_by_numeric_key_and_non_objects_dropped() throws {
+        // Given
+        let json = """
+        {
+            "billing": {
+                "10": { "id": "a/ten", "label": "Ten", "type": "text", "value": "10" },
+                "x": 5,
+                "2": { "id": "a/two", "label": "Two", "type": "text", "value": "2" }
+            }
+        }
+        """
+
+        // When
+        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
+
+        // Then
+        XCTAssertEqual(order.additionalCheckoutFields.map(\.fieldID), ["a/two", "a/ten"])
+    }
+
+    func test_additionalCheckoutFields_when_items_have_blank_padded_or_non_text_values_then_they_are_cleaned_or_dropped() throws {
+        // Given
+        let json = """
+        {
+            "order": [
+                { "id": "a/blank-label", "label": "  ", "type": "text", "value": "Blank" },
+                { "id": "a/padded", "label": "  Padded  ", "type": "text", "value": "  Value \\n" },
+                { "id": "a/bool", "label": "Bool", "type": "checkbox", "value": true },
+                { "id": "a/number", "label": "Number", "type": "text", "value": 42 },
+                { "label": "No ID", "value": "Kept" }
+            ]
+        }
+        """
+
+        // When
+        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
+
+        // Then
+        XCTAssertEqual(order.additionalCheckoutFields, [
+            .init(group: .order, fieldID: "a/padded", label: "Padded", type: "text", value: "Value"),
+            .init(group: .order, fieldID: "a/number", label: "Number", type: "text", value: "42"),
+            .init(group: .order, fieldID: "", label: "No ID", type: "", value: "Kept")
+        ])
+    }
+
     func test_additionalCheckoutFields_when_key_is_not_an_object_then_order_decodes_with_no_fields() throws {
         for json in ["[]", "null", "\"x\"", "42"] {
             // When

@@ -290,11 +290,8 @@ public struct PointOfSaleEntryPointView: View {
                 cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
                 isPOSLocked: { session.isLocked })
 
-            let cleanup = { [posModel, posModalManager, session, siteID, onPointOfSaleModeActiveStateChange] in
+            let cleanup = { [posModel, posModalManager, session, onPointOfSaleModeActiveStateChange] in
                 session.endSession()
-                if posModel?.paymentState.isSuccess == true {
-                    POSAccessSessionFactory.handleCompletedSaleExit(siteID: siteID)
-                }
                 onPointOfSaleModeActiveStateChange(false)
                 posModalManager.onDisappear()
                 posModel?.pointOfSaleClosed()

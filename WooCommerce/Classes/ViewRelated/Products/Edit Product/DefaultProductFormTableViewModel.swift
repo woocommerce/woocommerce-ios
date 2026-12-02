@@ -142,8 +142,8 @@ private extension DefaultProductFormTableViewModel {
                 return .subscriptionExpiry(viewModel: subscriptionExpiryRow(product: product, isEditable: editable), isEditable: editable)
             case .noVariationsWarning:
                 return .noVariationsWarning(viewModel: noVariationsWarningRow())
-            case .quantityRules:
-                return .quantityRules(viewModel: quantityRulesRow(product: product))
+            case .quantityRules(let editable):
+                return .quantityRules(viewModel: quantityRulesRow(product: product, isEditable: editable))
             default:
                 assertionFailure("Unexpected action in the settings section: \(action)")
                 return nil
@@ -171,8 +171,8 @@ private extension DefaultProductFormTableViewModel {
                 return .subscriptionFreeTrial(viewModel: subscriptionFreeTrialRow(product: productVariation, isEditable: editable), isEditable: editable)
             case .subscriptionExpiry(let editable):
                 return .subscriptionExpiry(viewModel: subscriptionExpiryRow(product: productVariation, isEditable: editable), isEditable: editable)
-            case .quantityRules:
-                return .quantityRules(viewModel: quantityRulesRow(product: productVariation))
+            case .quantityRules(let editable):
+                return .quantityRules(viewModel: quantityRulesRow(product: productVariation, isEditable: editable))
             default:
                 assertionFailure("Unexpected action in the settings section: \(action)")
                 return nil
@@ -656,7 +656,7 @@ private extension DefaultProductFormTableViewModel {
                                                                isActionable: false)
     }
 
-    func quantityRulesRow(product: ProductFormDataModel) -> ProductFormSection.SettingsRow.ViewModel {
+    func quantityRulesRow(product: ProductFormDataModel, isEditable: Bool) -> ProductFormSection.SettingsRow.ViewModel {
         let icon = ProductFormSection.SettingsRow.Icon.product
         let title = Localization.quantityRulesTitle
 
@@ -680,7 +680,7 @@ private extension DefaultProductFormTableViewModel {
         return ProductFormSection.SettingsRow.ViewModel(icon: icon,
                                                         title: title,
                                                         details: details,
-                                                        isActionable: true)
+                                                        isActionable: isEditable)
     }
 }
 

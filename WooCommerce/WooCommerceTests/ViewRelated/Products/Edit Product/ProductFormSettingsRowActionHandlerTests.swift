@@ -87,6 +87,7 @@ struct ProductFormSettingsRowActionHandlerTests {
             .components(viewModel: rowViewModel(), isActionable: false),
             .subscriptionFreeTrial(viewModel: rowViewModel(), isEditable: false),
             .subscriptionExpiry(viewModel: rowViewModel(), isEditable: false),
+            .quantityRules(viewModel: rowViewModel(isActionable: false)),
             .status(viewModel: switchableViewModel(), isEditable: true),
             .noVariationsWarning(viewModel: warningViewModel())
         ]

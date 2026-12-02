@@ -1,6 +1,7 @@
 import UIKit
 import Yosemite
 import WooFoundation
+import protocol Experiments.FeatureFlagService
 
 struct ProductVariationDetailsFactory {
     /// Creates a view controller asynchronously that shows product variation details based on feature flags.
@@ -10,6 +11,8 @@ struct ProductVariationDetailsFactory {
     ///   - presentationStyle: how the product variation details are presented.
     ///   - currencySettings: site currency settings.
     ///   - forceReadOnly: force the product variation details to be presented in read only mode.
+    ///   - productImageUploader: uploader for variation images.
+    ///   - featureFlagService: service that selects the variation detail renderer.
     ///   - onCompletion: called when the view controller is created and ready for display.
     @MainActor
     static func productVariationDetails(productVariation: ProductVariation,
@@ -18,6 +21,7 @@ struct ProductVariationDetailsFactory {
                                         currencySettings: CurrencySettings = ServiceLocator.currencySettings,
                                         forceReadOnly: Bool,
                                         productImageUploader: ProductImageUploaderProtocol = ServiceLocator.productImageUploader,
+                                        featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
                                         onCompletion: @escaping (UIViewController) -> Void) {
         productVariationDetails(productVariation: productVariation,
                                 parentProduct: parentProduct,
@@ -26,6 +30,7 @@ struct ProductVariationDetailsFactory {
                                 eventLogger: ProductFormEventLogger(),
                                 currencySettings: currencySettings,
                                 productImageUploader: productImageUploader,
+                                featureFlagService: featureFlagService,
                                 onCompletion: onCompletion)
     }
 
@@ -38,6 +43,7 @@ struct ProductVariationDetailsFactory {
                                         eventLogger: ProductFormEventLoggerProtocol,
                                         currencySettings: CurrencySettings = ServiceLocator.currencySettings,
                                         productImageUploader: ProductImageUploaderProtocol = ServiceLocator.productImageUploader,
+                                        featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
                                         onVariationDeletion: @escaping (ProductVariation) -> Void = { _ in },
                                         onCompletion: @escaping (UIViewController) -> Void) {
         let productVariationModel = EditableProductVariationModel(productVariation: productVariation,
@@ -63,6 +69,7 @@ struct ProductVariationDetailsFactory {
                                                        currency: currencySettings.symbol(from: currencySettings.currencyCode),
                                                        presentationStyle: presentationStyle,
                                                        productImageUploader: productImageUploader,
+                                                       usesStoreRenderer: featureFlagService.usesStoreDesignSystem && formType != .add,
                                                        onDuplicateCompletion: { _, _ in })
         // Since the edit Product UI could hold local changes, disables the bottom bar (tab bar) to simplify app states.
         viewController.hidesBottomBarWhenPushed = true

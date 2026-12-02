@@ -57,7 +57,7 @@ struct StoreLastOrderDashboardRow: View {
     }
 
     private var numberAndDateRow: some View {
-        HStack(spacing: StoreSpacing.s3) {
+        CollapsibleHStack(horizontalAlignment: .leading, spacing: StoreSpacing.s3) {
             Text(data.number)
             Text(data.date)
         }

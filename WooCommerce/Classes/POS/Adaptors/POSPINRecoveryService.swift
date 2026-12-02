@@ -40,10 +40,10 @@ final class POSPINRecoveryService: POSPINRecoveryProviding {
     }
 
     static func identity(credentials: Credentials?, accountID: Int64?, siteID: Int64?, siteURL: String?) -> Identity? {
-        guard let credentials, let siteID else { return nil }
+        guard let credentials else { return nil }
         switch credentials {
         case .wpcom:
-            guard let accountID else { return nil }
+            guard let accountID, let siteID else { return nil }
             return Identity(account: "wpcom:\(accountID)", store: "wpcom:\(siteID)")
         case let .wporg(username, _, _), let .applicationPassword(username, _, _):
             guard let siteURL, var url = URLComponents(string: siteURL), let host = url.host else { return nil }

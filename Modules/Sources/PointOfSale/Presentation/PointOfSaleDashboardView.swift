@@ -726,7 +726,8 @@ struct PointOfSaleDashboardView: View {
         switch PointOfSaleDashboardViewHelper.pinSetupReminderAction(
             viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
             hasAdminPIN: session.isPINProtectionEnabled,
-            isSecurityVisible: posModel.settingsController.securityController?.isVisible == true
+            isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
+            isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
         ) {
         case .none: break
         case .acknowledge: pinRecovery.acknowledgePINSetupReminder()

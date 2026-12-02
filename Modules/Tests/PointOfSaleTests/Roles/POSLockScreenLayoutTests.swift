@@ -55,7 +55,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_reduced_padding_is_sufficient_then_keeps_preferred_keys() {
         // Given
-        let viewport = CGSize(width: 900, height: 700)
+        let viewport = CGSize(width: 900, height: 780)
 
         // When
         let layout = makeLayout(viewport)
@@ -68,7 +68,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_height_is_limited_then_reduces_keys_and_keeps_illustration() {
         // Given
-        let viewport = CGSize(width: 900, height: 669)
+        let viewport = CGSize(width: 900, height: 744)
 
         // When
         let layout = makeLayout(viewport)
@@ -81,7 +81,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_illustration_cannot_fit_then_hides_it_before_reducing_keys_further() {
         // Given
-        let viewport = CGSize(width: 900, height: 580)
+        let viewport = CGSize(width: 900, height: 669)
 
         // When
         let layout = makeLayout(viewport)
@@ -113,8 +113,8 @@ struct POSLockScreenLayoutTests {
         // Then
         #expect(!layout.showsIllustration)
         #expect(layout.keySize == 60)
-        #expect(layout.verticalPadding == POSMetrics.compact.padding.small)
-        #expect(layout.sectionSpacing == POSMetrics.compact.spacing.medium)
+        #expect(layout.verticalPadding == POSMetrics.compact.padding.xSmall)
+        #expect(layout.sectionSpacing == POSMetrics.compact.spacing.small)
     }
 
     @Test func test_layout_when_height_is_regular_then_keeps_regular_section_spacing() {
@@ -159,6 +159,6 @@ private extension POSLockScreenLayoutTests {
     func makeLayout(_ viewport: CGSize, preferredKeySize: CGFloat = 90, titleHeight: CGFloat = 36,
                     isCompactHeight: Bool = false, metrics: POSMetrics = .regular) -> POSLockScreenLayout {
         POSLockScreenLayout(viewportSize: viewport, preferredKeySize: preferredKeySize, titleHeight: titleHeight,
-                            illustrationHeight: 88, statusHeight: 48, isCompactHeight: isCompactHeight, metrics: metrics)
+                            illustrationHeight: 88, statusHeight: 48, footerHeight: 44, isCompactHeight: isCompactHeight, metrics: metrics)
     }
 }

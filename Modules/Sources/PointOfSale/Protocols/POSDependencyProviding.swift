@@ -76,7 +76,3 @@ public protocol POSDependencyProviding {
     @MainActor var externalViews: POSExternalViewProviding { get }
     @MainActor var pinRecovery: POSPINRecoveryProviding { get }
 }
-
-extension POSDependencyProviding {
-    @MainActor public var pinRecovery: POSPINRecoveryProviding { EmptyPOSPINRecovery() }
-}

@@ -6,10 +6,11 @@ struct PointOfSaleDashboardViewHelper {
     }
 
     static func pinSetupReminderAction(viewState: PointOfSaleDashboardView.ViewState, isLocked: Bool,
-                                      isPending: Bool, hasAdminPIN: Bool, isSecurityVisible: Bool) -> PINSetupReminderAction {
+                                      isPending: Bool, hasAdminPIN: Bool, isSecurityVisible: Bool,
+                                      isPresentationBlocked: Bool) -> PINSetupReminderAction {
         guard viewState == .content, !isLocked, isPending else { return .none }
         if hasAdminPIN { return .acknowledge }
-        return isSecurityVisible ? .show : .none
+        return isSecurityVisible && !isPresentationBlocked ? .show : .none
     }
 
     static func determineViewState(

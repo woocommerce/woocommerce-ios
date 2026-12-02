@@ -163,7 +163,7 @@ struct POSPINRecoveryServiceTests {
         let replacement = Credentials.applicationPassword(username: "owner", password: "fixture-two", siteAddress: "https://example.com/")
 
         // When
-        let first = POSPINRecoveryService.identity(credentials: original, accountID: nil, siteID: -1, siteURL: "https://EXAMPLE.com/")
+        let first = POSPINRecoveryService.identity(credentials: original, accountID: nil, siteID: nil, siteURL: "https://EXAMPLE.com/")
         let returned = POSPINRecoveryService.identity(credentials: replacement, accountID: nil, siteID: -1, siteURL: "https://example.com")
         let other = POSPINRecoveryService.identity(credentials: replacement, accountID: nil, siteID: -1, siteURL: "https://other.example.com")
 

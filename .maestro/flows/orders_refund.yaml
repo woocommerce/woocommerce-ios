@@ -117,17 +117,14 @@ tags:
 - tapOn: Next
 - extendedWaitUntil:
     visible:
-      text: Refund
+      text: "^Record refund$"
     timeout: 15000
-- tapOn: Refund
-# Issuing a refund raises a confirmation alert ("Are you sure you want to issue
-# a refund? This can't be undone.") with Cancel / Refund. Without confirming it
-# the refund is never submitted, so the flow waited for a result that could not
-# arrive.
-- waitForAnimationToEnd:
+- tapOn: "^Record refund$"
+- extendedWaitUntil:
+    visible: "^Record refund of .*"
     timeout: 10000
 - tapOn:
-    text: Refund
+    text: "^Record refund$"
     index: 0
 # Wait for the refund screen to close before scrolling order details.
 - extendedWaitUntil:

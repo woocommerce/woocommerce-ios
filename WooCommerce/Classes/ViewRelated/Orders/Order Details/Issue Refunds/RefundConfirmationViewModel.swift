@@ -13,6 +13,21 @@ final class RefundConfirmationViewModel {
         currencyFormatter.formatAmount(details.amount, with: details.order.currency) ?? ""
     }()
 
+    var refundActionTitle: String {
+        recordsRefundOnly ? Localization.recordRefund : Localization.refund
+    }
+
+    var refundConfirmationTitle: String {
+        if recordsRefundOnly {
+            return String(format: Localization.recordRefundConfirmationTitle, refundAmount)
+        }
+        return "\(Localization.refund) \(refundAmount)"
+    }
+
+    var refundConfirmationMessage: String {
+        recordsRefundOnly ? Localization.recordRefundConfirmationMessage : Localization.refundConfirmationMessage
+    }
+
     /// Struct with all refund details needed to create a `Refund` object.
     ///
     private let details: Details
@@ -253,11 +268,11 @@ private extension RefundConfirmationViewModel {
     }
 
     var shouldShowManualRefund: Bool {
-        if case .some(.interacPresent) = details.charge?.paymentMethodDetails {
-            return false
-        }
-        let isCashPayment = Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID)
-        return !isCashPayment && !gatewaySupportsAutomaticRefunds()
+        recordsRefundOnly && !Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID)
+    }
+
+    var recordsRefundOnly: Bool {
+        !gatewaySupportsAutomaticRefunds() && details.charge?.requiresCardReaderForRefund != true
     }
 
     static let cashPaymentMethodIDs: Set<String> = [PaymentGateway.Constants.cashOnDeliveryGatewayID, "bacs", "cheque"]
@@ -334,6 +349,22 @@ extension RefundConfirmationViewModel {
 
 private extension RefundConfirmationViewModel {
     enum Localization {
+        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
+        static let recordRefund = NSLocalizedString("orderDetails.refundConfirmation.recordRefund",
+                                                   value: "Record refund",
+                                                   comment: "Button that records a refund without sending money to the customer.")
+        static let refundConfirmationMessage = NSLocalizedString("Are you sure you want to issue a refund? This can't be undone.",
+                                                                 comment: "The text on the confirmation alert before issuing a refund.")
+        static let recordRefundConfirmationTitle = NSLocalizedString(
+            "orderDetails.refundConfirmation.recordRefundConfirmationTitle",
+            value: "Record refund of %1$@?",
+            comment: "Title of the alert for recording a refund. The placeholder is the formatted total."
+        )
+        static let recordRefundConfirmationMessage = NSLocalizedString(
+            "orderDetails.refundConfirmation.recordRefundConfirmationMessage",
+            value: "WooCommerce will save the refund on this order. No money will be sent to the customer.",
+            comment: "Message on the confirmation alert for recording a refund without sending money."
+        )
         static let previouslyRefunded = NSLocalizedString("Previously Refunded",
                                                           comment: "A label representing the amount that was previously refunded for the order.")
         static let refundAmount =

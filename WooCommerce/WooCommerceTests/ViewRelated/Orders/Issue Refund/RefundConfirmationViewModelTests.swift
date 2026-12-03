@@ -102,6 +102,9 @@ final class RefundConfirmationViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(row.text, order.paymentMethodTitle)
+        XCTAssertEqual(viewModel.refundActionTitle, "Refund")
+        XCTAssertEqual(viewModel.refundConfirmationTitle, "Refund \(viewModel.refundAmount)")
+        XCTAssertEqual(viewModel.refundConfirmationMessage, "Are you sure you want to issue a refund? This can't be undone.")
     }
 
     func test_viewModel_includes_card_details_in_refundVia_values_when_charge_is_available() throws {
@@ -146,6 +149,9 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
         XCTAssertEqual(row.title, "Manual refund via Credit Card - Authorize.net")
         XCTAssertTrue(try XCTUnwrap(row.body).contains("transferring the money to the customer manually"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
+        XCTAssertEqual(viewModel.refundConfirmationTitle, "Record refund of \(viewModel.refundAmount)?")
+        XCTAssertEqual(viewModel.refundConfirmationMessage, "WooCommerce will save the refund on this order. No money will be sent to the customer.")
     }
 
     func test_refund_summary_when_gateway_is_missing_then_shows_manual_refund_warning() throws {
@@ -159,6 +165,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
         XCTAssertEqual(row.title, "Manual Refund")
         XCTAssertTrue(try XCTUnwrap(row.body).contains("transferring the money to the customer manually"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
     }
 
     func test_refund_summary_when_payment_is_cash_then_shows_payment_title() throws {
@@ -173,6 +180,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             // Then
             let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.SimpleTextRow, id)
             XCTAssertEqual(row.text, title)
+            XCTAssertEqual(viewModel.refundActionTitle, "Record refund", id)
         }
     }
 
@@ -190,6 +198,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.PaymentDetailsRow)
         XCTAssertEqual(row.paymentGateway, order.paymentMethodTitle)
         XCTAssertTrue(row.paymentMethodDescription.contains("9969"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Refund")
     }
 
     private func makeViewModel(order: Order, gateway: PaymentGateway? = nil, charge: WCPayCharge? = nil) -> RefundConfirmationViewModel {

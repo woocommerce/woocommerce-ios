@@ -81,7 +81,7 @@ private extension IssueRefundCoordinatingController {
 
         // Confirmation & submission action
         refundConfirmationViewController.onRefundButtonAction = { [weak self, weak refundConfirmationViewController] in
-            self?.presetRefundConfirmationAlert(amount: viewModel.refundAmount) { didConfirm in
+            self?.presentRefundConfirmationAlert(for: viewModel) { didConfirm in
                 if didConfirm {
                     refundConfirmationViewController?.submitRefund()
                 }
@@ -108,16 +108,16 @@ private extension IssueRefundCoordinatingController {
     /// Displays a confirmation alert before issuing a refund.
     /// - Parameter onCompletion: Closure to be invoked with the user selection. `True` continue with the refund. `False` don't issue the refund.
     ///
-    func presetRefundConfirmationAlert(amount: String, onCompletion: @escaping (Bool) -> Void) {
-        let actionSheet = UIAlertController(title: Localization.confirmationTitle(amount: amount),
-                                            message: Localization.confirmationBody,
+    func presentRefundConfirmationAlert(for viewModel: RefundConfirmationViewModel, onCompletion: @escaping (Bool) -> Void) {
+        let actionSheet = UIAlertController(title: viewModel.refundConfirmationTitle,
+                                            message: viewModel.refundConfirmationMessage,
                                             preferredStyle: .alert)
         actionSheet.view.tintColor = .text
         actionSheet.addCancelActionWithTitle(Localization.cancel) { _ in
             onCompletion(false)
         }
 
-        actionSheet.addDefaultActionWithTitle(Localization.refund) { _ in
+        actionSheet.addDefaultActionWithTitle(viewModel.refundActionTitle) { _ in
             onCompletion(true)
         }
 
@@ -187,15 +187,9 @@ extension IssueRefundCoordinatingController: UIAdaptivePresentationControllerDel
 // MARK: Constants
 private extension IssueRefundCoordinatingController {
     enum Localization {
-        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let cancel = NSLocalizedString("Cancel", comment: "The title of the button to cancel issuing a refund.")
         static let issuingRefund = NSLocalizedString("Issuing Refund...", comment: "Text of the screen that is displayed while the refund is being created.")
         static let refundSuccess = NSLocalizedString("🎉 Products successfully refunded",
                                                      comment: "Text of the notice that is displayed after the refund is created.")
-        static let confirmationBody = NSLocalizedString("Are you sure you want to issue a refund? This can't be undone.",
-                                                        comment: "The text on the confirmation alert before issuing a refund.")
-        static func confirmationTitle(amount: String) -> String {
-            "\(refund) \(amount)"
-        }
     }
 }

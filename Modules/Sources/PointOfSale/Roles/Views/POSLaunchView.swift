@@ -3,11 +3,13 @@ import SwiftUI
 public struct POSLaunchView<Content: View>: View {
     @State private var session: POSAccessSession?
     @State private var lockSettings: POSLockSettings
+    @State private var guidedAccessActive: Bool?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private let siteID: Int64
     private let featureFlags: POSFeatureFlagProviding
     private let pinRecovery: POSPINRecoveryProviding
+    private let analytics: POSAnalyticsProviding
     private let isReopening: Bool
     private let registerSession: (POSExternalViewContext, @escaping () -> Void) -> Bool
     private let onExit: () -> Void
@@ -16,6 +18,7 @@ public struct POSLaunchView<Content: View>: View {
     public init(siteID: Int64,
                 featureFlags: POSFeatureFlagProviding,
                 pinRecovery: POSPINRecoveryProviding,
+                analytics: POSAnalyticsProviding,
                 isReopening: Bool,
                 registerSession: @escaping (POSExternalViewContext, @escaping () -> Void) -> Bool,
                 onExit: @escaping () -> Void,
@@ -23,11 +26,12 @@ public struct POSLaunchView<Content: View>: View {
         self.siteID = siteID
         self.featureFlags = featureFlags
         self.pinRecovery = pinRecovery
+        self.analytics = analytics
         self.isReopening = isReopening
         self.registerSession = registerSession
         self.onExit = onExit
         self.content = content
-        _lockSettings = State(initialValue: POSLockSettings(siteID: siteID))
+        _lockSettings = State(initialValue: POSLockSettings(siteID: siteID, analytics: analytics))
     }
 
     public var body: some View {
@@ -58,7 +62,11 @@ public struct POSLaunchView<Content: View>: View {
         }
         .task {
             guard session == nil,
-                  let created = try? await POSAccessSessionFactory.make(siteID: siteID, featureFlags: featureFlags, shouldCreate: { session == nil })
+                  let created = try? await POSAccessSessionFactory.make(siteID: siteID,
+                                                                       featureFlags: featureFlags,
+                                                                       analytics: analytics,
+                                                                       lockSettings: lockSettings,
+                                                                       shouldCreate: { session == nil })
             else { return }
 
             let context = POSExternalViewContext(session: created)
@@ -67,11 +75,28 @@ public struct POSLaunchView<Content: View>: View {
                 return
             }
             session = created
+            observeGuidedAccess()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.guidedAccessStatusDidChangeNotification)) { _ in
+            observeGuidedAccess()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            observeGuidedAccess()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             let activeSession = session
             Task { await activeSession?.saveElapsedTime() }
         }
+    }
+
+    private func observeGuidedAccess() {
+        guard session != nil, featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) else { return }
+        let previous = guidedAccessActive
+        let active = UIAccessibility.isGuidedAccessEnabled
+        guidedAccessActive = active
+        guard let previous, active != previous else { return }
+        analytics.track(.pointOfSaleDeviceSecurityStateChanged,
+                        parameters: ["method": "guided_access", "state": active ? "active" : "inactive"])
     }
 }
 

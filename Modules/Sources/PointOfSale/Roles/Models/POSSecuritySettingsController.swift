@@ -199,14 +199,14 @@ final class POSSecuritySettingsController {
         defer {
             if approvalRequest == request { approvalRequest = nil }
         }
-        let result = await handler.requestApproval(for: .manageStoreSettings, reason: reason, operation: { pin throws(POSAuthError) in
-            try await self.approve(withPIN: pin, request: request)
+        let result = await handler.requestApproval(for: .manageStoreSettings, reason: reason, operation: { pin, onPINAccepted throws(POSAuthError) in
+            try await self.approve(withPIN: pin, request: request, onPINAccepted: onPINAccepted)
         })
         guard approvalRequest == request, !Task.isCancelled else { return .cancelled }
         return result
     }
 
-    private func approve(withPIN pin: String, request: ApprovalRequest) async throws(POSAuthError) -> Bool {
+    private func approve(withPIN pin: String, request: ApprovalRequest, onPINAccepted: @MainActor () -> Void) async throws(POSAuthError) -> Bool {
         guard isCurrentApproval(request), !isSaving, !isVerifyingApproval else { return false }
         isVerifyingApproval = true
         defer { isVerifyingApproval = false }
@@ -217,6 +217,7 @@ final class POSSecuritySettingsController {
             throw error
         }
         guard isCurrentApproval(request) else { return false }
+        onPINAccepted()
         switch request.action {
         case .changeAdminPIN: return true
         case .removeProtection: return await save(nil, for: .admin)
@@ -240,7 +241,7 @@ final class POSSecuritySettingsController {
 
     private func save(_ pin: String?, for role: POSLocalRole,
                       editorID: UUID? = nil, scope: POSPINSessionTokens.Token? = nil) async -> Bool {
-        guard isVisible, !isSaving, roles != nil, !Task.isCancelled else { return false }
+        guard isVisible, !isSaving, let roles, !Task.isCancelled else { return false }
         let change = session.beginPINChange()
         isSaving = true
         defer {
@@ -254,9 +255,14 @@ final class POSSecuritySettingsController {
                 guard let editorID, let scope, isCurrentEditor(editorID, scope: scope) else { return false }
                 let commit = try preparation.get()
                 try commit()
+                session.rolesAnalytics.track(.pointOfSalePINSaved,
+                                             parameters: ["pin_type": role.rawValue, "operation": roles.contains(role) ? "change" : "set"])
                 self.editorID = nil
             } else {
                 try await Task.detached { try store.removePIN(for: role) }.value
+                if roles.contains(role), session.isCurrentPINSession {
+                    session.rolesAnalytics.track(.pointOfSalePINRemoved, parameters: ["pin_type": role.rawValue])
+                }
             }
             load()
             return error == nil

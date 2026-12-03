@@ -9,7 +9,7 @@ final class POSManagerOverrideHandler {
         case cancelled
     }
 
-    typealias PINOperation = @MainActor (String) async throws(POSAuthError) -> Bool
+    typealias PINOperation = @MainActor (String, @MainActor () -> Void) async throws(POSAuthError) -> Bool
 
     private struct RequestHandle: Sendable {
         let id: UUID
@@ -21,6 +21,7 @@ final class POSManagerOverrideHandler {
     @ObservationIgnored private var pinInput: AsyncStream<String>.Continuation?
     @ObservationIgnored private var pendingSubmission: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var latestRequestID: UUID?
+    @ObservationIgnored private var didTrackPresentation = false
 
     private(set) var request: POSManagerOverrideRequest?
     private(set) var pinEntryState: POSPINEntryState = .idle
@@ -114,6 +115,13 @@ final class POSManagerOverrideHandler {
         request?.id == requestID ? pinEntryState : .checkingLockout
     }
 
+    func requestPresented(_ requestID: UUID) {
+        guard let request, request.id == requestID, !didTrackPresentation, !Task.isCancelled,
+              let session, !session.isLocked else { return }
+        didTrackPresentation = true
+        session.rolesAnalytics.track(.pointOfSaleApprovalRequested, parameters: ["required_capability": request.capability.rawValue])
+    }
+
     func refreshWait() async {
         guard let request else { return }
         switch pinEntryState {
@@ -142,6 +150,9 @@ private extension POSManagerOverrideHandler {
         let request = POSManagerOverrideRequest(capability: capability, reason: reason)
         latestRequestID = request.id
         self.request = request
+        let requestingSession = session
+        let scope = requestingSession?.accessScope
+        let requester = requestingSession?.currentStaff
         pinEntryState = .checkingLockout
         let (pins, input) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingOldest(1))
         pinInput = input
@@ -149,9 +160,10 @@ private extension POSManagerOverrideHandler {
         if let operation {
             submitPIN = operation
         } else {
-            submitPIN = { pin throws(POSAuthError) in
+            submitPIN = { pin, onPINAccepted throws(POSAuthError) in
                 guard let session = self.session else { throw .unknown }
                 try await session.requestManagerApproval(withPIN: pin, for: capability)
+                onPINAccepted()
                 return true
             }
         }
@@ -160,10 +172,18 @@ private extension POSManagerOverrideHandler {
                 if self.request?.id == request.id { dismiss() }
             }
             await refreshLockoutState(for: request.id)
+            var didTrackGrant = false
             for await pin in pins {
                 guard self.request?.id == request.id, !Task.isCancelled else { return ApprovalResult.cancelled }
                 do {
-                    let succeeded = try await submitPIN(pin)
+                    let succeeded = try await submitPIN(pin) {
+                        guard !didTrackGrant, self.request?.id == request.id, !Task.isCancelled,
+                              let requestingSession, self.session === requestingSession, let scope, requestingSession.isCurrent(scope) else { return }
+                        didTrackGrant = true
+                        requestingSession.rolesAnalytics.trackApprovalGranted(for: capability,
+                                                                                mode: requestingSession.accessControlMode,
+                                                                                requester: requester)
+                    }
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
                     if succeeded {
                         dismiss()
@@ -195,6 +215,7 @@ private extension POSManagerOverrideHandler {
         pinInput = nil
         requestTask = nil
         request = nil
+        didTrackPresentation = false
         pinEntryState = .idle
         // Cancellation is not a rejected PIN and must not trigger keypad failure feedback.
         resolveSubmission(true)

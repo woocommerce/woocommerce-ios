@@ -168,6 +168,7 @@ final class POSLockPresentationCoordinator: NSObject {
             if sourceWindow.isKeyWindow {
                 lockWindow?.makeKey()
             }
+            session?.lockScreenPresented()
             return
         }
         previousKeyWindow = scene.keyWindow
@@ -186,6 +187,7 @@ final class POSLockPresentationCoordinator: NSObject {
         window.rootViewController = controller
         lockWindow = window
         window.makeKeyAndVisible()
+        session?.lockScreenPresented()
     }
 
     private func removeLock() {
@@ -234,7 +236,7 @@ final class POSLockPresentationCoordinator: NSObject {
 
     @objc private func sceneBackgrounded(_ notification: Notification) {
         guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
-        if shouldLockInBackground { session?.lock() }
+        if shouldLockInBackground { session?.lock(reason: .background) }
         synchronizeWindow()
     }
 

@@ -180,7 +180,8 @@ struct POSSecuritySettingsControllerTests {
 
     @Test func test_setup_when_first_write_fails_then_stays_unprotected_and_reports_failure() async {
         // Given
-        let (controller, session, _) = makeSUT()
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
         controller.load()
         storage.shouldFailWrites = true
 
@@ -193,6 +194,106 @@ struct POSSecuritySettingsControllerTests {
         #expect(controller.roles == [])
         #expect(!session.isPINProtectionEnabled)
         #expect(!session.isLocked)
+        #expect(analytics.events.isEmpty)
+    }
+
+    @Test func test_removal_when_admin_removes_protection_then_tracks_one_admin_removal() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        #expect(await removeProtection(using: controller))
+
+        // Then
+        #expect(try store.configuredRoles().isEmpty)
+        let saves = analytics.events.filter { $0.eventName == "pos_pin_saved" }
+        #expect(saves.compactMap { $0.properties["pin_type"] as? String } == ["admin", "cashier"])
+        #expect(saves.compactMap { $0.properties["operation"] as? String } == ["set", "set"])
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "admin")
+    }
+
+    @Test func test_removal_when_cashier_removal_repeats_then_tracks_one_removal() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, _) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        await controller.requestRemoval(for: .cashier)
+        await controller.requestRemoval(for: .cashier)
+
+        // Then
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "cashier")
+    }
+
+    @Test(arguments: [true, false])
+    func test_removal_when_commit_precedes_logout_or_background_lock_then_tracks_only_current_session(signsOut: Bool) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
+        try store.setPIN("1234", for: .admin)
+        try store.setPIN("5678", for: .cashier)
+        let limiter = POSLocalRateLimiter(siteID: 123, storage: storage, clock: MockPOSPINClock())
+        let session = DefaultPOSAccessSession(siteID: 123, authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
+                                              rateLimiter: limiter, credentialProvider: store,
+                                              userDefaults: defaultsScope.defaults, analytics: analytics)
+        try await session.signIn(withPIN: "1234")
+        let blocking = MockBlockingPOSPINStore(store: store, blocksRemovalAfterCommit: true)
+        let controller = POSSecuritySettingsController(store: blocking, session: session, lockSettings: makeLockSettings())
+        controller.load()
+        let removal = Task { await controller.requestRemoval(for: .cashier) }
+        defer { blocking.releaseMutation() }
+        try await blocking.waitUntilEntered()
+        try #require(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_pin_removed" })
+
+        // When
+        if signsOut {
+            try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: defaultsScope.defaults)
+        } else {
+            session.lock(reason: .background)
+        }
+        blocking.releaseMutation()
+        await removal.value
+
+        // Then
+        #expect(try store.configuredRoles() == (signsOut ? [] : [.admin]))
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.compactMap { $0.properties["pin_type"] as? String } == (signsOut ? [] : ["cashier"]))
+    }
+
+    @Test func test_removal_when_valid_approval_is_retried_after_failed_write_then_tracks_one_grant() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let (handler, approval) = await removalRequest(for: controller)
+        defer { handler.cancel() }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+
+        // When
+        storage.shouldFailWrites = true
+        #expect(await handler.submit(pin: "1234") == false)
+        #expect(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.filter { $0.eventName == "pos_approval_granted" }.count == 1)
+        storage.shouldFailWrites = false
+        #expect(await handler.submit(pin: "1234"))
+
+        // Then
+        #expect(await approval.value == .completed)
+        #expect(analytics.events.map(\.eventName) == ["pos_pin_saved", "pos_approval_requested", "pos_approval_granted", "pos_pin_removed"])
     }
 
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {
@@ -1074,14 +1175,16 @@ struct POSSecuritySettingsControllerTests {
         return await setup.submit(pin) == .saved
     }
 
-    private func makeSUT(lockSettings: POSLockSettings? = nil) -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
+    private func makeSUT(lockSettings: POSLockSettings? = nil,
+                         analytics: POSAnalyticsProviding = EmptyPOSAnalytics()) -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         let defaults = defaultsScope.defaults
         let session = DefaultPOSAccessSession(siteID: 123,
                                              authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
                                              rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
                                              credentialProvider: store,
-                                             userDefaults: defaults)
+                                             userDefaults: defaults,
+                                             analytics: analytics)
         let controller = POSSecuritySettingsController(store: store, session: session,
                                                        lockSettings: lockSettings ?? makeLockSettings(), flowSleep: { _ in })
         return (controller, session, store)

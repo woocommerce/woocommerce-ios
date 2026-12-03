@@ -19,6 +19,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showDocumentation: Bool = false
     @State private var settingsDestination: SettingsDestination?
     @State private var showsPINSetupReminder = false
+    @State private var didTrackPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -202,7 +203,7 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showsPINSetupReminder) {
+        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
@@ -745,6 +746,12 @@ struct PointOfSaleDashboardView: View {
             showsPINSetupReminder = true
         }
     }
+
+    private func trackPINSetupReminder() {
+        guard showsPINSetupReminder, !didTrackPINSetupReminder else { return }
+        didTrackPINSetupReminder = true
+        analytics.track(.pointOfSalePINRecoveryReminderShown)
+    }
 }
 
 private extension PointOfSaleDashboardView {
@@ -790,9 +797,9 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            let event = waitingTimeTracker.end(using: .milliseconds,
-                                               additionalProperties: ["sync_strategy": syncStrategy,
-                                                                      "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
+            var properties = ["sync_strategy": syncStrategy, "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"]
+            properties["access_control_mode"] = session.accessControlMode
+            let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil
         }

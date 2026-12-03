@@ -18,7 +18,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
     @State private var settingsDestination: SettingsDestination?
-    @State private var pinSetupReminder = POSPINSetupReminderPresentation.idle
+    @State private var showsPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -205,18 +205,17 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $pinSetupReminder.isPresented) {
+        .posDialog(isPresented: $showsPINSetupReminder) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
                                            accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
-                pinRecovery.acknowledgePINSetupReminder()
-                pinSetupReminder.isPresented = false
+                showsPINSetupReminder = false
                 settingsDestination = .security
             }),
                       secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
                                              accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
-                pinSetupReminder.isPresented = false
+                showsPINSetupReminder = false
             }))
         }
         .onChange(of: viewState) { oldValue, newValue in
@@ -736,8 +735,10 @@ struct PointOfSaleDashboardView: View {
             isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
             isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
         )
-        if pinSetupReminder.apply(action) == .acknowledge {
-            pinRecovery.acknowledgePINSetupReminder()
+        guard action != .none else { return }
+        pinRecovery.acknowledgePINSetupReminder()
+        if action == .show {
+            showsPINSetupReminder = true
         }
     }
 }
@@ -855,11 +856,11 @@ private extension PointOfSaleDashboardView {
         )
         static let pinSetupReminderSetUp = NSLocalizedString(
             "pos.pinRecovery.setupReminder.setUpPINs", value: "Set up PINs",
-            comment: "Acknowledges the PIN setup reminder and opens POS Settings, Security."
+            comment: "Closes the PIN setup reminder and opens POS Settings, Security."
         )
         static let pinSetupReminderMaybeLater = NSLocalizedString(
             "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
-            comment: "Hides the PIN setup reminder until the next time POS opens."
+            comment: "Closes the PIN setup reminder without opening POS Settings."
         )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",

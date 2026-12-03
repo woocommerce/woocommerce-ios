@@ -168,7 +168,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
     }
 
-    func test_refund_summary_when_payment_is_cash_then_shows_payment_title() throws {
+    func test_refund_summary_when_payment_is_cash_then_shows_payment_title_and_standard_confirmation() throws {
         for (id, title) in [("cod", "Cash on delivery"), ("bacs", "Direct bank transfer"), ("cheque", "Check payments")] {
             // Given
             let order = MockOrders().empty().copy(paymentMethodID: id, paymentMethodTitle: title)
@@ -180,7 +180,9 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             // Then
             let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.SimpleTextRow, id)
             XCTAssertEqual(row.text, title)
-            XCTAssertEqual(viewModel.refundActionTitle, "Record refund", id)
+            XCTAssertEqual(viewModel.refundActionTitle, "Refund", id)
+            XCTAssertEqual(viewModel.refundConfirmationTitle, "Refund \(viewModel.refundAmount)", id)
+            XCTAssertEqual(viewModel.refundConfirmationMessage, "Are you sure you want to issue a refund? This can't be undone.", id)
         }
     }
 

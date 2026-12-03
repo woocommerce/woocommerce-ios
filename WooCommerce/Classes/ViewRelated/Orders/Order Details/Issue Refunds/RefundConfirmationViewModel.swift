@@ -14,18 +14,18 @@ final class RefundConfirmationViewModel {
     }()
 
     var refundActionTitle: String {
-        recordsRefundOnly ? Localization.recordRefund : Localization.refund
+        shouldShowManualRefund ? Localization.recordRefund : Localization.refund
     }
 
     var refundConfirmationTitle: String {
-        if recordsRefundOnly {
+        if shouldShowManualRefund {
             return String(format: Localization.recordRefundConfirmationTitle, refundAmount)
         }
         return "\(Localization.refund) \(refundAmount)"
     }
 
     var refundConfirmationMessage: String {
-        recordsRefundOnly ? Localization.recordRefundConfirmationMessage : Localization.refundConfirmationMessage
+        shouldShowManualRefund ? Localization.recordRefundConfirmationMessage : Localization.refundConfirmationMessage
     }
 
     /// Struct with all refund details needed to create a `Refund` object.
@@ -268,11 +268,8 @@ private extension RefundConfirmationViewModel {
     }
 
     var shouldShowManualRefund: Bool {
-        recordsRefundOnly && !Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID)
-    }
-
-    var recordsRefundOnly: Bool {
-        !gatewaySupportsAutomaticRefunds() && details.charge?.requiresCardReaderForRefund != true
+        !Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID) &&
+            !gatewaySupportsAutomaticRefunds() && details.charge?.requiresCardReaderForRefund != true
     }
 
     static let cashPaymentMethodIDs: Set<String> = [PaymentGateway.Constants.cashOnDeliveryGatewayID, "bacs", "cheque"]

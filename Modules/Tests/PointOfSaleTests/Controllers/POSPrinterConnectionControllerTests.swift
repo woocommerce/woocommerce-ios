@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterError
+import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 @testable import PointOfSale
 
@@ -528,6 +529,46 @@ struct POSPrinterConnectionControllerTests {
         // Then
         #expect(analytics.events.isEmpty)
     }
+
+    @Test func test_printer_status_when_printer_reports_status_and_firmware_then_exposes_them_until_cleared() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        let sut = await makeSubscribedController(service: service)
+
+        // When
+        service.emitPrinterStatus(PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2"))
+        await wait(on: sut, until: { sut.connectedPrinterStatus != nil })
+
+        // Then
+        #expect(sut.printerStatus == .paperLow)
+        #expect(sut.printerFirmwareVersion == "1.2")
+
+        // When
+        service.emitPrinterStatus(nil)
+        await wait(on: sut, until: { sut.connectedPrinterStatus == nil })
+
+        // Then
+        #expect(sut.printerStatus == nil)
+        #expect(sut.printerFirmwareVersion == nil)
+    }
+
+    @Test(arguments: [
+        (PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: nil), POSPrinterStatus.ready),
+        (PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: nil), .paperLow),
+        (PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: nil), .paperOut),
+        (PrinterStatus(paper: .ready, isCoverOpen: true, firmwareVersion: nil), .coverOpen),
+        (PrinterStatus(paper: .empty, isCoverOpen: true, firmwareVersion: nil), .coverOpen)
+    ])
+    func test_POSPrinterStatus_init_when_printer_reports_paper_and_cover_state_then_maps_to_the_shown_status(
+        status: PrinterStatus,
+        expected: POSPrinterStatus
+    ) {
+        // When
+        let shown = POSPrinterStatus(status)
+
+        // Then
+        #expect(shown == expected)
+    }
 }
 
 // MARK: - Helpers
@@ -574,6 +615,7 @@ private extension POSPrinterConnectionControllerTests {
                     _ = controller.isConnected
                     _ = controller.connectedPrinter
                     _ = controller.isDiscovering
+                    _ = controller.connectedPrinterStatus
                 } onChange: {
                     Task { @MainActor in
                         continuation.resume()

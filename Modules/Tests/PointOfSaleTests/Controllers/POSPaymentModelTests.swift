@@ -1780,7 +1780,7 @@ struct POSPaymentModelTests {
         let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
         orderProvider.orderToReturn = order
         let markAsPaidHandler = MockPOSMarkAsPaidHandler()
-        markAsPaidHandler.paidOrderToReturn = order.copy(paymentMethodTitle: "Order marked as paid")
+        markAsPaidHandler.paidOrderToReturn = order.copy(paymentMethodTitle: "Other")
 
         let sut = makePaymentController(
             orderProvider: orderProvider,
@@ -1792,7 +1792,7 @@ struct POSPaymentModelTests {
         try await sut.printReceipt(storeInformation: .empty)
 
         // Then
-        #expect(printer.printedOrder?.paymentMethodTitle == "Order marked as paid")
+        #expect(printer.printedOrder?.paymentMethodTitle == "Other")
     }
 
     @Test("printReceipt prints the order with the recorded Scan to Pay title")

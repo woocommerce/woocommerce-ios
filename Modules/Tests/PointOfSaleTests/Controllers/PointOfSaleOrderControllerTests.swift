@@ -597,13 +597,13 @@ struct PointOfSaleOrderControllerTests {
         let fakeOrder = Order.fake().copy(orderID: 42, items: [OrderItem.fake()])
         mockOrderService.orderToReturn = fakeOrder
         await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-        mockOrderService.updatedOrderToReturn = fakeOrder.copy(paymentMethodTitle: "Order marked as paid")
+        mockOrderService.updatedOrderToReturn = fakeOrder.copy(paymentMethodTitle: "Other")
 
         // When
         let paidOrder = try await sut.markOrderAsPaidManually(note: "Bank transfer")
 
         // Then
-        #expect(paidOrder.paymentMethodTitle == "Order marked as paid")
+        #expect(paidOrder.paymentMethodTitle == "Other")
     }
 
     @Test func markOrderAsPaidManually_when_no_order_then_fails_with_noOrder_error() async throws {

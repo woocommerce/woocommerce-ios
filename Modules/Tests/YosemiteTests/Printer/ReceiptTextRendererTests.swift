@@ -83,7 +83,7 @@ struct ReceiptTextRendererTests {
         #expect(receipt.contains("WooPayments") == false)
     }
 
-    @Test(arguments: ["Pay in Person", "Scan to Pay", "Order marked as paid"])
+    @Test(arguments: ["Pay in Person", "Scan to Pay", "Other"])
     func test_makeReceiptText_when_card_details_absent_then_prints_payment_method_title(title: String) {
         // Given
         let content = makeContent(paymentMethodTitle: title)

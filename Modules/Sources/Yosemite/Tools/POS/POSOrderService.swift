@@ -401,9 +401,10 @@ private extension POSOrderService {
             comment: "Title for the payment method used when collecting cash payment in Point of Sale."
         )
         static let manualPaymentMethodTitle = NSLocalizedString(
-            "pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.1",
-            value: "Order marked as paid",
-            comment: "Title for the payment method used when manually marking an order as paid in Point of Sale."
+            "pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.2",
+            value: "Other",
+            comment: "Title for the payment method used when manually marking an order as paid in Point of Sale. " +
+            "Matches the Other payment method in the WooCommerce admin order screen."
         )
         static let scanToPayPaymentMethodTitle = NSLocalizedString(
             "pointOfSaleOrderController.scanToPay.paymentMethodTitle",

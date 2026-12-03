@@ -390,7 +390,7 @@ struct POSOrderServiceTests {
         let updatedOrder = try #require(mockOrdersRemote.spyUpdatePOSOrder)
         #expect(updatedOrder.status == .completed)
         #expect(updatedOrder.paymentMethodID == "other")
-        #expect(updatedOrder.paymentMethodTitle == "Order marked as paid")
+        #expect(updatedOrder.paymentMethodTitle == "Other")
 
         let fields = try #require(mockOrdersRemote.spyUpdatePOSOrderFields)
         #expect(fields.contains(.status))

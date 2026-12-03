@@ -289,7 +289,7 @@ public struct PointOfSaleEntryPointView: View {
         .environment(\.posFeatureFlags, services.featureFlags)
         .environment(\.posConnectivityProvider, services.connectivity)
         .environment(\.posExternalNavigation, services.externalNavigation)
-        .environment(\.posExternalViews, services.externalViews(context: POSExternalViewContext(session: accessSession)))
+        .environment(\.posExternalViews, services.externalViews)
         .environmentObject(posModalManager)
         .environmentObject(posSheetManager)
         .environmentObject(posCoverManager)
@@ -301,8 +301,10 @@ public struct PointOfSaleEntryPointView: View {
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-            // The lock host has already locked on the scene's background event.
-            posModel?.paymentModel.cancelCardPaymentForLock()
+            // The lock host locks on the scene's background event; run after it whatever the notification order.
+            Task { @MainActor in
+                posModel?.paymentModel.cancelCardPaymentForLock()
+            }
         }
         .onChange(of: accessSession.isLocked) { _, isLocked in
             guard !isLocked, let paymentModel = posModel?.paymentModel else { return }

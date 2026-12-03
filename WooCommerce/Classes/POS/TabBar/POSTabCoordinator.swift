@@ -441,12 +441,15 @@ private extension POSTabCoordinator {
 }
 
 
-/// Temporary payment coverage must not end the POS presentation.
+/// Hosts POS. A screen presented above POS, such as a payment cover, does not end the POS session.
 final class POSHostingController: UIHostingController<AnyView> {
     var accessContext: POSExternalViewContext? {
         didSet {
             AuthenticatedWebViewController.posSessionPolicy = accessContext.map { context in
-                { context.canReuseAppWebSignIn ? .app : .isolatedSignIn }
+                { [weak self] in
+                    // Only a POS that is still on screen limits the app's web sign-in.
+                    self?.presentingViewController != nil && !context.canReuseAppWebSignIn ? .isolatedSignIn : .app
+                }
             }
         }
     }
@@ -455,6 +458,11 @@ final class POSHostingController: UIHostingController<AnyView> {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        finishIfDismissed()
+    }
+
+    /// The tab bar also calls this after closing POS below a full-screen cover, where UIKit sends POS no `viewDidDisappear`.
+    func finishIfDismissed() {
         guard isBeingDismissed || presentingViewController == nil else { return }
         let cleanup = onDismiss
         let endSession = self.endSession

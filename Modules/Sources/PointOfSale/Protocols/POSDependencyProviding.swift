@@ -87,5 +87,5 @@ public protocol POSDependencyProviding {
     var featureFlags: POSFeatureFlagProviding { get }
     var connectivity: POSConnectivityProviding { get }
     @MainActor var externalNavigation: POSExternalNavigationProviding { get }
-    @MainActor func externalViews(context: POSExternalViewContext) -> POSExternalViewProviding
+    @MainActor var externalViews: POSExternalViewProviding { get }
 }

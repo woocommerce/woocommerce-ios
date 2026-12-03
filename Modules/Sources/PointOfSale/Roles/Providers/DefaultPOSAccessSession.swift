@@ -91,6 +91,9 @@ final class DefaultPOSAccessSession: POSAccessSession {
         accessScope = POSPINSessionTokens.Token()
         currentStaff = staff
         isLocked = false
+        // A matching PIN proves protection, even when the first credentials read failed.
+        hasKnownProtection = true
+        persistReopenRequirement(true)
     }
 
     func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError) {

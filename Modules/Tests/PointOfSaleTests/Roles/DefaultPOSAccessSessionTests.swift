@@ -240,6 +240,19 @@ struct DefaultPOSAccessSessionTests {
         #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == true)
     }
 
+    @Test func test_signIn_when_first_credentials_read_failed_then_records_the_reopen_requirement() async throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(makeStaff())),
+                          credentials: .failure(.storageFailure))
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
+
+        // When
+        try await sut.session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
+    }
+
     @Test func test_endSession_when_protected_POS_closes_then_clears_the_reopen_requirement() async throws {
         // Given
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(makeStaff())))

@@ -698,6 +698,7 @@ private extension AppCoordinator {
     }
 
     func cancelDeferredAgeVerification() {
+        tabBarController.discardLockedPOSReopenWork()
         if let observer = deferredAgeVerificationObserver {
             notificationCenter.removeObserver(observer)
             deferredAgeVerificationObserver = nil

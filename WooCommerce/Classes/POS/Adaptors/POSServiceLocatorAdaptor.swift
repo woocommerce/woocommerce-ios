@@ -12,7 +12,6 @@ import protocol PointOfSale.POSFeatureFlagProviding
 import protocol PointOfSale.POSConnectivityProviding
 import protocol PointOfSale.POSExternalNavigationProviding
 import protocol PointOfSale.POSExternalViewProviding
-import struct PointOfSale.POSExternalViewContext
 
 final class POSServiceLocatorAdaptor: POSDependencyProviding {
     init() {
@@ -38,8 +37,8 @@ final class POSServiceLocatorAdaptor: POSDependencyProviding {
         POSExternalNavigationAdaptor()
     }
 
-    @MainActor func externalViews(context: POSExternalViewContext) -> POSExternalViewProviding {
-        POSExternalViewAdaptor(context: context)
+    @MainActor var externalViews: POSExternalViewProviding {
+        POSExternalViewAdaptor()
     }
 }
 
@@ -89,9 +88,6 @@ private struct POSExternalNavigationAdaptor: POSExternalNavigationProviding {
 }
 
 private struct POSExternalViewAdaptor: POSExternalViewProviding {
-    let context: POSExternalViewContext
-
-
     func createSupportFormView(isPresented: Binding<Bool>, sourceTag: String) -> AnyView {
         AnyView(
             SupportForm(isPresented: isPresented,

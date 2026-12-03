@@ -4,6 +4,7 @@ import Photos
 import StoreDesignSystem
 import SwiftUI
 import TestKit
+import WebKit
 import XCTest
 @testable import WooCommerce
 import Yosemite
@@ -601,6 +602,81 @@ final class MainTabBarControllerTests: XCTestCase {
 
         // Resets the tab bar controller mock at the end of the test.
         TestingAppDelegate.mockTabBarController = nil
+    }
+
+    @MainActor
+    func test_webSession_when_protected_pos_is_presented_then_follows_the_POS_role() throws {
+        // Given
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        pos.accessContext = POSExternalViewContext(session: MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff))
+        defer { pos.accessContext = nil }
+        let url = try XCTUnwrap(URL(string: "https://example.com/wp-admin/"))
+        func webDataStore() throws -> WKWebsiteDataStore {
+            let controller = AuthenticatedWebViewController(viewModel: DefaultAuthenticatedWebViewModel(initialURL: url))
+            controller.loadViewIfNeeded()
+            return try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first).configuration.websiteDataStore
+        }
+
+        // When
+        tabBar.present(pos, animated: false)
+        let cashierStore = try webDataStore()
+        tabBar.dismiss(animated: false)
+        waitUntil { tabBar.presentedViewController == nil }
+        pos.finishIfDismissed()
+        let appStore = try webDataStore()
+
+        // Then
+        XCTAssertFalse(cashierStore.isPersistent)
+        XCTAssertTrue(appStore.isPersistent)
+    }
+
+    @MainActor
+    func test_pos_exit_when_opened_from_the_tab_then_does_not_run_the_locked_launch_reopen() throws {
+        // Given
+        let mockPOSEligibilityChecker = MockAsyncPOSEligibilityChecker()
+        mockPOSEligibilityChecker.initialVisibility = true
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            if case let .publishCardReaderConnections(completion) = action {
+                completion(Just<[CardReader]>([]).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderUpdateState(completion) = action {
+                completion(Just(.none).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderReconnectionState(completion) = action {
+                completion(Just(.idle).eraseToAnyPublisher())
+            }
+        }
+        let siteID: Int64 = 1126
+        let defaultsName = "POSRegularExit.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: stores,
+                                 posTabVisibilityCheckerFactory: { _ in mockPOSEligibilityChecker }, userDefaults: defaults)
+        })
+        window.rootViewController = tabBar
+        XCTAssertNotNil(tabBar.view)
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        waitUntil { tabBar.tabRootViewControllers.count == 5 }
+        let posTab = try XCTUnwrap(tabBar.viewControllers?[WooTab.pointOfSale.visibleIndex(isPOSTabVisible: true)] as? TabContainerController)
+
+        // When
+        XCTAssertFalse(tabBar.tabBarController(tabBar, shouldSelect: posTab))
+        waitUntil { tabBar.presentedViewController is POSHostingController }
+        // Protected POS sets the reopen flag while it is open.
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        tabBar.dismiss(animated: false)
+        waitUntil { tabBar.presentedViewController == nil }
+
+        // Then
+        XCTAssertFalse(tabBar.isPOSExitBlocked)
     }
 
     @MainActor

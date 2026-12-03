@@ -12,6 +12,10 @@ public protocol ReceiptPrinterServiceProtocol: AnyObject {
     /// current status immediately on subscription and then emits every subsequent change.
     func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus>
 
+    /// Streams the connected printer's status, `nil` while no printer is connected. Each call returns its own stream,
+    /// which replays the current value immediately on subscription and then emits every subsequent change.
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?>
+
     /// Starts discovering available printers, emitting each device as it is found.
     func discover() -> AsyncThrowingStream<PrinterDevice, Error>
 
@@ -69,6 +73,10 @@ public final class ReceiptPrinterService: ReceiptPrinterServiceProtocol {
 
     public func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus> {
         printerDiscoveryService.connectionStatusUpdates()
+    }
+
+    public func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        printerDiscoveryService.printerStatusUpdates()
     }
 
     public func discover() -> AsyncThrowingStream<PrinterDevice, Error> {

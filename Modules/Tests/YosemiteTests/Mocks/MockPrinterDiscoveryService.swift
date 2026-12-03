@@ -34,6 +34,23 @@ final class MockPrinterDiscoveryService: PrinterDiscoveryService {
         }
     }
 
+    private(set) var printerStatus: PrinterStatus?
+    private var printerStatusObservers: [AsyncStream<PrinterStatus?>.Continuation] = []
+
+    func emitPrinterStatus(_ status: PrinterStatus?) {
+        printerStatus = status
+        for continuation in printerStatusObservers {
+            continuation.yield(status)
+        }
+    }
+
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { continuation in
+            continuation.yield(printerStatus)
+            printerStatusObservers.append(continuation)
+        }
+    }
+
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         discoverWasCalled = true
         return AsyncThrowingStream { continuation in

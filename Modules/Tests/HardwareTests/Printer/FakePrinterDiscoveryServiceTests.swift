@@ -171,6 +171,51 @@ struct FakePrinterDiscoveryServiceTests {
         // Then
         try await service.printReceipt(text: "My Store")
     }
+
+    // MARK: - Printer status
+
+    @Test func test_printerStatusUpdates_when_scenario_is_onePrinter_then_reports_ready_without_firmware_until_disconnect() async throws {
+        // Given
+        let service = FakePrinterDiscoveryService(scenario: .onePrinter, delay: .zero)
+        var statuses = service.printerStatusUpdates().makeAsyncIterator()
+        let beforeConnect = await statuses.next()
+
+        // When
+        try await service.connect(to: printer)
+        let onConnect = await statuses.next()
+        await service.disconnect()
+        let afterDisconnect = await statuses.next()
+
+        // Then
+        #expect(beforeConnect == .some(nil))
+        #expect(onConnect == PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: nil))
+        #expect(afterDisconnect == .some(nil))
+    }
+
+    @Test func test_printerStatusUpdates_when_scenario_is_statusChanges_then_reports_firmware_and_cycles_every_status() async throws {
+        // Given
+        let service = FakePrinterDiscoveryService(scenario: .statusChanges, delay: .milliseconds(1))
+        var statuses = service.printerStatusUpdates().makeAsyncIterator()
+        _ = await statuses.next()
+
+        // When
+        try await service.connect(to: printer)
+        var received: [PrinterStatus?] = []
+        for _ in 0..<5 {
+            received.append(await statuses.next().flatMap { $0 })
+        }
+        await service.disconnect()
+
+        // Then
+        let firmwareVersion = "1.0 (fake)"
+        #expect(received == [
+            PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .ready, isCoverOpen: true, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: firmwareVersion)
+        ])
+    }
 }
 
 private extension FakePrinterDiscoveryServiceTests {

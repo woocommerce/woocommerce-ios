@@ -91,5 +91,5 @@ interaction, and app lifecycle. Tool names vary by server version.
 - **Feature-to-path scope mapping**: `.agents/references/feature-map.json`
 - **Mock server management**: `/mocks` skill
 - **Simulator discovery**: `/simulator` skill
-- **Launch arguments**: `WooCommerce/Classes/System/ProcessConfiguration.swift`. In DEBUG, `-fake-receipt-printer <scenario>` swaps the Star printer for a scripted fake (see `FakePrinterScenario` for the scenarios)
+- **Launch arguments**: `WooCommerce/Classes/System/ProcessConfiguration.swift`. In DEBUG, `-fake-receipt-printer <scenario>` swaps the Star printer for a scripted fake (see `FakePrinterScenario` for the scenarios; `status-changes` reports a firmware version and cycles the Settings printer status)
 - **Mock API mappings**: `Modules/Sources/APIMocks/Resources/`

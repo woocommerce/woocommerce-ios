@@ -36,6 +36,18 @@ public final class StarPrinterService: PrinterDiscoveryService {
         }
     }
 
+    public func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { [coordinator] continuation in
+            let id = UUID()
+            Task {
+                await coordinator.addPrinterStatusObserver(id: id, continuation: continuation)
+            }
+            continuation.onTermination = { _ in
+                Task { await coordinator.removePrinterStatusObserver(id: id) }
+            }
+        }
+    }
+
     public func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         AsyncThrowingStream { [coordinator] continuation in
             let task = Task {
@@ -74,9 +86,34 @@ protocol StarPrinterConnection: AnyObject {
     nonisolated(nonsending) func open() async throws
     nonisolated(nonsending) func close() async
     nonisolated(nonsending) func print(command: String) async throws
+    /// Reads the paper and cover state, plus the firmware version when the printer reports one.
+    nonisolated(nonsending) func readStatus() async throws -> PrinterStatus
 }
 
-extension StarPrinter: StarPrinterConnection {}
+extension StarPrinter: StarPrinterConnection {
+    nonisolated(nonsending) func readStatus() async throws -> PrinterStatus {
+        let status = try await getStatus()
+        let paper: PrinterStatus.Paper = status.paperEmpty ? .empty : (status.paperNearEmpty ? .nearEmpty : .ready)
+        return PrinterStatus(paper: paper,
+                             isCoverOpen: status.coverOpen,
+                             firmwareVersion: await readFirmwareVersion())
+    }
+
+    /// `currentVersion` is only a cached value that can still be empty, so the version is asked of the printer.
+    /// A failed read hides the firmware row rather than the paper and cover status.
+    nonisolated(nonsending) private func readFirmwareVersion() async -> String? {
+        guard let firmware = setting?.firmware else {
+            return nil
+        }
+        do {
+            let version = try await firmware.getCurrentVersion()
+            return version.isEmpty ? nil : version
+        } catch {
+            DDLogError("🖨️ Reading printer firmware version failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+}
 
 /// Owns every StarIO10 object and all mutable connection/discovery state.
 ///
@@ -119,6 +156,31 @@ actor StarPrinterCoordinator {
     /// One continuation per active `connectionStatusUpdates()` subscriber, keyed so it can be removed
     /// independently when that subscriber stops listening.
     private var statusObservers: [UUID: AsyncStream<PrinterConnectionStatus>.Continuation] = [:]
+
+    /// The connected printer's latest status, replayed to each new observer. `nil` while no printer is connected, or
+    /// when its status couldn't be read.
+    private var printerStatus: PrinterStatus?
+
+    private var printerStatusObservers: [UUID: AsyncStream<PrinterStatus?>.Continuation] = [:]
+
+    /// Reads the connected printer's status, then applies its status callbacks. Cancelled when the printer disconnects.
+    private var statusMonitoringTask: Task<Void, Never>?
+
+    deinit {
+        statusMonitoringTask?.cancel()
+    }
+
+    func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
+        // A stream cancelled before this hop has already run its removal, so storing it would leak the observer.
+        if case .terminated = continuation.yield(printerStatus) {
+            return
+        }
+        printerStatusObservers[id] = continuation
+    }
+
+    func removePrinterStatusObserver(id: UUID) {
+        printerStatusObservers[id] = nil
+    }
 
     func addStatusObserver(id: UUID, continuation: AsyncStream<PrinterConnectionStatus>.Continuation) {
         statusObservers[id] = continuation
@@ -225,6 +287,7 @@ actor StarPrinterCoordinator {
         let current = printer
         printer = nil
         connectionDelegate = nil
+        stopStatusMonitoring()
 
         emit(.disconnecting)
         current?.printerDelegate = nil
@@ -324,6 +387,59 @@ private extension StarPrinterCoordinator {
         connectionDelegate = delegate
         emit(.connected(device))
         DDLogInfo("🖨️ Connected to printer \(device.id)")
+        statusMonitoringTask?.cancel()
+        statusMonitoringTask = Task { [weak self, events = delegate.statusEvents] in
+            // StarIO10 reports paper and cover changes, not the state at connection time, so the status is read first.
+            await self?.refreshStatus(reportedBy: delegate)
+            // Holds `self` only while applying each event, so a dropped service isn't kept alive by a connected printer.
+            for await event in events {
+                guard let self else { return }
+                await apply(event, reportedBy: delegate)
+            }
+        }
+    }
+
+    func apply(_ event: StarPrinterStatusEvent, reportedBy delegate: StarConnectionDelegate) async {
+        guard delegate === connectionDelegate else {
+            return
+        }
+        guard let printerStatus else {
+            // The last read failed, and one event alone doesn't say both the paper and the cover state.
+            await refreshStatus(reportedBy: delegate)
+            return
+        }
+        updatePrinterStatus(printerStatus.applying(event))
+    }
+
+    func refreshStatus(reportedBy delegate: StarConnectionDelegate) async {
+        guard let printer, delegate === connectionDelegate else {
+            return
+        }
+        do {
+            let status = try await printer.readStatus()
+            guard delegate === connectionDelegate, !Task.isCancelled else {
+                return
+            }
+            updatePrinterStatus(status)
+        } catch {
+            DDLogError("🖨️ Reading printer status failed: \(error.localizedDescription)")
+        }
+    }
+
+    func stopStatusMonitoring() {
+        statusMonitoringTask?.cancel()
+        statusMonitoringTask = nil
+        updatePrinterStatus(nil)
+    }
+
+    func updatePrinterStatus(_ status: PrinterStatus?) {
+        guard status != printerStatus else {
+            return
+        }
+        printerStatus = status
+        for continuation in printerStatusObservers.values {
+            continuation.yield(status)
+        }
     }
 
     /// Records the new status and forwards it to every active observer, so subscribers and the replayed
@@ -343,6 +459,7 @@ private extension StarPrinterCoordinator {
         if printer === existing {
             printer = nil
             connectionDelegate = nil
+            stopStatusMonitoring()
         }
     }
 
@@ -421,12 +538,34 @@ private final class StarDiscoveryDelegate: NSObject, StarDeviceDiscoveryManagerD
     }
 }
 
-/// Receives StarIO10 printer-status callbacks for a connected printer. Logs them, and forwards communication errors
-/// so the coordinator can detect a dropped connection.
+/// A paper or cover change reported by a connected printer's status monitor.
+enum StarPrinterStatusEvent: Equatable, Sendable {
+    case paper(PrinterStatus.Paper)
+    case cover(isOpen: Bool)
+}
+
+extension PrinterStatus {
+    func applying(_ event: StarPrinterStatusEvent) -> PrinterStatus {
+        var status = self
+        switch event {
+        case .paper(let paper):
+            status.paper = paper
+        case .cover(let isOpen):
+            status.isCoverOpen = isOpen
+        }
+        return status
+    }
+}
+
+/// Receives StarIO10 printer-status callbacks for a connected printer. Funnels paper and cover changes into
+/// `statusEvents` in call order, and forwards communication errors so the coordinator can detect a dropped connection.
 final class StarConnectionDelegate: NSObject, PrinterDelegate {
+    let statusEvents: AsyncStream<StarPrinterStatusEvent>
+    private let statusEventsContinuation: AsyncStream<StarPrinterStatusEvent>.Continuation
     private let onCommunicationError: @Sendable (StarConnectionDelegate, any Error) -> Void
 
     init(onCommunicationError: @escaping @Sendable (StarConnectionDelegate, any Error) -> Void) {
+        (statusEvents, statusEventsContinuation) = AsyncStream.makeStream()
         self.onCommunicationError = onCommunicationError
     }
 
@@ -445,21 +584,26 @@ final class StarConnectionDelegate: NSObject, PrinterDelegate {
 
     func printerIsPaperReady(_ printer: StarPrinter) {
         DDLogInfo("🖨️ Printer paper is ready")
+        statusEventsContinuation.yield(.paper(.ready))
     }
 
     func printerIsPaperNearEmpty(_ printer: StarPrinter) {
         DDLogInfo("🖨️ Printer paper is near empty")
+        statusEventsContinuation.yield(.paper(.nearEmpty))
     }
 
     func printerIsPaperEmpty(_ printer: StarPrinter) {
         DDLogInfo("🖨️ Printer paper is empty")
+        statusEventsContinuation.yield(.paper(.empty))
     }
 
     func printerIsCoverOpen(_ printer: StarPrinter) {
         DDLogInfo("🖨️ Printer cover is open")
+        statusEventsContinuation.yield(.cover(isOpen: true))
     }
 
     func printerIsCoverClose(_ printer: StarPrinter) {
         DDLogInfo("🖨️ Printer cover is closed")
+        statusEventsContinuation.yield(.cover(isOpen: false))
     }
 }

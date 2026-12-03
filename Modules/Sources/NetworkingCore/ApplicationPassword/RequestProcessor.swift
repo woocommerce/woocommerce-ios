@@ -98,6 +98,15 @@ extension RequestProcessor: RequestRetrier {
     }
 }
 
+extension RequestProcessor {
+    /// Creations that save the same site's password for the same account share one request.
+    static func creationKey(for authenticator: RequestAuthenticator) -> String {
+        [authenticator.jetpackSiteID.map { String($0) } ?? "",
+         authenticator.credentials?.siteAddress ?? "",
+         authenticator.credentials?.username ?? ""].joined(separator: "|")
+    }
+}
+
 // MARK: Helpers
 //
 private extension RequestProcessor {
@@ -121,8 +130,9 @@ private extension RequestProcessor {
             var result: Result<Void, Error> = .success(())
             if let sharedResult = await self.creationGate.join(key: creationKey) {
                 result = sharedResult
-            } else if !generation.isRegeneration && authenticator.hasApplicationPassword {
-                // Another processor saved a password after these requests found none, so they can retry with it.
+            } else if !generation.isRegeneration && self.creationGate.hasSucceeded(key: creationKey, since: generation.startedAt) {
+                // A creation for the same site and account saved a password after these requests found none,
+                // so they can retry with it.
                 self.creationGate.finish(key: creationKey, with: result)
             } else {
                 ranCreation = true
@@ -163,13 +173,6 @@ private extension RequestProcessor {
                 }
             }
         }
-    }
-
-    /// Creations that save the same site's password for the same account share one request.
-    static func creationKey(for authenticator: RequestAuthenticator) -> String {
-        [authenticator.jetpackSiteID.map { String($0) } ?? "",
-         authenticator.credentials?.siteAddress ?? "",
-         authenticator.credentials?.username ?? ""].joined(separator: "|")
     }
 
     func completeGeneration(_ finished: RequestProcessorState.FinishedGeneration, with result: RetryResult) {
@@ -313,6 +316,7 @@ private extension RequestProcessor {
             let authenticator: RequestAuthenticator
             let path: String
             let isRegeneration: Bool
+            let startedAt: ContinuousClock.Instant = .now
             var completions: [(RetryResult) -> Void] = []
         }
 

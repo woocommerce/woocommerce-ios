@@ -73,6 +73,35 @@ struct ApplicationPasswordCreationGateTests {
         #expect(result == nil)
         #expect(gate.joinedCallers == 0)
     }
+
+    @Test func test_hasSucceeded_when_a_creation_for_the_key_succeeded_after_the_instant_then_returns_true() async {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let instant = ContinuousClock.now
+        _ = await gate.join(key: "site")
+
+        // When
+        gate.finish(key: "site", with: .success(()))
+
+        // Then
+        #expect(gate.hasSucceeded(key: "site", since: instant))
+        #expect(gate.hasSucceeded(key: "other-site", since: instant) == false)
+    }
+
+    @Test func test_hasSucceeded_when_the_creation_failed_or_finished_before_the_instant_then_returns_false() async {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        _ = await gate.join(key: "site")
+        gate.finish(key: "site", with: .success(()))
+        let instant = ContinuousClock.now
+        _ = await gate.join(key: "site")
+
+        // When
+        gate.finish(key: "site", with: .failure(CreationError()))
+
+        // Then
+        #expect(gate.hasSucceeded(key: "site", since: instant) == false)
+    }
 }
 
 extension ApplicationPasswordCreationGate {

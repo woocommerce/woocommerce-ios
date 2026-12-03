@@ -14,12 +14,18 @@ final class ApplicationPasswordCreationGate: Sendable {
 
     private typealias Waiter = CheckedContinuation<Result<Void, Error>?, Never>
 
-    /// Keys with a running creation, and the callers waiting for its result.
-    private let waiting = OSAllocatedUnfairLock<[String: [Waiter]]>(initialState: [:])
+    private struct State {
+        /// Keys with a running creation, and the callers waiting for its result.
+        var waiting: [String: [Waiter]] = [:]
+        /// When the last successful creation for each key finished.
+        var lastSuccess: [String: ContinuousClock.Instant] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// Callers waiting for a creation that another caller started. Lets tests wait for a caller to join.
     var joinedCallers: Int {
-        waiting.withLock { $0.values.reduce(0) { $0 + $1.count } }
+        state.withLock { $0.waiting.values.reduce(0) { $0 + $1.count } }
     }
 
     /// Waits for the creation already running for `key` and returns its result.
@@ -29,12 +35,12 @@ final class ApplicationPasswordCreationGate: Sendable {
     func join(key: String) async -> Result<Void, Error>? {
         await withCheckedContinuation { (waiter: Waiter) in
             // Checking for a running creation and joining it happen under one lock, so its result can't be missed.
-            let joined = waiting.withLock { waiting in
-                guard waiting[key] != nil else {
-                    waiting[key] = []
+            let joined = state.withLock { state in
+                guard state.waiting[key] != nil else {
+                    state.waiting[key] = []
                     return false
                 }
-                waiting[key]?.append(waiter)
+                state.waiting[key]?.append(waiter)
                 return true
             }
             if !joined {
@@ -45,7 +51,24 @@ final class ApplicationPasswordCreationGate: Sendable {
 
     /// Ends the creation for `key` and passes its result to every caller that joined it.
     func finish(key: String, with result: Result<Void, Error>) {
-        let waiters = waiting.withLock { $0.removeValue(forKey: key) ?? [] }
+        let waiters = state.withLock { state in
+            if case .success = result {
+                state.lastSuccess[key] = .now
+            }
+            return state.waiting.removeValue(forKey: key) ?? []
+        }
         waiters.forEach { $0.resume(returning: result) }
+    }
+
+    /// Whether a creation for `key` succeeded after `instant`.
+    ///
+    /// The key identifies the site and account, so the password that creation saved belongs to them.
+    func hasSucceeded(key: String, since instant: ContinuousClock.Instant) -> Bool {
+        state.withLock { state in
+            guard let lastSuccess = state.lastSuccess[key] else {
+                return false
+            }
+            return lastSuccess >= instant
+        }
     }
 }

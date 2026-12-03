@@ -102,6 +102,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(row.text, order.paymentMethodTitle)
+        XCTAssertEqual(viewModel.refundActionTitle, "Refund")
     }
 
     func test_viewModel_includes_card_details_in_refundVia_values_when_charge_is_available() throws {
@@ -133,60 +134,94 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         XCTAssertNotNil(row.cardIcon)
     }
 
-    func test_viewModel_has_manual_refundVia_values_when_using_a_gateway_that_does_not_support_refunds() throws {
+    func test_refund_summary_when_named_gateway_does_not_advertise_refunds_then_shows_record_only_guidance() throws {
         // Given
-        let order = MockOrders().empty().copy(paymentMethodID: "Direct bank transfer", paymentMethodTitle: "Direct bank transfer")
-        let gateway = PaymentGateway.fake().copy(siteID: 123,
-                                                 gatewayID: "Direct bank transfer",
-                                                 title: "Direct bank transfer",
-                                                 description: "",
-                                                 enabled: true,
-                                                 features: [])
-        let details = RefundConfirmationViewModel.Details(order: order,
-                                                          charge: nil,
-                                                          amount: "",
-                                                          refundsShipping: false,
-                                                          refundsFees: false,
-                                                          items: [],
-                                                          paymentGateway: gateway,
-                                                          paymentGatewayAccount: nil)
+        let order = MockOrders().empty().copy(paymentMethodID: "anet", paymentMethodTitle: "Credit Card - Authorize.net")
+        let gateway = PaymentGateway.fake().copy(gatewayID: "anet", enabled: true, features: [.products])
 
         // When
-        let viewModel = RefundConfirmationViewModel(details: details)
-
-        // We expect the Refund Via row to be the last item in the last row.
-        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.SimpleTextRow)
+        let viewModel = makeViewModel(order: order, gateway: gateway)
 
         // Then
-        let text = NSLocalizedString("Direct bank transfer", comment: "")
-        XCTAssertEqual(row.text, text)
+        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
+        XCTAssertEqual(row.title, "Manual Refund")
+        let body = try XCTUnwrap(row.body)
+        XCTAssertTrue(body.contains("Original payment: Credit Card - Authorize.net"))
+        XCTAssertTrue(body.contains("cancel and use your store admin or payment provider"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
     }
-    func test_viewModel_has_manual_refundVia_value_when_no_gateway_is_set() throws {
+
+    func test_refund_summary_when_payment_is_cash_on_delivery_then_shows_record_only_instructions() throws {
+        // Given
+        let order = MockOrders().empty().copy(paymentMethodID: "cod", paymentMethodTitle: "Cash on delivery")
+        let gateway = PaymentGateway.fake().copy(gatewayID: "cod", enabled: true, features: [.products])
+
+        // When
+        let viewModel = makeViewModel(order: order, gateway: gateway)
+
+        // Then
+        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
+        XCTAssertEqual(row.title, "Manual Refund")
+        XCTAssertTrue(try XCTUnwrap(row.body).contains("Return the money to the customer separately"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
+    }
+
+    func test_refund_summary_when_named_gateway_is_missing_then_shows_record_only_guidance() throws {
+        for paymentMethodID in ["stripe", ""] {
+            // Given
+            let order = MockOrders().empty().copy(paymentMethodID: paymentMethodID, paymentMethodTitle: "Stripe")
+
+            // When
+            let viewModel = makeViewModel(order: order)
+
+            // Then
+            let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
+            XCTAssertEqual(row.title, "Manual Refund")
+            XCTAssertTrue(try XCTUnwrap(row.body).contains("cancel and use your store admin or payment provider"))
+            XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
+        }
+    }
+
+    func test_refund_summary_when_payment_method_is_empty_then_shows_record_only_instructions() throws {
         // Given
         let order = MockOrders().empty().copy(paymentMethodID: "", paymentMethodTitle: "")
-        let gateway = PaymentGateway.fake().copy(siteID: 123, gatewayID: "", title: "", description: "", enabled: true, features: [])
-        let details = RefundConfirmationViewModel.Details(order: order,
-                                                          charge: nil,
-                                                          amount: "",
-                                                          refundsShipping: false,
-                                                          refundsFees: false,
-                                                          items: [],
-                                                          paymentGateway: gateway,
-                                                          paymentGatewayAccount: nil)
 
         // When
-        let viewModel = RefundConfirmationViewModel(details: details)
-
-        // We expect the Refund Via row to be the last item in the last row.
-        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
+        let viewModel = makeViewModel(order: order)
 
         // Then
-        let title = NSLocalizedString("Manual Refund", comment: "")
-        let body = NSLocalizedString("The payment method does not support automatic refunds." +
-                                     " Complete the refund by transferring the money to the customer manually.",
-                                     comment: "")
-        XCTAssertEqual(row.title, title)
-        XCTAssertEqual(row.body, body)
+        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
+        XCTAssertEqual(row.title, "Manual Refund")
+        XCTAssertEqual(row.body, "The app will record this refund without sending money. Return the money to the customer separately.")
+        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
+    }
+
+    func test_refund_summary_when_interac_gateway_is_missing_then_keeps_card_details_and_refund_action() throws {
+        // Given
+        let order = MockOrders().empty().copy(paymentMethodID: "stripe", paymentMethodTitle: "Interac")
+        let charge = WCPayCharge.fake().copy(paymentMethodDetails: .interacPresent(
+            details: .init(brand: .visa, last4: "9969", funding: .credit, receipt: .fake())
+        ))
+
+        // When
+        let viewModel = makeViewModel(order: order, charge: charge)
+
+        // Then
+        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.PaymentDetailsRow)
+        XCTAssertEqual(row.paymentGateway, order.paymentMethodTitle)
+        XCTAssertTrue(row.paymentMethodDescription.contains("9969"))
+        XCTAssertEqual(viewModel.refundActionTitle, "Refund")
+    }
+
+    private func makeViewModel(order: Order, gateway: PaymentGateway? = nil, charge: WCPayCharge? = nil) -> RefundConfirmationViewModel {
+        RefundConfirmationViewModel(details: .init(order: order,
+                                                   charge: charge,
+                                                   amount: "100.00",
+                                                   refundsShipping: false,
+                                                   refundsFees: false,
+                                                   items: [],
+                                                   paymentGateway: gateway,
+                                                   paymentGatewayAccount: nil))
     }
 
     @MainActor

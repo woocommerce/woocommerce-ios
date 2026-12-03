@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-28 17:37:57+0000 */
+/* Translation-Revision-Date: 2026-12-01 13:56:58+0000 */
 /* Plural-Forms: nplurals=2; plural=n != 1; */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: sv_SE */
@@ -11014,6 +11014,15 @@ which should be translated separately and considered part of this sentence. */
 /* Error message when the reader's IP address is unknown. */
 "hardware.cardReader.underlyingError.unknownReaderIpAddress" = "Den läsare som returnerats från identifiering har ingen IP-adress och det går inte att ansluta till den.";
 
+/* Notice shown when a barcode scanner sends a code without Enter at the end. */
+"hardwareBarcodeScanner.missingEnterSuffix" = "Skanningen slutfördes inte. Ställ in din skanner så att den skickar Ange efter varje streckkod.";
+
+/* Explains how to connect an external barcode scanner. */
+"hardwareBarcodeScannerInfo.setup" = "Koppla ihop din skanner i enhetens Bluetooth-inställningar, eller anslut den via USB. Ställ in den på tangentbordsläge (HID).";
+
+/* Accessibility label of the barcode to scan when testing an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testBarcode.accessibilityLabel" = "Testa streckkod";
+
 /* Asks the merchant to scan the test barcode with an external barcode scanner. */
 "hardwareBarcodeScannerInfo.testInstruction" = "Skanna denna streckkod med din skanner.";
 
@@ -11025,6 +11034,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the sheet that explains how to use an external barcode scanner. */
 "hardwareBarcodeScannerInfo.title" = "Använd en Bluetooth- eller USB-skanner";
+
+/* Explains where an external barcode scanner can be used. */
+"hardwareBarcodeScannerInfo.usage" = "Skanna på sidorna Beställningar och Produkter eller medan du skapar en beställning. Du behöver inte öppna kameran.";
+
+/* Shown when an external barcode scanner sends a different code than the test barcode. */
+"hardwareBarcodeScannerInfo.wrongValue" = "Den skannade koden matchar inte. Ställ in din skanner till samma tangentbordslayout som din enhet.";
 
 /* Separates scanning with the camera from using an external barcode scanner. Shown in uppercase. */
 "hardwareBarcodeScannerOffer.or" = "eller";
@@ -11192,6 +11207,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Error when loading refund history before a new refund. */
 "issueRefund.fetchRefunds.failed" = "Kunde inte ladda tidigare återbetalningar.";
 
+/* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
+"issueRefund.preview.failed" = "Det gick inte att beräkna återbetalningen. Försök igen.";
+
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "Anslut Jetpack";
 
@@ -11266,6 +11284,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the local notification to inform the user that product images are uploading in the background. */
 "localNotification.ProductImageUploader.title" = "Bilduppladdning pågår";
+
+/* Error message when the application password approval page belongs to a different site than the store being logged into */
+"login.applicationPassword.siteMismatch" = "Den här godkännandesidan tillhör en annan webbplats. För din säkerhet stoppade vi inloggningen.";
 
 /* Button to contact support from the alert shown when the application password approval page belongs to a different site */
 "login.applicationPassword.siteMismatch.contactSupport" = "Kontakta support";
@@ -13169,17 +13190,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label of the button that returns to choosing the admin PIN. */
 "pos.adminPINOnboarding.back" = "Tillbaka";
 
+/* Title while choosing an admin PIN in POS. */
+"pos.adminPINOnboarding.choose.title" = "Välj din administratörskod";
+
 /* Accessibility label of the button that closes admin PIN setup. */
 "pos.adminPINOnboarding.close" = "Stäng";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.adminPINOnboarding.confirm.title" = "Bekräfta din administratörskod";
 
 /* Button that skips the Guided Access offer and returns to Security. */
 "pos.adminPINOnboarding.guidedAccess.maybeLater" = "Kanske senare";
 
+/* Explains the optional iOS Guided Access feature after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.message" = "Aktivera Guidad åtkomst för att förhindra att användare byter till andra appar.";
+
 /* Button that starts setting up iOS Guided Access. */
 "pos.adminPINOnboarding.guidedAccess.setUp" = "Ställ in guidad åtkomst";
 
+/* Title of the optional Guided Access offer after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.title" = "Låt din enhet förbli på POS";
+
 /* Button after the admin PIN is saved. Shows the Guided Access offer. */
 "pos.adminPINOnboarding.saved.continue" = "Fortsätt";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.message" = "Använd din administratörskod för att låsa upp försäljningsplats med full åtkomst.";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.title" = "Din administratörskod är inställd";
 
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "Streckkodsskanning";
@@ -13433,6 +13472,9 @@ which should be translated separately and considered part of this sentence. */
 /* Label above the name field in the Point of Sale add custom amount form. */
 "pos.customAmount.details.nameLabel" = "Namn (valfritt)";
 
+/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
+"pos.customAmount.details.title" = "Information om anpassade belopp";
+
 /* Title of the editor for the optional POS custom amount name. */
 "pos.customAmount.nameStep.title" = "Namn";
 
@@ -13457,8 +13499,17 @@ which should be translated separately and considered part of this sentence. */
 /* Name of the Accessibility section of the iOS Settings app, shown in an illustration. */
 "pos.guidedAccessGuide.illustration.accessibility" = "Tillgänglighet";
 
+/* Message that confirms a Guided Access session has started, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.active" = "Guidad åtkomst aktiverad";
+
 /* Header of the group that lists Guided Access in iOS Accessibility settings, shown in an illustration. */
 "pos.guidedAccessGuide.illustration.general" = "Allmänt";
+
+/* Name of the passcode row in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.passcodeSettings" = "Lösenordsinställningar";
+
+/* Name of the row that sets the passcode in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.setPasscode" = "Ange lösenord för Guidad åtkomst";
 
 /* Accessibility label of the arrow that shows the next step of the Guided Access guide. */
 "pos.guidedAccessGuide.next" = "Nästa steg";
@@ -13468,6 +13519,18 @@ which should be translated separately and considered part of this sentence. */
 
 /* Accessibility label of the arrow that shows the previous step of the Guided Access guide. */
 "pos.guidedAccessGuide.previous" = "Föregående steg";
+
+/* Second step of the Guided Access guide. */
+"pos.guidedAccessGuide.separatePasscode.caption" = "Aktivera Guidad åtkomst och ange dess lösenord. Det är avskilt från din PIN-kod för POS.";
+
+/* Explains that Settings may open this app's page, requiring Back navigation first. */
+"pos.guidedAccessGuide.settingsDestinationHint" = "Öppna inställningar. Gå tillbaka till huvudskärmen om det behövs.";
+
+/* First step of the Guided Access guide. Names the path in the iOS Settings app. */
+"pos.guidedAccessGuide.settingsPath.caption" = "Gå till Tillgänglighet → Guidad åtkomst i Inställningar.";
+
+/* Last step of the Guided Access guide. */
+"pos.guidedAccessGuide.startSession.caption" = "Tillbaka till POS. Trippelklicka på sidan, högst upp eller Hem-knappen, välj Guidad åtkomst om du blir tillfrågad och tryck sedan på Start.";
 
 /* Title of the guide that explains how to turn on iOS Guided Access. */
 "pos.guidedAccessGuide.title" = "Ställ in guidad åtkomst";
@@ -13622,8 +13685,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for button to dismiss a notice banner */
 "pos.noticeView.dismiss.button.accessibiltyLabel" = "Avfärda";
 
+/* Secondary button in the POS onboarding guide. Leaves POS. */
+"pos.onboardingGuide.exitButton" = "Avsluta POS";
+
+/* Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale. */
+"pos.onboardingGuide.learnMore.accessibilityLabel" = "Lär dig mer: titta på en video om en försäljning";
+
 /* Link on the last step of the POS onboarding guide that opens a video of a sale. */
 "pos.onboardingGuide.learnMore.title" = "Lär dig mer";
+
+/* Message of the second step of the POS onboarding guide shown on iPhone. \"in‑person\" uses a non-breaking hyphen so it doesn't split across lines. */
+"pos.onboardingGuide.sameStore.message" = "En och samma sanningskälla för produkter, priser, lager och beställningar från onlineförsäljning och försäljning på plats.";
+
+/* Title of the second step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sameStore.title" = "Samma butik, fler sätt att sälja";
+
+/* Message of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.message" = "Ta emot betalningar med Tryck för att betala på iPhone, en kortläsare eller kontant.";
+
+/* Title of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.title" = "Sälj på plats med försäljningsplats (POS)";
+
+/* Message of the third step of the POS onboarding guide shown on iPhone. Check out is the name of the button that starts the payment. */
+"pos.onboardingGuide.simpleSale.message" = "Lägg till artiklar i varukorgen, klicka på Kassa och välj en betalningsmetod.";
+
+/* Title of the third step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.simpleSale.title" = "Det är enkelt att sälja på plats";
+
+/* Primary button in the POS onboarding guide. Closes the guide and opens POS. */
+"pos.onboardingGuide.startSellingButton" = "Börja sälja på plats";
 
 /* Accessibility label for order status badge. %1$@ is the status name (e.g., Completed, Failed, Processing). */
 "pos.orderBadgeView.accessibilityLabel" = "Beställningsstatus: %1$@";
@@ -13841,8 +13931,23 @@ which should be translated separately and considered part of this sentence. */
 /* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "Felaktig PIN. Försök igen.";
 
+/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration, such as 0:30 on screen or 30 seconds for VoiceOver. */
+"pos.pinEntry.lockout.incorrectAttemptsCountdown" = "För många felaktiga försök.\nFörsök igen om %1$@.";
+
 /* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
 "pos.pinEntry.unavailable.retrying" = "Något gick fel. Försöker igen …";
+
+/* Title while choosing a Cashier PIN in POS. */
+"pos.pinSetup.cashier.choose.title" = "Välj en PIN-kod för kassören";
+
+/* Title while confirming a Cashier PIN in POS. */
+"pos.pinSetup.cashier.confirm.title" = "Bekräfta kassörens PIN-kod";
+
+/* Explains what the saved Cashier PIN permits in POS. */
+"pos.pinSetup.cashier.saved.message" = "Ditt team kan använda den här PIN-koden för att låsa upp försäljningsplats (POS) och bearbeta försäljning. Det krävs administratörens godkännande för att skapa rabattkoder, utfärda återbetalningar och lämna en försäljningsplats.";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.saved.title" = "Kassörens PIN-kod har angetts";
 
 /* Closes Cashier PIN setup or an Admin PIN change after saving. */
 "pos.pinSetup.saved.done" = "Klar";
@@ -13861,6 +13966,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text hinting the merchant to create a product. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "För att lägga till en, avsluta POS och gå till produkter.";
+
+/* Text providing additional search tips when no products are found in the POS product search. */
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2" = "För att hitta en variant söker du efter dess överordnade produkt.";
 
 /* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4" = "Prova en annan sökning.";
@@ -14304,26 +14412,56 @@ which should be translated separately and considered part of this sentence. */
 /* Button on POS Security that starts setting the admin PIN. */
 "pos.security.accessControl.getStarted" = "Kom igång";
 
+/* Explanation on POS Security before any PIN is set. */
+"pos.security.accessControl.message" = "Använd PIN-koder för att hantera vad ditt team kan göra i appen.";
+
 /* Title on POS Security before any PIN is set. */
 "pos.security.accessControl.title" = "Ställ in åtkomstkontroll";
+
+/* Explains what the Admin PIN allows. */
+"pos.security.adminPIN.detail" = "Fullständig åtkomst till POS och dess inställningar.";
+
+/* Explains what the Cashier PIN allows. */
+"pos.security.cashierPIN.detail" = "Lås upp POS utan åtkomst till skyddade inställningar.";
 
 /* Button to change an existing PIN. */
 "pos.security.change" = "Ändra";
 
+/* Explains the fresh approval required before changing the Admin PIN. */
+"pos.security.changeAdminPINReason" = "Ange din aktuella administratörskod för att ändra den.";
+
+/* Change PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.changeRolePIN" = "Ändra PIN-kod för %1$@";
+
 /* Menu action that deletes a PIN. */
 "pos.security.deletePINAction" = "Ta bort";
+
+/* Delete PIN accessibility label. %1$@ is the Cashier role. */
+"pos.security.deleteRolePIN" = "Ta bort PIN-kod för %1$@";
 
 /* Title of the Security card with device-level protections. */
 "pos.security.deviceSecurity" = "Enhetssäkerhet";
 
+/* Explains the action requiring Admin approval before PIN protection is turned off. */
+"pos.security.disableProtectionReason" = "Om du stänger av PIN-skyddet tas båda PIN-koderna bort. POS frågar inte längre efter en PIN-kod.";
+
+/* Error shown when Admin and Cashier PINs match. */
+"pos.security.distinctPINs" = "PIN-koder för administratör och kassör måste vara olika.";
+
 /* Label of the switch that turns off PIN protection. */
 "pos.security.enableProtection" = "Aktivera PIN-skydd";
+
+/* Explains the PIN protection switch. */
+"pos.security.enableProtection.detail" = "Kräv en PIN-kod för att låsa upp POS och få åtkomst till skyddade inställningar.";
 
 /* Name of the iOS Guided Access feature. */
 "pos.security.guidedAccess" = "Guidad åtkomst";
 
 /* Badge shown while a Guided Access session is running. */
 "pos.security.guidedAccess.active" = "Aktiv";
+
+/* Explains what Guided Access does. */
+"pos.security.guidedAccess.detail" = "Förhindra användare från att lämna POS eller byta till andra appar.";
 
 /* Inactivity lock option. %1$d is a number of minutes greater than one. */
 "pos.security.inactivity.minutes" = "%1$d minuter";
@@ -14337,11 +14475,41 @@ which should be translated separately and considered part of this sentence. */
 /* Link to more information about POS roles. */
 "pos.security.learnMoreAboutRoles" = "Lär dig mer om roller";
 
+/* Label of the menu that selects how long POS can be inactive before it locks. */
+"pos.security.lockAfterInactivity" = "Lås POS efter";
+
+/* Switch that locks POS when a new order starts after a completed sale. */
+"pos.security.lockAfterSale" = "Lås POS efter varje försäljning";
+
+/* Switch that locks POS when the app goes to the background. */
+"pos.security.lockInBackground" = "Lås POS när appen flyttas till bakgrunden";
+
+/* Title of the Security card with automatic lock settings. */
+"pos.security.lockSettings" = "Lås inställningarna";
+
+/* Switch that locks POS whenever it opens. */
+"pos.security.lockWhenPOSOpens" = "Kräv PIN-kod för att starta POS";
+
+/* PIN confirmation mismatch. */
+"pos.security.pinMismatchRetry" = "PIN-koderna matchade inte. Försök igen.";
+
 /* Title of the Security card with the PIN protection switch and PINs. */
 "pos.security.pinProtection" = "PIN-skydd";
 
+/* Security settings subtitle. */
+"pos.security.pinsAndLockSubtitle" = "Hantera PIN-koder och lås inställningarna";
+
 /* Button to retry loading PIN settings. */
 "pos.security.retry" = "Försök igen";
+
+/* PIN label. %1$@ is the Admin or Cashier role. */
+"pos.security.rolePIN" = "PIN-kod för %1$@";
+
+/* Accessibility label of the menu with PIN actions. %1$@ is the Cashier role. */
+"pos.security.rolePINActions" = "PIN-åtgärder för %1$@";
+
+/* Set PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.setRolePIN" = "Ange PIN-kod för %1$@";
 
 /* Accessibility label of the button that sets up Guided Access. */
 "pos.security.setUpGuidedAccess" = "Ställ in guidad åtkomst";
@@ -14354,6 +14522,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* POS Security settings title. */
 "pos.security.title" = "Säkerhet";
+
+/* Error shown when PIN settings cannot be read or saved. */
+"pos.security.updatePINsError" = "Det gick inte att uppdatera PIN-koder. Försök igen.";
 
 /* Action text in the simple products information modal in POS */
 "pos.simpleProductsModal.action" = "Skapa en beställning i butikshanteringen";
@@ -14543,6 +14714,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text shown when catalog size cannot be determined. */
 "posSettingsLocalCatalogViewModel.catalogSizeUnavailable" = "Katalogstorlek ej tillgänglig";
+
+/* Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data. */
+"posSettingsLocalCatalogViewModel.cellularSync.approvalReason" = "Det krävs godkännande för ändring av mobildataanvändning";
 
 /* Text shown when no update has been performed yet. */
 "posSettingsLocalCatalogViewModel.neverSynced" = "Inte uppdaterad";
@@ -16287,6 +16461,9 @@ which should be translated separately and considered part of this sentence. */
 /* A description of the contactless limit, shown on the About Tap to Pay screen. This string is for the UK specifically. %1$@ will be replaced with the limit amount in £ formatted correctly for the locale. */
 "tapToPay.aboutTapToPay.contactlessLimit.gb" = "I Storbritannien kan du ta emot kortbetalningar med Tryck för att betala för transaktioner upp till %1$@. För betalningar över %1$@ tillåter vissa kort att kunder anger sin PIN-kod direkt på telefonen, medan andra kräver en kortläsare för att slutföra betalningen.";
 
+/* A description of the contactless limit, shown on the About Tap to Pay screen for countries other than the UK. %1$@ will be replaced with the limit amount in the store currency, formatted correctly for the locale. */
+"tapToPay.aboutTapToPay.contactlessLimit.pin" = "För kortbetalningar över %1$@ kan kunder behöva ange sin PIN-kod på iPhone. Be om ett annat kort eller använd en annan betalningsmetod, om ett kort inte kan slutföra betalningen med en PIN-kod.";
+
 /* A suggestion to buy a hardware card reader to handle transactions above the contactless limit, shown on the About Tap to Pay screen */
 "tapToPay.aboutTapToPay.overLimitSuggestion" = "Om du vill ta emot alla betalningar över denna gräns kan du överväga att köpa en kortläsare.";
 
@@ -16349,6 +16526,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the 'How to accept contactless card' Tap to Pay merchant education */
 "tapToPay.education.step.contactlessCard.title" = "Så tar du emot kontaktlösa kort med Tryck för att Betala på iPhone.";
+
+/* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
+"tapToPay.education.step.fallbackMethod.descriptionWithCardReader" = "Inte alla kort kan genomföra kontaktlösa transaktioner med PIN-kod, och det kan leda till att betalningen misslyckas.\n\nFråga kunden om de har ett annat kontaktlöst kort eller en digital plånbok, och välj Försök betala igen för att fortsätta transaktionen med Tryck för att Betala på iPhone.\n\nI annat fall väljer du Prova en annan betalningsmetod och väljer ett alternativ som stöds, som kontanter, Dela betalningslänk, Kortläsare eller Skanna för att betala.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "Så tar du emot en alternativ betalningsmetod.";

@@ -6,6 +6,11 @@ struct POSSettingsView: View {
 
     let settingsController: POSSettingsControllerProtocol
 
+    init(settingsController: POSSettingsControllerProtocol, initialSelection: SidebarNavigation? = nil) {
+        self.settingsController = settingsController
+        _selection = State(initialValue: initialSelection)
+    }
+
     var body: some View {
         POSNavigationSplitView(selection: $selection) { selection in
             POSSettingsListView(selection: selection, settingsController: settingsController)

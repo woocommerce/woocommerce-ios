@@ -172,7 +172,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
     func submitRefund(_ refund: Refund,
                       showInProgressUI: @escaping (() -> Void),
                       onCompletion: @escaping (Result<Void, Error>) -> Void) {
-        if let charge = details.charge, shouldRefundWithCardReader(details: details) {
+        if let charge = details.charge, charge.requiresCardReaderForRefund {
             cardPresentPaymentsOnboardingPresenter.showOnboardingIfRequired(
                 from: rootViewController) { [weak self] in
                 guard let self else { return }
@@ -260,21 +260,6 @@ extension RefundSubmissionUseCase {
 
 // MARK: Private functions
 private extension RefundSubmissionUseCase {
-    /// Determines if in-person refund is required. Currently, only Interac payment method requires in-person refunds.
-    /// - Parameter details: details about the refund.
-    /// - Returns: whether the refund should be in-person with a card reader.
-    func shouldRefundWithCardReader(details: Details) -> Bool {
-        let isInterac: Bool = {
-            switch details.charge?.paymentMethodDetails {
-            case .some(.interacPresent):
-                return true
-            default:
-                return false
-            }
-        }()
-        return isInterac
-    }
-
     /// Attempts to connect to a reader.
     /// Finishes with success immediately if a reader is already connected.
     func connectReader(charge: WCPayCharge, paymentGatewayAccount: PaymentGatewayAccount, onCompletion: @escaping (Result<Void, Error>) -> ()) {
@@ -480,7 +465,7 @@ private extension RefundSubmissionUseCase {
                                             refundService: RefundServiceProtocol,
                                             onCompletion: @escaping (Result<Void, Error>) -> Void) async {
         trackCreateRefundRequest()
-        let pinsAmount = details.pinsCardReaderRefundAmount && shouldRefundWithCardReader(details: details)
+        let pinsAmount = details.pinsCardReaderRefundAmount && details.charge?.requiresCardReaderForRefund == true
         do {
             _ = try await refundService.createRefund(siteID: details.order.siteID,
                                                      orderID: details.order.orderID,
@@ -610,5 +595,14 @@ private enum RefundSubmissionUseCaseDefinitions {
             }
             return .localizedStringWithFormat(refundPaymentWithName, username)
         }
+    }
+}
+
+extension WCPayCharge {
+    var requiresCardReaderForRefund: Bool {
+        if case .interacPresent = paymentMethodDetails {
+            return true
+        }
+        return false
     }
 }

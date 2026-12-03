@@ -1,0 +1,116 @@
+{
+    "data": {
+        "id": 963,
+        "parent_id": 0,
+        "number": "963",
+        "order_key": "wc_order_abc123",
+        "created_via": "checkout",
+        "status": "processing",
+        "currency": "USD",
+        "currency_symbol": "$",
+        "date_created_gmt": "2026-01-01T10:00:00",
+        "date_modified_gmt": "2026-01-01T10:05:00",
+        "discount_total": "0.00",
+        "discount_tax": "0.00",
+        "shipping_total": "0.00",
+        "shipping_tax": "0.00",
+        "total": "10.00",
+        "total_tax": "0.00",
+        "customer_id": 0,
+        "customer_note": "",
+        "billing": {},
+        "shipping": {},
+        "payment_method": "",
+        "payment_method_title": "",
+        "line_items": [],
+        "tax_lines": [],
+        "shipping_lines": [],
+        "fee_lines": [],
+        "coupon_lines": [],
+        "refunds": [],
+        "meta_data": [
+            {
+                "id": 1,
+                "key": "_wc_other/gift-wrap",
+                "value": "1"
+            }
+        ],
+        "additional_checkout_fields": {
+            "billing": [
+                {
+                    "id": "my-plugin/floor",
+                    "label": "Floor",
+                    "type": "select",
+                    "value": "  First  ",
+                    "raw_value": "first"
+                },
+                {
+                    "id": "my-plugin/blank",
+                    "label": "Blank",
+                    "type": "text",
+                    "value": "   ",
+                    "raw_value": ""
+                },
+                {
+                    "id": "my-plugin/no-label",
+                    "type": "text",
+                    "value": "No label",
+                    "raw_value": "No label"
+                },
+                "not an object"
+            ],
+            "shipping": {
+                "1": {
+                    "id": "my-plugin/door-code",
+                    "label": "Door code",
+                    "type": "text",
+                    "value": 1234,
+                    "raw_value": 1234
+                },
+                "0": {
+                    "id": "my-plugin/floor",
+                    "label": "Floor",
+                    "type": "select",
+                    "value": "Ground",
+                    "raw_value": "ground"
+                }
+            },
+            "contact": [
+                {
+                    "id": "my-plugin/gift-wrap",
+                    "label": "Gift wrap",
+                    "type": "checkbox",
+                    "value": "Yes",
+                    "raw_value": true
+                },
+                {
+                    "id": "my-plugin/newsletter",
+                    "label": "Newsletter",
+                    "type": "checkbox",
+                    "value": true,
+                    "raw_value": true
+                }
+            ],
+            "order": [
+                {
+                    "id": "my-plugin/delivery-notes",
+                    "label": "Delivery notes",
+                    "type": "text",
+                    "value": "Leave at door",
+                    "raw_value": "Leave at door"
+                },
+                {
+                    "id": "my-plugin/options",
+                    "label": "Options",
+                    "type": "text",
+                    "value": {
+                        "a": "b"
+                    },
+                    "raw_value": {
+                        "a": "b"
+                    }
+                }
+            ]
+        }
+    }
+}

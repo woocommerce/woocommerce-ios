@@ -58,6 +58,11 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
 
     public let customFields: [MetaData]
 
+    /// Fields added with the Additional Checkout Fields API, ordered by group (billing, shipping, contact, order).
+    /// Only the single-order fetch requests them.
+    ///
+    public let additionalCheckoutFields: [OrderAdditionalCheckoutField]
+
     /// Subscription ID if this is a subscription renewal order (Subscriptions extension only)
     ///
     public let renewalSubscriptionID: String?
@@ -85,6 +90,14 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
     public var salesChannel: SalesChannel? {
         guard let createdVia else { return nil }
         return SalesChannel(rawValue: createdVia)
+    }
+
+    /// Additional checkout fields in the given groups, in the order the groups are passed.
+    ///
+    public func additionalCheckoutFields(in groups: [OrderAdditionalCheckoutField.Group]) -> [OrderAdditionalCheckoutField] {
+        groups.flatMap { group in
+            additionalCheckoutFields.filter { $0.group == group }
+        }
     }
 
     /// Order struct initializer.
@@ -126,6 +139,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                 fees: [OrderFeeLine],
                 taxes: [OrderTaxLine],
                 customFields: [MetaData],
+                additionalCheckoutFields: [OrderAdditionalCheckoutField] = [],
                 renewalSubscriptionID: String?,
                 appliedGiftCards: [OrderGiftCard],
                 attributionInfo: OrderAttributionInfo?,
@@ -176,6 +190,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         self.taxes = taxes
 
         self.customFields = customFields
+        self.additionalCheckoutFields = additionalCheckoutFields
         self.renewalSubscriptionID = renewalSubscriptionID
         self.appliedGiftCards = appliedGiftCards
         self.attributionInfo = attributionInfo
@@ -269,6 +284,9 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         // Filter out metadata if the key is prefixed with an underscore (internal meta keys)
         let customFields = allOrderMetaData?.filter({ !$0.key.hasPrefix("_") }) ?? []
 
+        let additionalCheckoutFields = container.failsafeDecodeIfPresent(OrderAdditionalCheckoutFieldsResponse.self,
+                                                                         forKey: .additionalCheckoutFields)?.fields ?? []
+
         // Subscriptions extension
         let renewalSubscriptionID = allOrderMetaData?.first(where: { $0.key == "_subscription_renewal" })?.value.stringValue
 
@@ -329,6 +347,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   fees: fees,
                   taxes: taxes,
                   customFields: customFields,
+                  additionalCheckoutFields: additionalCheckoutFields,
                   renewalSubscriptionID: renewalSubscriptionID,
                   appliedGiftCards: appliedGiftCards,
                   attributionInfo: attributionInfo,
@@ -374,6 +393,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   fees: [],
                   taxes: [],
                   customFields: [],
+                  additionalCheckoutFields: [],
                   renewalSubscriptionID: nil,
                   appliedGiftCards: [],
                   attributionInfo: nil,
@@ -429,6 +449,7 @@ internal extension Order {
         case giftCards          = "gift_cards"
         case shippingLabels     = "shipping_labels"
         case createdVia         = "created_via"
+        case additionalCheckoutFields = "additional_checkout_fields"
     }
 }
 
@@ -474,7 +495,8 @@ extension Order: Equatable {
             lhs.attributionInfo == rhs.attributionInfo &&
             lhs.shippingLabels == rhs.shippingLabels &&
             lhs.fulfillmentStatus == rhs.fulfillmentStatus &&
-            lhs.fulfillments == rhs.fulfillments
+            lhs.fulfillments == rhs.fulfillments &&
+            lhs.additionalCheckoutFields == rhs.additionalCheckoutFields
     }
 }
 

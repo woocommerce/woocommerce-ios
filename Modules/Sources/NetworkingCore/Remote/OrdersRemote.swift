@@ -631,13 +631,15 @@ public extension OrdersRemote {
     }
 
     enum ParameterValues {
-        static let fieldValues: String = commonOrderFieldValues.joined(separator: ",")
+        static let fieldValues: String = (commonOrderFieldValues + [additionalCheckoutFieldsField]).joined(separator: ",")
         /// Field values for order list and search fetches, which exclude `meta_data` because no list UI consumes
         /// metadata-derived properties and its size is unbounded (plugins can attach hundreds of entries per order).
+        /// They also exclude `additional_checkout_fields`, which only order details shows.
         /// The order details screen re-syncs the single order with the full `fieldValues` before displaying
-        /// metadata-derived content (custom fields, attribution, charge ID, subscriptions).
+        /// detail-only content (custom fields, attribution, charge ID, subscriptions, additional checkout fields).
         static let listFieldValues: String = commonOrderFieldValues.filter { $0 != metaDataField }.joined(separator: ",")
         private static let metaDataField = "meta_data"
+        private static let additionalCheckoutFieldsField = "additional_checkout_fields"
         private static let commonOrderFieldValues = [
             "id", "parent_id", "number", "status", "currency", "currency_symbol", "customer_id", "customer_note", "date_created_gmt", "date_modified_gmt",
             "date_paid_gmt", "discount_total", "discount_tax", "shipping_total", "shipping_tax", "total", "total_tax", "payment_method", "payment_method_title",

@@ -1477,31 +1477,26 @@ extension AppSettingsStoreTests {
 
     // MARK: - Shared time range for the redesigned analytics cards
 
-    func test_loadLastSelectedAnalyticsTimeRange_when_never_saved_then_seeds_from_Performance_range_once() throws {
-        // Given
-        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
-            GeneralStoreSettings(lastSelectedPerformanceTimeRange: StatsTimeRangeV4.thisYear.rawValue)
+    func test_loadLastSelectedAnalyticsTimeRange_when_never_saved_then_seeds_once_from_Performance_range_or_today() throws {
+        let cases: [(label: String, performanceRange: String, expected: StatsTimeRangeV4)] = [
+            ("copies the Performance range", StatsTimeRangeV4.thisYear.rawValue, .thisYear),
+            ("falls back to Today", "", .today)
+        ]
 
-        // When
-        let firstLoad = loadAnalyticsTimeRange()
-        subject?.onAction(AppSettingsAction.setLastSelectedPerformanceTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
-        let secondLoad = loadAnalyticsTimeRange()
+        for (label, performanceRange, expected) in cases {
+            // Given
+            mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings(lastSelectedPerformanceTimeRange: performanceRange)
 
-        // Then
-        assertEqual(.thisYear, firstLoad)
-        // Later Performance picks must not move the shared range, or the two would stay linked.
-        assertEqual(.thisYear, secondLoad)
-    }
+            // When
+            let firstLoad = loadAnalyticsTimeRange()
+            subject?.onAction(AppSettingsAction.setLastSelectedPerformanceTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
+            let secondLoad = loadAnalyticsTimeRange()
 
-    func test_loadLastSelectedAnalyticsTimeRange_when_nothing_saved_then_returns_today() throws {
-        // Given
-        mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings()
-
-        // When
-        let loadedTimeRange = loadAnalyticsTimeRange()
-
-        // Then
-        assertEqual(.today, loadedTimeRange)
+            // Then
+            XCTAssertEqual(expected, firstLoad, label)
+            // Later Performance picks must not move the shared range, or the two would stay linked.
+            XCTAssertEqual(expected, secondLoad, label)
+        }
     }
 
     func test_setLastSelectedAnalyticsTimeRange_then_leaves_current_cards_ranges_untouched() throws {

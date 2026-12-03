@@ -28,6 +28,103 @@ struct POSSecuritySettingsControllerTests {
         #expect(controller.guidedAccessGuide?.slide == .openSettings)
     }
 
+    @Test(arguments: [POSLocalRole.admin, .cashier])
+    func test_guided_access_settings_return_when_pos_locks_then_only_authorized_unlock_resumes_the_saved_slide(role: POSLocalRole) async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        try #require(await save("5678", for: .cashier, using: controller))
+        controller.startGuidedAccessGuide()
+        controller.guidedAccessGuide?.slide = .turnOn
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+
+        // When
+        try await session.signIn(withPIN: role == .admin ? "1234" : "5678")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: false))
+        #expect(!controller.resumeGuidedAccessGuide())
+        let shouldPresent = controller.prepareGuidedAccessGuideResume(canPresent: true)
+        #expect(controller.guidedAccessGuide == nil)
+        let didResume = controller.resumeGuidedAccessGuide()
+
+        // Then
+        let canManageSettings = role.capabilities.contains(.manageStoreSettings)
+        #expect(shouldPresent == canManageSettings)
+        #expect(didResume == canManageSettings)
+        #expect(controller.guidedAccessGuide?.slide == (canManageSettings ? .turnOn : nil))
+        #expect(!controller.resumeGuidedAccessGuide())
+        session.lock()
+        try await session.signIn(withPIN: "1234")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+    }
+
+    @Test func test_guided_access_settings_return_when_pos_stays_unlocked_then_keeps_the_open_guide_and_consumes_the_visit() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        let guide = try #require(controller.guidedAccessGuide)
+        guide.slide = .turnOn
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+
+        // When
+        controller.finishGuidedAccessSettingsVisitIfStillUnlocked()
+        let shouldPresent = controller.prepareGuidedAccessGuideResume(canPresent: true)
+
+        // Then
+        #expect(!shouldPresent)
+        #expect(controller.guidedAccessGuide === guide)
+        #expect(controller.guidedAccessGuide?.slide == .turnOn)
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+    }
+
+    @Test func test_guided_access_settings_return_when_settings_fails_to_open_then_clears_the_visit() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        let visitID = try #require(controller.beginGuidedAccessSettingsVisit())
+
+        // When
+        controller.cancelGuidedAccessSettingsVisit(visitID)
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+        #expect(!controller.resumeGuidedAccessGuide())
+    }
+
+    @Test func test_guided_access_resume_when_access_scope_changes_before_presentation_then_drops_the_saved_step() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+        try #require(controller.prepareGuidedAccessGuideResume(canPresent: true))
+
+        // When
+        session.lock()
+        try await session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(!controller.resumeGuidedAccessGuide())
+        #expect(controller.guidedAccessGuide == nil)
+    }
+
     @Test func test_confirmation_when_other_role_changes_after_validation_then_final_save_still_rejects_duplicate() async throws {
         // Given
         let (controller, _, store) = makeSUT()

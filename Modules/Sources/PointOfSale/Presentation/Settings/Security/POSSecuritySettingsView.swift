@@ -48,6 +48,9 @@ struct POSSecuritySettingsView: View {
         .onAppear {
             controller.load()
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+            if controller.resumeGuidedAccessGuide() {
+                presentation.present(.guidedAccessGuide)
+            }
         }
         .onDisappear(perform: endEditing)
         .onChange(of: approval.request) { _, request in
@@ -84,7 +87,10 @@ struct POSSecuritySettingsView: View {
                 }
             case .guidedAccessGuide:
                 if let guide = controller.guidedAccessGuide {
-                    POSGuidedAccessGuideView(guide: guide, close: closeGuidedAccessGuide)
+                    POSGuidedAccessGuideView(guide: guide, close: {
+                        controller.cancelGuidedAccessSettingsVisit()
+                        closeGuidedAccessGuide()
+                    }, openSettings: openGuidedAccessSettings)
                 }
             }
         }
@@ -137,6 +143,13 @@ struct POSSecuritySettingsView: View {
     private func closeGuidedAccessGuide() {
         controller.closeGuidedAccessGuide()
         presentation.cancel()
+    }
+
+    private func openGuidedAccessSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString), let visitID = controller.beginGuidedAccessSettingsVisit() else { return }
+        UIApplication.shared.open(url) { didOpen in
+            if !didOpen { controller.cancelGuidedAccessSettingsVisit(visitID) }
+        }
     }
 
     private func closeEditor() {

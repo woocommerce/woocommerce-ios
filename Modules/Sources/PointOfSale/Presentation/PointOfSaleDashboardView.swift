@@ -175,20 +175,24 @@ struct PointOfSaleDashboardView: View {
         }
         .onChange(of: session.isLocked) { _, isLocked in
             guard isLocked else {
-                refreshPINSetupReminder()
+                refreshSecurityPresentation()
                 return
             }
             exitFlow.cancel()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            posModel.settingsController.securityController?.finishGuidedAccessSettingsVisitIfStillUnlocked()
+            refreshSecurityPresentation()
         }
         .onChange(of: posModel.entryPointController.eligibilityState) { oldValue, newValue in
             guard case .eligible = newValue, oldValue != newValue else { return }
             loadItemsWhenEligible()
         }
         .onChange(of: posModel.settingsController.securityController?.isVisible) { _, _ in
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
         }
         .onAppear {
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
             trackTimeForInitialLoadingState()
             // The onboarding guide waits for eligibility, so POS can open straight to content
             // and no change to content would track it as loaded.
@@ -214,11 +218,11 @@ struct PointOfSaleDashboardView: View {
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
                 trackElapsedTimeForInitialLoadingState()
-                refreshPINSetupReminder()
+                refreshSecurityPresentation()
             }
         }
         .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
         }
     }
 
@@ -721,12 +725,19 @@ struct PointOfSaleDashboardView: View {
         var initialSelection: POSSettingsView.SidebarNavigation? { self == .security ? .security : nil }
     }
 
-    private func refreshPINSetupReminder() {
+    private func refreshSecurityPresentation() {
+        let isPresentationBlocked = coverManager.isPresented || modalManager.isPresented
+        let securityController = posModel.settingsController.securityController
+        let canOpenSecurity = viewState == .content && !isPresentationBlocked && settingsDestination == nil
+        if securityController?.prepareGuidedAccessGuideResume(canPresent: canOpenSecurity) == true {
+            settingsDestination = .security
+            return
+        }
         let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
             viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
             hasAdminPIN: session.isPINProtectionEnabled,
-            isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
-            isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
+            isSecurityVisible: securityController?.isVisible == true,
+            isPresentationBlocked: isPresentationBlocked
         )
         guard action != .none else { return }
         pinRecovery.acknowledgePINSetupReminder()

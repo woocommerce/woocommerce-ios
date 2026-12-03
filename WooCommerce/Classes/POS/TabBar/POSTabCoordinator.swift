@@ -199,7 +199,7 @@ final class POSTabCoordinator {
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
         setPOSHasBeenOpened()
-        presentPOSView(siteID: siteID, isReopening: entryPoint == .autoReopen)
+        presentPOSView(siteID: siteID, entryPoint: entryPoint)
     }
 }
 
@@ -215,11 +215,12 @@ private extension POSTabCoordinator {
         }
     }
 
-    func presentPOSView(siteID: Int64, isReopening: Bool) {
+    func presentPOSView(siteID: Int64, entryPoint: POSAnalyticsEntryPoint) {
         guard viewControllerToPresent.presentedViewController == nil else { return }
+        let isReopening = entryPoint == .autoReopen
         let preparation = POSPreparation()
         let hostingController = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
-        let services = POSServiceLocatorAdaptor()
+        let services = POSServiceLocatorAdaptor(entryPoint: entryPoint)
         let prepare: @MainActor () async -> Void = { [weak self, weak hostingController] in
             guard let self, let hostingController else { return }
             let httpsConfigurationNotice = httpsConfigurationNoticeProvider()

@@ -569,16 +569,18 @@ struct PointOfSaleDashboardView: View {
     }
 
     private var phoneCartCountChip: some View {
-        Text(phoneCartItemsCount, format: .number)
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(phoneCartItemsCount)))
-            .padding(.horizontal, metrics.padding.small)
-            .background {
-                // Drawn taller than the text without adding to the layout, so the button keeps its height.
-                Capsule()
-                    .fill(.foreground.opacity(0.2))
-                    .padding(.vertical, -metrics.padding.xSmall)
-            }
+        POSCartCountChipLayout(verticalOverhang: metrics.padding.xSmall) {
+            Text(phoneCartItemsCount, format: .number)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(phoneCartItemsCount)))
+                .padding(.horizontal, metrics.padding.small)
+        }
+        .background {
+            // Drawn taller than the text without adding to the layout, so the button keeps its height.
+            Capsule()
+                .fill(.foreground.opacity(0.2))
+                .padding(.vertical, -metrics.padding.xSmall)
+        }
     }
 
     private var phoneCartSheetView: some View {
@@ -829,6 +831,23 @@ private extension PointOfSaleDashboardView {
                 dismiss()
             }
         }
+    }
+}
+
+/// Keeps the chip at least as wide as its capsule is tall, so one digit renders as a circle.
+private struct POSCartCountChipLayout: Layout {
+    let verticalOverhang: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else {
+            return .zero
+        }
+        let size = content.sizeThatFits(proposal)
+        return CGSize(width: max(size.width, size.height + 2 * verticalOverhang), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
     }
 }
 

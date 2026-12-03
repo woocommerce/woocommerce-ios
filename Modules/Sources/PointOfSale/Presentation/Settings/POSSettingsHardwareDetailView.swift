@@ -10,6 +10,7 @@ struct POSSettingsHardwareDetailView: View {
 
     @Binding var navigationPath: NavigationPath
     @State private var showSupport: Bool = false
+    @State private var isCancellingReconnection: Bool = false
 
     /// Receipt printers appear in the hardware list only when the printer feature is enabled,
     /// which is signalled by the settings controller exposing a printer connection controller.
@@ -64,7 +65,9 @@ struct POSSettingsHardwareDetailView: View {
         .navigationDestination(for: NavigationDestination.self) { destination in
             switch destination {
             case .hardware(.cardReaders):
-                POSSettingsCardReadersDetailView(settingsController: settingsController, navigationPath: $navigationPath)
+                POSSettingsCardReadersDetailView(settingsController: settingsController,
+                                                 navigationPath: $navigationPath,
+                                                 isCancellingReconnection: $isCancellingReconnection)
                     .environment(\.posHeaderBackButtonConfiguration, nil)
             case .hardware(.scanners):
                 POSSettingsScannersDetailView(navigationPath: $navigationPath)
@@ -75,6 +78,9 @@ struct POSSettingsHardwareDetailView: View {
                         .environment(\.posHeaderBackButtonConfiguration, nil)
                 }
             }
+        }
+        .onChange(of: posModel.cardReaderConnectionStatus) {
+            isCancellingReconnection = false
         }
         .posModal(item: $posModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
             posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
@@ -135,8 +141,8 @@ private struct POSSettingsCardReadersDetailView: View {
     let settingsController: POSSettingsControllerProtocol
 
     @Binding var navigationPath: NavigationPath
+    @Binding var isCancellingReconnection: Bool
     @State private var showCardReaderDocumentationModal: Bool = false
-    @State private var isCancellingReconnection: Bool = false
 
     private var cardReaderName: String {
         settingsController.connectedCardReader?.name ?? Localization.cardReaderNotConnected
@@ -219,9 +225,6 @@ private struct POSSettingsCardReadersDetailView: View {
         }
         .accessibilityLabel(isCancellingReconnection ? Localization.cancellingReconnectionTitle : Localization.reconnectingButtonTitle)
         .disabled(isCancellingReconnection)
-        .onChange(of: posModel.cardReaderConnectionStatus) {
-            isCancellingReconnection = false
-        }
     }
 
     var body: some View {
@@ -790,7 +793,9 @@ private extension View {
 }
 
 #Preview("Card readers") {
-    POSSettingsCardReadersDetailView(settingsController: POSSettingsPreviewController(), navigationPath: .constant(NavigationPath()))
+    POSSettingsCardReadersDetailView(settingsController: POSSettingsPreviewController(),
+                                     navigationPath: .constant(NavigationPath()),
+                                     isCancellingReconnection: .constant(false))
         .posHardwareDetailPreviewEnvironment()
 }
 

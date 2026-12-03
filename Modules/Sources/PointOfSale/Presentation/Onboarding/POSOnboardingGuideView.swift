@@ -70,7 +70,7 @@ struct POSOnboardingGuideView: View {
         }
     }
 
-    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all }
+    private let steps = POSOnboardingGuideStep.all()
 
     private var currentStep: POSOnboardingGuideStep { steps[currentPage] }
 

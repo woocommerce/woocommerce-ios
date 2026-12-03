@@ -544,6 +544,7 @@ struct PointOfSaleDashboardView: View {
             HStack(spacing: metrics.spacing.small) {
                 Text(Localization.phoneCartTitle)
                 phoneCartCountChip
+                    .layoutPriority(1)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)

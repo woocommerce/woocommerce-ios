@@ -200,7 +200,7 @@ final class POSPaymentModel {
     private var scanToPayPollingTask: Task<Void, Never>?
     /// Finishes a payment detected by polling, ending with the payment method title write.
     /// Printing waits for it so the receipt shows the recorded title.
-    private var scanToPayDetectedPaymentTask: Task<Void, Never>?
+    private var scanToPayDetectedPaymentTask: Task<Order?, Never>?
     private var scanToPayGeneration = UUID()
 
     /// Coalesces concurrent silent-TTP pre-connect attempts. Without this,
@@ -1019,6 +1019,7 @@ extension POSPaymentModel {
 
             let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
             self?.applyPaymentMethodTitle(of: recordedOrder)
+            return recordedOrder
         }
     }
 
@@ -1137,10 +1138,13 @@ extension POSPaymentModel {
         guard let receiptPrinter else {
             return
         }
-        await scanToPayDetectedPaymentTask?.value
-        // Takes the title recorded while waiting, but never an order the merchant started in the meantime.
-        let latestOrder = currentOrder ?? tappedOrder
-        let order = latestOrder.orderID == tappedOrder.orderID ? latestOrder : tappedOrder
+        // The title write keeps its result even if the merchant starts a new order before it finishes.
+        var order = tappedOrder
+        if let titleWrite = scanToPayDetectedPaymentTask,
+           let recordedOrder = await titleWrite.value,
+           recordedOrder.orderID == tappedOrder.orderID {
+            order = tappedOrder.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
+        }
         let cardDetails = cardPaymentDetails?.orderID == order.orderID ? cardPaymentDetails?.cardDetails : nil
         try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: cardDetails)
     }

@@ -1917,6 +1917,7 @@ struct POSPaymentModelTests {
 
         // Then
         #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
     }
 
     @Test("completeScanToPayPayment does not restore the previous order when checkout resets during confirmation")

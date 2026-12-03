@@ -74,14 +74,22 @@ final class DefaultPOSAccessSession: POSAccessSession {
             isPINProtectionEnabled = isProtected
             persistReopenRequirement(isProtected)
         } catch {
+            let didLock = !isLocked
             accessControlMode = nil
             accessScope = POSPINSessionTokens.Token()
             isPINProtectionEnabled = true
             currentStaff = nil
             isLocked = true
             if hasKnownProtection { persistReopenRequirement(true) }
+            if didLock, rateLimiter.sessionTokens.isCurrent(request) {
+                rolesAnalytics.trackLock(reason: .failClosed)
+            }
             throw error
         }
+    }
+
+    var isCurrentPINSession: Bool {
+        rateLimiter.sessionTokens.isCurrent(generation)
     }
 
     func allows(_ capability: POSCapability) -> Bool {
@@ -129,7 +137,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
     func lockScreenPresented() {
         guard hasPendingEntryLock, isLocked, rateLimiter.sessionTokens.isCurrent(generation) else { return }
         hasPendingEntryLock = false
-        rolesAnalytics.track(.pointOfSaleLocked, parameters: ["reason": POSLockReason.entry.rawValue])
+        rolesAnalytics.trackLock(reason: .entry)
     }
 
     func lock(reason: POSLockReason) {
@@ -141,7 +149,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else { return }
         generation = request
         persistReopenRequirement(true)
-        if !wasLocked { rolesAnalytics.track(.pointOfSaleLocked, parameters: ["reason": reason.rawValue]) }
+        if !wasLocked { rolesAnalytics.trackLock(reason: reason) }
     }
 
     func endSession() {

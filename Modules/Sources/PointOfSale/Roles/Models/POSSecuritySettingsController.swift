@@ -260,7 +260,7 @@ final class POSSecuritySettingsController {
                 self.editorID = nil
             } else {
                 try await Task.detached { try store.removePIN(for: role) }.value
-                if roles.contains(role) {
+                if roles.contains(role), session.isCurrentPINSession {
                     session.rolesAnalytics.track(.pointOfSalePINRemoved, parameters: ["pin_type": role.rawValue])
                 }
             }

@@ -7,10 +7,15 @@ enum POSLockReason: String {
     case background
     case inactivity
     case afterSale = "after_sale"
+    case failClosed = "fail_closed"
 }
 
 @MainActor
 extension POSAnalyticsProviding {
+    func trackLock(reason: POSLockReason) {
+        track(.pointOfSaleLocked, parameters: ["reason": reason.rawValue])
+    }
+
     func trackUnlock(staff: POSStaff, preferences: POSLockPreferences) {
         var properties = operatorProperties(mode: "local", staff: staff)
         properties["lock_on_background"] = preferences.locksInBackground

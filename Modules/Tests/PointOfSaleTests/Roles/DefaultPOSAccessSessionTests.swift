@@ -577,32 +577,58 @@ struct DefaultPOSAccessSessionTests {
     }
 
     @Test(arguments: [false, true])
-    func test_refresh_when_credentials_fail_then_only_known_protection_creates_a_restart_marker(wasProtected: Bool) async throws {
+    func test_refresh_when_unlocked_credentials_fail_then_tracks_one_lock_and_preserves_known_marker(wasProtected: Bool) async throws {
         // Given
-        let scope = UserDefaultsTestScope()
-        let provider = MockPOSPINCredentialProvider(credentialsResult: .success(wasProtected ? [makeAdminCredential()] : []))
-        let session = DefaultPOSAccessSession(siteID: 123, authenticator: MockPOSPINAuthenticator(),
-                                              rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
-                                              credentialProvider: provider, userDefaults: scope.defaults)
-        if wasProtected { try await session.signIn(withPIN: "1234") }
-        #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == wasProtected)
-        provider.credentialsResult = .failure(.storageFailure)
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(),
+                          credentials: .success(wasProtected ? [makeAdminCredential()] : []), analytics: analytics)
+        if wasProtected {
+            sut.session.lockScreenPresented()
+            try await sut.session.signIn(withPIN: "1234")
+        }
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == wasProtected)
+        sut.credentialProvider.credentialsResult = .failure(.storageFailure)
 
-        // When / Then
-        #expect(throws: POSPINStoreError.storageFailure) { try session.refreshPINProtection() }
-        #expect(session.isLocked)
-        #expect(session.currentStaff == nil)
-        #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == wasProtected)
+        // When
+        #expect(throws: POSPINStoreError.storageFailure) { try sut.session.refreshPINProtection() }
+        sut.session.lockScreenPresented()
+        #expect(throws: POSPINStoreError.storageFailure) { try sut.session.refreshPINProtection() }
+
+        // Then
+        #expect(sut.session.isLocked)
+        #expect(sut.session.currentStaff == nil)
+        #expect(sut.session.accessControlMode == nil)
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == wasProtected)
+        let locks = analytics.events.filter { $0.eventName == "pos_locked" }
+        #expect(locks.compactMap { $0.properties["reason"] as? String } == (wasProtected ? ["entry", "fail_closed"] : ["fail_closed"]))
     }
 
     @Test func test_refresh_when_initial_read_was_unknown_then_further_read_failure_does_not_invent_restart_marker() {
         // Given
-        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .failure(.storageFailure))
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .failure(.storageFailure), analytics: analytics)
 
         // When / Then
         #expect(throws: POSPINStoreError.storageFailure) { try sut.session.refreshPINProtection() }
+        sut.session.lockScreenPresented()
         #expect(sut.session.isLocked)
         #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
+        let locks = analytics.events.filter { $0.eventName == "pos_locked" }
+        #expect(locks.compactMap { $0.properties["reason"] as? String } == ["entry"])
+    }
+
+    @Test func test_refresh_when_session_has_ended_then_omits_lock_event() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), analytics: analytics)
+        try await sut.session.signIn(withPIN: "1234")
+        sut.session.endSession()
+
+        // When
+        #expect(throws: POSPINStoreError.storageFailure) { try sut.session.refreshPINProtection() }
+
+        // Then
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_locked" })
     }
 }
 

@@ -7,6 +7,8 @@ protocol POSAccessSession: AnyObject, Sendable {
     var isPINProtectionEnabled: Bool { get }
     var accessControlMode: String? { get }
     var rolesAnalytics: POSAnalyticsProviding { get }
+    /// Remains current through a lock and becomes stale when the session ends or PIN storage is cleared.
+    var isCurrentPINSession: Bool { get }
     /// Changes when the operator or PIN protection changes, including lock and session end, so an approval
     /// requested before can't act after.
     var accessScope: POSPINSessionTokens.Token { get }
@@ -29,6 +31,7 @@ protocol POSAccessSession: AnyObject, Sendable {
 extension POSAccessSession {
     var accessControlMode: String? { isPINProtectionEnabled ? "local" : "none" }
     var rolesAnalytics: POSAnalyticsProviding { EmptyPOSAnalytics() }
+    var isCurrentPINSession: Bool { false }
 
     func lock() { lock(reason: .manual) }
     func lockScreenPresented() {}

@@ -1315,6 +1315,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleIneligibleUILearnMoreTapped = "pos_ineligible_ui_learn_more_tapped"
     case pointOfSaleLoaded = "loaded"
     case pointOfSaleSecurityOpened = "pos_security_opened"
+    case pointOfSaleRolesLearnMoreTapped = "pos_roles_learn_more_tapped"
     case pointOfSalePINSaved = "pos_pin_saved"
     case pointOfSalePINRemoved = "pos_pin_removed"
     case pointOfSaleLockSettingChanged = "pos_lock_setting_changed"

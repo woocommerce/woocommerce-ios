@@ -236,6 +236,42 @@ struct POSSecuritySettingsControllerTests {
         #expect(removals.first?.properties["pin_type"] as? String == "cashier")
     }
 
+    @Test(arguments: [true, false])
+    func test_removal_when_commit_precedes_logout_or_background_lock_then_tracks_only_current_session(signsOut: Bool) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
+        try store.setPIN("1234", for: .admin)
+        try store.setPIN("5678", for: .cashier)
+        let limiter = POSLocalRateLimiter(siteID: 123, storage: storage, clock: MockPOSPINClock())
+        let session = DefaultPOSAccessSession(siteID: 123, authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
+                                              rateLimiter: limiter, credentialProvider: store,
+                                              userDefaults: defaultsScope.defaults, analytics: analytics)
+        try await session.signIn(withPIN: "1234")
+        let blocking = MockBlockingPOSPINStore(store: store, blocksRemovalAfterCommit: true)
+        let controller = POSSecuritySettingsController(store: blocking, session: session, lockSettings: makeLockSettings())
+        controller.load()
+        let removal = Task { await controller.requestRemoval(for: .cashier) }
+        defer { blocking.releaseMutation() }
+        try await blocking.waitUntilEntered()
+        try #require(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_pin_removed" })
+
+        // When
+        if signsOut {
+            try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: defaultsScope.defaults)
+        } else {
+            session.lock(reason: .background)
+        }
+        blocking.releaseMutation()
+        await removal.value
+
+        // Then
+        #expect(try store.configuredRoles() == (signsOut ? [] : [.admin]))
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.compactMap { $0.properties["pin_type"] as? String } == (signsOut ? [] : ["cashier"]))
+    }
+
     @Test func test_removal_when_valid_approval_is_retried_after_failed_write_then_tracks_one_grant() async throws {
         // Given
         let analytics = MockPOSAnalytics()

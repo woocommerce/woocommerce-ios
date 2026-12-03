@@ -26,7 +26,7 @@ struct POSMetrics: Equatable {
         self == .compact ? 60 : 80
     }
 
-    /// The onboarding guide only shows on iPhone, so its sizes depend on orientation rather than the layout scale.
+    /// The onboarding guide always uses the phone scale, so its sizes depend on orientation rather than the layout scale.
     static func onboardingGuideIllustrationHeight(isVerticallyCompact: Bool) -> CGFloat {
         isVerticallyCompact ? 64 : 120
     }

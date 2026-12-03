@@ -1,7 +1,7 @@
 import SwiftUI
 import WooFoundation
 
-/// Full-screen guide shown on iPhone when POS opens, until the merchant taps Start selling in person.
+/// Full-screen guide shown when POS opens, until the merchant first gets into POS on this device.
 /// It has no close button: the merchant either enters or exits POS.
 struct POSOnboardingGuideView: View {
     @Environment(\.posMetrics) private var metrics
@@ -35,7 +35,7 @@ struct POSOnboardingGuideView: View {
                 .posStatusButtonsWidth(addsHorizontalPadding: false)
                 .posBottomButtonPadding()
         }
-        // The guide only shows on iPhone, so it keeps the phone scale in landscape too.
+        // The guide uses the phone scale everywhere, including iPad and iPhone landscape.
         .environment(\.posLayoutScale, .compact)
         .background(Color.posSurfaceBright.ignoresSafeArea())
         .interactiveDismissDisabled()
@@ -183,6 +183,7 @@ private func onboardingGuidePreview(page: Int) -> some View {
     POSOnboardingGuideView(currentPage: page,
                            model: POSOnboardingGuideModel(siteID: 1,
                                                           featureFlags: EmptyPOSFeatureFlags(),
+                                                          hasOpenedPOSBefore: false,
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
                            onExit: {})

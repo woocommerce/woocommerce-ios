@@ -198,24 +198,31 @@ final class POSTabCoordinator {
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
-        setPOSHasBeenOpened()
-        presentPOSView(siteID: siteID)
+        setPOSLastOpenedDate()
+        presentPOSView(siteID: siteID, hasOpenedPOSBefore: hasPOSBeenOpenedAtLeastOnce())
     }
 }
 
 private extension POSTabCoordinator {
-    func setPOSHasBeenOpened() {
-        Task { @MainActor in
-            let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-            storesManager.dispatch(action)
+    func hasPOSBeenOpenedAtLeastOnce() -> Bool {
+        var hasOpenedPOS = false
+        storesManager.dispatch(AppSettingsAction.getHasPOSBeenOpenedAtLeastOnce { hasOpenedPOS = $0 })
+        return hasOpenedPOS
+    }
 
-            // Track last opened date for sync eligibility
+    func setPOSHasBeenOpened() {
+        storesManager.dispatch(AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in })
+    }
+
+    /// Tracks the last opened date for sync eligibility.
+    func setPOSLastOpenedDate() {
+        Task { @MainActor in
             let lastOpenedAction = AppSettingsAction.setPOSLastOpenedDate(siteID: siteID, date: Date()) {}
             storesManager.dispatch(lastOpenedAction)
         }
     }
 
-    func presentPOSView(siteID: Int64) {
+    func presentPOSView(siteID: Int64, hasOpenedPOSBefore: Bool) {
         let httpsConfigurationNotice = httpsConfigurationNoticeProvider()
         let hostingController = POSHostingController(
             rootView: POSPresentationRootView(posView: nil)
@@ -386,6 +393,11 @@ private extension POSTabCoordinator {
                     refundsService: refundsService,
                     refundSubmissionProcessor: refundSubmissionProcessor,
                     onPointOfSaleModeActiveStateChange: { [weak self] isEnabled in
+                        // POS starts only once the onboarding guide is gone, so leaving from the guide
+                        // doesn't count as opening POS and the guide shows again next time, like on Android.
+                        if isEnabled {
+                            self?.setPOSHasBeenOpened()
+                        }
                         self?.updateDefaultConfigurationForPointOfSale(isEnabled)
                     },
                     cardPresentPaymentService: cardPresentPaymentService,
@@ -408,6 +420,7 @@ private extension POSTabCoordinator {
                     receiptPrinter: receiptPrinter,
                     services: serviceAdaptor,
                     httpsConfigurationNotice: httpsConfigurationNotice,
+                    hasOpenedPOSBefore: hasOpenedPOSBefore,
                     itemProvider: itemProvider,
                     registerOnDismiss: { [weak hostingController] cleanup in
                         guard let hostingController,

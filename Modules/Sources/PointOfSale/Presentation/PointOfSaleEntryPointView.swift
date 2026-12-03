@@ -93,6 +93,7 @@ public struct PointOfSaleEntryPointView: View {
          receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
          services: POSDependencyProviding,
          httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
+         hasOpenedPOSBefore: Bool,
          itemProvider: PointOfSaleItemServiceProtocol? = nil,
          registerOnDismiss: @escaping (@escaping () -> Void) -> Bool = { _ in true }) {
         self.registerOnDismiss = registerOnDismiss
@@ -194,6 +195,7 @@ public struct PointOfSaleEntryPointView: View {
         self._onboardingGuideModel = State(initialValue: POSOnboardingGuideModel(
             siteID: siteID,
             featureFlags: services.featureFlags,
+            hasOpenedPOSBefore: hasOpenedPOSBefore,
             analytics: services.analytics
         ))
     }
@@ -376,7 +378,8 @@ public struct PointOfSaleEntryPointView: View {
         catalogSyncCoordinator: nil,
         isLocalCatalogEligible: false,
         receiptSettingsAdminURL: "",
-        services: POSPreviewServices()
+        services: POSPreviewServices(),
+        hasOpenedPOSBefore: true
     )
 }
 

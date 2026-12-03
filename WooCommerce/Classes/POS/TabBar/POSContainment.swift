@@ -49,8 +49,11 @@ final class POSContainment {
         }
     }
 
-    func coverHostIfReopening() {
-        guard needsLaunchReopen else { return }
+    func updateLaunchCover() {
+        guard needsLaunchReopen else {
+            launchCover.removeFromSuperview()
+            return
+        }
         launchCover.frame = host.view.bounds
         launchCover.backgroundColor = .systemBackground
         launchCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -60,7 +63,10 @@ final class POSContainment {
 
     func reopenIfNeeded() {
         guard needsLaunchReopen else {
-            finishLaunchReopen()
+            if !(host.presentedViewController is POSHostingController) {
+                launchCover.removeFromSuperview()
+            }
+            runLaunchWork()
             return
         }
         guard host.viewIfLoaded?.window != nil, !isWaitingForDismissal,
@@ -71,7 +77,7 @@ final class POSContainment {
         }
         present(entryPoint: .autoReopen)
         if host.presentedViewController is POSHostingController {
-            finishLaunchReopen()
+            runLaunchWork()
         }
     }
 
@@ -147,8 +153,7 @@ private extension POSContainment {
         host.dismiss(animated: false, completion: resume)
     }
 
-    func finishLaunchReopen() {
-        launchCover.removeFromSuperview()
+    func runLaunchWork() {
         let work = launchWork
         launchWork = []
         work.forEach { $0() }

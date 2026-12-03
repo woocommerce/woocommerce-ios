@@ -324,7 +324,7 @@ final class MainTabBarController: UITabBarController {
         ///
 
         startListeningToOrdersBadge()
-        posContainment.coverHostIfReopening()
+        posContainment.updateLaunchCover()
     }
 
     override func viewDidAppear(_ animated: Bool) {

@@ -670,13 +670,62 @@ final class MainTabBarControllerTests: XCTestCase {
         // When
         XCTAssertFalse(tabBar.tabBarController(tabBar, shouldSelect: posTab))
         waitUntil { tabBar.presentedViewController is POSHostingController }
-        // Protected POS sets the reopen flag while it is open.
         defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
         tabBar.dismiss(animated: false)
         waitUntil { tabBar.presentedViewController == nil }
 
         // Then
         XCTAssertFalse(tabBar.posContainment.blocksExit)
+    }
+
+    @MainActor
+    func test_launch_reopen_when_pos_reopens_then_keeps_the_launch_cover_until_pos_closes() throws {
+        // Given
+        let mockPOSEligibilityChecker = MockAsyncPOSEligibilityChecker()
+        mockPOSEligibilityChecker.initialVisibility = true
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            if case let .publishCardReaderConnections(completion) = action {
+                completion(Just<[CardReader]>([]).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderUpdateState(completion) = action {
+                completion(Just(.none).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderReconnectionState(completion) = action {
+                completion(Just(.idle).eraseToAnyPublisher())
+            }
+        }
+        let siteID: Int64 = 1126
+        let defaultsName = "POSLaunchCover.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        stores.updateDefaultStore(storeID: siteID)
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: stores,
+                                 posTabVisibilityCheckerFactory: { _ in mockPOSEligibilityChecker }, userDefaults: defaults)
+        })
+        window.rootViewController = tabBar
+        window.makeKeyAndVisible()
+        let hasLaunchCover = { tabBar.view.subviews.contains { $0.accessibilityViewIsModal } }
+
+        // When
+        tabBar.posContainment.updateLaunchCover()
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        waitUntil { tabBar.presentedViewController is POSHostingController }
+
+        // Then
+        XCTAssertTrue(hasLaunchCover())
+
+        // When
+        tabBar.dismiss(animated: false)
+        waitUntil { tabBar.presentedViewController == nil }
+        tabBar.posContainment.updateLaunchCover()
+
+        // Then
+        XCTAssertFalse(hasLaunchCover())
     }
 
     @MainActor

@@ -434,7 +434,8 @@ extension AppDelegate {
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard !MainTabBarController.blocksExternalRoutes else { return }
+        // Dismissing a notification opens nothing, so it is still recorded while POS blocks routes.
+        guard response.actionIdentifier == UNNotificationDismissActionIdentifier || !MainTabBarController.blocksExternalRoutes else { return }
         await ServiceLocator.pushNotesManager.handleUserResponseToNotification(response)
     }
 

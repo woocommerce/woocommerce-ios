@@ -21,8 +21,10 @@ struct PerformanceCardDataSyncUseCase {
     }
 
     /// Sync all stats needed for the performance card.
+    /// Returns the previous period's order stats only when asked; they are not saved to storage.
     ///
-    func sync() async throws {
+    @discardableResult
+    func sync(includingPreviousPeriod: Bool = false) async throws -> OrderStatsV4? {
         let timeRange = await {
             guard let initialTimeRange = self.timeRange else {
                 return await loadLastTimeRange()
@@ -30,7 +32,13 @@ struct PerformanceCardDataSyncUseCase {
             return initialTimeRange
         }()
 
+        guard includingPreviousPeriod else {
+            try await syncAllStats(timeRange: timeRange)
+            return nil
+        }
+        async let previousPeriodStats = retrievePreviousPeriodStats(timeRange: timeRange)
         try await syncAllStats(timeRange: timeRange)
+        return await previousPeriodStats
     }
 
     /// Loads the last selected time range in any. If there isn't any returns the `.today` range.
@@ -86,6 +94,29 @@ struct PerformanceCardDataSyncUseCase {
                                                         onCompletion: { result in
                 continuation.resume(with: result)
             }))
+        }
+    }
+
+    /// Uses the Analytics Hub's previous period, e.g. yesterday up to the same time for `.today`.
+    /// Returns `nil` on failure so a missing comparison doesn't fail the current stats.
+    private func retrievePreviousPeriodStats(timeRange: StatsTimeRangeV4) async -> OrderStatsV4? {
+        do {
+            let selection = AnalyticsHubTimeRangeSelection(selectionType: .init(timeRange), timezone: siteTimezone)
+            let previousPeriod = try selection.unwrapPreviousTimeRange()
+            return try await withCheckedThrowingContinuation { continuation in
+                stores.dispatch(StatsActionV4.retrieveCustomStats(siteID: siteID,
+                                                                  unit: timeRange.intervalGranularity,
+                                                                  timeZone: siteTimezone,
+                                                                  earliestDateToInclude: previousPeriod.start,
+                                                                  latestDateToInclude: previousPeriod.end,
+                                                                  quantity: timeRange.maxNumberOfIntervals,
+                                                                  forceRefresh: true) { result in
+                    continuation.resume(with: result)
+                })
+            }
+        } catch {
+            DDLogError("⛔️ Error synchronizing previous period stats: \(error)")
+            return nil
         }
     }
 

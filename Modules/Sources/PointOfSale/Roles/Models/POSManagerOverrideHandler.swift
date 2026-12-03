@@ -64,8 +64,9 @@ final class POSManagerOverrideHandler {
         return result
     }
 
-    /// Runs immediately when the session grants the capability; otherwise waits for one approval.
-    /// `approved` indicates whether a manager approved this action.
+    /// Runs immediately when the session grants the capability; otherwise waits for one approval, which
+    /// authorizes only this call. `approved` tells callers whether this call required
+    /// manager approval.
     func gate(_ capability: POSCapability, reason: String, perform: @escaping (_ approved: Bool) -> Void) {
         guard let session else { return }
         if session.allows(capability) {
@@ -107,6 +108,10 @@ final class POSManagerOverrideHandler {
         requestTask?.cancel()
         latestRequestID = nil
         dismiss()
+    }
+
+    func pinEntryState(for requestID: UUID) -> POSPINEntryState {
+        request?.id == requestID ? pinEntryState : .checkingLockout
     }
 
     func refreshWait() async {

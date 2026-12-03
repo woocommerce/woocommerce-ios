@@ -13,28 +13,26 @@ struct PointOfSaleDashboardView: View {
     @EnvironmentObject private var modalManager: POSModalManager
     @EnvironmentObject private var coverManager: POSFullScreenCoverManager
 
-    @State private var showExitPOSModal: Bool = false
+    @State private var exitFlow = POSExitFlow()
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
     @State private var showSettings: Bool = false
-    @State private var overrideHandler = POSManagerOverrideHandler()
     @State private var waitingTimeTracker: WaitingTimeTracker?
+    @State private var hasAppeared = false
 
     @State private var navigationPath: [POSNavigationDestination] = []
     @State private var floatingSize: CGSize = .zero
     @State private var floatingControlSuppressed: Bool = false
+    @State private var itemListHidesCartButton: Bool = false
     @State private var phoneShowingCart: Bool = false
     @State private var phoneCartPresentationDetent: PresentationDetent = .medium
     private let httpsConfigurationNotice: POSHTTPSConfigurationNotice?
+    private let opensAfterOnboardingGuide: Bool
 
-    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil) {
+    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil, opensAfterOnboardingGuide: Bool = false) {
         self.httpsConfigurationNotice = httpsConfigurationNotice
+        self.opensAfterOnboardingGuide = opensAfterOnboardingGuide
     }
-
-    /// Tracks Dynamic Type scaling for the phone overflow menu chip so it grows in sync with
-    /// the adjacent `POSPageHeaderActionButton` (search) at large content sizes. Same 1.0…1.2x
-    /// clamp around `POSHeaderLayoutConstants.minHeight` as `POSPageHeaderActionButton`.
-    @ScaledMetric private var phoneOverflowMenuScaledSize: CGFloat = POSHeaderLayoutConstants.minHeight
 
     private var viewStateCoordinator: PointOfSaleViewStateCoordinator {
         posModel.viewStateCoordinatorForView
@@ -75,6 +73,129 @@ struct PointOfSaleDashboardView: View {
 
     var body: some View {
         @Bindable var posModel = posModel
+        POSPushTransitionContainer(
+            item: posModel.customAmountFlow,
+            // Each custom amount step owns Back; the container must not also dismiss the flow.
+            isBackGestureEnabled: false,
+            onBack: { posModel.customAmountFlow = nil }
+        ) {
+            dashboardRoot
+        } pushed: { flow in
+            if let flow {
+                POSCustomAmountFlowView(flow: flow)
+            }
+        }
+        // Over the push container so the offline banner stays visible while Custom amount is open.
+        .overlay {
+            POSConnectivityView()
+        }
+        .environment(\.floatingControlAreaSize,
+                      CGSizeMake(floatingSize.width + metrics.padding.medium,
+                                 floatingSize.height + Constants.floatingControlVerticalOffset))
+        .onChange(of: isPhoneLayout) { _, isPhoneLayout in
+            if !isPhoneLayout {
+                // These compact-only cover hosts are removed by the layout change.
+                if phoneShowingBarcodeScannerSetup {
+                    coverManager.clearPresentation()
+                }
+                phoneShowingCart = false
+                phoneShowingBarcodeScannerSetup = false
+            }
+        }
+        .onChange(of: posModel.paymentState.cash) { oldValue, newValue in
+            if PointOfSaleDashboardViewHelper.shouldResetCashAmountInput(oldValue: oldValue, newValue: newValue) {
+                viewStateCoordinator.cashAmountInput = .init()
+            }
+        }
+        .onPreferenceChange(POSHidesFloatingControlPreferenceKey.self) { hides in
+            floatingControlSuppressed = hides
+        }
+        .onPreferenceChange(POSHidesCompactCartButtonPreferenceKey.self) { hides in
+            itemListHidesCartButton = hides
+        }
+        .environment(\.posBackgroundAppearance, backgroundAppearance)
+        .animation(.easeInOut, value: viewState == .loading())
+        .background(Color.posSurface.ignoresSafeArea())
+        .navigationBarBackButtonHidden(true)
+        .ignoresSafeArea(.posBottomRegionsToIgnore(isCompact: isPhoneLayout,
+                                                 isFullSizeKeyboardVisible: keyboardObserver.isFullSizeKeyboardVisible), edges: .bottom)
+        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+            posModel.cancelCardPaymentsOnboarding()
+        }) { factory in
+            paymentsOnboardingView(from: factory)
+        }
+        .posModal(item: $posModel.cardPresentPaymentAlertViewModel,
+                  compactStyle: .cardReaderConnection,
+                  onDismiss: {
+            posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
+        }) { alertType in
+            PointOfSaleCardPresentPaymentAlert(alertType: alertType)
+                .posInteractiveDismissDisabled(alertType.isDismissDisabled)
+        }
+        .posDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
+                   onDismissCompleted: { request in
+            exitFlow.confirmationDismissed(request, session: session, reason: POSManagerOverrideHandler.exitReason) {
+                analytics.track(.pointOfSaleExitConfirmed)
+                dismiss()
+            }
+        }) { request in
+            .exitPOS(exit: { exitFlow.confirm(request) }, close: { exitFlow.cancelConfirmation() })
+        }
+        .posRootModal()
+        .posManagerOverrideModal(handler: exitFlow.approvalHandler)
+        .onDisappear { exitFlow.cancel() }
+        .onChange(of: ObjectIdentifier(session)) { exitFlow.cancel() }
+        .onChange(of: session.accessScope) { exitFlow.cancel() }
+        .posSheet(isPresented: $showSupport) {
+            supportForm
+                .interactiveDismissDisabled(true)
+        }
+        .posSheet(isPresented: $showDocumentation) {
+            documentationView
+        }
+        .posFullScreenCover(isPresented: $showSettings) {
+            POSSettingsView(settingsController: posModel.settingsController)
+        }
+        .posFullScreenCover(isPresented: $showOrders) {
+            POSOrdersView(isPresented: $showOrders)
+        }
+        .onChange(of: posModel.customAmountFlow) { _, flow in
+            // Editing starts from the phone cart sheet, which would otherwise stay over the form.
+            if flow != nil {
+                phoneShowingCart = false
+            }
+        }
+        .onChange(of: showSettings) { oldValue, newValue in
+            guard !newValue, oldValue else { return }
+            Task {
+                await posModel.checkStaleSyncStatus()
+            }
+        }
+        .onChange(of: session.isLocked) { _, isLocked in
+            if isLocked { exitFlow.cancel() }
+        }
+        .onChange(of: posModel.entryPointController.eligibilityState) { oldValue, newValue in
+            guard case .eligible = newValue, oldValue != newValue else { return }
+            loadItemsWhenEligible()
+        }
+        .onAppear {
+            trackTimeForInitialLoadingState()
+            // The onboarding guide waits for eligibility, so POS can open straight to content
+            // and no change to content would track it as loaded.
+            if opensAfterOnboardingGuide && !hasAppeared && viewState == .content {
+                trackElapsedTimeForInitialLoadingState()
+            }
+            hasAppeared = true
+            loadItemsWhenEligible()
+        }
+        .onChange(of: viewState) { oldValue, newValue in
+            if newValue == .content && oldValue != newValue {
+                trackElapsedTimeForInitialLoadingState()
+            }
+        }
+    }
+
+    private var dashboardRoot: some View {
         Group {
             switch viewState {
             case .loading(let catalogSyncState):
@@ -110,26 +231,15 @@ struct PointOfSaleDashboardView: View {
                     requestExit(confirmingFirst: false)
                 } : nil)
             case .content:
-                POSPushTransitionContainer(
-                    item: posModel.customAmountFlow,
-                    // Each custom amount step owns Back; the container must not also dismiss the flow.
-                    isBackGestureEnabled: false,
-                    onBack: { posModel.customAmountFlow = nil }
-                ) {
-                    contentView
-                } pushed: { flow in
-                    if let flow {
-                        POSCustomAmountFlowView(flow: flow)
-                    }
-                }
-                .accessibilitySortPriority(2)
+                contentView
+                    .accessibilitySortPriority(2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Anchor the controls to stable dashboard bounds. The product-list banner can briefly
         // report its own ideal height while POS is being presented, which must not drive this position.
         .overlay(alignment: .bottomLeading) {
-            POSFloatingControlView(onExitSelected: { requestExit(confirmingFirst: true) },
+            POSFloatingControlView(onExitSelected: { requestExit() },
                                    showSupport: $showSupport,
                                    showDocumentation: $showDocumentation,
                                    showSettings: $showSettings,
@@ -138,98 +248,7 @@ struct PointOfSaleDashboardView: View {
             .padding(.bottom, metrics.padding.medium)
             .trackSize(size: $floatingSize)
             .accessibilitySortPriority(1)
-            .renderedIf(viewState.showsFloatingControl && !isPhoneLayout && !floatingControlSuppressed && posModel.customAmountFlow == nil)
-        }
-        .overlay {
-            POSConnectivityView()
-        }
-        .environment(\.floatingControlAreaSize,
-                      CGSizeMake(floatingSize.width + metrics.padding.medium,
-                                 floatingSize.height + Constants.floatingControlVerticalOffset))
-        .onChange(of: isPhoneLayout) { _, isPhoneLayout in
-            if !isPhoneLayout {
-                // These compact-only cover hosts are removed by the layout change.
-                if phoneShowingBarcodeScannerSetup {
-                    coverManager.clearPresentation()
-                }
-                phoneShowingCart = false
-                phoneShowingBarcodeScannerSetup = false
-            }
-        }
-        .onChange(of: posModel.paymentState.cash) { _, newValue in
-            if newValue != .collectingCash {
-                viewStateCoordinator.cashAmountInput = .init()
-            }
-        }
-        .onPreferenceChange(POSHidesFloatingControlPreferenceKey.self) { hides in
-            floatingControlSuppressed = hides
-        }
-        .environment(\.posBackgroundAppearance, backgroundAppearance)
-        .animation(.easeInOut, value: viewState == .loading())
-        .background(Color.posSurface.ignoresSafeArea())
-        .navigationBarBackButtonHidden(true)
-        .ignoresSafeArea(.posBottomRegionsToIgnore(isCompact: isPhoneLayout,
-                                                 isFullSizeKeyboardVisible: keyboardObserver.isFullSizeKeyboardVisible), edges: .bottom)
-        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
-            posModel.cancelCardPaymentsOnboarding()
-        }) { factory in
-            paymentsOnboardingView(from: factory)
-        }
-        .posModal(item: $posModel.cardPresentPaymentAlertViewModel,
-                  compactStyle: .cardReaderConnection,
-                  onDismiss: {
-            posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
-        }) { alertType in
-            PointOfSaleCardPresentPaymentAlert(alertType: alertType)
-                .posInteractiveDismissDisabled(alertType.isDismissDisabled)
-        }
-        .posDialog(isPresented: $showExitPOSModal) {
-            .exitPOS(exit: {
-                analytics.track(.pointOfSaleExitConfirmed)
-                dismiss()
-            }, close: {
-                showExitPOSModal = false
-            })
-        }
-        .posRootModal()
-        .posManagerOverrideModal(handler: overrideHandler)
-        .posSheet(isPresented: $showSupport) {
-            supportForm
-                .interactiveDismissDisabled(true)
-        }
-        .posSheet(isPresented: $showDocumentation) {
-            documentationView
-        }
-        .posFullScreenCover(isPresented: $showSettings) {
-            POSSettingsView(settingsController: posModel.settingsController)
-        }
-        .posFullScreenCover(isPresented: $showOrders) {
-            POSOrdersView(isPresented: $showOrders)
-        }
-        .onChange(of: posModel.customAmountFlow) { _, flow in
-            // Editing starts from the phone cart sheet, which would otherwise stay over the form.
-            if flow != nil {
-                phoneShowingCart = false
-            }
-        }
-        .onChange(of: showSettings) { oldValue, newValue in
-            guard !newValue, oldValue else { return }
-            Task {
-                await posModel.checkStaleSyncStatus()
-            }
-        }
-        .onChange(of: posModel.entryPointController.eligibilityState) { oldValue, newValue in
-            guard case .eligible = newValue, oldValue != newValue else { return }
-            loadItemsWhenEligible()
-        }
-        .onAppear {
-            trackTimeForInitialLoadingState()
-            loadItemsWhenEligible()
-        }
-        .onChange(of: viewState) { oldValue, newValue in
-            if newValue == .content && oldValue != newValue {
-                trackElapsedTimeForInitialLoadingState()
-            }
+            .renderedIf(viewState.showsFloatingControl && !isPhoneLayout && !floatingControlSuppressed)
         }
     }
 
@@ -262,11 +281,12 @@ struct PointOfSaleDashboardView: View {
             animatesPop: { $0 != .paymentSuccess },
             onBack: { posModel.addMoreToCart() }
         ) {
-            GeometryReader { geometry in
+            GeometryReader { _ in
                 let showsCartButton = PointOfSaleDashboardViewHelper.showsCompactCartButton(
                     cartIsEmpty: posModel.cart.isEmpty,
                     floatingControlSuppressed: floatingControlSuppressed,
-                    isFullSizeKeyboardVisible: keyboardObserver.isFullSizeKeyboardVisible
+                    isFullSizeKeyboardVisible: keyboardObserver.isFullSizeKeyboardVisible,
+                    itemListHidesCartButton: itemListHidesCartButton
                 )
                 VStack(spacing: metrics.spacing.none) {
                     ItemListView(
@@ -281,7 +301,7 @@ struct PointOfSaleDashboardView: View {
                         }
                     )
                     if showsCartButton {
-                        phoneCartButton(bottomSafeAreaInset: geometry.safeAreaInsets.bottom)
+                        phoneCartButton
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -400,7 +420,8 @@ struct PointOfSaleDashboardView: View {
             }
             TotalsView()
         }
-        .background(Color.posSurface)
+        .background(Color.posSurface.ignoresSafeArea())
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -447,7 +468,7 @@ struct PointOfSaleDashboardView: View {
             }
             POSMenuButton {
                 analytics.track(.pointOfSaleExitMenuItemTapped)
-                requestExit(confirmingFirst: true)
+                requestExit()
             } label: {
                 Label(Localization.phoneMenuExit, systemImage: "rectangle.portrait.and.arrow.forward")
             }
@@ -466,23 +487,21 @@ struct PointOfSaleDashboardView: View {
                         .foregroundColor(.posOnSurface)
                         .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
                 }
-                .frame(width: phoneOverflowMenuConstrainedSize, height: phoneOverflowMenuConstrainedSize)
+                .frame(width: POSHeaderLayoutConstants.minHeight, height: POSHeaderLayoutConstants.minHeight)
                 .fixedSize()
         }
         .accessibilityLabel(Localization.phoneMenuAccessibilityLabel)
+        .accessibilityShowsLargeContentViewer {
+            Label(Localization.phoneMenuAccessibilityLabel, systemImage: "ellipsis")
+        }
         .accessibilityIdentifier("pos-compact-overflow-menu")
-    }
-
-    private var phoneOverflowMenuConstrainedSize: CGFloat {
-        max(POSHeaderLayoutConstants.minHeight,
-            min(phoneOverflowMenuScaledSize, POSHeaderLayoutConstants.minHeight * 1.2))
     }
 
     private var phoneCartItemsCount: Int {
         posModel.cart.totalItemCount
     }
 
-    private func phoneCartButton(bottomSafeAreaInset: CGFloat) -> some View {
+    private var phoneCartButton: some View {
         Button {
             phoneCartPresentationDetent = .medium
             phoneShowingCart = true
@@ -495,7 +514,7 @@ struct PointOfSaleDashboardView: View {
                 .animation(.snappy(duration: 0.25), value: phoneCartItemsCount)
         }
         .buttonStyle(POSFilledButtonStyle(size: .normal))
-        .posPhoneBottomButtonPadding(bottom: POSCompactFooterLayout.bottomPadding(safeAreaInset: bottomSafeAreaInset, metrics: metrics))
+        .posBottomButtonPadding()
         // Quick pulse to confirm an item was added — only on count increases, so removing items
         // doesn't bounce the button distractingly.
         .scaleEffect(phoneCartButtonPulse ? 1.04 : 1.0)
@@ -712,7 +731,9 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: ["sync_strategy": syncStrategy])
+            let event = waitingTimeTracker.end(using: .milliseconds,
+                                               additionalProperties: ["sync_strategy": syncStrategy,
+                                                                      "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
             analytics.track(event: event)
             self.waitingTimeTracker = nil
         }
@@ -731,12 +752,11 @@ private extension PointOfSaleDashboardView {
         showOrders = true
     }
 
-    /// Every way out of POS needs the exit capability, including dead-end loading, error and ineligible screens.
-    func requestExit(confirmingFirst: Bool) {
-        overrideHandler.gate(.exitPOS, reason: POSManagerOverrideHandler.exitReason) { approved in
-            if PointOfSaleDashboardViewHelper.shouldConfirmExit(confirmingFirst: confirmingFirst, approved: approved) {
-                showExitPOSModal = true
-            } else {
+    func requestExit(confirmingFirst: Bool = true) {
+        if confirmingFirst {
+            exitFlow.request(session: session)
+        } else {
+            exitFlow.requestWithoutConfirmation(session: session, reason: POSManagerOverrideHandler.exitReason) {
                 dismiss()
             }
         }

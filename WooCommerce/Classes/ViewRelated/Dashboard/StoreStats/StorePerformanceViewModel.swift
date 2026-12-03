@@ -353,8 +353,7 @@ final class StorePerformanceViewModel: ObservableObject {
             orderType = newOrderType
             // Tracked only after a successful API update — matches Android, where the event fires on save success.
             analytics.track(event: .Dashboard.performanceCardOrderDateTypeSelected(newOrderType))
-            // Server-side filter changed: invalidate the cached timestamp so the next sync hits the network.
-            DashboardTimestampStore.removeTimestamp(for: .performance, at: timeRange.timestampRange)
+            removePerformanceTimestamps()
             await reloadDataIfNeeded(forceRefresh: true)
         } catch {
             DDLogError("⛔️ Error updating analytics order date type: \(error)")
@@ -589,10 +588,23 @@ private extension StorePerformanceViewModel {
             }
             // If the merchant already changed the order type while the initial fetch was in flight,
             // honor their selection rather than overwriting it with the stale server value.
-            guard !hasUserSelectedOrderType else { return }
+            guard !hasUserSelectedOrderType, dateType != orderType else { return }
             orderType = dateType
+            // Changed outside the app: drop old-type caches; refetch only if the shown range served one.
+            let showsCachedStats = DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange)
+            removePerformanceTimestamps()
+            if showsCachedStats {
+                await reloadDataIfNeeded()
+            }
         } catch {
             DDLogWarn("⚠️ Could not fetch analytics order date type, falling back to default: \(error)")
+        }
+    }
+
+    /// The server counts stats by order date type, so a type change makes every range's cache stale.
+    func removePerformanceTimestamps() {
+        for range in DashboardTimestampStore.TimeRange.allCases {
+            DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
         }
     }
 

@@ -33,6 +33,8 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.posAccessSession) private var accessSession
     @Environment(\.posLaunchLockSettings) private var lockSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dismiss) private var dismiss
+    @State private var onboardingGuideModel: POSOnboardingGuideModel
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -188,6 +190,11 @@ public struct PointOfSaleEntryPointView: View {
         self.preferredConnectionMethod = preferredConnectionMethod
         self.receiptPrinter = receiptPrinter
         self.httpsConfigurationNotice = httpsConfigurationNotice
+        self._onboardingGuideModel = State(initialValue: POSOnboardingGuideModel(
+            siteID: siteID,
+            featureFlags: services.featureFlags,
+            analytics: services.analytics
+        ))
     }
 
     public var body: some View {
@@ -203,7 +210,8 @@ public struct PointOfSaleEntryPointView: View {
     private func content(isCompactLayout: Bool) -> some View {
         Group {
             if let posModel, let lockSettings {
-                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice)
+                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     .posAutoLockActivityTracking(
@@ -216,7 +224,20 @@ public struct PointOfSaleEntryPointView: View {
                 PointOfSaleLoadingView()
             }
         }
-        .task {
+        .overlay {
+            if onboardingGuideModel.visibility == .visible {
+                POSOnboardingGuideView(model: onboardingGuideModel, onExit: { dismiss() })
+                    // VoiceOver stays in the guide while it covers POS.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .onChange(of: posEntryPointController.eligibilityState, initial: true) { _, eligibilityState in
+            onboardingGuideModel.resolveVisibility(eligibilityState: eligibilityState)
+        }
+        // POS waits behind the guide, so its catalog sync starts only once the guide is gone.
+        .task(id: onboardingGuideModel.visibility) {
+            guard onboardingGuideModel.visibility == .hidden else { return }
             // We create the posModel in a task, not init, to avoid creating multiple copies during the view's lifecycle.
             // Confusingly, init can be called more than once, but `task` matches the lifecycle.
             // See https://developer.apple.com/documentation/swiftui/state#Store-observable-objects for details.
@@ -251,12 +272,10 @@ public struct PointOfSaleEntryPointView: View {
                 },
                 receiptPrinter: receiptPrinter,
                 preferredConnectionMethod: preferredConnectionMethod,
-                cardPaymentSelectionMode: isCompactLayout ? .compact : .large)
+                cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
+                isPOSLocked: { session.isLocked })
 
-            let cleanup = { [posModel, posModalManager, siteID, onPointOfSaleModeActiveStateChange] in
-                if posModel?.paymentState.isSuccess == true {
-                    POSAccessSessionFactory.handleCompletedSaleExit(siteID: siteID)
-                }
+            let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in
                 onPointOfSaleModeActiveStateChange(false)
                 posModalManager.onDisappear()
                 posModel?.pointOfSaleClosed()
@@ -287,6 +306,14 @@ public struct PointOfSaleEntryPointView: View {
         .environment(\.posLayoutScale, isCompactLayout ? .compact : .regular)
         .onChange(of: isCompactLayout) { _, isCompactLayout in
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
+        }
+        .onChange(of: accessSession.isLocked) { _, isLocked in
+            guard let paymentModel = posModel?.paymentModel else { return }
+            if isLocked {
+                paymentModel.cancelCardPaymentForLock()
+            } else {
+                Task { await paymentModel.restartCardPaymentAfterUnlock() }
+            }
         }
     }
 

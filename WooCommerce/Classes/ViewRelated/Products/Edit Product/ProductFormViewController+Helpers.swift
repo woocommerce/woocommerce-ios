@@ -176,6 +176,7 @@ private extension ProductFormViewController {
         let viewProperties = InProgressViewProperties(title: title, message: message)
         let inProgressViewController = InProgressViewController(viewProperties: viewProperties)
         inProgressViewController.modalPresentationStyle = .overFullScreen
+        hideStoreAITooltip()
 
         // Guarded: presenting into another modal transition corrupts sheet state on iOS 26 (WOOMOB-3923).
         navigationController?.presentIfIdle(inProgressViewController)

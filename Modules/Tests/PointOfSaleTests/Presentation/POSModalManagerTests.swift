@@ -125,17 +125,23 @@ struct POSModalManagerTests {
         #expect(sut.compactStyle == nil)
     }
 
-    @Test func test_onDisappear_when_dialog_was_presented_then_resets_compactStyle() {
+    @Test func test_onDisappear_when_dialog_was_presented_then_clears_presentation_without_dismissal_callbacks() {
         // Given
         let sut = POSModalManager()
-        sut.present(compactStyle: .dialog, onDismiss: {}) { EmptyView() }
+        var onDismissCalled = false
+        sut.present(compactStyle: .dialog, onDismiss: {
+            onDismissCalled = true
+        }) {
+            EmptyView()
+        }
 
         // When
         sut.onDisappear()
 
         // Then
-        #expect(sut.compactStyle == nil)
         #expect(!sut.isPresented)
+        #expect(sut.compactStyle == nil)
+        #expect(!onDismissCalled)
     }
 
     @Test func test_native_dismissal_when_session_changed_then_discards_the_action() async throws {

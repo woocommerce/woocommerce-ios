@@ -5,6 +5,39 @@ import Yosemite
 @testable import PointOfSale
 
 struct PointOfSaleDashboardViewHelperTests {
+    @Test(arguments: [PointOfSaleDashboardView.ViewState.loading(), .ineligible(reason: .siteSettingsNotAvailable)], [false, true])
+    func test_pin_reminder_when_pos_not_ready_then_defers_without_consuming(viewState: PointOfSaleDashboardView.ViewState, hasAdminPIN: Bool) {
+        // Given / When
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: viewState, isLocked: false, isPending: true, hasAdminPIN: hasAdminPIN,
+            isSecurityVisible: true, isPresentationBlocked: false)
+
+        // Then
+        #expect(action == .none)
+    }
+
+    @Test(arguments: [
+        (false, true, false, true, false, PointOfSaleDashboardViewHelper.PINSetupReminderAction.show),
+        (true, true, false, true, false, .none),
+        (false, false, false, true, false, .none),
+        (false, true, true, true, false, .acknowledge),
+        (false, true, false, false, false, .none),
+        (false, true, false, true, true, .none),
+        (false, true, true, true, true, .acknowledge)
+    ])
+    func test_pin_reminder_when_ready_then_applies_access_and_presentation_policy(
+        isLocked: Bool, isPending: Bool, hasAdminPIN: Bool, isSecurityVisible: Bool, isPresentationBlocked: Bool,
+        expectedAction: PointOfSaleDashboardViewHelper.PINSetupReminderAction
+    ) {
+        // Given / When
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: isLocked, isPending: isPending, hasAdminPIN: hasAdminPIN,
+            isSecurityVisible: isSecurityVisible, isPresentationBlocked: isPresentationBlocked)
+
+        // Then
+        #expect(action == expectedAction)
+    }
+
     // MARK: - Eligibility State Tests
 
     @Test func determineViewState_when_eligibilityState_is_nil_returns_loading() async throws {

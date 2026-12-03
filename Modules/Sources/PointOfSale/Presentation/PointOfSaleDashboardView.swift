@@ -7,6 +7,7 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posPINRecovery) private var pinRecovery
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
@@ -16,7 +17,8 @@ struct PointOfSaleDashboardView: View {
     @State private var exitFlow = POSExitFlow()
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
-    @State private var showSettings: Bool = false
+    @State private var settingsDestination: SettingsDestination?
+    @State private var showsPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -153,8 +155,8 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(isPresented: $showSettings) {
-            POSSettingsView(settingsController: posModel.settingsController)
+        .posFullScreenCover(item: $settingsDestination) { destination in
+            POSSettingsView(settingsController: posModel.settingsController, initialSelection: destination.initialSelection)
         }
         .posFullScreenCover(isPresented: $showOrders) {
             POSOrdersView(isPresented: $showOrders)
@@ -165,8 +167,8 @@ struct PointOfSaleDashboardView: View {
                 phoneShowingCart = false
             }
         }
-        .onChange(of: showSettings) { oldValue, newValue in
-            guard !newValue, oldValue else { return }
+        .onChange(of: settingsDestination) { oldValue, newValue in
+            guard newValue == nil, oldValue != nil else { return }
             Task {
                 await posModel.checkStaleSyncStatus()
             }
@@ -174,11 +176,14 @@ struct PointOfSaleDashboardView: View {
         .onChange(of: session.isLocked) { _, isLocked in
             // Locking ends the current staff context; dismiss dashboard-owned presentations
             // so the next signed-in staff member does not inherit them.
-            guard isLocked else { return }
+            guard isLocked else {
+                refreshPINSetupReminder()
+                return
+            }
             exitFlow.cancel()
             showSupport = false
             showDocumentation = false
-            showSettings = false
+            settingsDestination = nil
             showOrders = false
             posModel.customAmountFlow = nil
         }
@@ -186,7 +191,11 @@ struct PointOfSaleDashboardView: View {
             guard case .eligible = newValue, oldValue != newValue else { return }
             loadItemsWhenEligible()
         }
+        .onChange(of: posModel.settingsController.securityController?.isVisible) { _, _ in
+            refreshPINSetupReminder()
+        }
         .onAppear {
+            refreshPINSetupReminder()
             trackTimeForInitialLoadingState()
             // The onboarding guide waits for eligibility, so POS can open straight to content
             // and no change to content would track it as loaded.
@@ -196,10 +205,27 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
+        .posDialog(isPresented: $showsPINSetupReminder) {
+            POSDialog(title: Localization.pinSetupReminderTitle,
+                      message: Localization.pinSetupReminderMessage,
+                      primaryAction: .init(title: Localization.pinSetupReminderSetUp,
+                                           accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
+                showsPINSetupReminder = false
+                settingsDestination = .security
+            }),
+                      secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
+                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
+                showsPINSetupReminder = false
+            }))
+        }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
                 trackElapsedTimeForInitialLoadingState()
+                refreshPINSetupReminder()
             }
+        }
+        .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
+            refreshPINSetupReminder()
         }
     }
 
@@ -250,7 +276,8 @@ struct PointOfSaleDashboardView: View {
             POSFloatingControlView(onExitSelected: { requestExit() },
                                    showSupport: $showSupport,
                                    showDocumentation: $showDocumentation,
-                                   showSettings: $showSettings,
+                                   showSettings: Binding(get: { settingsDestination != nil },
+                                                         set: { settingsDestination = $0 ? .root : nil }),
                                    onOrdersSelected: presentOrders)
             .offset(x: metrics.padding.medium, y: -Constants.floatingControlVerticalOffset)
             .padding(.bottom, metrics.padding.medium)
@@ -452,7 +479,7 @@ struct PointOfSaleDashboardView: View {
             }
             POSMenuButton {
                 analytics.track(.pointOfSaleSettingsMenuItemTapped)
-                showSettings = true
+                settingsDestination = .root
             } label: {
                 Label(Localization.phoneMenuSettings, systemImage: "gearshape")
             }
@@ -694,6 +721,26 @@ struct PointOfSaleDashboardView: View {
     private var backgroundAppearance: POSBackgroundAppearanceKey.Appearance {
         posModel.paymentState.card != .processingPayment ? .primary : .secondary
     }
+
+    private enum SettingsDestination: String, Identifiable {
+        case root, security
+        var id: Self { self }
+        var initialSelection: POSSettingsView.SidebarNavigation? { self == .security ? .security : nil }
+    }
+
+    private func refreshPINSetupReminder() {
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
+            hasAdminPIN: session.isPINProtectionEnabled,
+            isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
+            isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
+        )
+        guard action != .none else { return }
+        pinRecovery.acknowledgePINSetupReminder()
+        if action == .show {
+            showsPINSetupReminder = true
+        }
+    }
 }
 
 private extension PointOfSaleDashboardView {
@@ -798,6 +845,23 @@ private extension PointOfSaleDashboardView {
     }
 
     enum Localization {
+        static let pinSetupReminderTitle = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.setUpPINsAgain.title", value: "Set up PINs again",
+            comment: "Title of the reminder after returning to POS following a Forgot PIN log out."
+        )
+        static let pinSetupReminderMessage = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.pinsRemoved.message",
+            value: "Logging out removed all PINs on this device. POS won't ask for a PIN until you set up an Admin PIN.",
+            comment: "Explains that POS PINs must be set up again after a Forgot PIN log out."
+        )
+        static let pinSetupReminderSetUp = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.setUpPINs", value: "Set up PINs",
+            comment: "Closes the PIN setup reminder and opens POS Settings, Security."
+        )
+        static let pinSetupReminderMaybeLater = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
+            comment: "Closes the PIN setup reminder without opening POS Settings."
+        )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",
             value: "Cancel",

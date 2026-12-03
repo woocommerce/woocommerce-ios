@@ -181,8 +181,11 @@ private actor FakePrinterState {
     }
 
     func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
+        // A stream cancelled before this hop has already run its removal, so storing it would leak the observer.
+        if case .terminated = continuation.yield(printerStatus) {
+            return
+        }
         printerStatusObservers[id] = continuation
-        continuation.yield(printerStatus)
     }
 
     func removePrinterStatusObserver(id: UUID) {
@@ -273,6 +276,8 @@ private actor FakePrinterState {
     }
 
     private func startStatusCycle() {
+        // Overlapping connects can each get here, so the previous cycle is cancelled rather than orphaned.
+        statusCycleTask?.cancel()
         updatePrinterStatus(printerStatuses.first)
         guard printerStatuses.count > 1 else {
             return

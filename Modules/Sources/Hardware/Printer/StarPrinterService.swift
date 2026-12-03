@@ -86,7 +86,7 @@ protocol StarPrinterConnection: AnyObject {
     nonisolated(nonsending) func open() async throws
     nonisolated(nonsending) func close() async
     nonisolated(nonsending) func print(command: String) async throws
-    /// Reads the paper and cover state, plus the firmware version StarIO10 loads while opening the connection.
+    /// Reads the paper and cover state, plus the firmware version when the printer reports one.
     nonisolated(nonsending) func readStatus() async throws -> PrinterStatus
 }
 
@@ -96,7 +96,22 @@ extension StarPrinter: StarPrinterConnection {
         let paper: PrinterStatus.Paper = status.paperEmpty ? .empty : (status.paperNearEmpty ? .nearEmpty : .ready)
         return PrinterStatus(paper: paper,
                              isCoverOpen: status.coverOpen,
-                             firmwareVersion: setting?.firmware?.currentVersion)
+                             firmwareVersion: await readFirmwareVersion())
+    }
+
+    /// `currentVersion` is only a cached value that can still be empty, so the version is asked of the printer.
+    /// A failed read hides the firmware row rather than the paper and cover status.
+    nonisolated(nonsending) private func readFirmwareVersion() async -> String? {
+        guard let firmware = setting?.firmware else {
+            return nil
+        }
+        do {
+            let version = try await firmware.getCurrentVersion()
+            return version.isEmpty ? nil : version
+        } catch {
+            DDLogError("🖨️ Reading printer firmware version failed: \(error.localizedDescription)")
+            return nil
+        }
     }
 }
 
@@ -156,8 +171,11 @@ actor StarPrinterCoordinator {
     }
 
     func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
+        // A stream cancelled before this hop has already run its removal, so storing it would leak the observer.
+        if case .terminated = continuation.yield(printerStatus) {
+            return
+        }
         printerStatusObservers[id] = continuation
-        continuation.yield(printerStatus)
     }
 
     func removePrinterStatusObserver(id: UUID) {

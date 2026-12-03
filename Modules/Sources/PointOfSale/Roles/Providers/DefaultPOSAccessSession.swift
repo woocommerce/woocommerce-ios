@@ -122,13 +122,8 @@ final class DefaultPOSAccessSession: POSAccessSession {
 
     func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError) {
         let request = generation
-        let scope = accessScope
-        let requester = currentStaff
         _ = try await rateLimiter.authenticate(pin: pin, using: authenticator, capability: requiredCapability, token: request)
         guard rateLimiter.sessionTokens.isCurrent(request), !Task.isCancelled else { throw .unknown }
-        if isCurrent(scope) {
-            rolesAnalytics.trackApprovalGranted(for: requiredCapability, mode: accessControlMode, requester: requester)
-        }
     }
 
     func lockScreenPresented() {

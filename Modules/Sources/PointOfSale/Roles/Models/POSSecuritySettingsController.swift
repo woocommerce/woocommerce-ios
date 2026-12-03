@@ -199,14 +199,14 @@ final class POSSecuritySettingsController {
         defer {
             if approvalRequest == request { approvalRequest = nil }
         }
-        let result = await handler.requestApproval(for: .manageStoreSettings, reason: reason, operation: { pin throws(POSAuthError) in
-            try await self.approve(withPIN: pin, request: request)
+        let result = await handler.requestApproval(for: .manageStoreSettings, reason: reason, operation: { pin, onPINAccepted throws(POSAuthError) in
+            try await self.approve(withPIN: pin, request: request, onPINAccepted: onPINAccepted)
         })
         guard approvalRequest == request, !Task.isCancelled else { return .cancelled }
         return result
     }
 
-    private func approve(withPIN pin: String, request: ApprovalRequest) async throws(POSAuthError) -> Bool {
+    private func approve(withPIN pin: String, request: ApprovalRequest, onPINAccepted: @MainActor () -> Void) async throws(POSAuthError) -> Bool {
         guard isCurrentApproval(request), !isSaving, !isVerifyingApproval else { return false }
         isVerifyingApproval = true
         defer { isVerifyingApproval = false }
@@ -217,6 +217,7 @@ final class POSSecuritySettingsController {
             throw error
         }
         guard isCurrentApproval(request) else { return false }
+        onPINAccepted()
         switch request.action {
         case .changeAdminPIN: return true
         case .removeProtection: return await save(nil, for: .admin)

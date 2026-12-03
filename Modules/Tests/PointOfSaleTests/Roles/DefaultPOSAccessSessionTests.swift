@@ -35,6 +35,9 @@ struct DefaultPOSAccessSessionTests {
 
         // When
         handler.gate(.issueRefunds, reason: "Refund") { _ in }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+        handler.requestPresented(request.id)
         #expect(await handler.submit(pin: "2345"))
 
         // Then
@@ -48,6 +51,27 @@ struct DefaultPOSAccessSessionTests {
         #expect(approval.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
         #expect(approval.properties["access_control_mode"] as? String == "local")
         #expect(sut.session.currentStaff == POSLocalRole.cashier.staff)
+    }
+
+    @Test func test_requestPresented_when_request_is_replaced_then_tracks_only_current_request() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff)), analytics: analytics)
+        try await sut.session.signIn(withPIN: "1234")
+        let handler = POSManagerOverrideHandler(session: sut.session)
+        defer { handler.cancel() }
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+        let replaced = try #require(handler.request)
+
+        // When
+        handler.gate(.createCoupons, reason: "Coupon") { _ in }
+        handler.requestPresented(replaced.id)
+        let current = try #require(handler.request)
+        handler.requestPresented(current.id)
+
+        // Then
+        let requests = analytics.events.filter { $0.eventName == "pos_approval_requested" }
+        #expect(requests.compactMap { $0.properties["required_capability"] as? String } == ["woocommerce_pos_create_coupons"])
     }
 
     @Test func test_signIn_when_pin_is_valid_then_sets_currentStaff_and_unlocks_and_resets_limiter() async throws {

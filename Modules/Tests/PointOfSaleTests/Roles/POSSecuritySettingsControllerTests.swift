@@ -218,6 +218,30 @@ struct POSSecuritySettingsControllerTests {
         #expect(removals.first?.properties["pin_type"] as? String == "admin")
     }
 
+    @Test func test_removal_when_valid_approval_is_retried_after_failed_write_then_tracks_one_grant() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let (handler, approval) = await removalRequest(for: controller)
+        defer { handler.cancel() }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+
+        // When
+        storage.shouldFailWrites = true
+        #expect(await handler.submit(pin: "1234") == false)
+        #expect(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.filter { $0.eventName == "pos_approval_granted" }.count == 1)
+        storage.shouldFailWrites = false
+        #expect(await handler.submit(pin: "1234"))
+
+        // Then
+        #expect(await approval.value == .completed)
+        #expect(analytics.events.map(\.eventName) == ["pos_pin_saved", "pos_approval_requested", "pos_approval_granted", "pos_pin_removed"])
+    }
+
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {
         // Given
         let (controller, _, _) = makeSUT()

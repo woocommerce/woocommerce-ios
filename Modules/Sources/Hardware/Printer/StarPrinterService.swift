@@ -151,6 +151,10 @@ actor StarPrinterCoordinator {
     /// Reads the connected printer's status, then applies its status callbacks. Cancelled when the printer disconnects.
     private var statusMonitoringTask: Task<Void, Never>?
 
+    deinit {
+        statusMonitoringTask?.cancel()
+    }
+
     func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
         printerStatusObservers[id] = continuation
         continuation.yield(printerStatus)
@@ -366,13 +370,30 @@ private extension StarPrinterCoordinator {
         emit(.connected(device))
         DDLogInfo("🖨️ Connected to printer \(device.id)")
         statusMonitoringTask?.cancel()
-        statusMonitoringTask = Task { [weak self] in
-            await self?.monitorStatus(reportedBy: delegate)
+        statusMonitoringTask = Task { [weak self, events = delegate.statusEvents] in
+            // StarIO10 reports paper and cover changes, not the state at connection time, so the status is read first.
+            await self?.refreshStatus(reportedBy: delegate)
+            // Holds `self` only while applying each event, so a dropped service isn't kept alive by a connected printer.
+            for await event in events {
+                guard let self else { return }
+                await apply(event, reportedBy: delegate)
+            }
         }
     }
 
-    /// StarIO10 reports paper and cover changes, not the state at connection time, so the status is read once first.
-    func monitorStatus(reportedBy delegate: StarConnectionDelegate) async {
+    func apply(_ event: StarPrinterStatusEvent, reportedBy delegate: StarConnectionDelegate) async {
+        guard delegate === connectionDelegate else {
+            return
+        }
+        guard let printerStatus else {
+            // The last read failed, and one event alone doesn't say both the paper and the cover state.
+            await refreshStatus(reportedBy: delegate)
+            return
+        }
+        updatePrinterStatus(printerStatus.applying(event))
+    }
+
+    func refreshStatus(reportedBy delegate: StarConnectionDelegate) async {
         guard let printer, delegate === connectionDelegate else {
             return
         }
@@ -384,13 +405,6 @@ private extension StarPrinterCoordinator {
             updatePrinterStatus(status)
         } catch {
             DDLogError("🖨️ Reading printer status failed: \(error.localizedDescription)")
-            return
-        }
-        for await event in delegate.statusEvents {
-            guard delegate === connectionDelegate, let printerStatus else {
-                return
-            }
-            updatePrinterStatus(printerStatus.applying(event))
         }
     }
 

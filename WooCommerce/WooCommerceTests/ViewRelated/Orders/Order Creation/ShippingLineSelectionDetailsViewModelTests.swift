@@ -447,26 +447,6 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(savedShippingLine?.total, "10")
     }
-
-    func test_removeShippingLine_when_amount_has_eastern_arabic_digits_then_returns_ascii_digits() {
-        // Given
-        var removedShippingLine: Yosemite.ShippingLine?
-        let viewModel = ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
-                                                              shippingLine: ShippingLine.fake().copy(shippingID: 1, total: "5"),
-                                                              locale: Locale(identifier: "ar_SA"),
-                                                              storeCurrencySettings: usStoreSettings,
-                                                              didSelectSave: { _ in },
-                                                              didSelectRemove: { removedShippingLine = $0 })
-        // The first keystroke replaces the preset amount, so type one digit at a time.
-        viewModel.formattableAmountViewModel.updateAmount("١")
-        viewModel.formattableAmountViewModel.updateAmount("١٠")
-
-        // When
-        viewModel.removeShippingLine()
-
-        // Then
-        XCTAssertEqual(removedShippingLine?.total, "10")
-    }
 }
 
 private extension ShippingLineSelectionDetailsViewModelTests {

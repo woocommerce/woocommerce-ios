@@ -150,7 +150,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
-                                        total: formattableAmountViewModel.amount.withASCIIDigits,
+                                        total: formattableAmountViewModel.amount,
                                         totalTax: "",
                                         taxes: [])
         didSelectRemove(shippingLine)

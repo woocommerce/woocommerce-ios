@@ -11,6 +11,7 @@
 - [*] More menu: View Store has a Share button to share your store's address. [https://github.com/woocommerce/woocommerce-ios/pull/18504]
 - [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
 - [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
+- [**] POS: On iPad, a short guide now introduces POS until you start selling. Merchants who already use POS, on iPhone or iPad, no longer see it. [https://github.com/woocommerce/woocommerce-ios/pull/18535]
 
 
 26.2

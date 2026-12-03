@@ -16,13 +16,6 @@ final class RefundConfirmationViewModel {
     /// Struct with all refund details needed to create a `Refund` object.
     ///
     private let details: Details
-    private let automaticallyRefundsPayment: Bool
-
-    let recordsRefundOnly: Bool
-
-    var refundActionTitle: String {
-        recordsRefundOnly ? Localization.recordRefund : Localization.refund
-    }
 
     /// Amount currency formatter
     ///
@@ -74,9 +67,6 @@ final class RefundConfirmationViewModel {
          analytics: Analytics = ServiceLocator.analytics,
          refundService: RefundServiceProtocol? = nil) {
         self.details = details
-        let automaticallyRefundsPayment = details.paymentGateway?.features.contains(.refunds) == true
-        self.automaticallyRefundsPayment = automaticallyRefundsPayment
-        self.recordsRefundOnly = !automaticallyRefundsPayment && details.charge?.requiresCardReaderForRefund != true
         self.actionProcessor = actionProcessor
         self.refundService = refundService
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
@@ -99,7 +89,7 @@ final class RefundConfirmationViewModel {
         let fees = details.refundsFees ? details.fees : []
         let useCase = RefundCreationUseCase(amount: details.amount,
                                             reason: reasonForRefundCellViewModel.value,
-                                            automaticallyRefundsPayment: automaticallyRefundsPayment,
+                                            automaticallyRefundsPayment: gatewaySupportsAutomaticRefunds(),
                                             items: details.items,
                                             shippingLines: shippingLines,
                                             fees: fees,
@@ -245,14 +235,10 @@ private extension RefundConfirmationViewModel {
     }
 
     func makeRefundViaRow() -> RefundConfirmationViewModelRow {
-        if recordsRefundOnly {
-            let paymentMethodID = details.order.paymentMethodID
-            let paymentTitle = details.order.paymentMethodTitle
-            let hasPaymentMethod = !paymentMethodID.isEmpty || !paymentTitle.isEmpty
-            let showStoreAdminGuidance = hasPaymentMethod && !Self.offlinePaymentMethodIDs.contains(paymentMethodID)
-            let message = showStoreAdminGuidance ? Localization.refundOutsideApp : Localization.recordOnly
-            let body = paymentTitle.isEmpty ? message : Localization.originalPayment(title: paymentTitle) + "\n\n" + message
-            return TitleAndBodyRow(title: Localization.manualRefund, body: body)
+        if shouldShowManualRefund {
+            let gatewayTitle = details.paymentGateway?.title ?? ""
+            let title = gatewayTitle.isEmpty ? Localization.manualRefund : Localization.manualRefundVia(gatewayTitle)
+            return TitleAndBodyRow(title: title, body: Localization.refundWillNotBeIssued)
         }
 
         switch details.charge?.paymentMethodDetails {
@@ -266,7 +252,28 @@ private extension RefundConfirmationViewModel {
         }
     }
 
-    static let offlinePaymentMethodIDs = PaymentGateway.Constants.manualPaymentMethodIDs.union(["bacs", "cheque"])
+    var shouldShowManualRefund: Bool {
+        if case .some(.interacPresent) = details.charge?.paymentMethodDetails {
+            return false
+        }
+        let isCashPayment = Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID)
+        return !isCashPayment && !gatewaySupportsAutomaticRefunds()
+    }
+
+    static let cashPaymentMethodIDs: Set<String> = [PaymentGateway.Constants.cashOnDeliveryGatewayID, "bacs", "cheque"]
+}
+
+// MARK: Helpers
+private extension RefundConfirmationViewModel {
+    /// Returns `true` if the payment gateway associated with this order supports automatic money refunds. `False` otherwise.
+    /// If no payment gateway is found, `false` will be returned.
+    ///
+    func gatewaySupportsAutomaticRefunds() -> Bool {
+        guard let paymentGateway = details.paymentGateway else {
+            return false
+        }
+        return paymentGateway.features.contains(.refunds)
+    }
 }
 
 // MARK: Analytics
@@ -345,25 +352,19 @@ private extension RefundConfirmationViewModel {
             NSLocalizedString("Manual Refund",
                               comment: "In Refund Confirmation, The title shown to the user to inform them that"
                               + " they have to issue the refund manually.")
-        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
-        static let recordRefund = NSLocalizedString("orderDetails.refundConfirmation.recordRefund",
-                                                   value: "Record refund",
-                                                   comment: "Button that records a refund without returning money.")
-        static let recordOnly = NSLocalizedString("orderDetails.refundConfirmation.recordOnly",
-                                                  value: "The app will record this refund without sending money. Return the money to the customer separately.",
-                                                  comment: "Refund summary for an offline payment or an order with no payment method.")
-        static func originalPayment(title: String) -> String {
-            let format = NSLocalizedString("orderDetails.refundConfirmation.originalPayment",
-                                           value: "Original payment: %1$@",
-                                           comment: "The original payment method in a record-only refund summary.")
-            return String(format: format, title)
+        static func manualRefundVia(_ paymentMethod: String) -> String {
+            let format = NSLocalizedString("orderDetails.refundConfirmation.manualRefundVia",
+                                           value: "Manual refund via %1$@",
+                                           comment: "Title for a manual refund. The placeholder is the payment method name.")
+            return String(format: format, paymentMethod)
         }
 
-        static let refundOutsideApp = NSLocalizedString(
-            "orderDetails.refundConfirmation.refundOutsideApp",
-            value: "The app will record this refund without sending money. To send money back, cancel and use your store admin or payment provider.",
-            comment: "Refund summary when the app cannot send money back through the original payment method."
-        )
+        static let refundWillNotBeIssued =
+            NSLocalizedString(
+                "The payment method does not support automatic refunds."
+                    + " Complete the refund by transferring the money to the customer manually.",
+                comment: "In Refund Confirmation, The message shown to the user to inform them that"
+                    + " they have to issue the refund manually.")
     }
 }
 

@@ -301,7 +301,7 @@ private final class AlertingTapToPayConnectionControllerFactory: TapToPayCardRea
 }
 
 @MainActor
-private final class AlertingTapToPayConnectionController: TapToPayCardReaderConnectionControlling {
+private final class AlertingTapToPayConnectionController: @MainActor TapToPayCardReaderConnectionControlling {
     private let alertPresenter: AlertingTapToPayConnectionControllerFactory.AlertPresenter
     private let onSearchAndConnectCalled: (() -> Void)?
     private var completion: ((Result<CardReaderConnectionResult, Error>) -> Void)?

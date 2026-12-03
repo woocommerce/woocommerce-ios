@@ -302,7 +302,6 @@ public struct PointOfSaleEntryPointView: View {
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-            // The lock host locks on the scene's background event; run after it whatever the notification order.
             Task { @MainActor in
                 posModel?.paymentModel.cancelCardPaymentForLock()
             }

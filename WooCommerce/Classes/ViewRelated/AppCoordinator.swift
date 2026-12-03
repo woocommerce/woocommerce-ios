@@ -131,11 +131,10 @@ final class AppCoordinator {
                 case (true, false):
                     self.validateRoleEligibility {
                         self.displayLoggedInUI()
-                        let reopensLockedPOS = self.tabBarController.whenLockedPOSReopenSettles { [weak self] in
+                        let reopensPOS = self.tabBarController.posContainment.afterLaunchReopen { [weak self] in
                             self?.triggerAgeVerification(trigger: .sessionStart)
                         }
-                        // Announcements wait for a regular launch so they never compete with the PIN.
-                        if !reopensLockedPOS {
+                        if !reopensPOS {
                             self.synchronizeAndShowWhatsNew()
                         }
                     }
@@ -698,7 +697,7 @@ private extension AppCoordinator {
     }
 
     func cancelDeferredAgeVerification() {
-        tabBarController.discardLockedPOSReopenWork()
+        tabBarController.posContainment.discardLaunchWork()
         if let observer = deferredAgeVerificationObserver {
             notificationCenter.removeObserver(observer)
             deferredAgeVerificationObserver = nil

@@ -1,0 +1,156 @@
+import UIKit
+import Experiments
+import Yosemite
+import enum PointOfSale.POSLockStateKey
+
+@MainActor
+final class POSContainment {
+    private(set) var presentationGeneration = UUID()
+
+    private unowned let host: UIViewController
+    private let stores: StoresManager
+    private let featureFlags: FeatureFlagService
+    private let userDefaults: UserDefaults
+    private let coordinator: () -> POSTabCoordinator?
+
+    private var isLaunchReopenPending = true
+    private var isWaitingForDismissal = false
+    private var launchWork: [() -> Void] = []
+    private let launchCover = UIView()
+
+    init(host: UIViewController,
+         stores: StoresManager,
+         featureFlags: FeatureFlagService,
+         userDefaults: UserDefaults,
+         coordinator: @escaping () -> POSTabCoordinator?) {
+        self.host = host
+        self.stores = stores
+        self.featureFlags = featureFlags
+        self.userDefaults = userDefaults
+        self.coordinator = coordinator
+    }
+
+    static var blocksExternalRoutes: Bool {
+        AppDelegate.shared.tabBarController?.posContainment.blocksExit ?? hasSavedReopen()
+    }
+
+    var blocksExit: Bool {
+        if let pos = host.presentedViewController as? POSHostingController {
+            return pos.accessContext.map { !$0.canExitPOS } ?? featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles)
+        }
+        return needsLaunchReopen
+    }
+
+    func openPOS(entryPoint: POSAnalyticsEntryPoint) {
+        if needsLaunchReopen {
+            reopenIfNeeded()
+        } else {
+            present(entryPoint: entryPoint)
+        }
+    }
+
+    func coverHostIfReopening() {
+        guard needsLaunchReopen else { return }
+        launchCover.frame = host.view.bounds
+        launchCover.backgroundColor = .systemBackground
+        launchCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        launchCover.accessibilityViewIsModal = true
+        host.view.addSubview(launchCover)
+    }
+
+    func reopenIfNeeded() {
+        guard needsLaunchReopen else {
+            finishLaunchReopen()
+            return
+        }
+        guard host.viewIfLoaded?.window != nil, !isWaitingForDismissal,
+              stores.sessionManager.defaultStoreID != nil, coordinator() != nil else { return }
+        if let presented = host.presentedViewController {
+            dismissBeforeReopen(presented)
+            return
+        }
+        present(entryPoint: .autoReopen)
+        if host.presentedViewController is POSHostingController {
+            finishLaunchReopen()
+        }
+    }
+
+    @discardableResult
+    func afterLaunchReopen(_ work: @escaping () -> Void) -> Bool {
+        guard needsLaunchReopen else {
+            work()
+            return false
+        }
+        launchWork.append(work)
+        return true
+    }
+
+    func discardLaunchWork() {
+        launchWork = []
+    }
+
+    func dismissPresentation(animated: Bool, then action: @escaping () -> Void) {
+        guard !blocksExit else { return }
+        let generation = presentationGeneration
+        let pos = host.presentedViewController as? POSHostingController
+        host.dismiss(animated: animated) { [weak self] in
+            pos?.finishIfDismissed()
+            guard self?.presentationGeneration == generation else { return }
+            action()
+        }
+    }
+
+    func leavePOS(then action: @escaping () -> Void) {
+        guard let pos = host.presentedViewController as? POSHostingController else {
+            return action()
+        }
+        host.dismiss(animated: false) {
+            pos.finishIfDismissed()
+            action()
+        }
+    }
+}
+
+private extension POSContainment {
+    var needsLaunchReopen: Bool {
+        isLaunchReopenPending && Self.hasSavedReopen(stores: stores, featureFlags: featureFlags, userDefaults: userDefaults)
+    }
+
+    static func hasSavedReopen(stores: StoresManager = ServiceLocator.stores,
+                               featureFlags: FeatureFlagService = ServiceLocator.featureFlagService,
+                               userDefaults: UserDefaults = .standard) -> Bool {
+        guard featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles),
+              let siteID = stores.sessionManager.defaultStoreID else { return false }
+        return userDefaults.bool(forKey: POSLockStateKey.key(for: siteID))
+    }
+
+    func present(entryPoint: POSAnalyticsEntryPoint) {
+        guard stores.sessionManager.defaultStoreID != nil, let coordinator = coordinator() else { return }
+        presentationGeneration = UUID()
+        coordinator.openPOS(entryPoint: entryPoint)
+        if host.presentedViewController is POSHostingController {
+            isLaunchReopenPending = false
+        }
+    }
+
+    func dismissBeforeReopen(_ presented: UIViewController) {
+        isWaitingForDismissal = true
+        let resume = { [weak self] in
+            self?.isWaitingForDismissal = false
+            self?.reopenIfNeeded()
+        }
+        if presented.isBeingPresented || presented.isBeingDismissed,
+           let transition = presented.transitionCoordinator,
+           transition.animate(alongsideTransition: nil, completion: { _ in resume() }) {
+            return
+        }
+        host.dismiss(animated: false, completion: resume)
+    }
+
+    func finishLaunchReopen() {
+        launchCover.removeFromSuperview()
+        let work = launchWork
+        launchWork = []
+        work.forEach { $0() }
+    }
+}

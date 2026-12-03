@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Owns the local access session and keeps the native PIN host mounted while the app prepares POS.
 public struct POSLaunchView<Content: View>: View {
     @State private var session: POSAccessSession?
     @State private var lockSettings: POSLockSettings

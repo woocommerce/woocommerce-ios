@@ -91,7 +91,6 @@ final class DefaultPOSAccessSession: POSAccessSession {
         accessScope = POSPINSessionTokens.Token()
         currentStaff = staff
         isLocked = false
-        // A matching PIN proves protection, even when the first credentials read failed.
         hasKnownProtection = true
         persistReopenRequirement(true)
     }
@@ -129,8 +128,6 @@ final class DefaultPOSAccessSession: POSAccessSession {
 }
 
 private extension DefaultPOSAccessSession {
-    /// Stays set while protected POS is open, so a killed app reopens to the PIN on the next launch.
-    /// Only a normal POS close (`endSession`) or turning PIN protection off clears it.
     func persistReopenRequirement(_ isRequired: Bool) {
         userDefaults.set(isRequired, forKey: POSLockStateKey.key(for: siteID))
     }

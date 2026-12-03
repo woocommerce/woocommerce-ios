@@ -1,7 +1,5 @@
 import Foundation
 
-/// Per-site UserDefaults key that is set while PIN-protected POS is open. The app target reads it
-/// on launch to reopen POS behind the PIN after the app was killed.
 public enum POSLockStateKey {
     private static let baseKey = "com.woocommerce.pos.isLocked"
 

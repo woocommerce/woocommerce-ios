@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The one way out of POS for screens that leave without the dashboard's exit confirmation.
-/// Staff without the exit capability need manager approval first.
 private struct POSApprovedExitModifier: ViewModifier {
     @State private var approval = POSManagerOverrideHandler()
     @StateObject private var modalManager = POSModalManager()

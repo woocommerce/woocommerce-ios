@@ -434,8 +434,7 @@ extension AppDelegate {
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        // Dismissing a notification opens nothing, so it is still recorded while POS blocks routes.
-        guard response.actionIdentifier == UNNotificationDismissActionIdentifier || !MainTabBarController.blocksExternalRoutes else { return }
+        guard response.actionIdentifier == UNNotificationDismissActionIdentifier || !POSContainment.blocksExternalRoutes else { return }
         await ServiceLocator.pushNotesManager.handleUserResponseToNotification(response)
     }
 
@@ -478,8 +477,7 @@ extension AppDelegate {
                 .timeout(.seconds(30), scheduler: DispatchQueue.main)
                 .first(where: { $0 != nil })
                 .sink { [weak self] site in
-                    // The setup closes the current modal, so recheck after the wait.
-                    guard let site, !MainTabBarController.blocksExternalRoutes else { return }
+                    guard let site, !POSContainment.blocksExternalRoutes else { return }
                     _ = self?.handleAuthenticationUrlForJetpackSetup(with: site, url: url, rootViewController: rootViewController)
                 }
                 .store(in: &subscriptions)

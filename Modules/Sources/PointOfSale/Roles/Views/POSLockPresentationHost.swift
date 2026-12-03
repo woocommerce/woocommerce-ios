@@ -229,7 +229,6 @@ final class POSLockPresentationCoordinator: NSObject {
     @objc private func sceneDeactivating(_ notification: Notification) {
         guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
         sceneIsInactive = true
-        // Cover native POS presentations before the system takes its app-switcher snapshot.
         updateSourcePrivacy(forInactiveScene: true)
     }
 
@@ -260,7 +259,6 @@ private final class POSPrivacyCoverView: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        // The material samples these generic panels over an opaque base, so the scene snapshot cannot contain sale data.
         backgroundColor = UIColor(Color.posSurfaceContainerLow)
         isOpaque = true
         isUserInteractionEnabled = false

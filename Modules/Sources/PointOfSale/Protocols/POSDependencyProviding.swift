@@ -65,7 +65,6 @@ public protocol POSExternalViewProviding {
     func createAuthenticatedWebView(url: URL, title: String, completion: @escaping () -> Void) -> AnyView
 }
 
-/// The live POS session policy for views supplied by the app target.
 @MainActor
 public struct POSExternalViewContext {
     let session: POSAccessSession

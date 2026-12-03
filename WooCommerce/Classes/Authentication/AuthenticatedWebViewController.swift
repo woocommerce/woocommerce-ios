@@ -19,7 +19,6 @@ final class AuthenticatedWebViewController: UIViewController {
         case isolatedSignIn
     }
 
-    /// Set while POS is open. Web views then follow the POS role instead of reusing the app's sign-in.
     static var posSessionPolicy: (@MainActor () -> Session)?
 
     private let session: Session

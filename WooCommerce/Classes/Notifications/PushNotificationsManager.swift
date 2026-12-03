@@ -628,7 +628,7 @@ extension PushNotificationsManager {
                                               subtitle: foregroundNotification.subtitle,
                                               message: foregroundNotification.message,
                                               actionTitle: Localization.viewInAppNotification) { [weak self] in
-                        guard let self, !MainTabBarController.blocksExternalRoutes else { return }
+                        guard let self, !POSContainment.blocksExternalRoutes else { return }
                         self.presentDetails(for: foregroundNotification)
                         self.foregroundNotificationsToViewSubject.send(foregroundNotification)
                         self.analytics.track(.viewInAppPushNotificationPressed,

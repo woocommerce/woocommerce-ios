@@ -9,7 +9,6 @@ import Experiments
 import enum WooFoundationCore.BuildConfiguration
 import protocol WooFoundation.Analytics
 import protocol PointOfSale.POSEntryPointEligibilityCheckerProtocol
-import enum PointOfSale.POSLockStateKey
 import struct PointOfSale.POSHTTPSConfigurationNotice
 
 
@@ -181,13 +180,11 @@ final class MainTabBarController: UITabBarController {
     private let posContainerController = TabContainerController()
     private var posTabCoordinator: POSTabCoordinator?
 
-    /// Launch window for reopening POS behind the PIN when protected POS was open as the app ended.
-    /// Any POS presentation closes it, so later POS exits and site switches never trigger a reopen.
-    private var needsPOSAutoReopenCheck = true
-    private let posStartupCover = UIView()
-    private var isWaitingForStartupDismissal = false
-    private var afterLockedPOSReopen: [() -> Void] = []
-    private var posPresentationGeneration = UUID()
+    private(set) lazy var posContainment = POSContainment(host: self,
+                                                         stores: stores,
+                                                         featureFlags: featureFlagService,
+                                                         userDefaults: userDefaults,
+                                                         coordinator: { [weak self] in self?.posTabCoordinator })
 
     private let bookingsContainerController = TabContainerController()
 
@@ -327,21 +324,13 @@ final class MainTabBarController: UITabBarController {
         ///
 
         startListeningToOrdersBadge()
-        if hasSavedPOSLockToReopen {
-            posStartupCover.frame = view.bounds
-            posStartupCover.backgroundColor = .systemBackground
-            posStartupCover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            posStartupCover.accessibilityViewIsModal = true
-            view.addSubview(posStartupCover)
-        }
+        posContainment.coverHostIfReopening()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
-        if let siteID = stores.sessionManager.defaultStoreID {
-            openLockedPOSIfNeeded(siteID: siteID)
-        }
+        posContainment.reopenIfNeeded()
         viewModel.onViewDidAppear()
         httpsConfigurationWarningPresenter.update()
     }
@@ -383,49 +372,6 @@ final class MainTabBarController: UITabBarController {
 
     // MARK: - Public Methods
 
-    var isPOSExitBlocked: Bool {
-        if let pos = presentedViewController as? POSHostingController {
-            return pos.accessContext.map { !$0.canExitPOS } ?? featureFlagService.isFeatureFlagEnabled(.pointOfSaleRoles)
-        }
-
-        // Cold-start routes can arrive before the persisted lock is presented.
-        return hasSavedPOSLockToReopen
-    }
-
-    private var hasSavedPOSLockToReopen: Bool {
-        needsPOSAutoReopenCheck && Self.hasSavedPOSLock(stores: stores, featureFlags: featureFlagService, userDefaults: userDefaults)
-    }
-
-    static func hasSavedPOSLock(stores: StoresManager = ServiceLocator.stores,
-                                featureFlags: FeatureFlagService = ServiceLocator.featureFlagService,
-                                userDefaults: UserDefaults = .standard) -> Bool {
-        guard featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles),
-              let siteID = stores.sessionManager.defaultStoreID else { return false }
-        return userDefaults.bool(forKey: POSLockStateKey.key(for: siteID))
-    }
-
-    /// The one check for routes that start outside the app UI: notifications, links, activities and quick actions.
-    static var blocksExternalRoutes: Bool {
-        AppDelegate.shared.tabBarController?.isPOSExitBlocked ?? hasSavedPOSLock()
-    }
-
-    /// Runs startup work once a locked POS has reopened, so nothing the app starts can appear before the PIN.
-    /// Returns whether the work waits for that reopen.
-    @discardableResult
-    func whenLockedPOSReopenSettles(_ action: @escaping () -> Void) -> Bool {
-        guard hasSavedPOSLockToReopen else {
-            action()
-            return false
-        }
-        afterLockedPOSReopen.append(action)
-        return true
-    }
-
-    /// The login that queued the work has ended.
-    func discardLockedPOSReopenWork() {
-        afterLockedPOSReopen = []
-    }
-
     /// Switches the TabBarController to the specified Tab
     ///
     func navigateTo(_ tab: WooTab, animated: Bool = false, completion: (() -> Void)? = nil) {
@@ -441,12 +387,8 @@ final class MainTabBarController: UITabBarController {
     ///   - animated: Whether the tab switch is animated.
     ///   - completion: Invoked when switching to the tab's root screen is complete with the root view controller.
     func navigateToTabWithViewController(_ tab: WooTab, animated: Bool = false, completion: ((UIViewController) -> Void)? = nil) {
-        guard !isPOSExitBlocked else { return }
-        let generation = posPresentationGeneration
-        let pos = presentedViewController as? POSHostingController
-        dismiss(animated: animated) { [weak self] in
-            pos?.finishIfDismissed()
-            guard let self, posPresentationGeneration == generation else { return }
+        posContainment.dismissPresentation(animated: animated) { [weak self] in
+            guard let self else { return }
             httpsConfigurationWarningPresenter.update(for: tab)
             selectedIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
             // Lays out the new tab before the completion runs. Since iOS 26 a tab's split view
@@ -561,13 +503,7 @@ extension MainTabBarController: UITabBarControllerDelegate {
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
         let isSelectingPOSTab = viewController == posContainerController
         if isSelectingPOSTab {
-            if let siteID = stores.sessionManager.defaultStoreID {
-                if hasSavedPOSLockToReopen {
-                    openLockedPOSIfNeeded(siteID: siteID)
-                } else {
-                    openPOS(entryPoint: .posTab)
-                }
-            }
+            posContainment.openPOS(entryPoint: .posTab)
         }
         return !isSelectingPOSTab
     }
@@ -758,15 +694,15 @@ extension MainTabBarController {
     }
 
     private func performStoreSwitch(to siteID: Int64, storedSiteOnly: Bool, onCompletion: @escaping (Bool?) -> Void) {
-        guard !isPOSExitBlocked else { return onCompletion(nil) }
+        guard !posContainment.blocksExit else { return onCompletion(nil) }
         guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
 
-        let generation = posPresentationGeneration
+        let generation = posContainment.presentationGeneration
         let proceed = { [weak self] in
-            guard let self, generation == posPresentationGeneration else { return onCompletion(nil) }
+            guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
             let switcher = SwitchStoreUseCase(stores: stores)
             let completed: (Bool) -> Void = { [weak self] siteChanged in
-                guard let self, generation == posPresentationGeneration else { return onCompletion(nil) }
+                guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
                 if siteChanged {
                     let presenter = SwitchStoreNoticePresenter(siteID: siteID, stores: stores, noticePresenter: noticePresenter)
                     presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
@@ -780,14 +716,7 @@ extension MainTabBarController {
             }
         }
 
-        if let pos = presentedViewController as? POSHostingController {
-            dismiss(animated: false) {
-                pos.finishIfDismissed()
-                proceed()
-            }
-        } else {
-            proceed()
-        }
+        posContainment.leavePOS(then: proceed)
     }
 
     static func presentAddProductFlow() {
@@ -1275,7 +1204,7 @@ private extension MainTabBarController {
             }
         )
         posTabCoordinator = coordinator
-        openLockedPOSIfNeeded(siteID: siteID)
+        posContainment.reopenIfNeeded()
 
         // Setup bookings wrapped view controller
         let bookingsViewController = createBookingsViewController(siteID: siteID)
@@ -1519,56 +1448,6 @@ private extension MainTabBarController {
     }
 }
 
-private extension MainTabBarController {
-    /// Reopens POS behind the PIN at launch when protected POS was open as the app last ended.
-    func openLockedPOSIfNeeded(siteID: Int64) {
-        guard hasSavedPOSLockToReopen else {
-            posStartupCover.removeFromSuperview()
-            settleLockedPOSReopen()
-            return
-        }
-        guard viewIfLoaded?.window != nil, !isWaitingForStartupDismissal,
-              stores.sessionManager.defaultStoreID == siteID,
-              posTabCoordinator != nil else { return }
-        // Locked POS takes priority: whatever was presented first closes and can show again on a later launch.
-        if let presentedViewController {
-            isWaitingForStartupDismissal = true
-            let resume: () -> Void = { [weak self] in
-                guard let self else { return }
-                isWaitingForStartupDismissal = false
-                if let activeSiteID = stores.sessionManager.defaultStoreID {
-                    openLockedPOSIfNeeded(siteID: activeSiteID)
-                }
-            }
-            if presentedViewController.isBeingPresented || presentedViewController.isBeingDismissed,
-               let transition = presentedViewController.transitionCoordinator,
-               transition.animate(alongsideTransition: nil, completion: { _ in resume() }) {
-                return
-            }
-            dismiss(animated: false, completion: resume)
-            return
-        }
-        openPOS(entryPoint: .autoReopen)
-        guard presentedViewController is POSHostingController else { return }
-        posStartupCover.removeFromSuperview()
-        settleLockedPOSReopen()
-    }
-
-    func settleLockedPOSReopen() {
-        let actions = afterLockedPOSReopen
-        afterLockedPOSReopen = []
-        actions.forEach { $0() }
-    }
-
-    func openPOS(entryPoint: POSAnalyticsEntryPoint) {
-        guard stores.sessionManager.defaultStoreID != nil, let posTabCoordinator else { return }
-        posPresentationGeneration = UUID()
-        posTabCoordinator.openPOS(entryPoint: entryPoint)
-        if presentedViewController is POSHostingController {
-            needsPOSAutoReopenCheck = false
-        }
-    }
-}
 
 private extension MainTabBarController {
     enum Constants {

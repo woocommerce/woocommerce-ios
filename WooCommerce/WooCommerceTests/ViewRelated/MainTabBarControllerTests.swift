@@ -463,12 +463,12 @@ final class MainTabBarControllerTests: XCTestCase {
         }
 
         // Then
-        XCTAssertTrue(tabBar.isPOSExitBlocked)
+        XCTAssertTrue(tabBar.posContainment.blocksExit)
         XCTAssertNil(tabBar.presentedViewController)
     }
 
     @MainActor
-    func test_whenLockedPOSReopenSettles_when_lock_is_saved_then_waits_for_the_reopen() throws {
+    func test_afterLaunchReopen_when_reopen_is_saved_then_waits_for_the_reopen() throws {
         // Given
         let siteID: Int64 = 134
         let defaultsName = "POSStartupOrder.\(UUID())"
@@ -483,9 +483,9 @@ final class MainTabBarControllerTests: XCTestCase {
         var actions: [String] = []
 
         // When
-        let waitsWithoutLock = tabBar.whenLockedPOSReopenSettles { actions.append("regular") }
+        let waitsWithoutLock = tabBar.posContainment.afterLaunchReopen { actions.append("regular") }
         defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
-        let waitsWithLock = tabBar.whenLockedPOSReopenSettles { actions.append("locked") }
+        let waitsWithLock = tabBar.posContainment.afterLaunchReopen { actions.append("locked") }
 
         // Then
         XCTAssertFalse(waitsWithoutLock)
@@ -511,12 +511,12 @@ final class MainTabBarControllerTests: XCTestCase {
             XCTFail("The blocked request must not complete")
         }
         tabBar.navigate(to: OrdersDestination.orderList)
-        XCTAssertTrue(tabBar.isPOSExitBlocked)
+        XCTAssertTrue(tabBar.posContainment.blocksExit)
         session.currentStaff = POSLocalRole.admin.staff
 
         // Then
         XCTAssertTrue(tabBar.presentedViewController === pos)
-        XCTAssertFalse(tabBar.isPOSExitBlocked)
+        XCTAssertFalse(tabBar.posContainment.blocksExit)
     }
 
     func test_navigateToTabWithNavigationController_returns_UIViewController_of_the_newly_selected_tab() throws {
@@ -676,7 +676,7 @@ final class MainTabBarControllerTests: XCTestCase {
         waitUntil { tabBar.presentedViewController == nil }
 
         // Then
-        XCTAssertFalse(tabBar.isPOSExitBlocked)
+        XCTAssertFalse(tabBar.posContainment.blocksExit)
     }
 
     @MainActor

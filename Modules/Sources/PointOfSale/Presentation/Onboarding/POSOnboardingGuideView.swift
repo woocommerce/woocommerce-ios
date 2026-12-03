@@ -10,6 +10,7 @@ struct POSOnboardingGuideView: View {
     @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo.asURL())
 
     let model: POSOnboardingGuideModel
+    let onStartSelling: () -> Void
     let onExit: () -> Void
 
     var body: some View {
@@ -66,7 +67,10 @@ struct POSOnboardingGuideView: View {
     private var buttonConfiguration: PointOfSaleFlowButtonConfiguration {
         .init(primaryButton: .init(title: Localization.startSelling,
                                    accessibilityIdentifier: "pos-onboarding-guide-start-selling-button",
-                                   action: { model.startSellingTapped(on: currentStep) }),
+                                   action: {
+                                       model.startSellingTapped(on: currentStep)
+                                       onStartSelling()
+                                   }),
               secondaryButton: .init(title: Localization.exit,
                                      accessibilityIdentifier: "pos-onboarding-guide-exit-button",
                                      action: {
@@ -185,6 +189,7 @@ private func onboardingGuidePreview(page: Int) -> some View {
                                                           featureFlags: EmptyPOSFeatureFlags(),
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
+                           onStartSelling: {},
                            onExit: {})
         // POS provides this at its root; Learn more's full screen cover needs it.
         .environmentObject(POSFullScreenCoverManager())

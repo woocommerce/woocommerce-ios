@@ -35,6 +35,7 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
     @State private var onboardingGuideModel: POSOnboardingGuideModel
+    @State private var isIgnoringTapsAfterOnboardingGuide = false
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -229,10 +230,27 @@ public struct PointOfSaleEntryPointView: View {
         }
         .overlay {
             if onboardingGuideModel.visibility == .visible {
-                POSOnboardingGuideView(model: onboardingGuideModel, onExit: { dismiss() })
+                POSOnboardingGuideView(model: onboardingGuideModel,
+                                       onStartSelling: { isIgnoringTapsAfterOnboardingGuide = true },
+                                       onExit: { dismiss() })
                     // VoiceOver stays in the guide while it covers POS.
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
+            } else if isIgnoringTapsAfterOnboardingGuide {
+                // The guide closes on the first tap, so the second tap of a double tap on Start selling
+                // would otherwise land on the POS screen beneath it, such as Exit POS while the catalog syncs.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                    .task {
+                        do {
+                            try await Task.sleep(for: Constants.ignoredTapsAfterOnboardingGuideDuration)
+                        } catch {
+                            return
+                        }
+                        isIgnoringTapsAfterOnboardingGuide = false
+                    }
             }
         }
         .onChange(of: posEntryPointController.eligibilityState, initial: true) { _, eligibilityState in
@@ -345,6 +363,8 @@ public struct PointOfSaleEntryPointView: View {
         static let minimumSplitWidth: CGFloat = 700
         // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
         static let maximumTopClearance: CGFloat = 64
+        // Longer than the gap between the taps of a slow double tap.
+        static let ignoredTapsAfterOnboardingGuideDuration: Duration = .milliseconds(500)
     }
 }
 

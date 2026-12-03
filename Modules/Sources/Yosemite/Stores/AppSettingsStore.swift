@@ -329,8 +329,6 @@ public class AppSettingsStore: Store {
             setPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
         case .getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: let onCompletion):
             getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
-        case .setHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
-            setHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
         case .getHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
             getHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
         case .resetPOSSurveyNotificationScheduled(onCompletion: let onCompletion):
@@ -1422,15 +1420,6 @@ private extension AppSettingsStore {
 
     func getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: (Bool) -> Void) {
         onCompletion(generalAppSettings.value(for: \.isPOSSurveyCurrentMerchantNotificationScheduled))
-    }
-
-    func setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void) {
-        do {
-            try generalAppSettings.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
-            onCompletion(.success(()))
-        } catch {
-            onCompletion(.failure(error))
-        }
     }
 
     func getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void) {

@@ -64,7 +64,6 @@ struct MockAppSettingsActionHandler: MockActionHandler {
                 .getPOSSurveyCurrentMerchantNotificationScheduled,
                 .getPOSSurveyPotentialMerchantNotificationScheduled,
                 .getHasPOSBeenOpenedAtLeastOnce,
-                .setHasPOSBeenOpenedAtLeastOnce,
                 .setPOSLastOpenedDate,
                 .setHTTPSConfigurationUpdateRequired,
                 .getHTTPSConfigurationWarningState,

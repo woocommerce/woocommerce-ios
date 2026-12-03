@@ -148,24 +148,26 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         // Then
         let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
         XCTAssertEqual(row.title, "Manual refund via Credit Card - Authorize.net")
-        XCTAssertTrue(try XCTUnwrap(row.body).contains("transferring the money to the customer manually"))
+        XCTAssertEqual(row.body, "If you still owe a refund, complete it outside the app using the original payment method.")
         XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
         XCTAssertEqual(viewModel.refundConfirmationTitle, "Record refund of \(viewModel.refundAmount)?")
         XCTAssertEqual(viewModel.refundConfirmationMessage, "WooCommerce will save the refund on this order. No money will be sent to the customer.")
     }
 
     func test_refund_summary_when_gateway_is_missing_then_shows_manual_refund_warning() throws {
-        // Given
-        let order = MockOrders().empty().copy(paymentMethodID: "anet", paymentMethodTitle: "Credit Card - Authorize.net")
+        for (id, title) in [("anet", "Credit Card - Authorize.net"), ("other", "Order marked as paid")] {
+            // Given
+            let order = MockOrders().empty().copy(paymentMethodID: id, paymentMethodTitle: title)
 
-        // When
-        let viewModel = makeViewModel(order: order)
+            // When
+            let viewModel = makeViewModel(order: order)
 
-        // Then
-        let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow)
-        XCTAssertEqual(row.title, "Manual Refund")
-        XCTAssertTrue(try XCTUnwrap(row.body).contains("transferring the money to the customer manually"))
-        XCTAssertEqual(viewModel.refundActionTitle, "Record refund")
+            // Then
+            let row = try XCTUnwrap(viewModel.sections.last?.rows.last as? RefundConfirmationViewModel.TitleAndBodyRow, id)
+            XCTAssertEqual(row.title, "Manual Refund", id)
+            XCTAssertEqual(row.body, "If you still owe a refund, complete it outside the app using the original payment method.", id)
+            XCTAssertEqual(viewModel.refundActionTitle, "Record refund", id)
+        }
     }
 
     func test_refund_summary_when_payment_is_cash_then_shows_payment_title_and_standard_confirmation() throws {

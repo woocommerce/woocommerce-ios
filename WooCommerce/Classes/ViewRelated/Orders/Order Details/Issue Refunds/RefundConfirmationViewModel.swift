@@ -253,7 +253,7 @@ private extension RefundConfirmationViewModel {
         if shouldShowManualRefund {
             let gatewayTitle = details.paymentGateway?.title ?? ""
             let title = gatewayTitle.isEmpty ? Localization.manualRefund : Localization.manualRefundVia(gatewayTitle)
-            return TitleAndBodyRow(title: title, body: Localization.refundWillNotBeIssued)
+            return TitleAndBodyRow(title: title, body: Localization.manualRefundInstructions)
         }
 
         switch details.charge?.paymentMethodDetails {
@@ -387,12 +387,11 @@ private extension RefundConfirmationViewModel {
             return String(format: format, paymentMethod)
         }
 
-        static let refundWillNotBeIssued =
-            NSLocalizedString(
-                "The payment method does not support automatic refunds."
-                    + " Complete the refund by transferring the money to the customer manually.",
-                comment: "In Refund Confirmation, The message shown to the user to inform them that"
-                    + " they have to issue the refund manually.")
+        static let manualRefundInstructions = NSLocalizedString(
+            "orderDetails.refundConfirmation.manualRefundInstructions",
+            value: "If you still owe a refund, complete it outside the app using the original payment method.",
+            comment: "Instructions for refunding the original payment when the app can only record the refund."
+        )
     }
 }
 

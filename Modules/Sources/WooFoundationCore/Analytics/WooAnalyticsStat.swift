@@ -566,6 +566,10 @@ public enum WooAnalyticsStat: String {
     case barcodeScanningFailure = "barcode_scanning_failure"
     case barcodeScanningPermissionSettingsOpened = "barcode_scanning_permission_settings_opened"
     case barcodeScanningPermissionSettingsTapped = "barcode_scanning_permission_settings_tapped"
+    case hardwareBarcodeScanningSuccess = "hardware_barcode_scanning_success"
+    case hardwareBarcodeScannerInfoTapped = "hardware_barcode_scanner_info_tapped"
+    case hardwareBarcodeScannerTestScanSuccess = "hardware_barcode_scanner_test_scan_success"
+    case hardwareBarcodeScannerTestScanFailed = "hardware_barcode_scanner_test_scan_failed"
     case orderProductSearchViaSKUSuccess = "product_search_via_sku_success"
     case orderProductSearchViaGlobalUniqueIdentifierSuccess = "product_search_via_global_unique_identifier_success"
     case orderProductSearchViaSKUFailure = "product_search_via_sku_failure"
@@ -1124,6 +1128,7 @@ public enum WooAnalyticsStat: String {
     case hubMenuSwitchStoreTapped = "hub_menu_switch_store_tapped"
     case hubMenuOptionTapped = "hub_menu_option_tapped"
     case hubMenuSettingsTapped = "hub_menu_settings_tapped"
+    case viewStoreShareButtonTapped = "view_store_share_button_tapped"
 
     // MARK: Coupons
     case couponsLoaded = "coupons_loaded"
@@ -1415,6 +1420,11 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleCheckoutOutdatedItemDetectedScreenShown = "checkout_outdated_item_detected_screen_shown"
     case pointOfSaleCheckoutOutdatedItemDetectedEditOrderTapped = "checkout_outdated_item_detected_edit_order_tapped"
     case pointOfSaleCheckoutOutdatedItemDetectedRemoveTapped = "checkout_outdated_item_detected_remove_tapped"
+    case pointOfSaleOnboardingShown = "pos_onboarding_shown"
+    case pointOfSaleOnboardingStepViewed = "pos_onboarding_step_viewed"
+    case pointOfSaleOnboardingStartSellingTapped = "pos_onboarding_start_selling_tapped"
+    case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
+    case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
 
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"

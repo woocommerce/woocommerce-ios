@@ -28,12 +28,13 @@ final class DefaultPOSAccessSession: POSAccessSession {
         self.rateLimiter = rateLimiter
         self.generation = rateLimiter.sessionTokens.invalidate()
         self.userDefaults = userDefaults
-        let hasCredentials = try? !credentialProvider.credentials().isEmpty
+        let hasCredentials = (try? credentialProvider.credentials()).map { !$0.isEmpty }
         self.hasKnownProtection = hasCredentials == true
         let isProtected = hasCredentials ?? true
         self.isPINProtectionEnabled = isProtected
+        self.currentStaff = nil
         self.isLocked = isProtected
-        if let hasCredentials { persistLockState(hasCredentials) }
+        if hasCredentials != nil { persistLockState(isLocked) }
     }
 
     func refreshPINProtection() throws(POSPINStoreError) {

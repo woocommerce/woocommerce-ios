@@ -19,8 +19,13 @@ enum POSAccessSessionFactory {
         if let rateLimiter {
             limiter = rateLimiter
         } else {
-            limiter = rateLimiters[siteID].flatMap { $0.isRetired ? nil : $0 } ?? POSLocalRateLimiter(siteID: siteID)
-            rateLimiters[siteID] = limiter
+            if let current = rateLimiters[siteID], !current.isRetired {
+                limiter = current
+            } else {
+                // A retired limiter means the PIN setup was cleared, for example on logout.
+                limiter = POSLocalRateLimiter(siteID: siteID)
+                rateLimiters[siteID] = limiter
+            }
         }
         try await limiter.pendingPINChanges.waitUntilEmpty()
         try Task.checkCancellation()

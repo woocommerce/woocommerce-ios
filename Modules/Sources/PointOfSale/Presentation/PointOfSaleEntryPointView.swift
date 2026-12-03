@@ -31,7 +31,10 @@ public struct PointOfSaleEntryPointView: View {
     @State private var orderListModel: POSOrderListModel
     @State private var posEntryPointController: POSEntryPointController
     @State private var accessSession: POSAccessSession = UnrestrictedPOSAccessSession()
+    @State private var lockSettings: POSLockSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dismiss) private var dismiss
+    @State private var onboardingGuideModel: POSOnboardingGuideModel
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -163,6 +166,7 @@ public struct PointOfSaleEntryPointView: View {
         self.barcodeScanService = barcodeScanService
         self.receiptSender = receiptSender
         self.posEntryPointController = POSEntryPointController(eligibilityChecker: posEligibilityChecker)
+        self._lockSettings = State(initialValue: POSLockSettings(siteID: siteID))
         let ordersController = POSOrderListController(orderListFetchStrategyFactory: orderListFetchStrategyFactory,
                                                       refundsService: refundsService)
         self.orderListModel = POSOrderListModel(ordersController: ordersController,
@@ -187,6 +191,11 @@ public struct PointOfSaleEntryPointView: View {
         self.preferredConnectionMethod = preferredConnectionMethod
         self.receiptPrinter = receiptPrinter
         self.httpsConfigurationNotice = httpsConfigurationNotice
+        self._onboardingGuideModel = State(initialValue: POSOnboardingGuideModel(
+            siteID: siteID,
+            featureFlags: services.featureFlags,
+            analytics: services.analytics
+        ))
     }
 
     public var body: some View {
@@ -202,21 +211,36 @@ public struct PointOfSaleEntryPointView: View {
     private func content(isCompactLayout: Bool) -> some View {
         Group {
             if let posModel {
-                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice)
+                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     // Lock modifiers capture their session once; keep this branch gated on the model created after accessSession is set.
                     .posAutoLockActivityTracking(
                         session: accessSession,
                         paymentModel: posModel.paymentModel,
-                        aggregateModel: posModel
+                        aggregateModel: posModel,
+                        settings: lockSettings
                     )
                     .posLockScreenOverlay()
             } else {
                 PointOfSaleLoadingView()
             }
         }
-        .task {
+        .overlay {
+            if onboardingGuideModel.visibility == .visible {
+                POSOnboardingGuideView(model: onboardingGuideModel, onExit: { dismiss() })
+                    // VoiceOver stays in the guide while it covers POS.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .onChange(of: posEntryPointController.eligibilityState, initial: true) { _, eligibilityState in
+            onboardingGuideModel.resolveVisibility(eligibilityState: eligibilityState)
+        }
+        // POS waits behind the guide, so its catalog sync starts only once the guide is gone.
+        .task(id: onboardingGuideModel.visibility) {
+            guard onboardingGuideModel.visibility == .hidden else { return }
             // We create the posModel in a task, not init, to avoid creating multiple copies during the view's lifecycle.
             // Confusingly, init can be called more than once, but `task` matches the lifecycle.
             // See https://developer.apple.com/documentation/swiftui/state#Store-observable-objects for details.
@@ -236,7 +260,7 @@ public struct PointOfSaleEntryPointView: View {
             }
             accessSession = session
             if services.featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) {
-                settingsController.configureSecurity(store: POSLocalPINStore(siteID: siteID), session: session)
+                settingsController.configureSecurity(store: POSLocalPINStore(siteID: siteID), session: session, lockSettings: lockSettings)
             }
             posModel = PointOfSaleAggregateModel(
                 entryPointController: posEntryPointController,
@@ -263,7 +287,8 @@ public struct PointOfSaleEntryPointView: View {
                 },
                 receiptPrinter: receiptPrinter,
                 preferredConnectionMethod: preferredConnectionMethod,
-                cardPaymentSelectionMode: isCompactLayout ? .compact : .large)
+                cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
+                isPOSLocked: { session.isLocked })
 
             let cleanup = { [posModel, posModalManager, session, onPointOfSaleModeActiveStateChange] in
                 session.endSession()
@@ -287,6 +312,7 @@ public struct PointOfSaleEntryPointView: View {
         .environment(\.posConnectivityProvider, services.connectivity)
         .environment(\.posExternalNavigation, services.externalNavigation)
         .environment(\.posExternalViews, services.externalViews)
+        .environment(\.posPINRecovery, services.pinRecovery)
         .environmentObject(posModalManager)
         .environmentObject(posSheetManager)
         .environmentObject(posCoverManager)
@@ -301,8 +327,14 @@ public struct PointOfSaleEntryPointView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             // Active app switch, not idle - lock even mid-payment.
-            guard accessSession.isPINProtectionEnabled, accessSession.currentStaff != nil else { return }
+            guard lockSettings.preferences.locksInBackground,
+                  accessSession.isPINProtectionEnabled, accessSession.currentStaff != nil else { return }
             accessSession.lock()
+            posModel?.paymentModel.cancelCardPaymentForLock()
+        }
+        .onChange(of: accessSession.isLocked) { _, isLocked in
+            guard !isLocked, let paymentModel = posModel?.paymentModel else { return }
+            Task { await paymentModel.restartCardPaymentAfterUnlock() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             let session = accessSession

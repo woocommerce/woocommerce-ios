@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-04 09:58:59+0000 */
+/* Translation-Revision-Date: 2026-12-01 13:58:17+0000 */
 /* Plural-Forms: nplurals=6; plural=n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5; */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: ar */
@@ -538,7 +538,7 @@ which should be translated separately and considered part of this sentence. */
 /* Country option for a site address. */
 "Algeria" = "الجزائر";
 
-/* Header bar label on top of order list when no filters are applied */
+/* Header title on the Orders list when no filters are applied. */
 "All Orders" = "جميع الطلبات";
 
 /* Button indicating that coupon can be applied to all products in the view for adding or editing a coupon.
@@ -824,8 +824,7 @@ which should be translated separately and considered part of this sentence. */
 "Azerbaijan" = "أذربيجان";
 
 /* Accessibility label for Back button in the navigation bar
-   Alert button title - dismisses alert, which cancels the log out attempt
-   Previous web page */
+   Alert button title - dismisses alert, which cancels the log out attempt */
 "Back" = "رجوع";
 
 /* Accessibility announcement message when device goes back online */
@@ -2036,7 +2035,8 @@ which should be translated separately and considered part of this sentence. */
 /* A clickable text link that willredirect the user to a website */
 "DHL Express" = "DHL Express.";
 
-/* Navigation title of the orders filter selector screen for date range
+/* Accessibility label for the date range selection menu on a Dashboard card.
+   Navigation title of the orders filter selector screen for date range
    Title describing the possible date range selections of the Analytics Hub
    Title of the range selection list */
 "Date Range" = "نطاق التاريخ";
@@ -2794,9 +2794,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title in the navigation bar when the survey is completed */
 "Feedback Sent!" = "تم إرسال الملاحظات!";
 
-/* Line description for 'Fees' cart total on the receipt. Only shown when non-zero. */
-"Fees" = "الرسوم";
-
 /* Blocking indicator text when fetching existing variations prior generating them. */
 "Fetching Variations..." = "جارٍ إحضار التباينات...";
 
@@ -2814,14 +2811,15 @@ which should be translated separately and considered part of this sentence. */
 /* Subtitle of the cell Customs inside Create Shipping Label form */
 "Fill out customs form" = "ملء نموذج الجمارك";
 
-/* Title of the button to select all products on the Select Product screen
-   Title of the toolbar button to filter orders without filters applied.
+/* Accessibility label for the filter menu on a Dashboard card.
+   Title of the button that opens order filters when no filters are applied.
+   Title of the button to select all products on the Select Product screen
    Title of the toolbar button to filter products by different attributes.
    Title of the toolbar button to filter products without any filters applied. */
 "Filter" = "عامل التصفية";
 
-/* Title of the button to filter products with filters applied on the Select Product screen
-   Title of the toolbar button to filter orders with filters applied.
+/* Title of the button that opens order filters. %ld is the number of active filters.
+   Title of the button to filter products with filters applied on the Select Product screen
    Title of the toolbar button to filter products with filters applied. */
 "Filter (%ld)" = "عامل التصفية (%ld)";
 
@@ -2831,11 +2829,10 @@ which should be translated separately and considered part of this sentence. */
 /* Placeholder on the search field to search for a specific state */
 "Filter States" = "تصفية الحالات";
 
-/* Header bar label on top of order list when filters are applied */
+/* Header title on the Orders list when one or more filters are applied. */
 "Filtered Orders" = "الطلبات التي تمت تصفيتها";
 
-/* Filters button text on header bar on top of order list
-   Navigation bar title format for filtering a list of products without filters applied. */
+/* Navigation bar title format for filtering a list of products without filters applied. */
 "Filters" = "عوامل التصفية";
 
 /* Navigation bar title format for filtering a list of products with filters applied. */
@@ -2885,9 +2882,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button to see instructions for resetting password of a WPCom account. */
 "Forgot password?" = "هل نسيت كلمة المرور؟";
-
-/* Next web page */
-"Forward" = "إعادة التوجيه";
 
 /* Country option for a site address. */
 "France" = "فرنسا";
@@ -3604,9 +3598,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Section title for last sold products on the Select Product screen. */
 "Last Sold" = "آخر عملية بيع";
 
-/* Time for when the orders were last updated
-   Time for when the performance card was last updated
-   Time for when the top performers card was last updated */
+/* Time for when the performance card was last updated
+   Time for when the top performers card was last updated
+   Time when the orders were last updated. %@ is a localized time or date and time. */
 "Last Updated: %@" = "آخر تحديث: %@";
 
 /* Title of the Analytics Hub Last Week selection range */
@@ -3746,9 +3740,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Accessibility label for placeholder rows while products are loading */
 "Loading products" = "تحميل المنتجات";
-
-/* Loading. Verb */
-"Loading..." = "جاري التحميل ...";
 
 /* Button title.  Tapping takes the user to the login form.
    Button title. Takes the user to the login by store address flow.
@@ -4043,7 +4034,8 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Tappable text in the instructions of store onboarding payments setup screen that opens a webview. */
 "More details here" = "مزيد من التفاصيل هنا";
 
-/* Accessibility label for the Edit Product More Options action sheet
+/* Accessibility label for an overflow menu.
+   Accessibility label for the Edit Product More Options action sheet
    Accessibility label to show the More Options action sheet */
 "More options" = "مزيد من الخيارات";
 
@@ -4461,9 +4453,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Accessibility hint for selecting a product in an order form */
 "Opens product detail." = "يفتح تفاصيل المنتج.";
-
-/* Accessibility hint to open web page in Safari */
-"Opens the web page in Safari" = "يفتح صفحة الويب في متصفح Safari";
 
 /* Placeholder of cell presenting the title of the new attribute option. */
 "Option name" = "اسم الخيار";
@@ -5342,8 +5331,7 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Title of receipt. Reads like Receipt from WooCommerce, Inc. */
 "Receipt from %1$@" = "إيصال من %1$@";
 
-/* Button label to refresh a web page
-   Button to refresh the state of the in-person payments setup */
+/* Button to refresh the state of the in-person payments setup */
 "Refresh" = "تحديث";
 
 /* Button to reload plugin data after updating a Card Present Payments extension plugin
@@ -5604,9 +5592,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* One Time Code has been sent via SMS */
 "SMS Sent" = "تم إرسال SMS";
-
-/* Button label to open web page in Safari */
-"Safari" = "Safari";
 
 /* Country option for a site address. */
 "Saint Barthélemy" = "سانت بارتيليمي";
@@ -5918,7 +5903,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Action button to share the generated message on the product sharing message generation screen
    Action for sharing a product from the product details screen
-   Button label to share a web page
    Button title Share in Edit Product More Options Action Sheet */
 "Share" = "مشاركة";
 
@@ -7066,8 +7050,7 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Title of the badge shown when promoting an existing feature */
 "Tip" = "نصيحة";
 
-/* Accessibility label for web page preview title
-   Add Product Category. Placeholder of cell presenting the title of the category.
+/* Add Product Category. Placeholder of cell presenting the title of the category.
    Placeholder in the Product Title row on Product form screen. */
 "Title" = "العنوان";
 
@@ -8475,10 +8458,12 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Label for the selected metric on an analytics card in the Analytics Hub. */
 "analyticsHub.statSelectionBar.metricLabel" = "متري";
 
-/* Description shown below the title of the analytics updates bottom sheet on the dashboard. */
+/* Description of the analytics updates sheet
+   Description shown below the title of the analytics updates bottom sheet on the dashboard. */
 "analyticsUpdateModeBottomSheet.description" = "اختر وقت تحديث بيانات التحليلات.";
 
-/* Clarification text shown below the analytics update options on the dashboard bottom sheet. The placeholder is a link for Learn more, please ensure to keep the trailing period. */
+/* Clarification text shown below the analytics update options on the dashboard bottom sheet. The placeholder is a link for Learn more, please ensure to keep the trailing period.
+   Footer of the analytics updates sheet */
 "analyticsUpdateModeBottomSheet.footerWithLearnMoreLink" = "هذا إعداد عام للمتجر، ويحكم أيضًا خيار \"التحديثات\" في إعدادات التحليلات الخاصة بـ WooCommerce في لوحة الإدارة. %1$@.";
 
 /* Description of the Immediately analytics update option. */
@@ -8487,7 +8472,8 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Analytics update option that imports analytics data as soon as new data is available. */
 "analyticsUpdateModeBottomSheet.immediateTitle" = "فورًا";
 
-/* Link text in the analytics updates bottom sheet footer that opens WooCommerce Analytics documentation. */
+/* Link text in the analytics updates bottom sheet footer that opens WooCommerce Analytics documentation.
+   Link to WooCommerce Analytics documentation */
 "analyticsUpdateModeBottomSheet.learnMore" = "معرفة المزيد";
 
 /* Navigation title for the WooCommerce Analytics documentation web view. */
@@ -8499,10 +8485,12 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Analytics update option that imports analytics data on a schedule. */
 "analyticsUpdateModeBottomSheet.scheduledTitle" = "مجدول";
 
-/* Title of the bottom sheet that explains and lets the merchant choose how WooCommerce Analytics imports update data. */
+/* Title of the analytics updates sheet
+   Title of the bottom sheet that explains and lets the merchant choose how WooCommerce Analytics imports update data. */
 "analyticsUpdateModeBottomSheet.title" = "تحديثات التحليلات";
 
-/* Notice shown when saving the analytics update mode setting fails. */
+/* Notice shown when saving Analytics updates fails
+   Notice shown when saving the analytics update mode setting fails. */
 "analyticsUpdateModeBottomSheet.updateErrorNotice" = "تعذر تحديث الإعداد. يُرجى المحاولة مرة أخرى.";
 
 /* Alert confirmation button displayed when user identified as underage and taken to force logout. */
@@ -10196,7 +10184,10 @@ which should be translated separately and considered part of this sentence. */
 /* Info message when there are no connection issues in the connectivity tool screen */
 "connectivityToolViewModel.message.noIssuesMessage" = "يُرجى الاتصال بفريق الدعم الخاص بنا للحصول على المساعدة إذا تعذر تحميل بياناتك.";
 
-/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. */
+/* Accessibility hint for an applied coupon card in the coupon list. Activating the card removes the coupon from the cart. */
+"couponCardView.appliedAccessibilityHint" = "يزيل القسيمة من عربة التسوق";
+
+/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. Also shown on the card at large text sizes. */
 "couponCardView.appliedAccessibilityValue" = "تم التطبيق";
 
 /* Expiration date for a given coupon, displayed in the coupon card. Reads as 'Expired · 18 April 2025'. */
@@ -10529,7 +10520,8 @@ which should be translated separately and considered part of this sentence. */
 /* Button to dismiss the support form from the Dashboard generic error card. */
 "dashboardCardErrorView.dismissSupport" = "تم";
 
-/* The info of the error view when failed to load store statistics on the Dashboard screen. The placeholder is a link to contact support. Reads as: Try reloading this card. If the issue persists, please contact us. */
+/* The info of the error view when failed to load store statistics on the Dashboard screen.
+   The info of the error view when failed to load store statistics on the Dashboard screen. The placeholder is a link to contact support. Reads as: Try reloading this card. If the issue persists, please contact us. */
 "dashboardCardErrorView.errorMessage" = "جرِّب إعادة تحميل هذه البطاقة. إذا استمرت المشكلة، فيرجى %1$@.";
 
 /* The title of the error view when failed to load a Dashboard card */
@@ -11022,6 +11014,39 @@ which should be translated separately and considered part of this sentence. */
 /* Error message when the reader's IP address is unknown. */
 "hardware.cardReader.underlyingError.unknownReaderIpAddress" = "لا يحتوي القارئ الذي تم إرجاعه من الاكتشاف على عنوان IP ولا يمكن ربطه به.";
 
+/* Notice shown when a barcode scanner sends a code without Enter at the end. */
+"hardwareBarcodeScanner.missingEnterSuffix" = "لم يتم الانتهاء من الفحص. اضبط الماسح الضوئي لديك لإرسال مفتاح Enter بعد قراءة كل رمز شريطي.";
+
+/* Explains how to connect an external barcode scanner. */
+"hardwareBarcodeScannerInfo.setup" = "قم بإقران الماسح الضوئي من خلال إعدادات البلوتوث في جهازك، أو قم بتوصيله عبر منفذ USB. اضبط الماسح الضوئي على وضع لوحة المفاتيح (HID).";
+
+/* Accessibility label of the barcode to scan when testing an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testBarcode.accessibilityLabel" = "رمز شريطي تجريبي";
+
+/* Asks the merchant to scan the test barcode with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testInstruction" = "امسح هذا الرمز الشريطي باستخدام الماسح الضوئي الخاص بك.";
+
+/* Shown when the test barcode was scanned correctly with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testSuccess" = "يعمل الماسح الضوئي بنجاح";
+
+/* Heading of the test scan section in the external barcode scanner sheet. */
+"hardwareBarcodeScannerInfo.testTitle" = "اختبر ماسحك الضوئي";
+
+/* Title of the sheet that explains how to use an external barcode scanner. */
+"hardwareBarcodeScannerInfo.title" = "استخدم ماسحًا ضوئيًّا يعمل بتقنية البلوتوث أو USB";
+
+/* Explains where an external barcode scanner can be used. */
+"hardwareBarcodeScannerInfo.usage" = "يمكنك إجراء الفحص على شاشات الطلبات والمنتجات، أو في أثناء إنشاء طلب. لست بحاجة إلى فتح الكاميرا.";
+
+/* Shown when an external barcode scanner sends a different code than the test barcode. */
+"hardwareBarcodeScannerInfo.wrongValue" = "الرمز الذي تم مسحه ضوئيًا غير مطابق. اضبط الماسح الضوئي على نفس تخطيط لوحة المفاتيح المستخدم في جهازك.";
+
+/* Separates scanning with the camera from using an external barcode scanner. Shown in uppercase. */
+"hardwareBarcodeScannerOffer.or" = "أو";
+
+/* Button on the camera barcode scanner that explains how to use a Bluetooth or USB barcode scanner. */
+"hardwareBarcodeScannerOffer.useExternalScanner" = "استخدام ماسح ضوئي خارجي";
+
 /* Subtitle for the AI support chat history row on the Help screen */
 "helpAndSupport.chatHistory.aiChatsSubtitle" = "العودة إلى دردشات سابقة مع فريق الدعم باستخدام الذكاء الاصطناعي";
 
@@ -11182,6 +11207,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Error when loading refund history before a new refund. */
 "issueRefund.fetchRefunds.failed" = "تعذّر تحميل عمليات استرداد الأموال السابقة.";
 
+/* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
+"issueRefund.preview.failed" = "تعذر حساب المبلغ المسترد. يُرجى المحاولة مرة أخرى.";
+
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "الاتصال بـ Jetpack";
 
@@ -11256,6 +11284,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the local notification to inform the user that product images are uploading in the background. */
 "localNotification.ProductImageUploader.title" = "رفع الصورة قيد التقدُّم";
+
+/* Error message when the application password approval page belongs to a different site than the store being logged into */
+"login.applicationPassword.siteMismatch" = "تنتمي صفحة الموافقة هذه إلى موقع مختلف. من أجل سلامتك، أوقفنا تسجيل الدخول.";
+
+/* Button to contact support from the alert shown when the application password approval page belongs to a different site */
+"login.applicationPassword.siteMismatch.contactSupport" = "الاتصال بالدعم";
 
 /* Description text for the magic link request form. */
 "login.magicLinkRequest.description" = "سنرسِل إليك رسالة عبر البريد الإلكتروني تتضمن رابطًا يسجِّل دخولك على الفور، من دون الحاجة إلى كلمة مرور.";
@@ -11923,6 +11957,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the banner shown on the Orders list when the store's currency couldn't be loaded. */
 "orderList.currencyUnavailable.banner.title" = "عملة المتجر غير متاحة";
 
+/* Accessibility status announced for an error banner on the Orders list. */
+"orderList.error.banner.accessibilityStatus" = "خطأ";
+
+/* Accessibility status announced for a warning banner on the Orders list. */
+"orderList.warning.banner.accessibilityStatus" = "تحذير";
+
 /* Discount label for payment view */
 "orderPaymentDetails.discount.title" = "الخصم";
 
@@ -12033,6 +12073,162 @@ which should be translated separately and considered part of this sentence. */
 
 /* Note added to order when Scan to Pay is used. */
 "paymentMethods.scanToPayNoteText.note" = "تمت مشاركة رابط الدفع عبر ميزة Scan to Pay. يُرجى التحقق من عملية الدفع قبل تنفيذ الطلب.";
+
+/* Headline of the payment setup check result when WordPress refuses the request because of the login or its permissions */
+"paymentSupportDiagnostics.accessDenied.headline" = "تعذر على بيانات تسجيل الدخول هذه الاطلاع على إعدادات المدفوعات";
+
+/* Payment setup check result when WordPress refuses the request because of the login or its permissions */
+"paymentSupportDiagnostics.accessDenied.message" = "لم يسمح متجرك لعملية تسجيل الدخول هذه بالاطلاع على إعدادات المدفوعات. سجل الدخول مجددًا باستخدام حساب مسؤول أو مدير المتجر، ثم اضغط على \"إعادة المحاولة\".";
+
+/* Headline of the payment setup check result when the payment account does not support the store currency */
+"paymentSupportDiagnostics.accountCurrency.headline" = "الحساب لا يدعم عملة المتجر";
+
+/* Payment setup check result when the payment account does not support the store currency */
+"paymentSupportDiagnostics.accountCurrency.message" = "لا يمكن لحساب المدفوعات الخاص بك تحصيل المدفوعات بعملة متجرك. لا يؤدي تغيير عملة المتجر إلى تحويل أسعار منتجاتك، لذا استمر في التواصل عبر الدردشة قبل تغييره.";
+
+/* Headline of the payment setup check result when the payment account is not live and not in test mode */
+"paymentSupportDiagnostics.accountNotLiveYet.headline" = "حساب المدفوعات غير مفعّل للاستخدام الفعلي";
+
+/* Payment setup check result when the payment account is not live and not in test mode */
+"paymentSupportDiagnostics.accountNotLiveYet.message" = "قد تفشل مدفوعات البطاقات الفعلية إلى أن يصبح الحساب مفعّلاً للاستخدام الفعلي. تحقق من حالة الحساب في إعدادات المدفوعات.";
+
+/* Headline of the payment setup check result when the payment account is restricted without pending or overdue requirements */
+"paymentSupportDiagnostics.accountUnderReview.headline" = "حساب المدفوعات مقيد";
+
+/* Payment setup check result when the payment account is restricted without pending or overdue requirements */
+"paymentSupportDiagnostics.accountUnderReview.message" = "لا يوجد شيء تحتاج إلى إرساله الآن. استمر في التواصل عبر الدردشة إذا كنت بحاجة إلى مساعدة بشأن الحساب.";
+
+/* Headline of the payment setup check result when the store blocks a request with HTTP 401 or 403 without a WordPress error code */
+"paymentSupportDiagnostics.blocked.headline" = "حظر موقعك عملية التحقق من الإعدادات";
+
+/* Payment setup check result when the store blocks a request with HTTP 401 or 403 without a WordPress error code */
+"paymentSupportDiagnostics.blocked.message" = "حالة إعداد المدفوعات غير معروفة. غالبًا ما يكون السبب إضافة أمان أو جدار حماية على موقعك. اسمح بالطلبات الواردة من تطبيق WooCommerce في تلك الإضافة، أو اطلب من مزود الخدمة السماح بها. لا تحتاج إلى إيقاف الإضافة.";
+
+/* Headline of the payment setup check result when the payment provider reports that the live account cannot accept charges */
+"paymentSupportDiagnostics.chargesDisabled.headline" = "تعذر على الحساب تحصيل المدفوعات الفعلية";
+
+/* Payment setup check result when the payment provider reports that the live account cannot accept charges */
+"paymentSupportDiagnostics.chargesDisabled.message" = "يفيد مزود خدمة المدفوعات بأن حسابك غير مؤهل لقبول مدفوعات البطاقات الفعلية. قم بإنهاء إعداد الحساب في إعدادات المدفوعات.";
+
+/* Headline of the payment setup check result when WooPayments and Stripe are both active and no provider is chosen in the app */
+"paymentSupportDiagnostics.chooseGateway.headline" = "اختيار مزود خدمة المدفوعات";
+
+/* Payment setup check result when WooPayments and Stripe are both active and no provider is chosen in the app */
+"paymentSupportDiagnostics.chooseGateway.message" = "كل من WooPayments وStripe مفعّلان. في التطبيق، انتقل إلى القائمة > المدفوعات، واضغط على \"متابعة الإعداد\"، ثم اختر مزود خدمة. لا تحتاج إلى تعطيل أي من الإضافتين.";
+
+/* Headline of the payment setup check result when the payment account country does not match the store country */
+"paymentSupportDiagnostics.countryMismatch.headline" = "لا يتطابق بلد الحساب مع بلد المتجر";
+
+/* Payment setup check result when the payment account country does not match the store country */
+"paymentSupportDiagnostics.countryMismatch.message" = "تحقق من أن عنوان متجرك صحيح. تعذر تغيير بلد حساب المدفوعات الخاص بك، لذا استمر في التواصل عبر الدردشة قبل تغيير الإعدادات الأخرى.";
+
+/* Payment setup check result when a store hosted on WordPress.com blocks, fails or times out a request */
+"paymentSupportDiagnostics.hostedSite.message" = "تعذر على التطبيق التحقق من إعدادات المدفوعات لديك. استمر في التواصل عبر الدردشة حتى نتمكن من التحقق من موقعك.";
+
+/* Headline of the payment setup check result when a supported payment plugin is installed but not active */
+"paymentSupportDiagnostics.inactivePlugin.headline" = "إضافة المدفوعات غير مفعّلة";
+
+/* Payment setup check result when a supported payment plugin is installed but not active */
+"paymentSupportDiagnostics.inactivePlugin.message" = "قم بتفعيل إضافة المدفوعات، ثم أكمل إعدادها.";
+
+/* Headline of the payment setup check result when the store address is missing the street address, city or postcode */
+"paymentSupportDiagnostics.incompleteAddress.headline" = "عنوان المتجر غير مكتمل";
+
+/* Payment setup check result when the store address is missing the street address, city or postcode */
+"paymentSupportDiagnostics.incompleteAddress.message" = "تتطلب قارئات البطاقات وميزة Tap to Pay إدخال عنوان الشارع، والمدينة، والرمز البريدي. قم بإضافتها إلى إعدادات متجرك.";
+
+/* Headline of the payment setup check result when the store country is empty */
+"paymentSupportDiagnostics.missingCountry.headline" = "لم يتم تحديد بلد المتجر";
+
+/* Payment setup check result when the store country is empty */
+"paymentSupportDiagnostics.missingCountry.message" = "حدد بلد متجرك من إعدادات المتجر.";
+
+/* Headline of the payment setup check result when the store currency is empty */
+"paymentSupportDiagnostics.missingCurrency.headline" = "لم يتم تحديد عملة المتجر";
+
+/* Payment setup check result when the store currency is empty */
+"paymentSupportDiagnostics.missingCurrency.message" = "قم بتعيين عملة متجرك في إعدادات متجرك.";
+
+/* Headline of the payment setup check result when neither WooPayments nor Stripe is active for the store country */
+"paymentSupportDiagnostics.noActivePlugin.headline" = "لا توجد إضافة مدفوعات شخصية مفعّلة";
+
+/* Payment setup check result when neither WooPayments nor Stripe is active for the store country */
+"paymentSupportDiagnostics.noActivePlugin.message" = "قم بتثبيت WooPayments وتفعيله، ثم أكمل إعداده.";
+
+/* Headline of the payment setup check result when the payment plugin version is too old for card reader payments */
+"paymentSupportDiagnostics.oldPlugin.headline" = "تحتاج إضافة المدفوعات إلى تحديث";
+
+/* Payment setup check result when the payment plugin version is too old for card reader payments */
+"paymentSupportDiagnostics.oldPlugin.message" = "إصدار إضافة المدفوعات لديك قديم جدًا ولا يدعم المدفوعات المباشرة. تحديث الإضافة";
+
+/* Headline of the payment setup check result when the payment account is restricted with overdue requirements */
+"paymentSupportDiagnostics.overdueRequirements.headline" = "توجد متطلبات متأخرة على الحساب";
+
+/* Payment setup check result when the payment account is restricted with overdue requirements */
+"paymentSupportDiagnostics.overdueRequirements.message" = "قد تتوقف المدفوعات وتحويلات الأموال إليك إلى أن ترسل المعلومات المطلوبة. قم بإرساله في إعدادات المدفوعات.";
+
+/* Note on a payment setup check result when the payment account has pending requirements */
+"paymentSupportDiagnostics.pendingRequirements.note" = "يحتاج مزود خدمة المدفوعات الخاص بك إلى مزيد من المعلومات قبل الموعد النهائي. أرسله للحفاظ على تحويلات الأموال مفعّلة.";
+
+/* Headline of the payment setup check result when the active payment provider does not support card reader payments in the store country */
+"paymentSupportDiagnostics.providerNotSupported.headline" = "مزود الخدمة غير متاح في بلدك";
+
+/* Payment setup check result when the active payment provider does not support card reader payments in the store country */
+"paymentSupportDiagnostics.providerNotSupported.message" = "لا يدعم مزود خدمة المدفوعات الخاص بك المدفوعات الشخصية في بلد متجرك. قم بتثبيت WooPayments وتفعيله، ثم انتقل إلى القائمة > المدفوعات واضغط على \"متابعة الإعداد\".";
+
+/* Headline of the payment setup check result when the payment provider rejected the account */
+"paymentSupportDiagnostics.rejectedAccount.headline" = "تم رفض حساب المدفوعات";
+
+/* Payment setup check result when the payment provider rejected the account */
+"paymentSupportDiagnostics.rejectedAccount.message" = "المدفوعات الشخصية غير متاحة مع حساب المدفوعات هذا. استمر في التواصل عبر الدردشة للتعرف على الخيارات المتاحة لك. لا يزال بإمكانك قبول المدفوعات النقدية من خلال التطبيق.";
+
+/* Headline of the payment setup check result when a request to the store fails for another reason */
+"paymentSupportDiagnostics.requestFailed.headline" = "تعذر التحقق من إعداد المدفوعات";
+
+/* Payment setup check result when a request to the store fails for another reason */
+"paymentSupportDiagnostics.requestFailed.message" = "حالة إعداد المدفوعات غير معروفة. تحقق من اتصالك بالإنترنت، ثم اضغط على \"إعادة المحاولة\".";
+
+/* Headline of the payment setup check result when the payment provider reports no account for the store */
+"paymentSupportDiagnostics.setupIncomplete.headline" = "لا يوجد حساب مدفوعات مرتبط";
+
+/* Payment setup check result when the payment provider reports no account for the store */
+"paymentSupportDiagnostics.setupIncomplete.message" = "متجرك غير متصل بحساب مدفوعات. قم بإنهاء إعداد الحساب في إعدادات المدفوعات.";
+
+/* Headline of the payment setup check result when the store times out, fails, or sends an unreadable reply */
+"paymentSupportDiagnostics.siteError.headline" = "لم يستجب المتجر بشكل صحيح";
+
+/* Payment setup check result when the store times out, fails, or sends an unreadable reply */
+"paymentSupportDiagnostics.siteError.message" = "حالة إعداد المدفوعات غير معروفة. اطلب من مزود الخدمة مراجعة سجلات أخطاء الخادم.";
+
+/* Headline of the payment setup check result when a live payment account is in test mode */
+"paymentSupportDiagnostics.testMode.headline" = "الوضع التجريبي قيد التشغيل";
+
+/* Payment setup check result when a live payment account is in test mode */
+"paymentSupportDiagnostics.testMode.message" = "إضافة المدفوعات لديك في الوضع التجريبي، لذا لن تعمل مدفوعات البطاقات الفعلية. أوقف الوضع التجريبي من إعدادات المدفوعات. إذا كنت تستخدم نسخة تشغيل مرحلي من متجرك، فاستقبل المدفوعات من خلال متجرك الفعلي بدلاً منها.";
+
+/* Headline of the payment setup check result when the payment account is not live and is in test mode */
+"paymentSupportDiagnostics.testPaymentsOnly.headline" = "المدفوعات التجريبية فقط";
+
+/* Payment setup check result when the payment account is not live and is in test mode */
+"paymentSupportDiagnostics.testPaymentsOnly.message" = "حساب المدفوعات الخاص بك في الوضع التجريبي، لذا لن تعمل مدفوعات البطاقات الفعلية. أكمل إعداد الحساب الفعلي من إعدادات المدفوعات. إذا كنت تستخدم موقع تشغيل مرحلي، فاستخدم متجرك الفعلي بدلاً من ذلك.";
+
+/* Headline of the payment setup check result when the payment account status is unknown */
+"paymentSupportDiagnostics.unknownAccount.headline" = "حالة الحساب غير معروفة";
+
+/* Payment setup check result when the payment account status is unknown */
+"paymentSupportDiagnostics.unknownAccount.message" = "لا يتعرف التطبيق على حالة حساب المدفوعات الخاص بك. تحقق من الحساب في إعدادات المدفوعات، أو استمر في الدردشة.";
+
+/* Headline of the payment setup check result when the store country does not support card reader payments */
+"paymentSupportDiagnostics.unsupportedCountry.headline" = "بلد المتجر غير مدعوم";
+
+/* Payment setup check result when the store country does not support card reader payments */
+"paymentSupportDiagnostics.unsupportedCountry.message" = "لا تتوفر إمكانية قبول مدفوعات البطاقات الشخصية في بلد متجرك. إذا كان البلد المحدد في عنوان متجرك غير صحيح، فصحّحه. لا يزال بإمكانك قبول المدفوعات النقدية من خلال التطبيق.";
+
+/* Headline of the payment setup check result when the store currency is not supported for card reader payments in the store country */
+"paymentSupportDiagnostics.unsupportedCurrency.headline" = "عملة المتجر غير مدعومة";
+
+/* Payment setup check result when the store currency is not supported for card reader payments in the store country */
+"paymentSupportDiagnostics.unsupportedCurrency.message" = "لا تدعم المدفوعات الشخصية عملة متجرك في هذا البلد. لا يؤدي تغيير العملة إلى تحويل أسعار منتجك، لذا يُرجى التواصل عبر الدردشة قبل تغييره.";
 
 /* This is a comma separated list of keywords used for spotlight indexing of the 'Payments' screen. */
 "payments, tap to pay, woocommerce, woo, in-person payments, in person paymentscollect payment, payments, reader, card reader, order card reader" = "المدفوعات، النقر للدفع، woocommerce، woo، المدفوعات الشخصية، الدفعات الشخصية، تحصيل الدفع، المدفوعات، القارئ، قارئ البطاقات، قارئ بطاقة الطلبات ";
@@ -12529,6 +12725,9 @@ which should be translated separately and considered part of this sentence. */
 /* Note shown on a custom amount row in the Point of Sale cart at checkout when a coupon is applied, since coupons never discount custom amounts. */
 "pointOfSale.customAmountRow.discountNotApplied" = "لم يتم تطبيق الخصم";
 
+/* Accessibility hint for a custom amount row in the Point of Sale cart. Activating the row opens the edit form. */
+"pointOfSale.customAmountRow.edit.accessibilityHint" = "تحرير مبلغ مخصص";
+
 /* The title of the menu button to cancel an ongoing card reader reconnection attempt. */
 "pointOfSale.floatingButtons.cancelReconnection.button.title" = "إلغاء إعادة الاتصال";
 
@@ -12565,12 +12764,6 @@ which should be translated separately and considered part of this sentence. */
 /* The title of the menu button to access Point of Sale settings. */
 "pointOfSale.floatingButtons.settings.button.title" = "الإعدادات";
 
-/* Format for the signed-in POS staff member shown in the menu: name, then role, e.g. \"Thomas - Cashier\". %1$@ is the staff name, %2$@ is the role. */
-"pointOfSale.floatingButtons.staff.labelFormat" = "%1$@ - %2$@";
-
-/* The accessibility label for the pencil button next to a custom amount in the Point of Sale cart. The button opens the edit form. The translation should be short, to make it quick to navigate by voice. */
-"pointOfSale.item.edit.button.accessibilityLabel" = "تحرير";
-
 /* The accessibility label for the `x` button next to each item in the Point of Sale cart.The button removes the item. The translation should be short, to make it quick to navigate by voice. */
 "pointOfSale.item.removeFromCart.button.accessibilityLabel" = "إزالة";
 
@@ -12600,6 +12793,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Error shown on the Point of Sale Mark as paid confirmation when the network call fails. */
 "pointOfSale.markAsPaid.failureMessage" = "يتعذّر وسم هذا الطلب على أنه مدفوع. حاول مرة أخرى.";
+
+/* Accessibility label for the ellipsis button that opens a Point of Sale action menu. */
+"pointOfSale.menu.moreActions.accessibilityLabel" = "مزيد من الإجراءات";
 
 /* Error displayed in Point of Sale checkout when the created order does not match the cart contents. */
 "pointOfSale.orderController.orderDoesNotMatchCart2" = "حدثت مشكلة في أثناء إنشاء هذا الطلب، لم تتطابق العناصر مع إختياراتك. تحقق من محتويات عربة التسوق وحاول مجددًا.";
@@ -12775,9 +12971,6 @@ which should be translated separately and considered part of this sentence. */
 /* Phone-only overflow menu item to open Point of Sale settings. */
 "pointOfSaleDashboard.phone.menu.settings" = "الإعدادات";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the view-settings permission tries to open Point of Sale settings. */
-"pointOfSaleDashboard.settings.overrideReason" = "مطلوب الحصول على الموافقة لفتح الإعدادات";
-
 /* Button to dismiss the support form from the POS dashboard. */
 "pointOfSaleDashboard.support.cancel" = "إلغاء";
 
@@ -12943,12 +13136,6 @@ which should be translated separately and considered part of this sentence. */
 /* Navigation title for the store details in POS settings. */
 "pointOfSaleSettingsStoreDetailView.storeTitle" = "المتجر";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the edit-settings permission tries to change a Point of Sale setting. */
-"pointOfSaleSettingsView.editOverrideReason" = "مطلوب الحصول على الموافقة لتغيير الإعدادات";
-
-/* Message shown in the manager-override PIN prompt when a staff member without the manage-staff permission tries to open staff management. */
-"pointOfSaleSettingsView.manageStaffOverrideReason" = "مطلوب الحصول على الموافقة لإدارة فريق العمل";
-
 /* Title of the Point of Sale settings view. */
 "pointOfSaleSettingsView.navigationTitle" = "الإعدادات";
 
@@ -12976,12 +13163,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Payments section within Point of Sale settings. */
 "pointOfSaleSettingsView.sidebarNavigationPaymentsTitle" = "المدفوعات";
 
-/* Description of the settings to be found within the Staff section. */
-"pointOfSaleSettingsView.sidebarNavigationStaffSubtitle.m1" = "عرض بيانات فريق العمل وصلاحية الوصول عبر رمز PIN";
-
-/* Title of the Staff section within Point of Sale settings. */
-"pointOfSaleSettingsView.sidebarNavigationStaffTitle" = "فريق العمل";
-
 /* Description of the settings to be found within the Store section. */
 "pointOfSaleSettingsView.sidebarNavigationStoreSubtitle" = "تكوين المتجر والإعدادات";
 
@@ -13000,20 +13181,44 @@ which should be translated separately and considered part of this sentence. */
 /* Default name used for a Point of Sale custom amount when the merchant leaves the name field empty. */
 "pos.addCustomAmount.defaultName" = "مبلغ مخصص";
 
-/* Title of the full-screen Point of Sale form when editing an existing custom amount on the order. */
-"pos.addCustomAmount.editTitle" = "تعديل المبلغ المحدد";
-
-/* Label above the name field in the Point of Sale add custom amount form. */
-"pos.addCustomAmount.nameLabel" = "الاسم";
-
 /* Placeholder for the name field in the Point of Sale add custom amount form. */
 "pos.addCustomAmount.namePlaceholder" = "مبلغ مخصص";
 
-/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
-"pos.addCustomAmount.title" = "مبلغ مخصص";
-
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "تحديث المبلغ المخصص";
+
+/* Accessibility label of the button that returns to choosing the admin PIN. */
+"pos.adminPINOnboarding.back" = "الرجوع";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.adminPINOnboarding.choose.title" = "اختر رقم التعريف الشخصي (PIN) الخاص بك كمشرف";
+
+/* Accessibility label of the button that closes admin PIN setup. */
+"pos.adminPINOnboarding.close" = "إغلاق";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.adminPINOnboarding.confirm.title" = "تأكيد رقم PIN الخاص بالمشرف لديك";
+
+/* Button that skips the Guided Access offer and returns to Security. */
+"pos.adminPINOnboarding.guidedAccess.maybeLater" = "ربما لاحقًا";
+
+/* Explains the optional iOS Guided Access feature after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.message" = "قم بتمكين الوصول الموجه لمنع المستخدمين من التبديل إلى تطبيقات أخرى.";
+
+/* Button that starts setting up iOS Guided Access. */
+"pos.adminPINOnboarding.guidedAccess.setUp" = "إعداد الوصول الموجه";
+
+/* Title of the optional Guided Access offer after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.title" = "الاحتفاظ بجهازك على نقطة البيع";
+
+/* Button after the admin PIN is saved. Shows the Guided Access offer. */
+"pos.adminPINOnboarding.saved.continue" = "متابعة";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.message" = "استخدم رقم PIN الخاص بك كمشرف لفتح نقطة البيع مع صلاحيات الوصول الكاملة.";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.title" = "تم تعيين رقم PIN الخاص بالمشرف";
 
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "مسح الرمز الشريطي";
@@ -13117,6 +13322,9 @@ which should be translated separately and considered part of this sentence. */
 /* Instruction for scanning the Bluetooth HID barcode during scanner setup */
 "pos.barcodeScannerSetup.hidSetup.instruction" = "أستخدم ماسحك الضوئي للرمز الشريطي لمسح الرمز أدناه لتمكين وضع بلوتوث HID.";
 
+/* Title in the header of the full-screen barcode scanner setup flow on phone. */
+"pos.barcodeScannerSetup.modal.title" = "الماسح الضوئي للرمز الشريطي";
+
 /* Title for Netum 1228BC scanner option in barcode scanner setup */
 "pos.barcodeScannerSetup.netum1228BC.title" = "Netum 1228BC";
 
@@ -13186,8 +13394,14 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the scanner testing step */
 "pos.barcodeScannerSetup.test.title" = "اختبر ماسحك الضوئي";
 
+/* Title in the header of the full-screen card payments onboarding flow on phone. */
+"pos.cardPaymentsOnboarding.modal.title" = "المدفوعات بالبطاقة";
+
 /* Navigation title for the webview shown when the merchant needs to update their store address for card reader connection */
 "pos.cardReader.updateAddress.webview.title" = "إعدادات WooCommerce";
+
+/* Title in the header of the full-screen card reader connection flow on phone. */
+"pos.cardReaderConnection.modal.title" = "قارئ البطاقة";
 
 /* Number of items in the cart when there are multiple items. %1$d is the number of items. */
 "pos.cart.itemCount.plural" = "⁦%1$d⁩ من العناصر";
@@ -13240,8 +13454,29 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "إنشاء قسيمة";
 
-/* Button on the exit Point of Sale modal that dismisses it without exiting Point of Sale. */
-"pos.exitPOSModal.cancelButton" = "إلغاء";
+/* Button on the Point of Sale custom amount entry screen that goes to the next step of the flow. */
+"pos.customAmount.amountStep.continueButton" = "متابعة";
+
+/* Button that saves an edited custom amount and returns to its details. */
+"pos.customAmount.amountStep.saveButton" = "حفظ";
+
+/* Title of the Point of Sale screen where the merchant enters the value of a new custom amount. */
+"pos.customAmount.amountStep.title" = "المبلغ";
+
+/* Title of the POS custom amount editor and accessibility label for the Amount card that opens it. */
+"pos.customAmount.details.editAmount" = "تحرير مبلغ";
+
+/* Accessibility label for the name card in POS custom amount details. */
+"pos.customAmount.details.editName" = "تحرير الاسم";
+
+/* Label above the name field in the Point of Sale add custom amount form. */
+"pos.customAmount.details.nameLabel" = "الاسم (اختياري)";
+
+/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
+"pos.customAmount.details.title" = "تفاصيل المبالغ المخصصة";
+
+/* Title of the editor for the optional POS custom amount name. */
+"pos.customAmount.nameStep.title" = "الاسم";
 
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "إغلاق";
@@ -13254,6 +13489,51 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the exit Point of Sale modal alert */
 "pos.exitPOSModal.exitTitle" = "هل تريد إنهاء وضع نقطة البيع؟";
+
+/* Accessibility label of the button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.close" = "إغلاق";
+
+/* Button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.done" = "تم";
+
+/* Name of the Accessibility section of the iOS Settings app, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.accessibility" = "إمكانية الوصول";
+
+/* Message that confirms a Guided Access session has started, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.active" = "الوصول الموجه نشط";
+
+/* Header of the group that lists Guided Access in iOS Accessibility settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.general" = "عام";
+
+/* Name of the passcode row in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.passcodeSettings" = "إعدادات رمز المرور";
+
+/* Name of the row that sets the passcode in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.setPasscode" = "تعيين رمز مرور الوصول الموجه";
+
+/* Accessibility label of the arrow that shows the next step of the Guided Access guide. */
+"pos.guidedAccessGuide.next" = "الخطوة التالية";
+
+/* Button in the Guided Access guide that opens the iOS Settings app. */
+"pos.guidedAccessGuide.openSettings" = "فتح الإعدادات";
+
+/* Accessibility label of the arrow that shows the previous step of the Guided Access guide. */
+"pos.guidedAccessGuide.previous" = "الخطوة السابقة";
+
+/* Second step of the Guided Access guide. */
+"pos.guidedAccessGuide.separatePasscode.caption" = "قم بتشغيل الوصول الموجه وعين رمز المرور الخاص به. وهو منفصل عن رقم PIN لنقطة البيع.";
+
+/* Explains that Settings may open this app's page, requiring Back navigation first. */
+"pos.guidedAccessGuide.settingsDestinationHint" = "فتح الإعدادات. ارجع إلى الشاشة الرئيسية إذا لزم الأمر.";
+
+/* First step of the Guided Access guide. Names the path in the iOS Settings app. */
+"pos.guidedAccessGuide.settingsPath.caption" = "في الإعدادات، انتقل إلى إمكانية الوصول ← الوصول الموجه.";
+
+/* Last step of the Guided Access guide. */
+"pos.guidedAccessGuide.startSession.caption" = "الرجوع إلى نقطة البيع. انقر ثلاث مرات على زر الجانب أو الزر العلوي أو زر \"الصفحة الرئيسية\"، واختر \"الوصول الموجه\" إذا طُلب منك ذلك، ثم انقر على \"ابدأ\".";
+
+/* Title of the guide that explains how to turn on iOS Guided Access. */
+"pos.guidedAccessGuide.title" = "إعداد الوصول الموجه";
 
 /* Button title to dismiss POS ineligible view */
 "pos.ineligible.dismiss.button.title" = "إنهاء POS";
@@ -13354,6 +13634,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the button at the top of Point of Sale to switch to Coupons list. */
 "pos.itemlistview.couponsTitle" = "القسائم";
 
+/* Accessibility label of the button at the top of the Point of Sale coupon list that creates a new coupon, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.createCouponButton.title" = "إنشاء قسيمة";
+
+/* Accessibility label of the search button at the top of the Point of Sale item list, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.searchButton.title" = "البحث";
+
 /* Message shown when the product catalog hasn't synced in the specified number of days. %1$ld will be replaced with the number of days. Reads like: The catalog hasn't been synced in the last 7 days. */
 "pos.itemlistview.staleSyncWarning.description" = "لم تتم مزامنة قائمة المنتجات في آخر ⁦%1$ld⁩ يوم. يرجى التأكد من اتصالك بالإنترنت ومزامنة إعدادات نقطة البيع (POS) مجددًا.";
 
@@ -13363,8 +13649,11 @@ which should be translated separately and considered part of this sentence. */
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "المنتجات";
 
-/* Text shown when there's nothing to show before a search term is typed in POS */
-"pos.itemsearch.before.search.emptyListText" = "البحث في متجرك";
+/* Subtitle shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptySubtitle" = "اكتب كود القسيمة للبحث.";
+
+/* Title shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptyTitle" = "العثور على قسيمة";
 
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "المنتجات الرائجة";
@@ -13376,7 +13665,7 @@ which should be translated separately and considered part of this sentence. */
 "pos.listError.exitButton" = "إنهاء POS";
 
 /* Title shown on the POS lock screen. */
-"pos.lockScreen.enterYourPIN.title" = "أدخل رمز PIN";
+"pos.lockScreen.unlockPOS.title" = "أدخل رقم PIN الخاص بك لفتح نقطة البيع";
 
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "الموافقة مطلوبة";
@@ -13384,8 +13673,47 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for dismissing the POS manager approval screen. */
 "pos.managerOverride.close" = "إغلاق";
 
+/* Accessibility label for the grabber at the top of a POS bottom sheet on phone. Activating it closes the sheet. */
+"pos.modal.bottomSheet.grabber.accessibilityLabel" = "إغلاق";
+
+/* Accessibility label of the back arrow in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.backButton.accessibilityLabel" = "الرجوع";
+
+/* Accessibility label of the X in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.closeButton.accessibilityLabel" = "إغلاق";
+
 /* Accessibility label for button to dismiss a notice banner */
 "pos.noticeView.dismiss.button.accessibiltyLabel" = "تجاهل";
+
+/* Secondary button in the POS onboarding guide. Leaves POS. */
+"pos.onboardingGuide.exitButton" = "إنهاء نقطة البيع";
+
+/* Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale. */
+"pos.onboardingGuide.learnMore.accessibilityLabel" = "معرفة المزيد: شاهد فيديو عن عملية بيع";
+
+/* Link on the last step of the POS onboarding guide that opens a video of a sale. */
+"pos.onboardingGuide.learnMore.title" = "معرفة المزيد";
+
+/* Message of the second step of the POS onboarding guide shown on iPhone. \"in‑person\" uses a non-breaking hyphen so it doesn't split across lines. */
+"pos.onboardingGuide.sameStore.message" = "مصدر موحّد وموثوق للمنتجات والأسعار والمخزون والطلبات، في المبيعات عبر الإنترنت والبيع الحضوري.";
+
+/* Title of the second step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sameStore.title" = "نفس المتجر، طرق أكثر للبيع";
+
+/* Message of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.message" = "يمكنك قبول المدفوعات باستخدام ميزة Tap to Pay على جهاز iPhone، أو عبر قارئ البطاقات، أو نقدًا.";
+
+/* Title of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.title" = "أجرِ عمليات البيع المباشرة باستخدام نقطة البيع";
+
+/* Message of the third step of the POS onboarding guide shown on iPhone. Check out is the name of the button that starts the payment. */
+"pos.onboardingGuide.simpleSale.message" = "أضف عناصر إلى عربة التسوق، واضغط على السداد، واختر طريقة الدفع.";
+
+/* Title of the third step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.simpleSale.title" = "البيع بشكل شخصي بسيط";
+
+/* Primary button in the POS onboarding guide. Closes the guide and opens POS. */
+"pos.onboardingGuide.startSellingButton" = "ابدأ البيع حضوريًا";
 
 /* Accessibility label for order status badge. %1$@ is the status name (e.g., Completed, Failed, Processing). */
 "pos.orderBadgeView.accessibilityLabel" = "حالة الطلب: %1$@";
@@ -13490,7 +13818,7 @@ which should be translated separately and considered part of this sentence. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "تحديث";
 
 /* Subtitle appearing when order search returns no results. */
-"pos.orderListView.emptyOrdersSearchSubtitle.2" = "لم نتمكن من العثور على أي طلبات تحمل هذا الاسم. حاول ضبط مصطلح البحث.";
+"pos.orderListView.emptyOrdersSearchSubtitle.3" = "جرِّب بحثًا مختلفًا.";
 
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "لم يتم العثور على طلبات";
@@ -13570,6 +13898,15 @@ which should be translated separately and considered part of this sentence. */
 /* Row title in the Other Payment Methods sheet for switching card payments to Tap to Pay. */
 "pos.otherPaymentMethods.tapToPay.title" = "Tap to Pay";
 
+/* Accessibility label of the page dots in POS. */
+"pos.pageIndicator.label" = "صفحة";
+
+/* Accessibility value of the page dots in POS when pages have names. %1$@ is the page name, %2$@ is its position, e.g. \"2 of 3\". Example: One store for every sale, 2 of 3 */
+"pos.pageIndicator.namedPosition" = "%1$@، %2$@";
+
+/* Accessibility value of the page dots in POS. %1$d is the current page number, %2$d is the number of pages. Example: 1 of 3 */
+"pos.pageIndicator.position" = "⁦%1$d⁩ من ⁦%2$d⁩";
+
 /* Text indicating that there are options available for a parent product */
 "pos.parentProductCard.optionsAvailable" = "خيارات متوفرة";
 
@@ -13585,14 +13922,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "تم إدخال ⁦%1$d⁩ من أصل ⁦%2$d⁩ أرقام";
 
-/* VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
+/* VoiceOver announcement on a POS PIN screen when a wait or temporary problem ends and the keypad is enabled again. */
+"pos.pinEntry.entryAvailable.accessibilityAnnouncement" = "يمكنك إدخال PIN الخاص بك الآن.";
+
+/* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "حدث خطأ ما. يُرجى إعادة المحاولة.";
 
-/* VoiceOver announcement when an entered POS PIN is incorrect. */
+/* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "رمز PIN غير صحيح. يُرجى إعادة المحاولة.";
 
-/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration such as 30s or 1m 30s. */
-"pos.pinEntry.lockout.countdown" = "عدد المحاولات كبير جدًا. أعد المحاولة خلال %1$@.";
+/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration, such as 0:30 on screen or 30 seconds for VoiceOver. */
+"pos.pinEntry.lockout.incorrectAttemptsCountdown" = "عدد كبير من المحاولات الخاطئة.\nحاول مرة أخرى خلال %1$@.";
+
+/* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
+"pos.pinEntry.unavailable.retrying" = "حدث خطأ ما. جارٍ إعادة المحاولة...";
+
+/* Title while choosing a Cashier PIN in POS. */
+"pos.pinSetup.cashier.choose.title" = "اختر رقم التعريف الشخصي (PIN) الخاص بأمين الصندوق";
+
+/* Title while confirming a Cashier PIN in POS. */
+"pos.pinSetup.cashier.confirm.title" = "تأكيد PIN الخاص بأمين الصندوق";
+
+/* Explains what the saved Cashier PIN permits in POS. */
+"pos.pinSetup.cashier.saved.message" = "يمكن لفريقك استخدام رقم PIN هذا لفتح نقطة البيع وإتمام عمليات البيع. يتطلب إنشاء القسائم، وإصدار المبالغ المستردة، والخروج من نظام نقاط البيع موافقة المشرف.";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.saved.title" = "تم تعيين رقم PIN الخاص بأمين الصندوق";
+
+/* Closes Cashier PIN setup or an Admin PIN change after saving. */
+"pos.pinSetup.saved.done" = "تم";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "لم نتمكن من العثور على أي قسائم بهذا الاسم. حاول تعديل مصطلح البحث.";
@@ -13610,10 +13968,10 @@ which should be translated separately and considered part of this sentence. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "لإضافة نقطة بيع، اخرج منها وانتقل إلى المنتجات.";
 
 /* Text providing additional search tips when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint" = "يتعذر البحث في أسماء الأشكال، لذا استخدم اسم المنتج الأصلي.";
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2" = "للعثور على أحد إصدارات المنتج، ابحث عن المنتج الأصلي.";
 
 /* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.3" = "لم نتمكن من العثور على أي منتجات مُطابقة. حاول تعديل مصطلح البحث.";
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4" = "جرِّب بحثًا مختلفًا.";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "لم يتم العثور على منتجات";
@@ -13639,20 +13997,56 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the OK button on the pos information modal */
 "pos.posInformationModal.ok.button.title" = "موافق";
 
+/* Accessibility label of the button that closes the POS print failure dialog. */
+"pos.printReceiptFailure.closeButton.accessibilityLabel" = "إغلاق";
+
+/* Message of the modal shown when a POS receipt can't print because the printer cover is open. */
+"pos.printReceiptFailure.coverOpen.message" = "أغلق غطاء الطابعة، ثم حاول مرة أخرى.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer cover is open. */
+"pos.printReceiptFailure.coverOpen.title" = "غطاء الطابعة مفتوح";
+
+/* Button to email the receipt instead of printing it, from the POS print failure modal. */
+"pos.printReceiptFailure.emailButton" = "إرسال الإيصال عبر البريد الإلكتروني";
+
+/* Message of the modal shown when a POS receipt fails to print for an unknown reason. */
+"pos.printReceiptFailure.generic.message" = "حدث خطأ ما أثناء الطباعة. يُرجى المحاولة مرة أخرى.";
+
+/* Title of the modal shown when a POS receipt fails to print for an unknown reason. */
+"pos.printReceiptFailure.generic.title" = "تعذرت طباعة الإيصال";
+
+/* Message of the modal shown when a POS receipt can't print because the printer detects no paper. The roll may be empty or loaded incorrectly. */
+"pos.printReceiptFailure.paperEmpty.checkPaperMessage" = "تأكد من تحميل لفة الورق ووضعها بشكل صحيح، ثم أعد المحاولة.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer detects no paper. The roll may be empty or loaded incorrectly. */
+"pos.printReceiptFailure.paperEmpty.checkPaperTitle" = "التحقق من ورق الطابعة";
+
+/* Message of the modal shown when a POS receipt can't print because the printer connection was lost. */
+"pos.printReceiptFailure.printerOffline.message" = "تأكد من أن الطابعة قيد التشغيل وأن تقنية Bluetooth مفعّلة عليها، وأنها قريبة منك، ثم أعد المحاولة.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer connection was lost. */
+"pos.printReceiptFailure.printerOffline.title" = "يتعذر الوصول إلى طابعتك";
+
+/* Button to print the receipt again from the POS print failure modal. */
+"pos.printReceiptFailure.retryButton" = "إعادة المحاولة";
+
 /* Button to start printer discovery after pairing in POS settings. */
 "pos.printerSetup.connectButton" = "توصيل الطابعة";
 
 /* Message shown while connecting to a receipt printer. %1$@ is the printer name. */
 "pos.printerSetup.connecting.format" = "جارٍ الاتصال بـ %1$@…";
 
+/* Message shown when the receipt printer search fails to run in POS settings, most often because the device's Bluetooth is switched off. */
+"pos.printerSetup.discoveryFailed.message" = "تأكد من تشغيل Bluetooth، ثم أعد البحث.";
+
+/* Title shown when the receipt printer search fails to run in POS settings. */
+"pos.printerSetup.discoveryFailed.title" = "تعذر البحث عن الطابعات";
+
 /* Message shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.message" = "تعذر علينا الاتصال بطابعتك. يُرجى المحاولة مرة أخرى.";
 
 /* Title shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.title" = "حدث خطأ ما";
-
-/* Button to close the receipt printer setup without connecting in POS settings. */
-"pos.printerSetup.foundMultiple.cancelButton" = "إلغاء";
 
 /* Button in a printer row to connect to that receipt printer in POS settings. */
 "pos.printerSetup.foundMultiple.connectButton" = "اتصال";
@@ -13678,6 +14072,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title shown when a single receipt printer is discovered in POS settings. %1$@ is the printer name. */
 "pos.printerSetup.foundOne.titleFormat" = "تم العثور على %1$@";
 
+/* Title in the header of the full-screen receipt printer setup flow on phone. */
+"pos.printerSetup.modal.title" = "طابعة الإيصال";
+
 /* Message shown when no receipt printers are discovered in POS settings. */
 "pos.printerSetup.noPrinters.pairInSettingsMessage" = "تأكد من تشغيل طابعتك وإقرانها في تطبيق الإعدادات ضمن خيار البلوتوث، ثم ابحث مرة أخرى.";
 
@@ -13686,6 +14083,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Instruction shown on the receipt printer pairing step when the app's Bluetooth permission is disabled, telling the merchant to enable it in the iOS Settings app. */
 "pos.printerSetup.pair.enableBluetoothInstruction" = "تم إيقاف تشغيل الوصول عبر البلوتوث. اضغط على \"فتح الإعدادات\" لتشغيله، ثم قم بإقران طابعتك ضمن خيار البلوتوث.";
+
+/* Title for the receipt printer pairing step in POS settings when the app's Bluetooth permission is disabled. */
+"pos.printerSetup.pair.enableBluetoothTitle" = "تشغيل الوصول عبر البلوتوث";
 
 /* Instruction for pairing a receipt printer in POS settings. Tells the user to pair the printer in the iOS Settings app under Bluetooth before searching in the app. */
 "pos.printerSetup.pair.pairInSettingsInstruction" = "قم بتشغيل طابعة الإيصالات من Star Micronics، ثم قم بإقرانها في تطبيق \"الإعدادات\" ضمن خيار \"البلوتوث\". بعد إقرانها، انقر على \"توصيل الطابعة\" للعثور عليها.";
@@ -14009,6 +14409,123 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for the clear button in the Point of Sale search screen. */
 "pos.searchview.searchField.clearButton.accessibilityLabel" = "مسح البحث";
 
+/* Button on POS Security that starts setting the admin PIN. */
+"pos.security.accessControl.getStarted" = "ابدأ";
+
+/* Explanation on POS Security before any PIN is set. */
+"pos.security.accessControl.message" = "استخدم أرقام التعريف الشخصية (PIN) لإدارة الصلاحيات المتاحة لفريقك في التطبيق.";
+
+/* Title on POS Security before any PIN is set. */
+"pos.security.accessControl.title" = "إعداد التحكم في الوصول";
+
+/* Explains what the Admin PIN allows. */
+"pos.security.adminPIN.detail" = "الوصول الكامل إلى نقطة البيع (POS) وإعداداته.";
+
+/* Explains what the Cashier PIN allows. */
+"pos.security.cashierPIN.detail" = "إلغاء قفل نقطة البيع (POS) دون الحاجة إلى الوصول إلى الإعدادات المحمية.";
+
+/* Button to change an existing PIN. */
+"pos.security.change" = "تغيير";
+
+/* Explains the fresh approval required before changing the Admin PIN. */
+"pos.security.changeAdminPINReason" = "أدخل رقم PIN الحالي الخاص بالمشرف لتغييره.";
+
+/* Change PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.changeRolePIN" = "تغيير رقم PIN الخاص بـ%1$@";
+
+/* Menu action that deletes a PIN. */
+"pos.security.deletePINAction" = "حذف";
+
+/* Delete PIN accessibility label. %1$@ is the Cashier role. */
+"pos.security.deleteRolePIN" = "حذف رقم التعريف الشخصي %1$@";
+
+/* Title of the Security card with device-level protections. */
+"pos.security.deviceSecurity" = "أمان الجهاز";
+
+/* Explains the action requiring Admin approval before PIN protection is turned off. */
+"pos.security.disableProtectionReason" = "يؤدي إيقاف تشغيل حماية رقم التعريف الشخصي (PIN) إلى إزالة كلا الرقمين. لن يطلب جهاز نقطة البيع (POS) إدخال رقم PIN بعد الآن.";
+
+/* Error shown when Admin and Cashier PINs match. */
+"pos.security.distinctPINs" = "يجب أن تكون أرقام PIN الخاصة بالمشرف وأمين الصندوق مختلفة.";
+
+/* Label of the switch that turns off PIN protection. */
+"pos.security.enableProtection" = "تمكين حماية PIN";
+
+/* Explains the PIN protection switch. */
+"pos.security.enableProtection.detail" = "يلزم وجود PIN لفتح نقطة البيع والوصول إلى الإعدادات المحمية.";
+
+/* Name of the iOS Guided Access feature. */
+"pos.security.guidedAccess" = "الوصول الموجه";
+
+/* Badge shown while a Guided Access session is running. */
+"pos.security.guidedAccess.active" = "نشط";
+
+/* Explains what Guided Access does. */
+"pos.security.guidedAccess.detail" = "امنع المستخدمين من مغادرة نقطة البيع أو التبديل إلى تطبيقات أخرى.";
+
+/* Inactivity lock option. %1$d is a number of minutes greater than one. */
+"pos.security.inactivity.minutes" = "⁦%1$d⁩ من الدقائق";
+
+/* Inactivity lock option that never locks POS after inactivity. */
+"pos.security.inactivity.never" = "أبدًا";
+
+/* Inactivity lock option of one minute. */
+"pos.security.inactivity.oneMinute" = "دقيقة واحدة";
+
+/* Link to more information about POS roles. */
+"pos.security.learnMoreAboutRoles" = "تعرّف على المزيد حول أدوار المستخدمين";
+
+/* Label of the menu that selects how long POS can be inactive before it locks. */
+"pos.security.lockAfterInactivity" = "قفل نقطة البيع (POS) بعد";
+
+/* Switch that locks POS when a new order starts after a completed sale. */
+"pos.security.lockAfterSale" = "قفل نقطة البيع (POS) بعد كل عملية بيع";
+
+/* Switch that locks POS when the app goes to the background. */
+"pos.security.lockInBackground" = "قفل نقطة البيع (POS) عند انتقال التطبيق إلى الخلفية";
+
+/* Title of the Security card with automatic lock settings. */
+"pos.security.lockSettings" = "إعدادات القفل";
+
+/* Switch that locks POS whenever it opens. */
+"pos.security.lockWhenPOSOpens" = "طلب مفتاح PIN لتشغيل نقطة البيع (POS)";
+
+/* PIN confirmation mismatch. */
+"pos.security.pinMismatchRetry" = "رقما PIN غير متطابقين. حاول مرة أخرى.";
+
+/* Title of the Security card with the PIN protection switch and PINs. */
+"pos.security.pinProtection" = "حماية PIN";
+
+/* Security settings subtitle. */
+"pos.security.pinsAndLockSubtitle" = "إدارة أرقام التعريف الشخصية (PIN) وإعدادات القفل";
+
+/* Button to retry loading PIN settings. */
+"pos.security.retry" = "حاول مرة أخرى";
+
+/* PIN label. %1$@ is the Admin or Cashier role. */
+"pos.security.rolePIN" = "رقم التعريف الشخصي (PIN) %1$@";
+
+/* Accessibility label of the menu with PIN actions. %1$@ is the Cashier role. */
+"pos.security.rolePINActions" = "إجراءات رقم التعريف الشخصي (PIN) %1$@";
+
+/* Set PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.setRolePIN" = "تعيين رقم PIN الخاص بـ%1$@";
+
+/* Accessibility label of the button that sets up Guided Access. */
+"pos.security.setUpGuidedAccess" = "إعداد الوصول الموجه";
+
+/* Label of the Guided Access setup button in POS Security. */
+"pos.security.setUpGuidedAccess.button" = "إعداد";
+
+/* Button to create a PIN. */
+"pos.security.setUpPIN" = "إعداد";
+
+/* POS Security settings title. */
+"pos.security.title" = "الأمان";
+
+/* Error shown when PIN settings cannot be read or saved. */
+"pos.security.updatePINsError" = "تعذر تحديث أرقام التعريف الشخصية (PIN). حاول مرة أخرى.";
+
 /* Action text in the simple products information modal in POS */
 "pos.simpleProductsModal.action" = "إنشاء طلب في إدارة المتجر";
 
@@ -14029,9 +14546,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Display name for the cashier POS staff role. */
 "pos.staffPreset.cashier" = "أمين الصندوق";
-
-/* Display name for the manager POS staff role. */
-"pos.staffPreset.manager" = "مدير";
 
 /* Title for the Point of Sale tab. */
 "pos.tab.title" = "POS";
@@ -14201,6 +14715,9 @@ which should be translated separately and considered part of this sentence. */
 /* Text shown when catalog size cannot be determined. */
 "posSettingsLocalCatalogViewModel.catalogSizeUnavailable" = "حجم الكتالوج غير متوفر";
 
+/* Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data. */
+"posSettingsLocalCatalogViewModel.cellularSync.approvalReason" = "يتطلب تغيير استخدام البيانات الخلوية الحصول على موافقة";
+
 /* Text shown when no update has been performed yet. */
 "posSettingsLocalCatalogViewModel.neverSynced" = "لا يتم التحديث";
 
@@ -14215,42 +14732,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Navigation title for the payments settings in Point of Sale settings. */
 "posSettingsPaymentsDetailView.title" = "المدفوعات";
-
-/* Footer text explaining how POS locking works, including auto-lock timeout. */
-"posStaffSettingsView.autoLockFooter" = "يُقفَل نظام نقطة البيع (POS) عند الضغط على \"قفل نقطة البيع\" من القائمة، أو تلقائيًا بعد مرور 5 دقائق من عدم الاستخدام.";
-
-/* Button to open the WordPress admin staff management page in a web view. */
-"posStaffSettingsView.manageStaffWebButton" = "إدارة فريق العمل على الويب";
-
-/* Navigation title for the web view showing WordPress admin staff management. */
-"posStaffSettingsView.manageStaffWebTitle" = "إدارة فريق العمل";
-
-/* Status label shown next to a staff member who does not have a PIN configured. */
-"posStaffSettingsView.noPINLabel" = "رمز PIN غير موجود";
-
-/* Status label shown next to a staff member who has a PIN configured. */
-"posStaffSettingsView.pinSetLabel" = "تم تعيين رمز PIN";
-
-/* Display name for the administrator role in the POS staff list. */
-"posStaffSettingsView.role.admin" = "المشرف";
-
-/* Display name for the POS cashier role in the POS staff list. */
-"posStaffSettingsView.role.posCashier" = "أمين الصندوق لنقطة البيع (POS)";
-
-/* Display name for the POS manager role in the POS staff list. */
-"posStaffSettingsView.role.posManager" = "مدير نقطة البيع (POS)";
-
-/* Badge label shown next to the currently signed-in staff member in the POS staff list. */
-"posStaffSettingsView.signedInBadge" = "تم تسجيل الدخول";
-
-/* Error message shown when the staff list fails to load from the server. */
-"posStaffSettingsView.staffLoadError" = "يتعذر تحميل بيانات فريق العمل. تحقق من الاتصال بالشبكة، ثم أعِد المحاولة.";
-
-/* Button to retry loading the staff list after a failure. */
-"posStaffSettingsView.staffLoadRetry" = "إعادة المحاولة";
-
-/* Navigation title for the staff settings detail view in POS settings. */
-"posStaffSettingsView.staffTitle" = "فريق العمل";
 
 /* Error message when REST API discovery fails in the pre-login connectivity tool */
 "preLoginConnectivityTool.error.apiDiscoveryFailed" = "تعذّر العثور على نقطة نهاية واجهة برمجة تطبيقات REST.";
@@ -14744,6 +15225,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Products tab — plural form of Product */
 "productsTab.tabTitle" = "المنتجات";
 
+/* Title of the error notice shown on the products list when the product for a scanned barcode cannot be loaded. */
+"productsViewController.scanProducts.errorNoticeTitle" = "يتعذر تحميل المنتج.";
+
 /* Button to submit selected products to the order, when some product has been selected. */
 "productselectorview.doneButtonTitle.addProductsText" = "إضافة المنتجات";
 
@@ -15064,6 +15548,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Label above the payment date on a printed receipt. */
 "receipt.datePaid" = "تاريخ الدفع";
+
+/* Line description on the receipt for a fee or custom amount whose name is missing or blank. Only shown when non-zero. */
+"receipt.defaultFeeLineDescription" = "مبلغ مخصص";
 
 /* A purchased line item on a printed receipt. %1$@ is the item title, %2$@ is the quantity. */
 "receipt.itemTitleAndQuantity" = "%1$@ x‏%2$@";
@@ -15390,7 +15877,8 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the warning shown when the app cannot reach the merchant's store. */
 "storeConnectionError.title" = "يتعذَّر الوصول إلى متجرك";
 
-/* Default accessibility label for dismissing a store notice banner. */
+/* Accessibility label for dismissing a view.
+   Default accessibility label for dismissing a store notice banner. */
 "storeNoticeBanner.dismiss.accessibilityLabel" = "إغلاق";
 
 /* Button when tapped will show a screen with all the store setup tasks.%1$d represents the total number of tasks. */
@@ -15458,6 +15946,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Store Picker's Section Title: Displayed whenever there are multiple Stores. The content inside the bracket indicates the number of stores hidden from the store picker. The placeholder is a number. Reads as: 'Pick Store to Connect (3 hidden)' */
 "storePickerViewModel.pickStoreWithHiddenStoreCount" = "اختيار متجر للاتصال به (⁦%1$d⁩ مخفي)";
+
+/* Accessibility label for the star rating on a review in the Dashboard card */
+"storeReviewDashboardRow.rating" = "⁦%1$d⁩ من أصل 5 نجوم";
 
 /* VoiceOver label of the control that empties the text of a search field. */
 "storeSearchField.clear" = "مسح";
@@ -15667,6 +16158,9 @@ which should be translated separately and considered part of this sentence. */
 /* VoiceOver label for a user chat message that failed to send. %1$@ is the message text. */
 "supportChatMessageRow.failedAccessibilityLabel" = "لم يتم الإرسال. %1$@";
 
+/* Line fixed at the top of the AI support chat that tells the merchant the replies come from an AI acting for Woo Support */
+"supportChatView.aiDisclosure" = "أنت تتواصل عبر الدردشة مع الذكاء الاصطناعي التابع لفريق دعم Woo.";
+
 /* Message shown when all diagnostic checks pass */
 "supportChatView.allChecksPassed" = "اكتملت جميع عمليات الفحص دون اكتشاف أي مشاكل.";
 
@@ -15730,6 +16224,12 @@ which should be translated separately and considered part of this sentence. */
 /* Initial greeting message from the AI support bot */
 "supportChatViewModel.greetingMessage" = "مرحبًا! أنا روبوت دعم Woo Mobile الخاص بك. هل هناك أي شيء يمكنني مساعدتك به اليوم؟";
 
+/* Shown in support chat under the headline when the Payments troubleshooting checks find no problem */
+"supportChatViewModel.paymentChecksPassed" = "إذا فشلت عملية المدفوعات، فتواصل عبر الدردشة وأرسل رقم الطلب.";
+
+/* Headline shown in support chat when the Payments troubleshooting checks find no problem */
+"supportChatViewModel.paymentChecksPassedHeadline" = "اجتازت عملية إعداد المدفوعات جميع عمليات التحقق بنجاح";
+
 /* Message prompting user to describe their issue after diagnostics */
 "supportChatViewModel.postDiagnosticsGreeting" = "يُرجى وصف مشكلتك بمزيد من التفاصيل حتى أتمكن من مساعدتك.";
 
@@ -15745,11 +16245,20 @@ which should be translated separately and considered part of this sentence. */
 /* Action button to enable order notifications */
 "supportDiagnosticsService.action.enableOrderNotifications" = "تمكين تنبيهات الطلبات";
 
+/* Action button that opens the WooPayments or Stripe settings page in the store admin */
+"supportDiagnosticsService.action.openPaymentSettings" = "فتح إعدادات المدفوعات";
+
+/* Action button that opens the Plugins page in the store admin */
+"supportDiagnosticsService.action.openPlugins" = "فتح الإضافات";
+
 /* Action button to open the store push notification preferences screen */
 "supportDiagnosticsService.action.openPushNotificationPreferences" = "تفضيلات التنبيهات";
 
 /* Action button to open device notification settings */
 "supportDiagnosticsService.action.openSettings" = "فتح الإعدادات";
+
+/* Action button that opens WooCommerce General settings in the store admin */
+"supportDiagnosticsService.action.openStoreSettings" = "فتح إعدادات المتجر";
 
 /* Action button to register the device for push notifications */
 "supportDiagnosticsService.action.registerDevice" = "تسجيل الجهاز";
@@ -15819,6 +16328,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the notification settings diagnostic test */
 "supportDiagnosticsService.test.notifications" = "جارٍ التحقق من إعدادات التنبيهات";
+
+/* Progress step in support chat while the app checks the store's payment setup for card readers and Tap to Pay */
+"supportDiagnosticsService.test.paymentConfiguration" = "التحقق من إعداد المدفوعات في متجرك";
 
 /* Title for the site connection diagnostic test */
 "supportDiagnosticsService.test.site" = "جارٍ الاتصال بموقعك";
@@ -15925,6 +16437,9 @@ which should be translated separately and considered part of this sentence. */
 /* Support issue type for other problems not listed */
 "supportIssueType.other" = "أخرى";
 
+/* Support issue type for problems with taking payments in person: card readers, Tap to Pay and the payment provider. Matches the Payments menu. */
+"supportIssueType.payments" = "المدفوعات";
+
 /* Support issue type for problems receiving push notifications */
 "supportIssueType.receivingNotifications" = "جارٍ تلقي تنبيهات فورية";
 
@@ -15945,6 +16460,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* A description of the contactless limit, shown on the About Tap to Pay screen. This string is for the UK specifically. %1$@ will be replaced with the limit amount in £ formatted correctly for the locale. */
 "tapToPay.aboutTapToPay.contactlessLimit.gb" = "في المملكة المتحدة، يمكن قبول المدفوعات بالبطاقات من خلال ميزة Tap to Pay لإجراء معاملات تصل إلى %1$@. بالنسبة إلى المدفوعات الأعلى من %1$@، تسمح بعض البطاقات للعملاء بإدخال رمز PIN الخاص بهم مباشرة على الهاتف، بينما تتطلب البطاقات الأخرى قارئ البطاقات لإكمال الدفع.";
+
+/* A description of the contactless limit, shown on the About Tap to Pay screen for countries other than the UK. %1$@ will be replaced with the limit amount in the store currency, formatted correctly for the locale. */
+"tapToPay.aboutTapToPay.contactlessLimit.pin" = "بالنسبة لعمليات الدفع بالبطاقة التي تزيد قيمتها عن %1$@، قد يتعين على العملاء إدخال رقم التعريف الشخصي (PIN) على جهاز iPhone. إذا تعذر إتمام عملية الدفع باستخدام رقم التعريف الشخصي (PIN)، فاطلب بطاقة أخرى أو استخدم طريقة دفع أخرى.";
 
 /* A suggestion to buy a hardware card reader to handle transactions above the contactless limit, shown on the About Tap to Pay screen */
 "tapToPay.aboutTapToPay.overLimitSuggestion" = "لقبول كل المدفوعات الأعلى من هذا الحد، فكِّر في شراء قارئ البطاقات.";
@@ -16010,7 +16528,7 @@ which should be translated separately and considered part of this sentence. */
 "tapToPay.education.step.contactlessCard.title" = "كيفية قبول بطاقة غير تلامسية باستخدام ميزة Tap to Pay على iPhone.";
 
 /* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
-"tapToPay.education.step.fallbackMethod.description" = "لا تتمكن بعض البطاقات من إكمال المعاملات من دون تلامس باستخدام رمز PIN، الذي قد يؤدي إلى فشل الدفع.\n\nاطلب من العميل إذا كانت لديك بطاقة غير تلامسية أخرى أو محفظة رقمية وحدد \"تجربة التحصيل مجددًا\" لمواصلة المعاملة باستخدام ميزة Tap to Pay على iPhone.\n\nوإلا، فحدد \"تجربة طريقة دفع أخرى\" واختر بديلاً مدعومًا، مثل: Cash أو Share Payment Link أو Cash Reader أو Scan to Pay.";
+"tapToPay.education.step.fallbackMethod.descriptionWithCardReader" = "قد لا تتمكن بعض البطاقات من إتمام معاملات الدفع اللاتلامسي باستخدام رقم PIN، مما قد يؤدي إلى فشل عملية الدفع.\n\nاسأل العميل عمّا إذا كان لديه بطاقة أخرى تدعم الدفع اللاتلامسي أو محفظة رقمية وحدد \"تجربة التحصيل مجددًا\" لمواصلة المعاملة باستخدام ميزة Tap to Pay على iPhone.\n\nوإلا، فحدد \"تجربة طريقة دفع أخرى\" واختر بديلاً مدعومًا، مثل: Cash أو Share Payment Link أو Card Reader أو Scan to Pay.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "كيفية قبول طريقة الدفع البديلة.";
@@ -16293,9 +16811,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button title to dismiss the authenticated web view */
 "wcAuthenticatedWebView.done.button.title" = "تم";
-
-/* Verb. Dismiss the web view screen. */
-"webKit.button.dismiss" = "تجاهُل";
 
 /* Display label for a product's subscription period when it is a single week. */
 "week" = "أسبوع";
@@ -16758,6 +17273,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button to retry loading data on the shipping label creation screen */
 "wooShipping.createLabels.retryCTA" = "إعادة المحاولة";
+
+/* Accessibility label for the button that dismisses a carrier service incident banner. %1$@ is the incident message, e.g. 'UPS: Label creation delays'. */
+"wooShipping.createLabels.serviceStatus.dismissNotice" = "تجاهل الإشعار: %1$@";
 
 /* Accessibility description of the severity of a carrier service incident banner on the shipping label creation screen */
 "wooShipping.createLabels.serviceStatus.severity.error" = "خطأ";

@@ -200,17 +200,29 @@ struct StoreDashboardDateRangeHeader: View {
 
     var body: some View {
         HStack(spacing: StoreSpacing.s3) {
-            Text(timeRange.isCustomTimeRange ? customTitle : timeRange.tabTitle)
-                .storeTextStyle(.bodyMedium)
-                .foregroundStyle(.storeOnSurface)
-                .accessibilityIdentifier("\(accessibilityPrefix)-\(timeRange.menuAccessibilityIdentifier)")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: StoreSpacing.s3) {
+                    rangeTitle
+                    dateRangeValue
+                        .padding(StorePadding.p3)
+                }
+                VStack(alignment: .leading, spacing: StoreSpacing.s0) {
+                    rangeTitle
+                    dateRangeValue
+                        .padding(.vertical, StorePadding.p3)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            dateRangeValue
-                .padding(StorePadding.p3)
-
-            Spacer(minLength: StoreSpacing.s0)
             dateRangeMenu
         }
+    }
+
+    private var rangeTitle: some View {
+        Text(timeRange.isCustomTimeRange ? customTitle : timeRange.tabTitle)
+            .storeTextStyle(.bodyMedium)
+            .foregroundStyle(.storeOnSurface)
+            .accessibilityIdentifier("\(accessibilityPrefix)-\(timeRange.menuAccessibilityIdentifier)")
     }
 
     @ViewBuilder private var dateRangeValue: some View {

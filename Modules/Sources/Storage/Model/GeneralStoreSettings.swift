@@ -72,6 +72,9 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     /// The raw value string of `MostActiveCouponsTimeRange` that indicates the last selected time range tab in Most active coupons card.
     public var lastSelectedMostActiveCouponsTimeRange: String
 
+    /// Raw `StatsTimeRangeV4` shared by the redesigned analytics cards. Empty until first loaded.
+    public var lastSelectedAnalyticsTimeRange: String
+
     /// The raw value of stock type indicating the last selected type in the Stock dashboard card.
     public var lastSelectedStockType: String?
 
@@ -134,6 +137,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
                 lastSelectedDashboardRevenueStatsType: String = "",
                 lastSelectedTopPerformersTimeRange: String = "",
                 lastSelectedMostActiveCouponsTimeRange: String = "",
+                lastSelectedAnalyticsTimeRange: String = "",
                 lastSelectedStockType: String? = nil,
                 lastSelectedOrderStatus: String? = nil,
                 favoriteProductIDs: [Int64] = [],
@@ -162,6 +166,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
         self.lastSelectedDashboardRevenueStatsType = lastSelectedDashboardRevenueStatsType
         self.lastSelectedTopPerformersTimeRange = lastSelectedTopPerformersTimeRange
         self.lastSelectedMostActiveCouponsTimeRange = lastSelectedMostActiveCouponsTimeRange
+        self.lastSelectedAnalyticsTimeRange = lastSelectedAnalyticsTimeRange
         self.lastSelectedStockType = lastSelectedStockType
         self.lastSelectedOrderStatus = lastSelectedOrderStatus
         self.favoriteProductIDs = favoriteProductIDs
@@ -192,6 +197,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
                              lastSelectedPerformanceTimeRange: lastSelectedPerformanceTimeRange,
                              lastSelectedDashboardRevenueStatsType: lastSelectedDashboardRevenueStatsType,
                              lastSelectedTopPerformersTimeRange: lastSelectedTopPerformersTimeRange,
+                             lastSelectedAnalyticsTimeRange: lastSelectedAnalyticsTimeRange,
                              lastSelectedStockType: lastSelectedStockType,
                              lastSelectedOrderStatus: lastSelectedOrderStatus,
                              favoriteProductIDs: favoriteProductIDs,
@@ -231,6 +237,7 @@ extension GeneralStoreSettings {
         self.lastSelectedDashboardRevenueStatsType = try container.decodeIfPresent(String.self, forKey: .lastSelectedDashboardRevenueStatsType) ?? ""
         self.lastSelectedTopPerformersTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedTopPerformersTimeRange) ?? ""
         self.lastSelectedMostActiveCouponsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedMostActiveCouponsTimeRange) ?? ""
+        self.lastSelectedAnalyticsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedAnalyticsTimeRange) ?? ""
         self.lastSelectedStockType = try container.decodeIfPresent(String.self, forKey: .lastSelectedStockType)
         self.lastSelectedOrderStatus = try container.decodeIfPresent(String.self, forKey: .lastSelectedOrderStatus)
         self.favoriteProductIDs = try container.decodeIfPresent([Int64].self,

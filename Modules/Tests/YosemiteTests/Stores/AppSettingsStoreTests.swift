@@ -1458,6 +1458,52 @@ extension AppSettingsStoreTests {
         XCTAssertNil(loadedTimeRange)
     }
 
+    // MARK: - Shared time range for the redesigned analytics cards
+
+    func test_loadLastSelectedAnalyticsTimeRange_when_never_saved_then_seeds_from_Performance_range_once() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
+            GeneralStoreSettings(lastSelectedPerformanceTimeRange: StatsTimeRangeV4.thisYear.rawValue)
+
+        // When
+        let firstLoad = loadAnalyticsTimeRange()
+        subject?.onAction(AppSettingsAction.setLastSelectedPerformanceTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
+        let secondLoad = loadAnalyticsTimeRange()
+
+        // Then
+        assertEqual(.thisYear, firstLoad)
+        // Later Performance picks must not move the shared range, or the two would stay linked.
+        assertEqual(.thisYear, secondLoad)
+    }
+
+    func test_loadLastSelectedAnalyticsTimeRange_when_nothing_saved_then_returns_today() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings()
+
+        // When
+        let loadedTimeRange = loadAnalyticsTimeRange()
+
+        // Then
+        assertEqual(.today, loadedTimeRange)
+    }
+
+    func test_setLastSelectedAnalyticsTimeRange_then_leaves_current_cards_ranges_untouched() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
+            GeneralStoreSettings(lastSelectedPerformanceTimeRange: StatsTimeRangeV4.thisMonth.rawValue,
+                                 lastSelectedTopPerformersTimeRange: StatsTimeRangeV4.thisYear.rawValue)
+
+        // When
+        subject?.onAction(AppSettingsAction.setLastSelectedAnalyticsTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
+
+        // Then
+        let settings = mockSiteSpecificAppSettingsStoreMethods.storeSettings
+        assertEqual(StatsTimeRangeV4.thisWeek, loadAnalyticsTimeRange())
+        // Turning the redesign flag off is only safe if the current cards keep their own ranges.
+        assertEqual(StatsTimeRangeV4.thisMonth.rawValue, settings.lastSelectedPerformanceTimeRange)
+        assertEqual(StatsTimeRangeV4.thisYear.rawValue, settings.lastSelectedTopPerformersTimeRange)
+    }
+
     // MARK: - Last selected stock type for Stock dashboard card
 
     func test_setLastSelectedStockType_works_correctly() throws {
@@ -1921,6 +1967,14 @@ extension AppSettingsStoreTests {
 // MARK: - Utils
 
 private extension AppSettingsStoreTests {
+    func loadAnalyticsTimeRange() -> StatsTimeRangeV4? {
+        var loadedTimeRange: StatsTimeRangeV4?
+        subject?.onAction(AppSettingsAction.loadLastSelectedAnalyticsTimeRange(siteID: TestConstants.siteID) { timeRange in
+            loadedTimeRange = timeRange
+        })
+        return loadedTimeRange
+    }
+
     var expectedGeneralAppSettingsFileURL: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         return documents!.appendingPathComponent("general-app-settings.plist")

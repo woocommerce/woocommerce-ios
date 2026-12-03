@@ -218,6 +218,24 @@ struct POSSecuritySettingsControllerTests {
         #expect(removals.first?.properties["pin_type"] as? String == "admin")
     }
 
+    @Test func test_removal_when_cashier_removal_repeats_then_tracks_one_removal() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, _) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        await controller.requestRemoval(for: .cashier)
+        await controller.requestRemoval(for: .cashier)
+
+        // Then
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "cashier")
+    }
+
     @Test func test_removal_when_valid_approval_is_retried_after_failed_write_then_tracks_one_grant() async throws {
         // Given
         let analytics = MockPOSAnalytics()

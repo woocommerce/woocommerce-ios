@@ -242,7 +242,6 @@ final class POSSecuritySettingsController {
     private func save(_ pin: String?, for role: POSLocalRole,
                       editorID: UUID? = nil, scope: POSPINSessionTokens.Token? = nil) async -> Bool {
         guard isVisible, !isSaving, let roles, !Task.isCancelled else { return false }
-        if pin == nil, !roles.contains(role) { return false }
         let change = session.beginPINChange()
         isSaving = true
         defer {
@@ -261,7 +260,9 @@ final class POSSecuritySettingsController {
                 self.editorID = nil
             } else {
                 try await Task.detached { try store.removePIN(for: role) }.value
-                session.rolesAnalytics.track(.pointOfSalePINRemoved, parameters: ["pin_type": role.rawValue])
+                if roles.contains(role) {
+                    session.rolesAnalytics.track(.pointOfSalePINRemoved, parameters: ["pin_type": role.rawValue])
+                }
             }
             load()
             return error == nil

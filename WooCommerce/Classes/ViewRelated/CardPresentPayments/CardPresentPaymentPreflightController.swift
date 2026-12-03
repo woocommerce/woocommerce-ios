@@ -232,12 +232,13 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
             guard self.isCurrentConnectionAttempt(connectionAttemptID) else { return }
             switch self.discoveryMethod {
             case .bluetoothScan:
-                Task { [weak self] in
+                Task { @MainActor [weak self] in
                     do {
                         try await self?.automaticallyDisconnectFromReader()
                     } catch {
                         DDLogError("⛔️ Failed to disconnect from card reader: \(error)")
-                        return
+                        guard let self, self.isCurrentConnectionAttempt(connectionAttemptID) else { return }
+                        return self.handlePreflightFailure(error: error)
                     }
                     await self?.startReaderConnection(using: paymentGatewayAccount, connectionAttemptID: connectionAttemptID)
                 }

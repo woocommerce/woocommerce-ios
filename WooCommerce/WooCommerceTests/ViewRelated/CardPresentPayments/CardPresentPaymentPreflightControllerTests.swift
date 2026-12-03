@@ -137,10 +137,66 @@ final class CardPresentPaymentPreflightControllerTests: XCTestCase {
         await fulfillment(of: [didEmitFailure], timeout: 1.0)
         cancellable.cancel()
     }
+
+    func test_start_bluetooth_when_adopted_reconnection_finishes_and_disconnect_fails_then_emits_failed_result() async {
+        // Given a Tap to Pay reconnection in progress, and a disconnect that fails
+        stores.failDisconnect = true
+        let connectionControllerFactory = AlertingTapToPayConnectionControllerFactory()
+        let didStartReconnection = expectation(description: "reconnection started")
+        connectionControllerFactory.onSearchAndConnectCalled = {
+            didStartReconnection.fulfill()
+        }
+        let onboardingCache = CardPresentPaymentOnboardingStateCache()
+        onboardingCache.update(.completed(plugin: .wcPayPreferred))
+        let reconnectionController = TapToPayReconnectionController<TapToPayReaderConnectionAlertsProvider, MockCardPresentPaymentAlertsPresenter>(
+            stores: stores,
+            connectionControllerFactory: connectionControllerFactory,
+            onboardingCache: onboardingCache
+        )
+        reconnectionController.reconnectIfNeeded(supportDeterminer: makeTapToPaySupportDeterminer())
+        await fulfillment(of: [didStartReconnection], timeout: 1.0)
+
+        let sut = makeSUT(tapToPayReconnectionController: reconnectionController)
+        let didAdoptReconnection = expectation(description: "reconnection alerts shown")
+        alertsPresenter.onPresentCalled = { _ in
+            didAdoptReconnection.fulfill()
+        }
+        let didEmitFailure = expectation(description: "failed result emitted")
+        let cancellable = sut.readerConnection
+            .compactMap { $0 }
+            .sink { result in
+                if case .failed = result {
+                    didEmitFailure.fulfill()
+                }
+            }
+
+        // When
+        await sut.start(discoveryMethod: .bluetoothScan)
+        onboardingPresenter.completeOnboarding()
+        await fulfillment(of: [didAdoptReconnection], timeout: 1.0)
+        connectionControllerFactory.connectionController?.complete(with: .success(.connected(MockCardReader.bbposChipper2XBT())))
+
+        // Then
+        await fulfillment(of: [didEmitFailure], timeout: 1.0)
+        cancellable.cancel()
+    }
 }
 
 private extension CardPresentPaymentPreflightControllerTests {
-    func makeSUT(bluetoothAlertsMode: MockCardReaderSettingsAlertsMode = .connectFoundReader) -> CardPresentPaymentPreflightController<
+    func makeTapToPaySupportDeterminer() -> MockCardReaderSupportDeterminer {
+        let supportDeterminer = MockCardReaderSupportDeterminer()
+        supportDeterminer.shouldReturnLocationIsAuthorized = true
+        supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
+        supportDeterminer.shouldReturnDeviceSupportsTapToPayReader = true
+        supportDeterminer.shouldReturnHasPreviousTapToPayUsage = true
+        return supportDeterminer
+    }
+
+    func makeSUT(bluetoothAlertsMode: MockCardReaderSettingsAlertsMode = .connectFoundReader,
+                 tapToPayReconnectionController: TapToPayReconnectionController<
+                    TapToPayReaderConnectionAlertsProvider,
+                    MockCardPresentPaymentAlertsPresenter
+                 >? = nil) -> CardPresentPaymentPreflightController<
         TapToPayReaderConnectionAlertsProvider,
         MockCardReaderSettingsAlerts,
         MockCardPresentPaymentAlertsPresenter
@@ -185,7 +241,7 @@ private extension CardPresentPaymentPreflightControllerTests {
             tapToPayAlertProvider: TapToPayReaderConnectionAlertsProvider(),
             externalReaderConnectionController: bluetoothConnectionController,
             tapToPayConnectionController: tapToPayConnectionController,
-            tapToPayReconnectionController: TapToPayReconnectionController(
+            tapToPayReconnectionController: tapToPayReconnectionController ?? TapToPayReconnectionController(
                 stores: stores,
                 connectionControllerFactory: TapToPayCardReaderConnectionControllerFactory(
                     alertProvider: TapToPayReaderConnectionAlertsProvider()
@@ -219,6 +275,50 @@ private final class DelayedCardPresentPaymentsOnboardingPresenter: CardPresentPa
     func completeOnboarding() {
         completion?()
         completion = nil
+    }
+}
+
+/// Presents a scanning alert while connecting, like the real Tap to Pay controller, so a test can tell when
+/// the preflight controller adopts the reconnection and starts showing its alerts.
+@MainActor
+private final class AlertingTapToPayConnectionControllerFactory: TapToPayCardReaderConnectionControllerBuilding {
+    typealias AlertProvider = TapToPayReaderConnectionAlertsProvider
+    typealias AlertPresenter = SilenceablePassthroughCardPresentPaymentAlertsPresenter<MockCardPresentPaymentAlertsPresenter>
+
+    var onSearchAndConnectCalled: (() -> Void)?
+    private(set) var connectionController: AlertingTapToPayConnectionController?
+
+    func createConnectionController(forSiteID siteID: Int64,
+                                    alertPresenter: AlertPresenter,
+                                    configuration: CardPresentPaymentsConfiguration,
+                                    analyticsTracker: CardReaderConnectionAnalyticsTracker,
+                                    allowTermsOfServiceAcceptance: Bool) -> TapToPayCardReaderConnectionControlling {
+        let connectionController = AlertingTapToPayConnectionController(alertPresenter: alertPresenter,
+                                                                        onSearchAndConnectCalled: onSearchAndConnectCalled)
+        self.connectionController = connectionController
+        return connectionController
+    }
+}
+
+@MainActor
+private final class AlertingTapToPayConnectionController: TapToPayCardReaderConnectionControlling {
+    private let alertPresenter: AlertingTapToPayConnectionControllerFactory.AlertPresenter
+    private let onSearchAndConnectCalled: (() -> Void)?
+    private var completion: ((Result<CardReaderConnectionResult, Error>) -> Void)?
+
+    init(alertPresenter: AlertingTapToPayConnectionControllerFactory.AlertPresenter, onSearchAndConnectCalled: (() -> Void)?) {
+        self.alertPresenter = alertPresenter
+        self.onSearchAndConnectCalled = onSearchAndConnectCalled
+    }
+
+    func searchAndConnect(onCompletion: @escaping (Result<CardReaderConnectionResult, Error>) -> Void) {
+        completion = onCompletion
+        alertPresenter.present(viewModel: TapToPayReaderConnectionAlertsProvider().scanningForReader(cancel: {}))
+        onSearchAndConnectCalled?()
+    }
+
+    func complete(with result: Result<CardReaderConnectionResult, Error>) {
+        completion?(result)
     }
 }
 

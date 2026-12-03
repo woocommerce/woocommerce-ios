@@ -7,6 +7,7 @@ public struct POSLaunchView<Content: View>: View {
 
     private let siteID: Int64
     private let featureFlags: POSFeatureFlagProviding
+    private let pinRecovery: POSPINRecoveryProviding
     private let isReopening: Bool
     private let registerSession: (POSExternalViewContext, @escaping () -> Void) -> Bool
     private let onExit: () -> Void
@@ -14,12 +15,14 @@ public struct POSLaunchView<Content: View>: View {
 
     public init(siteID: Int64,
                 featureFlags: POSFeatureFlagProviding,
+                pinRecovery: POSPINRecoveryProviding,
                 isReopening: Bool,
                 registerSession: @escaping (POSExternalViewContext, @escaping () -> Void) -> Bool,
                 onExit: @escaping () -> Void,
                 @ViewBuilder content: @escaping () -> Content) {
         self.siteID = siteID
         self.featureFlags = featureFlags
+        self.pinRecovery = pinRecovery
         self.isReopening = isReopening
         self.registerSession = registerSession
         self.onExit = onExit
@@ -35,6 +38,7 @@ public struct POSLaunchView<Content: View>: View {
                 .environment(\.posHeaderTopPadding, geometry.safeAreaInsets.top > POSLaunchLayout.maximumTopClearance ? 0 : nil)
                 .environment(\.horizontalSizeClass, isCompactLayout ? .compact : .regular)
                 .environment(\.posLayoutScale, isCompactLayout ? .compact : .regular)
+                .environment(\.posPINRecovery, pinRecovery)
         }
     }
 

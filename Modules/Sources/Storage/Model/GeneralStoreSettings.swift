@@ -182,33 +182,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     }
 
     public func erasingSelectedTaxRateID() -> GeneralStoreSettings {
-        GeneralStoreSettings(storeID: storeID,
-                             isTelemetryAvailable: isTelemetryAvailable,
-                             telemetryLastReportedTime: telemetryLastReportedTime,
-                             areSimplePaymentTaxesEnabled: areSimplePaymentTaxesEnabled,
-                             preferredInPersonPaymentGateway: preferredInPersonPaymentGateway,
-                             skippedCashOnDeliveryOnboardingStep: skippedCashOnDeliveryOnboardingStep,
-                             lastSelectedStatsTimeRange: lastSelectedStatsTimeRange,
-                             customStatsTimeRange: customStatsTimeRange,
-                             firstInPersonPaymentsTransactionsByReaderType: firstInPersonPaymentsTransactionsByReaderType,
-                             selectedTaxRateID: nil,
-                             analyticsHubCards: analyticsHubCards,
-                             dashboardCards: dashboardCards,
-                             lastSelectedPerformanceTimeRange: lastSelectedPerformanceTimeRange,
-                             lastSelectedDashboardRevenueStatsType: lastSelectedDashboardRevenueStatsType,
-                             lastSelectedTopPerformersTimeRange: lastSelectedTopPerformersTimeRange,
-                             lastSelectedAnalyticsTimeRange: lastSelectedAnalyticsTimeRange,
-                             lastSelectedStockType: lastSelectedStockType,
-                             lastSelectedOrderStatus: lastSelectedOrderStatus,
-                             favoriteProductIDs: favoriteProductIDs,
-                             searchTermsByKey: searchTermsByKey,
-                             isPOSTabVisible: isPOSTabVisible,
-                             lastKnownPOSEligibility: lastKnownPOSEligibility,
-                             lastPOSOpenedDate: lastPOSOpenedDate,
-                             firstPOSCatalogSyncDate: firstPOSCatalogSyncDate,
-                             posCatalogFileBlockedByHostAt: posCatalogFileBlockedByHostAt,
-                             requiresHTTPSConfigurationUpdate: requiresHTTPSConfigurationUpdate,
-                             lastHTTPSConfigurationWarningDismissedDate: lastHTTPSConfigurationWarningDismissedDate)
+        copy(selectedTaxRateID: .some(nil))
     }
 }
 

@@ -1083,6 +1083,23 @@ extension AppSettingsStoreTests {
         XCTAssertNil(settingsForSite.selectedTaxRateID)
     }
 
+    func test_setSelectedTaxRateID_when_nil_then_keeps_other_store_settings() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
+            GeneralStoreSettings(selectedTaxRateID: 34,
+                                 lastSelectedMostActiveCouponsTimeRange: StatsTimeRangeV4.thisYear.rawValue,
+                                 syncPOSCatalogOverCellular: false)
+
+        // When
+        subject?.onAction(AppSettingsAction.setSelectedTaxRateID(id: nil, siteID: TestConstants.siteID))
+
+        // Then
+        // Clearing the tax rate must not reset unrelated preferences the merchant picked.
+        let settingsForSite = mockSiteSpecificAppSettingsStoreMethods.storeSettings
+        XCTAssertEqual(StatsTimeRangeV4.thisYear.rawValue, settingsForSite.lastSelectedMostActiveCouponsTimeRange)
+        XCTAssertFalse(settingsForSite.syncPOSCatalogOverCellular)
+    }
+
     func test_loadSelectedTaxRateID_works_correctly() throws {
         // Given
         let storedTaxRateID: Int64 = 4321

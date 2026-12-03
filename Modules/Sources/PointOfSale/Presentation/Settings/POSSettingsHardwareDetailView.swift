@@ -794,19 +794,19 @@ private extension View {
 
 #Preview("Card readers") {
     POSSettingsCardReadersDetailView(settingsController: POSSettingsPreviewController(),
-                                     navigationPath: .constant(NavigationPath()),
+                                     navigationPath: .constant(NavigationPath([0])),
                                      isCancellingReconnection: .constant(false))
         .posHardwareDetailPreviewEnvironment()
 }
 
 #Preview("Barcode scanners") {
-    POSSettingsScannersDetailView(navigationPath: .constant(NavigationPath()))
+    POSSettingsScannersDetailView(navigationPath: .constant(NavigationPath([0])))
         .posHardwareDetailPreviewEnvironment()
 }
 
 #Preview("Receipt printers") {
     POSSettingsPrintersDetailView(controller: POSPrinterConnectionController(service: POSReceiptPrinterPreviewService(), analytics: EmptyPOSAnalytics()),
-                                  navigationPath: .constant(NavigationPath()))
+                                  navigationPath: .constant(NavigationPath([0])))
         .posHardwareDetailPreviewEnvironment()
 }
 #endif

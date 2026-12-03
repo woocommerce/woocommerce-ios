@@ -1,5 +1,4 @@
 import Testing
-import UIKit
 @testable import PointOfSale
 
 @MainActor
@@ -9,12 +8,12 @@ struct POSOnboardingGuideModelTests {
     private let analytics = MockPOSAnalytics()
 
     private func makeSUT(isFlagEnabled: Bool = true,
-                         deviceIdiom: UIUserInterfaceIdiom = .phone) -> POSOnboardingGuideModel {
+                         hasOpenedPOSBefore: Bool = false) -> POSOnboardingGuideModel {
         let featureFlags = MockFeatureFlagService()
         featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleOnboardingGuide] = isFlagEnabled
         return POSOnboardingGuideModel(siteID: siteID,
                                        featureFlags: featureFlags,
-                                       deviceIdiom: deviceIdiom,
+                                       hasOpenedPOSBefore: hasOpenedPOSBefore,
                                        preferences: preferences,
                                        analytics: analytics)
     }
@@ -42,15 +41,28 @@ struct POSOnboardingGuideModelTests {
         #expect(sut.visibility == .hidden)
     }
 
-    @Test func resolveVisibility_when_on_iPad_then_hides_guide_before_eligibility_is_known() {
+    @Test func resolveVisibility_when_POS_was_opened_before_then_hides_guide_before_eligibility_is_known() {
         // Given
-        let sut = makeSUT(deviceIdiom: .pad)
+        let sut = makeSUT(hasOpenedPOSBefore: true)
 
         // When
         sut.resolveVisibility(eligibilityState: nil)
 
         // Then
         #expect(sut.visibility == .hidden)
+        #expect(analytics.events.isEmpty)
+    }
+
+    @Test func resolveVisibility_when_POS_was_opened_before_and_store_is_eligible_then_guide_stays_hidden() {
+        // Given
+        let sut = makeSUT(hasOpenedPOSBefore: true)
+
+        // When
+        sut.resolveVisibility(eligibilityState: .eligible)
+
+        // Then
+        #expect(sut.visibility == .hidden)
+        #expect(sut.wasShown == false)
     }
 
     @Test func resolveVisibility_when_store_already_completed_guide_then_hides_guide() {

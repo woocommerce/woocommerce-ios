@@ -1,0 +1,50 @@
+import Foundation
+import Yosemite
+
+/// Loads and saves the store's analytics settings used by the dashboard stats cards.
+///
+@MainActor
+struct DashboardAnalyticsSettingsUseCase {
+    let siteID: Int64
+    let stores: StoresManager
+
+    func loadOrderDateType() async throws -> AnalyticsOrderDateType {
+        try await withCheckedThrowingContinuation { continuation in
+            stores.dispatch(SettingAction.retrieveAnalyticsOrderDateType(siteID: siteID) { result in
+                continuation.resume(with: result)
+            })
+        }
+    }
+
+    func updateOrderDateType(_ orderDateType: AnalyticsOrderDateType) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            stores.dispatch(SettingAction.updateAnalyticsOrderDateType(siteID: siteID, value: orderDateType) { result in
+                continuation.resume(with: result)
+            })
+        }
+        removePerformanceTimestamps()
+    }
+
+    /// The server counts stats by order date type, so a type change makes every range's cache stale.
+    func removePerformanceTimestamps() {
+        for range in DashboardTimestampStore.TimeRange.allCases {
+            DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
+        }
+    }
+
+    func loadUpdateMode() async throws -> AnalyticsImportUpdateMode {
+        try await withCheckedThrowingContinuation { continuation in
+            stores.dispatch(SettingAction.retrieveAnalyticsImportUpdateMode(siteID: siteID) { result in
+                continuation.resume(with: result)
+            })
+        }
+    }
+
+    func updateUpdateMode(_ mode: AnalyticsImportUpdateMode) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            stores.dispatch(SettingAction.updateAnalyticsImportUpdateMode(siteID: siteID, value: mode) { result in
+                continuation.resume(with: result)
+            })
+        }
+    }
+}

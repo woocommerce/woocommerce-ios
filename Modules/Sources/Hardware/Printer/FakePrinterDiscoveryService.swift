@@ -176,6 +176,10 @@ private actor FakePrinterState {
         printerStatuses = scenario.printerStatuses
     }
 
+    deinit {
+        statusCycleTask?.cancel()
+    }
+
     func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
         printerStatusObservers[id] = continuation
         continuation.yield(printerStatus)
@@ -273,8 +277,19 @@ private actor FakePrinterState {
         guard printerStatuses.count > 1 else {
             return
         }
-        statusCycleTask = Task { [weak self] in
-            await self?.cycleStatuses()
+        statusCycleTask = Task { [weak self, printerStatuses, delay] in
+            var index = 0
+            // Holds `self` only while reporting each status, so a dropped fake isn't kept alive by its cycle.
+            while true {
+                do {
+                    try await Task.sleep(for: delay * 3)
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                index = (index + 1) % printerStatuses.count
+                await reportCycledStatus(printerStatuses[index])
+            }
         }
     }
 
@@ -284,19 +299,12 @@ private actor FakePrinterState {
         updatePrinterStatus(nil)
     }
 
-    private func cycleStatuses() async {
-        var index = 0
-        do {
-            while true {
-                try await Task.sleep(for: delay * 3)
-                // A disconnect can run between the sleep ending and this resuming.
-                try Task.checkCancellation()
-                index = (index + 1) % printerStatuses.count
-                updatePrinterStatus(printerStatuses[index])
-            }
-        } catch {
-            // Cancelled by a disconnect, which clears the status itself.
+    private func reportCycledStatus(_ status: PrinterStatus) {
+        // A disconnect can run between the sleep ending and this call, cancelling the cycle.
+        guard !Task.isCancelled else {
+            return
         }
+        updatePrinterStatus(status)
     }
 
     private func updatePrinterStatus(_ status: PrinterStatus?) {

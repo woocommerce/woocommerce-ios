@@ -35,6 +35,24 @@ struct POSLockSettingsTests {
         #expect(POSLockSettings(siteID: 2, userDefaults: defaultsScope.defaults).preferences == POSLockPreferences())
     }
 
+    @Test func test_update_when_repeated_then_tracks_only_saved_changes() {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let settings = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults, analytics: analytics)
+        #expect(analytics.events.isEmpty)
+
+        // When
+        settings.update { $0.locksInBackground = false }
+        settings.update { $0.locksInBackground = false }
+        settings.update { $0.inactivityTimeout = .never }
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_lock_setting_changed", "pos_lock_setting_changed"])
+        #expect(analytics.events.compactMap { $0.properties["setting"] as? String } == ["lock_on_background", "inactivity_timeout"])
+        #expect(analytics.events.first?.properties["new_value"] as? Bool == false)
+        #expect(analytics.events.last?.properties["new_value"] as? String == "never")
+    }
+
     @Test func test_clearAll_when_logging_out_then_restores_defaults_for_every_store() throws {
         // Given
         POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults).update { $0.locksAfterSale = true }

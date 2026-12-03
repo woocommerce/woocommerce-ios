@@ -67,7 +67,7 @@ final class MockPOSAccessSession: POSAccessSession {
         }
     }
 
-    func lock() {
+    func lock(reason: POSLockReason) {
         isLocked = true
         accessScope = POSPINSessionTokens.Token()
         lockCallCount += 1

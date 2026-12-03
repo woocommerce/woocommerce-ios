@@ -17,6 +17,7 @@ struct BarcodeScannerContainer: View {
     let isScanningEnabled: () -> Bool
 
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posAccessSession) private var session
 
     init(
         configuration: HIDBarcodeParserConfiguration = .default,
@@ -32,7 +33,7 @@ struct BarcodeScannerContainer: View {
         BarcodeScannerContainerRepresentable(
             configuration: configuration,
             analytics: analytics,
-            isScanningEnabled: isScanningEnabled,
+            isScanningEnabled: { !session.isLocked && isScanningEnabled() },
             onScan: onScan
         )
         .frame(width: 0, height: 0)

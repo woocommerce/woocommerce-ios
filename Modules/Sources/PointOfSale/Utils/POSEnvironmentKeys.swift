@@ -62,7 +62,16 @@ struct POSAccessSessionKey: EnvironmentKey {
     static var defaultValue: POSAccessSession { UnrestrictedPOSAccessSession() }
 }
 
+struct POSPINRecoveryKey: EnvironmentKey {
+    static var defaultValue: POSPINRecoveryProviding { EmptyPOSPINRecovery() }
+}
+
 extension EnvironmentValues {
+    var posPINRecovery: POSPINRecoveryProviding {
+        get { self[POSPINRecoveryKey.self] }
+        set { self[POSPINRecoveryKey.self] = newValue }
+    }
+
     var posAnalytics: POSAnalyticsProviding {
         get { self[POSAnalyticsKey.self] }
         set { self[POSAnalyticsKey.self] = newValue }
@@ -88,7 +97,7 @@ extension EnvironmentValues {
         set { self[POSExternalNavigationKey.self] = newValue }
     }
 
-    var posExternalViews: POSExternalViewProviding {
+    public var posExternalViews: POSExternalViewProviding {
         get { self[POSExternalViewKey.self] }
         set { self[POSExternalViewKey.self] = newValue }
     }

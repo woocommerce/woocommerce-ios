@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-17 09:59:03+0000 */
+/* Translation-Revision-Date: 2026-12-01 09:56:48+0000 */
 /* Plural-Forms: nplurals=1; plural=0; */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: zh_TW */
@@ -11011,6 +11011,39 @@ which should be translated separately and considered part of this sentence. */
 /* Error message when the reader's IP address is unknown. */
 "hardware.cardReader.underlyingError.unknownReaderIpAddress" = "探索程序所回傳的讀卡機沒有 IP 位址，故無法連結。";
 
+/* Notice shown when a barcode scanner sends a code without Enter at the end. */
+"hardwareBarcodeScanner.missingEnterSuffix" = "掃描未完成。 設定掃描器，在每個條碼後傳送 Enter。";
+
+/* Explains how to connect an external barcode scanner. */
+"hardwareBarcodeScannerInfo.setup" = "在裝置的藍牙設定中配對掃描器，或使用 USB 連線。 設為鍵盤 (HID) 模式。";
+
+/* Accessibility label of the barcode to scan when testing an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testBarcode.accessibilityLabel" = "測試條碼";
+
+/* Asks the merchant to scan the test barcode with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testInstruction" = "使用你的掃描器掃描此條碼。";
+
+/* Shown when the test barcode was scanned correctly with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testSuccess" = "你的掃描器可正常運作";
+
+/* Heading of the test scan section in the external barcode scanner sheet. */
+"hardwareBarcodeScannerInfo.testTitle" = "測試掃描器";
+
+/* Title of the sheet that explains how to use an external barcode scanner. */
+"hardwareBarcodeScannerInfo.title" = "使用藍牙或 USB 掃描器";
+
+/* Explains where an external barcode scanner can be used. */
+"hardwareBarcodeScannerInfo.usage" = "在「訂單」和「商品」畫面上掃描，或在建立訂單時掃描。 你不需要開啟相機。";
+
+/* Shown when an external barcode scanner sends a different code than the test barcode. */
+"hardwareBarcodeScannerInfo.wrongValue" = "掃描的代碼不相符。 將掃描器設為與裝置相同的鍵盤配置。";
+
+/* Separates scanning with the camera from using an external barcode scanner. Shown in uppercase. */
+"hardwareBarcodeScannerOffer.or" = "或";
+
+/* Button on the camera barcode scanner that explains how to use a Bluetooth or USB barcode scanner. */
+"hardwareBarcodeScannerOffer.useExternalScanner" = "使用外接掃描器";
+
 /* Subtitle for the AI support chat history row on the Help screen */
 "helpAndSupport.chatHistory.aiChatsSubtitle" = "查看之前的 AI 支援對話";
 
@@ -11171,6 +11204,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Error when loading refund history before a new refund. */
 "issueRefund.fetchRefunds.failed" = "無法載入先前的退款。";
 
+/* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
+"issueRefund.preview.failed" = "無法計算退款， 請再試一次。";
+
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "連結 Jetpack";
 
@@ -11245,6 +11281,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the local notification to inform the user that product images are uploading in the background. */
 "localNotification.ProductImageUploader.title" = "圖片上傳中";
+
+/* Error message when the application password approval page belongs to a different site than the store being logged into */
+"login.applicationPassword.siteMismatch" = "此核准頁面屬於其他網站。 為了安全起見，我們已停止登入。";
+
+/* Button to contact support from the alert shown when the application password approval page belongs to a different site */
+"login.applicationPassword.siteMismatch.contactSupport" = "聯絡支援團隊";
 
 /* Description text for the magic link request form. */
 "login.magicLinkRequest.description" = "我們會以電子郵件傳送一個連結給你，讓你馬上就能登入，無須輸入密碼。";
@@ -11911,6 +11953,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the banner shown on the Orders list when the store's currency couldn't be loaded. */
 "orderList.currencyUnavailable.banner.title" = "無法使用商店幣別";
+
+/* Accessibility status announced for an error banner on the Orders list. */
+"orderList.error.banner.accessibilityStatus" = "錯誤";
+
+/* Accessibility status announced for a warning banner on the Orders list. */
+"orderList.warning.banner.accessibilityStatus" = "警告";
 
 /* Discount label for payment view */
 "orderPaymentDetails.discount.title" = "折扣";
@@ -12743,6 +12791,9 @@ which should be translated separately and considered part of this sentence. */
 /* Error shown on the Point of Sale Mark as paid confirmation when the network call fails. */
 "pointOfSale.markAsPaid.failureMessage" = "無法將此訂單標示為已付款。 再試一次。";
 
+/* Accessibility label for the ellipsis button that opens a Point of Sale action menu. */
+"pointOfSale.menu.moreActions.accessibilityLabel" = "更多動作";
+
 /* Error displayed in Point of Sale checkout when the created order does not match the cart contents. */
 "pointOfSale.orderController.orderDoesNotMatchCart2" = "建立此訂單時發生問題，商品不符合你的選取項目。 請檢查購物車內容，然後再試一次。";
 
@@ -13133,6 +13184,39 @@ which should be translated separately and considered part of this sentence. */
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "更新自訂金額";
 
+/* Accessibility label of the button that returns to choosing the admin PIN. */
+"pos.adminPINOnboarding.back" = "返回";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.adminPINOnboarding.choose.title" = "選擇你的管理員 PIN";
+
+/* Accessibility label of the button that closes admin PIN setup. */
+"pos.adminPINOnboarding.close" = "關閉";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.adminPINOnboarding.confirm.title" = "確認管理員 PIN";
+
+/* Button that skips the Guided Access offer and returns to Security. */
+"pos.adminPINOnboarding.guidedAccess.maybeLater" = "稍後再說";
+
+/* Explains the optional iOS Guided Access feature after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.message" = "啟用「引導使用模式」以防止使用者改用其他應用程式。";
+
+/* Button that starts setting up iOS Guided Access. */
+"pos.adminPINOnboarding.guidedAccess.setUp" = "設定「引導使用模式」";
+
+/* Title of the optional Guided Access offer after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.title" = "讓裝置停留在 POS 畫面";
+
+/* Button after the admin PIN is saved. Shows the Guided Access offer. */
+"pos.adminPINOnboarding.saved.continue" = "繼續";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.message" = "使用你的管理員 PIN，解鎖「銷售點」的完整存取。";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.title" = "已設定你的管理員 PIN";
+
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "掃描條碼";
 
@@ -13235,6 +13319,9 @@ which should be translated separately and considered part of this sentence. */
 /* Instruction for scanning the Bluetooth HID barcode during scanner setup */
 "pos.barcodeScannerSetup.hidSetup.instruction" = "使用條碼掃描器掃描下方條碼，啟用藍牙 HID 模式。";
 
+/* Title in the header of the full-screen barcode scanner setup flow on phone. */
+"pos.barcodeScannerSetup.modal.title" = "條碼掃描器";
+
 /* Title for Netum 1228BC scanner option in barcode scanner setup */
 "pos.barcodeScannerSetup.netum1228BC.title" = "Netum 1228BC";
 
@@ -13304,8 +13391,14 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the scanner testing step */
 "pos.barcodeScannerSetup.test.title" = "測試掃描器";
 
+/* Title in the header of the full-screen card payments onboarding flow on phone. */
+"pos.cardPaymentsOnboarding.modal.title" = "刷卡付款";
+
 /* Navigation title for the webview shown when the merchant needs to update their store address for card reader connection */
 "pos.cardReader.updateAddress.webview.title" = "WooCommerce 設定";
+
+/* Title in the header of the full-screen card reader connection flow on phone. */
+"pos.cardReaderConnection.modal.title" = "讀卡機";
 
 /* Number of items in the cart when there are multiple items. %1$d is the number of items. */
 "pos.cart.itemCount.plural" = "%1$d 個項目";
@@ -13358,6 +13451,30 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "建立優惠券";
 
+/* Button on the Point of Sale custom amount entry screen that goes to the next step of the flow. */
+"pos.customAmount.amountStep.continueButton" = "繼續";
+
+/* Button that saves an edited custom amount and returns to its details. */
+"pos.customAmount.amountStep.saveButton" = "儲存";
+
+/* Title of the Point of Sale screen where the merchant enters the value of a new custom amount. */
+"pos.customAmount.amountStep.title" = "金額";
+
+/* Title of the POS custom amount editor and accessibility label for the Amount card that opens it. */
+"pos.customAmount.details.editAmount" = "編輯金額";
+
+/* Accessibility label for the name card in POS custom amount details. */
+"pos.customAmount.details.editName" = "編輯名稱";
+
+/* Label above the name field in the Point of Sale add custom amount form. */
+"pos.customAmount.details.nameLabel" = "名稱 (選填)";
+
+/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
+"pos.customAmount.details.title" = "自訂金額詳細資料";
+
+/* Title of the editor for the optional POS custom amount name. */
+"pos.customAmount.nameStep.title" = "名稱";
+
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "關閉";
 
@@ -13369,6 +13486,51 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the exit Point of Sale modal alert */
 "pos.exitPOSModal.exitTitle" = "要結束銷售時點情報系統模式嗎？";
+
+/* Accessibility label of the button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.close" = "關閉";
+
+/* Button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.done" = "完成";
+
+/* Name of the Accessibility section of the iOS Settings app, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.accessibility" = "輔助使用";
+
+/* Message that confirms a Guided Access session has started, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.active" = "「引導使用模式」已啟用";
+
+/* Header of the group that lists Guided Access in iOS Accessibility settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.general" = "一般";
+
+/* Name of the passcode row in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.passcodeSettings" = "密碼設定";
+
+/* Name of the row that sets the passcode in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.setPasscode" = "設定「引導使用模式」密碼";
+
+/* Accessibility label of the arrow that shows the next step of the Guided Access guide. */
+"pos.guidedAccessGuide.next" = "下一步";
+
+/* Button in the Guided Access guide that opens the iOS Settings app. */
+"pos.guidedAccessGuide.openSettings" = "開啟設定";
+
+/* Accessibility label of the arrow that shows the previous step of the Guided Access guide. */
+"pos.guidedAccessGuide.previous" = "上一步";
+
+/* Second step of the Guided Access guide. */
+"pos.guidedAccessGuide.separatePasscode.caption" = "開啟「引導使用模式」並設定密碼。 這有別於你的 POS PIN。";
+
+/* Explains that Settings may open this app's page, requiring Back navigation first. */
+"pos.guidedAccessGuide.settingsDestinationHint" = "開啟設定。 如有需要，請返回主畫面。";
+
+/* First step of the Guided Access guide. Names the path in the iOS Settings app. */
+"pos.guidedAccessGuide.settingsPath.caption" = "在「設定」中，前往「輔助使用」→「引導使用模式」。";
+
+/* Last step of the Guided Access guide. */
+"pos.guidedAccessGuide.startSession.caption" = "返回 POS。 連按三下側邊按鈕、頂端按鈕或主畫面按鈕，若出現詢問，請選擇「引導使用模式」，然後點選「開始」。";
+
+/* Title of the guide that explains how to turn on iOS Guided Access. */
+"pos.guidedAccessGuide.title" = "設定「引導使用模式」";
 
 /* Button title to dismiss POS ineligible view */
 "pos.ineligible.dismiss.button.title" = "結束 POS";
@@ -13469,6 +13631,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the button at the top of Point of Sale to switch to Coupons list. */
 "pos.itemlistview.couponsTitle" = "優惠券";
 
+/* Accessibility label of the button at the top of the Point of Sale coupon list that creates a new coupon, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.createCouponButton.title" = "建立優惠券";
+
+/* Accessibility label of the search button at the top of the Point of Sale item list, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.searchButton.title" = "搜尋";
+
 /* Message shown when the product catalog hasn't synced in the specified number of days. %1$ld will be replaced with the number of days. Reads like: The catalog hasn't been synced in the last 7 days. */
 "pos.itemlistview.staleSyncWarning.description" = "系統過去 %1$ld 天內並未同步型錄。 請確認是否連上網際網路，並在 POS 設定中重新同步。";
 
@@ -13477,6 +13645,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "商品";
+
+/* Subtitle shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptySubtitle" = "輸入要搜尋的優惠碼。";
+
+/* Title shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptyTitle" = "尋找優惠券";
 
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "熱門商品";
@@ -13487,14 +13661,56 @@ which should be translated separately and considered part of this sentence. */
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "結束 POS";
 
+/* Title shown on the POS lock screen. */
+"pos.lockScreen.unlockPOS.title" = "輸入你的 PIN 以解鎖 POS";
+
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "需要核准";
 
 /* Accessibility label for dismissing the POS manager approval screen. */
 "pos.managerOverride.close" = "關閉";
 
+/* Accessibility label for the grabber at the top of a POS bottom sheet on phone. Activating it closes the sheet. */
+"pos.modal.bottomSheet.grabber.accessibilityLabel" = "關閉";
+
+/* Accessibility label of the back arrow in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.backButton.accessibilityLabel" = "返回";
+
+/* Accessibility label of the X in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.closeButton.accessibilityLabel" = "關閉";
+
 /* Accessibility label for button to dismiss a notice banner */
 "pos.noticeView.dismiss.button.accessibiltyLabel" = "關閉";
+
+/* Secondary button in the POS onboarding guide. Leaves POS. */
+"pos.onboardingGuide.exitButton" = "結束 POS";
+
+/* Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale. */
+"pos.onboardingGuide.learnMore.accessibilityLabel" = "深入了解：觀看銷售影片";
+
+/* Link on the last step of the POS onboarding guide that opens a video of a sale. */
+"pos.onboardingGuide.learnMore.title" = "深入了解";
+
+/* Message of the second step of the POS onboarding guide shown on iPhone. \"in‑person\" uses a non-breaking hyphen so it doesn't split across lines. */
+"pos.onboardingGuide.sameStore.message" = "線上和實體銷售的商品、價格、庫存和訂單共享單一事實來源。";
+
+/* Title of the second step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sameStore.title" = "同一家商店，提供更多銷售方式";
+
+/* Message of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.message" = "使用 iPhone 卡緊收、讀卡機或現金收款。";
+
+/* Title of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.title" = "透過「銷售點」進行實體銷售";
+
+/* Message of the third step of the POS onboarding guide shown on iPhone. Check out is the name of the button that starts the payment. */
+"pos.onboardingGuide.simpleSale.message" = "將商品新增至購物車、點選「結帳」，然後選擇付款方式。";
+
+/* Title of the third step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.simpleSale.title" = "實體銷售很簡單";
+
+/* Primary button in the POS onboarding guide. Closes the guide and opens POS. */
+"pos.onboardingGuide.startSellingButton" = "開始實體銷售";
 
 /* Accessibility label for order status badge. %1$@ is the status name (e.g., Completed, Failed, Processing). */
 "pos.orderBadgeView.accessibilityLabel" = "訂單狀態：%1$@";
@@ -13598,6 +13814,9 @@ which should be translated separately and considered part of this sentence. */
 /* Button text for reloading the orders list when it's empty. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "重新整理";
 
+/* Subtitle appearing when order search returns no results. */
+"pos.orderListView.emptyOrdersSearchSubtitle.3" = "請嘗試用其他關鍵字搜尋。";
+
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "找不到訂單";
 
@@ -13676,6 +13895,15 @@ which should be translated separately and considered part of this sentence. */
 /* Row title in the Other Payment Methods sheet for switching card payments to Tap to Pay. */
 "pos.otherPaymentMethods.tapToPay.title" = "卡緊收";
 
+/* Accessibility label of the page dots in POS. */
+"pos.pageIndicator.label" = "頁";
+
+/* Accessibility value of the page dots in POS when pages have names. %1$@ is the page name, %2$@ is its position, e.g. \"2 of 3\". Example: One store for every sale, 2 of 3 */
+"pos.pageIndicator.namedPosition" = "%1$@，%2$@";
+
+/* Accessibility value of the page dots in POS. %1$d is the current page number, %2$d is the number of pages. Example: 1 of 3 */
+"pos.pageIndicator.position" = "第 %1$d 頁，共 %2$d 頁";
+
 /* Text indicating that there are options available for a parent product */
 "pos.parentProductCard.optionsAvailable" = "可用選項";
 
@@ -13691,11 +13919,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "已輸入 %1$d 位數，共 %2$d 位數";
 
+/* VoiceOver announcement on a POS PIN screen when a wait or temporary problem ends and the keypad is enabled again. */
+"pos.pinEntry.entryAvailable.accessibilityAnnouncement" = "你現在可以輸入 PIN 了。";
+
 /* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "發生錯誤。 請再試一次。";
 
 /* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "不正確的 PIN 碼。 請再試一次。";
+
+/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration, such as 0:30 on screen or 30 seconds for VoiceOver. */
+"pos.pinEntry.lockout.incorrectAttemptsCountdown" = "輸入錯誤次數過多。\n請在 %1$@後再試一次。";
+
+/* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
+"pos.pinEntry.unavailable.retrying" = "發生錯誤， 正在重試…";
+
+/* Title while choosing a Cashier PIN in POS. */
+"pos.pinSetup.cashier.choose.title" = "選擇收銀員 PIN";
+
+/* Title while confirming a Cashier PIN in POS. */
+"pos.pinSetup.cashier.confirm.title" = "確認收銀員 PIN ";
+
+/* Explains what the saved Cashier PIN permits in POS. */
+"pos.pinSetup.cashier.saved.message" = "你的團隊可使用此 PIN 解鎖「銷售點」並處理銷售。 建立優惠券、核發退款及結束「銷售點」需要管理員核准。";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.saved.title" = "已設定收銀員 PIN";
+
+/* Closes Cashier PIN setup or an Admin PIN change after saving. */
+"pos.pinSetup.saved.done" = "完成";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "找不到任何使用該名稱的優惠券。 請調整搜尋關鍵字。";
@@ -13711,6 +13963,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text hinting the merchant to create a product. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "若要新增，請結束 POS 並前往「商品」。";
+
+/* Text providing additional search tips when no products are found in the POS product search. */
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2" = "若要尋找款式，請搜尋其上層商品。";
+
+/* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4" = "請嘗試用其他關鍵字搜尋。";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "找不到商品";
@@ -13735,6 +13993,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the OK button on the pos information modal */
 "pos.posInformationModal.ok.button.title" = "確定";
+
+/* Accessibility label of the button that closes the POS print failure dialog. */
+"pos.printReceiptFailure.closeButton.accessibilityLabel" = "關閉";
 
 /* Message of the modal shown when a POS receipt can't print because the printer cover is open. */
 "pos.printReceiptFailure.coverOpen.message" = "請關閉印表機蓋，然後再試一次。";
@@ -13808,6 +14069,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title shown when a single receipt printer is discovered in POS settings. %1$@ is the printer name. */
 "pos.printerSetup.foundOne.titleFormat" = "找到 %1$@";
 
+/* Title in the header of the full-screen receipt printer setup flow on phone. */
+"pos.printerSetup.modal.title" = "收據印表機";
+
 /* Message shown when no receipt printers are discovered in POS settings. */
 "pos.printerSetup.noPrinters.pairInSettingsMessage" = "請確認印表機已開啟，且已使用藍牙下的設定應用程式配對，並重新搜尋。";
 
@@ -13816,6 +14080,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Instruction shown on the receipt printer pairing step when the app's Bluetooth permission is disabled, telling the merchant to enable it in the iOS Settings app. */
 "pos.printerSetup.pair.enableBluetoothInstruction" = "藍牙存取已關閉。 點選「開啟設定」即可開啟設定，並配對藍牙顯示的印表機。";
+
+/* Title for the receipt printer pairing step in POS settings when the app's Bluetooth permission is disabled. */
+"pos.printerSetup.pair.enableBluetoothTitle" = "開啟藍牙存取";
 
 /* Instruction for pairing a receipt printer in POS settings. Tells the user to pair the printer in the iOS Settings app under Bluetooth before searching in the app. */
 "pos.printerSetup.pair.pairInSettingsInstruction" = "開啟 Star Micronics 收據印表機，接著使用藍牙下的設定應用程式配對。 完成配對後，點選「連線印表機」尋找印表機。";
@@ -14139,6 +14406,123 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for the clear button in the Point of Sale search screen. */
 "pos.searchview.searchField.clearButton.accessibilityLabel" = "清除搜尋內容";
 
+/* Button on POS Security that starts setting the admin PIN. */
+"pos.security.accessControl.getStarted" = "開始使用";
+
+/* Explanation on POS Security before any PIN is set. */
+"pos.security.accessControl.message" = "使用 PIN 來管理團隊在應用程式可以執行的動作。";
+
+/* Title on POS Security before any PIN is set. */
+"pos.security.accessControl.title" = "設定存取控制";
+
+/* Explains what the Admin PIN allows. */
+"pos.security.adminPIN.detail" = "完整存取 POS 及其設定。";
+
+/* Explains what the Cashier PIN allows. */
+"pos.security.cashierPIN.detail" = "可解鎖 POS，但無法存取受保護的設定。";
+
+/* Button to change an existing PIN. */
+"pos.security.change" = "變更";
+
+/* Explains the fresh approval required before changing the Admin PIN. */
+"pos.security.changeAdminPINReason" = "輸入你目前的管理員 PIN 以變更。";
+
+/* Change PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.changeRolePIN" = "變更%1$@ PIN";
+
+/* Menu action that deletes a PIN. */
+"pos.security.deletePINAction" = "刪除";
+
+/* Delete PIN accessibility label. %1$@ is the Cashier role. */
+"pos.security.deleteRolePIN" = "刪除%1$@ PIN";
+
+/* Title of the Security card with device-level protections. */
+"pos.security.deviceSecurity" = "裝置安全性";
+
+/* Explains the action requiring Admin approval before PIN protection is turned off. */
+"pos.security.disableProtectionReason" = "若關閉 PIN 保護，系統會移除兩個 PIN。 POS 不會再要求 PIN。";
+
+/* Error shown when Admin and Cashier PINs match. */
+"pos.security.distinctPINs" = "管理員和收銀員 PIN 必須不同。";
+
+/* Label of the switch that turns off PIN protection. */
+"pos.security.enableProtection" = "啟用 PIN 保護";
+
+/* Explains the PIN protection switch. */
+"pos.security.enableProtection.detail" = "需要 PIN 才能解鎖 POS 並存取受保護的設定。";
+
+/* Name of the iOS Guided Access feature. */
+"pos.security.guidedAccess" = "引導使用模式";
+
+/* Badge shown while a Guided Access session is running. */
+"pos.security.guidedAccess.active" = "已啟用";
+
+/* Explains what Guided Access does. */
+"pos.security.guidedAccess.detail" = "防止使用者離開 POS 或改用其他應用程式。";
+
+/* Inactivity lock option. %1$d is a number of minutes greater than one. */
+"pos.security.inactivity.minutes" = "%1$d 分鐘";
+
+/* Inactivity lock option that never locks POS after inactivity. */
+"pos.security.inactivity.never" = "永不";
+
+/* Inactivity lock option of one minute. */
+"pos.security.inactivity.oneMinute" = "1 分鐘";
+
+/* Link to more information about POS roles. */
+"pos.security.learnMoreAboutRoles" = "深入了解角色";
+
+/* Label of the menu that selects how long POS can be inactive before it locks. */
+"pos.security.lockAfterInactivity" = "以下時間後未使用即鎖定 POS";
+
+/* Switch that locks POS when a new order starts after a completed sale. */
+"pos.security.lockAfterSale" = "每次銷售後鎖定 POS";
+
+/* Switch that locks POS when the app goes to the background. */
+"pos.security.lockInBackground" = "應用程式移至背景時鎖定 POS";
+
+/* Title of the Security card with automatic lock settings. */
+"pos.security.lockSettings" = "鎖定設定";
+
+/* Switch that locks POS whenever it opens. */
+"pos.security.lockWhenPOSOpens" = "需要 PIN 才能啟動 POS";
+
+/* PIN confirmation mismatch. */
+"pos.security.pinMismatchRetry" = "PIN 不相符。 請再試一次。";
+
+/* Title of the Security card with the PIN protection switch and PINs. */
+"pos.security.pinProtection" = "PIN 保護";
+
+/* Security settings subtitle. */
+"pos.security.pinsAndLockSubtitle" = "管理 PIN 和鎖定設定";
+
+/* Button to retry loading PIN settings. */
+"pos.security.retry" = "再試一次";
+
+/* PIN label. %1$@ is the Admin or Cashier role. */
+"pos.security.rolePIN" = "%1$@ PIN";
+
+/* Accessibility label of the menu with PIN actions. %1$@ is the Cashier role. */
+"pos.security.rolePINActions" = "%1$@ PIN 動作";
+
+/* Set PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.setRolePIN" = "設定%1$@ PIN";
+
+/* Accessibility label of the button that sets up Guided Access. */
+"pos.security.setUpGuidedAccess" = "設定「引導使用模式」";
+
+/* Label of the Guided Access setup button in POS Security. */
+"pos.security.setUpGuidedAccess.button" = "設定";
+
+/* Button to create a PIN. */
+"pos.security.setUpPIN" = "設定";
+
+/* POS Security settings title. */
+"pos.security.title" = "安全性";
+
+/* Error shown when PIN settings cannot be read or saved. */
+"pos.security.updatePINsError" = "無法更新 PIN， 請再試一次。";
+
 /* Action text in the simple products information modal in POS */
 "pos.simpleProductsModal.action" = "在商店管理建立訂單";
 
@@ -14327,6 +14711,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Text shown when catalog size cannot be determined. */
 "posSettingsLocalCatalogViewModel.catalogSizeUnavailable" = "無法提供目錄大小";
+
+/* Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data. */
+"posSettingsLocalCatalogViewModel.cellularSync.approvalReason" = "變更行動數據用量需要核准";
 
 /* Text shown when no update has been performed yet. */
 "posSettingsLocalCatalogViewModel.neverSynced" = "未更新";
@@ -14835,6 +15222,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Products tab — plural form of Product */
 "productsTab.tabTitle" = "商品";
 
+/* Title of the error notice shown on the products list when the product for a scanned barcode cannot be loaded. */
+"productsViewController.scanProducts.errorNoticeTitle" = "無法載入商品。";
+
 /* Button to submit selected products to the order, when some product has been selected. */
 "productselectorview.doneButtonTitle.addProductsText" = "新增商品";
 
@@ -15155,6 +15545,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Label above the payment date on a printed receipt. */
 "receipt.datePaid" = "付款日期";
+
+/* Line description on the receipt for a fee or custom amount whose name is missing or blank. Only shown when non-zero. */
+"receipt.defaultFeeLineDescription" = "自訂金額";
 
 /* A purchased line item on a printed receipt. %1$@ is the item title, %2$@ is the quantity. */
 "receipt.itemTitleAndQuantity" = "%1$@ x%2$@";
@@ -16065,6 +16458,9 @@ which should be translated separately and considered part of this sentence. */
 /* A description of the contactless limit, shown on the About Tap to Pay screen. This string is for the UK specifically. %1$@ will be replaced with the limit amount in £ formatted correctly for the locale. */
 "tapToPay.aboutTapToPay.contactlessLimit.gb" = "在英國，你可接受「卡緊收」感應式卡片支付，但交易金額上限為 %1$@。 當款項超過 %1$@ 時，部分卡片允許客戶直接在手機輸入 PIN 碼，其他卡片則需使用讀卡機完成付款。";
 
+/* A description of the contactless limit, shown on the About Tap to Pay screen for countries other than the UK. %1$@ will be replaced with the limit amount in the store currency, formatted correctly for the locale. */
+"tapToPay.aboutTapToPay.contactlessLimit.pin" = "如果卡片付款金額超過 %1$@，顧客可能需要在 iPhone 上輸入 PIN。 如果卡片無法透過 PIN 完成付款，請顧客使用其他卡片或改用其他付款方式。";
+
 /* A suggestion to buy a hardware card reader to handle transactions above the contactless limit, shown on the About Tap to Pay screen */
 "tapToPay.aboutTapToPay.overLimitSuggestion" = "若要接受高於此限制的款項，請考慮購買讀卡機。";
 
@@ -16127,6 +16523,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the 'How to accept contactless card' Tap to Pay merchant education */
 "tapToPay.education.step.contactlessCard.title" = "如何使用「iPhone 卡緊收」接受感應式卡片。";
+
+/* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
+"tapToPay.education.step.fallbackMethod.descriptionWithCardReader" = "有些卡片無法透過 PIN 完成感應式交易，因而導致付款失敗。\n\n請詢問顧客是否有其他感應式卡片或電子錢包，並選取「重新嘗試收款」，即可繼續使用「iPhone 卡緊收」繼續交易。\n\n否則，請選取「嘗試其他付款方式」，並選擇支援的替代方式，例如「現金」、「分享付款連結」、「讀卡機」或「掃描付款」。";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "如何接受其他付款方式。";

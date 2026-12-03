@@ -140,7 +140,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
-                                        total: formattableAmountViewModel.amount,
+                                        total: formattableAmountViewModel.amount.withASCIIDigits,
                                         totalTax: "",
                                         taxes: [])
         didSelectSave(shippingLine)
@@ -150,7 +150,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
-                                        total: formattableAmountViewModel.amount,
+                                        total: formattableAmountViewModel.amount.withASCIIDigits,
                                         totalTax: "",
                                         taxes: [])
         didSelectRemove(shippingLine)

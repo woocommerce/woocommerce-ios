@@ -18,7 +18,7 @@ struct POSOnboardingGuideModelTests {
                                        analytics: analytics)
     }
 
-    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all }
+    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all() }
 
     // MARK: - Visibility
 

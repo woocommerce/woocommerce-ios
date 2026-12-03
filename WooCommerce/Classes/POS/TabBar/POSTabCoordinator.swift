@@ -210,10 +210,6 @@ private extension POSTabCoordinator {
         return hasOpenedPOS
     }
 
-    func setPOSHasBeenOpened() {
-        storesManager.dispatch(AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in })
-    }
-
     /// Tracks the last opened date for sync eligibility.
     func setPOSLastOpenedDate() {
         Task { @MainActor in
@@ -394,9 +390,6 @@ private extension POSTabCoordinator {
                     refundSubmissionProcessor: refundSubmissionProcessor,
                     onPointOfSaleModeActiveStateChange: { [weak self] isEnabled in
                         self?.updateDefaultConfigurationForPointOfSale(isEnabled)
-                    },
-                    onPointOfSaleOpened: { [weak self] in
-                        self?.setPOSHasBeenOpened()
                     },
                     cardPresentPaymentService: cardPresentPaymentService,
                     receiptService: receiptService,

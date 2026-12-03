@@ -427,6 +427,10 @@ public enum AppSettingsAction: Action {
     ///
     case getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void)
 
+    /// Clears whether POS mode has been opened, so the POS onboarding guide shows again after logging in
+    ///
+    case resetHasPOSBeenOpenedAtLeastOnce
+
     /// Resets all POS survey notification scheduled states
     /// At the moment this one is used for testing only. To remove in WOOMOB-1480
     case resetPOSSurveyNotificationScheduled(onCompletion: (Result<Void, Error>) -> Void)

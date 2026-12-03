@@ -12,6 +12,13 @@ final class MockStarPrinterConnection: StarPrinterConnection {
 
     var openError: (any Error)?
 
+    var statusToRead = PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: nil)
+
+    var readStatusError: (any Error)?
+
+    /// Runs inside `readStatus()` on the caller's executor, before it returns or throws `readStatusError`.
+    var onReadStatus: (nonisolated(nonsending) () async -> Void)?
+
     private(set) var closeCallCount = 0
 
     nonisolated(nonsending) func open() async throws {
@@ -26,4 +33,12 @@ final class MockStarPrinterConnection: StarPrinterConnection {
     }
 
     nonisolated(nonsending) func print(command: String) async throws {}
+
+    nonisolated(nonsending) func readStatus() async throws -> PrinterStatus {
+        await onReadStatus?()
+        if let readStatusError {
+            throw readStatusError
+        }
+        return statusToRead
+    }
 }

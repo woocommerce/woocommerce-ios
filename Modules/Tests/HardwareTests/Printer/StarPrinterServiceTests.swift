@@ -107,6 +107,86 @@ struct StarPrinterServiceTests {
         #expect(!isConnectionLoss)
     }
 
+    @Test(arguments: [
+        (StarPrinterStatusEvent.paper(.nearEmpty), PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2")),
+        (.paper(.empty), PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: "1.2")),
+        (.paper(.ready), PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: "1.2")),
+        (.cover(isOpen: true), PrinterStatus(paper: .ready, isCoverOpen: true, firmwareVersion: "1.2")),
+        (.cover(isOpen: false), PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: "1.2"))
+    ])
+    func test_applying_when_printer_reports_an_event_then_updates_only_that_part(event: StarPrinterStatusEvent,
+                                                                               expected: PrinterStatus) {
+        // Given
+        let status = PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: "1.2")
+
+        // When
+        let updated = status.applying(event)
+
+        // Then
+        #expect(updated == expected)
+    }
+
+    @Test func test_connect_when_printer_reports_status_changes_then_streams_them_until_disconnect() async throws {
+        try await onCoordinator { coordinator in
+            // Given
+            let (statuses, continuation) = AsyncStream.makeStream(of: PrinterStatus?.self)
+            coordinator.addPrinterStatusObserver(id: UUID(), continuation: continuation)
+            var receivedStatuses = statuses.makeAsyncIterator()
+            let printer = MockStarPrinterConnection()
+            printer.statusToRead = PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2")
+            let reportingPrinter = StarPrinter(StarConnectionSettings(interfaceType: .bluetooth, identifier: Self.device.id))
+
+            // When
+            try await coordinator.connect(to: Self.device, using: printer)
+            let beforeConnect = await receivedStatuses.next()
+            let onConnect = await receivedStatuses.next()
+            let delegate = try #require(printer.printerDelegate as? StarConnectionDelegate)
+            delegate.printerIsPaperEmpty(reportingPrinter)
+            delegate.printerIsCoverOpen(reportingPrinter)
+            let paperEmpty = await receivedStatuses.next()
+            let coverOpen = await receivedStatuses.next()
+            await coordinator.disconnect()
+            let afterDisconnect = await receivedStatuses.next()
+
+            // Then
+            #expect(beforeConnect == .some(nil))
+            #expect(onConnect == PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2"))
+            #expect(paperEmpty == PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: "1.2"))
+            #expect(coverOpen == PrinterStatus(paper: .empty, isCoverOpen: true, firmwareVersion: "1.2"))
+            #expect(afterDisconnect == .some(nil))
+        }
+    }
+
+    @Test func test_connect_when_reading_the_status_fails_then_reports_no_status() async throws {
+        try await onCoordinator { coordinator in
+            // Given
+            let (statuses, continuation) = AsyncStream.makeStream(of: PrinterStatus?.self)
+            coordinator.addPrinterStatusObserver(id: UUID(), continuation: continuation)
+            let printer = MockStarPrinterConnection()
+            printer.readStatusError = StarIO10Error.communication(message: "Communication failed.")
+            let (statusRead, statusReadContinuation) = AsyncStream.makeStream(of: Void.self)
+            printer.onReadStatus = {
+                statusReadContinuation.yield()
+            }
+            let reportingPrinter = StarPrinter(StarConnectionSettings(interfaceType: .bluetooth, identifier: Self.device.id))
+
+            // When
+            try await coordinator.connect(to: Self.device, using: printer)
+            await firstValue(of: statusRead)
+            let delegate = try #require(printer.printerDelegate as? StarConnectionDelegate)
+            delegate.printerIsPaperEmpty(reportingPrinter)
+            await coordinator.disconnect()
+            continuation.finish()
+
+            // Then
+            var received: [PrinterStatus?] = []
+            for await status in statuses {
+                received.append(status)
+            }
+            #expect(received == [nil])
+        }
+    }
+
     @Test func test_connect_when_cancelled_during_open_then_closes_the_late_connection_without_reporting_it() async throws {
         try await onCoordinator { coordinator in
             // Given

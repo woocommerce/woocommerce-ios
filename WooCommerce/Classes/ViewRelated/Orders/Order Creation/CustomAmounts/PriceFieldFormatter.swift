@@ -25,7 +25,7 @@ class PriceFieldFormatter {
     var amountDecimal: Decimal {
         guard amount.isNotEmpty else { return .zero }
         let storeDecimalSeparator = storeCurrencySettings.sanitizedDecimalSeparator
-        let normalizedAmount = amount.replacingOccurrences(of: storeDecimalSeparator, with: ".")
+        let normalizedAmount = amount.withASCIIDigits.replacingOccurrences(of: storeDecimalSeparator, with: ".")
         guard let decimal = Decimal(string: normalizedAmount) else {
             DDLogError("Failed to convert amount to Decimal: \(amount)")
             return .zero

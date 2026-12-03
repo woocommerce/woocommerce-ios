@@ -11,9 +11,9 @@ struct POSOnboardingGuideModelTests {
                          hasOpenedPOSBefore: Bool = false) -> POSOnboardingGuideModel {
         let featureFlags = MockFeatureFlagService()
         featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleOnboardingGuide] = isFlagEnabled
+        preferences.hasOpenedPOS = hasOpenedPOSBefore
         return POSOnboardingGuideModel(siteID: siteID,
                                        featureFlags: featureFlags,
-                                       hasOpenedPOSBefore: hasOpenedPOSBefore,
                                        preferences: preferences,
                                        analytics: analytics)
     }
@@ -169,6 +169,7 @@ struct POSOnboardingGuideModelTests {
 
         // Then
         #expect(preferences.markedSiteIDs.isEmpty)
+        #expect(preferences.markPOSOpenedCallCount == 0)
         #expect(sut.visibility == .visible)
         let event = try #require(analytics.events.last)
         #expect(event.eventName == "pos_onboarding_exit_tapped")
@@ -201,5 +202,28 @@ struct POSOnboardingGuideModelTests {
         let event = try #require(analytics.events.last)
         #expect(event.eventName == "pos_onboarding_video_tapped")
         #expect(event.properties["step"] as? String == "step_3")
+    }
+
+    @Test func posLoaded_then_marks_POS_as_opened() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.posLoaded()
+
+        // Then
+        #expect(preferences.markPOSOpenedCallCount == 1)
+    }
+
+    @Test func resolveVisibility_when_POS_loads_after_the_model_is_created_then_uses_the_value_from_before() {
+        // Given
+        let sut = makeSUT(hasOpenedPOSBefore: false)
+        sut.posLoaded()
+
+        // When
+        sut.resolveVisibility(eligibilityState: .eligible)
+
+        // Then
+        #expect(sut.visibility == .visible)
     }
 }

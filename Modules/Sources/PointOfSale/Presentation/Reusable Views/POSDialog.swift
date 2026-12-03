@@ -49,9 +49,11 @@ struct POSDialog {
 extension View {
     func posDialog(isPresented: Binding<Bool>,
                    onDismiss: (() -> Void)? = nil,
+                   onAppear: (() -> Void)? = nil,
                    dialog: @escaping () -> POSDialog) -> some View {
         posModal(isPresented: isPresented, compactStyle: .dialog, onDismiss: onDismiss) {
             POSDialogView(dialog: dialog())
+                .onAppear(perform: onAppear)
         }
     }
 

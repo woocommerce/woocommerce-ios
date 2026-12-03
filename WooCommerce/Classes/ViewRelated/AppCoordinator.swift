@@ -129,7 +129,7 @@ final class AppCoordinator {
                 case (true, true):
                     self.displayLoggedInStateWithoutDefaultStore()
                 case (true, false):
-                    self.validateRoleEligibility {
+                    self.validateRoleEligibility { [self] in
                         self.displayLoggedInUI()
                         let reopensPOS = self.tabBarController.posContainment.afterLaunchReopen { [weak self] in
                             self?.triggerAgeVerification(trigger: .sessionStart)

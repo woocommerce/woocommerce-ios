@@ -1,4 +1,5 @@
 import Foundation
+import Experiments
 import PointOfSale
 import Combine
 import SwiftUI
@@ -53,7 +54,7 @@ final class CardPresentPaymentsOnboardingPresenterAdaptor: CardPresentPaymentsOn
         onboardingScreenViewModelSubject.send(.showOnboarding(
             factory: .init(
                 configuration: onboardingViewModel,
-                view: POSCardPresentPaymentsOnboardingView(viewModel: onboardingViewModel)),
+                view: makeOnboardingView(viewModel: onboardingViewModel)),
             onCancel: { [weak self] in
                 self?.readinessSubscription = nil
             })
@@ -75,6 +76,15 @@ final class CardPresentPaymentsOnboardingPresenterAdaptor: CardPresentPaymentsOn
             })
     }
 
+    @ViewBuilder
+    private func makeOnboardingView(viewModel: CardPresentPaymentsOnboardingViewModel) -> some View {
+        if ServiceLocator.featureFlagService.isFeatureFlagEnabled(.pointOfSaleRoles) {
+            POSCardPresentPaymentsOnboardingView(viewModel: viewModel)
+        } else {
+            CardPresentPaymentsOnboardingView(viewModel: viewModel)
+        }
+    }
+
     func refresh() {
         onboardingUseCase.refreshIfNecessary()
     }
@@ -88,7 +98,9 @@ private struct POSCardPresentPaymentsOnboardingView: View {
     @Environment(\.posExternalViews) private var externalViews
 
     var body: some View {
-        CardPresentPaymentsOnboardingContent(viewModel: viewModel, presentedAdminURL: $presentedAdminURL)
+        CardPresentPaymentsOnboardingContent(viewModel: viewModel,
+                                             presentedAdminURL: $presentedAdminURL,
+                                             presentsOverdueSetupInAdminSheet: true)
             .posSheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
                 externalViews.createAuthenticatedWebView(url: url, title: CardPresentPaymentsOnboardingContent.Localization.storeAdmin) {
                     presentedAdminURL = nil

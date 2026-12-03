@@ -21,11 +21,13 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
                     .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
             }
 
-            Spacer(minLength: metrics.spacing.large)
-            let button = viewModel.primaryButtonViewModel
-            Button(button.title, action: button.actionHandler)
-            .buttonStyle(POSFilledButtonStyle(size: .normal))
-            .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+            if let button = viewModel.primaryButtonViewModel {
+                Spacer(minLength: metrics.spacing.large)
+
+                Button(button.title, action: button.actionHandler)
+                    .buttonStyle(POSFilledButtonStyle(size: .normal))
+                    .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+            }
         }
         .frame(maxHeight: .infinity)
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
@@ -59,6 +61,7 @@ private extension PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView
     return PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView(
         viewModel: PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewModel(
             settingsAdminUrl: URL(string: "http://example.com")!,
+            showsInAuthenticatedWebView: true,
             retrySearchAction: {},
             cancelSearchAction: {}),
         animation: .init(namespace: namespace)

@@ -28,6 +28,13 @@ extension View {
     }
 }
 
+private struct POSRequestExitKey: EnvironmentKey {
+    static var defaultValue: @MainActor () -> Void { {} }
+}
+
 extension EnvironmentValues {
-    @Entry var posRequestExit: @MainActor () -> Void = {}
+    var posRequestExit: @MainActor () -> Void {
+        get { self[POSRequestExitKey.self] }
+        set { self[POSRequestExitKey.self] = newValue }
+    }
 }

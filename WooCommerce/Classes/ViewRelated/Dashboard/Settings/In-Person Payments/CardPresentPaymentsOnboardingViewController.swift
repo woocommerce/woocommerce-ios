@@ -51,6 +51,7 @@ struct CardPresentPaymentsOnboardingView: View {
 struct CardPresentPaymentsOnboardingContent: View {
     @ObservedObject var viewModel: CardPresentPaymentsOnboardingViewModel
     @Binding var presentedAdminURL: URL?
+    var presentsOverdueSetupInAdminSheet = false
 
     var body: some View {
         Group {
@@ -108,7 +109,8 @@ struct CardPresentPaymentsOnboardingContent: View {
                 InPersonPaymentsStripeAccountOverdue(analyticReason: viewModel.state.reasonForAnalytics,
                                                      onRefresh: viewModel.refresh,
                                                      onSkip: viewModel.skipOverdueRequirements,
-                                                     plugin: plugin)
+                                                     plugin: plugin,
+                                                     adminSheetURL: presentsOverdueSetupInAdminSheet ? $presentedAdminURL : nil)
             case .stripeAccountPendingRequirement(let plugin, let deadline):
                 InPersonPaymentsStripeAccountPending(
                     deadline: deadline,

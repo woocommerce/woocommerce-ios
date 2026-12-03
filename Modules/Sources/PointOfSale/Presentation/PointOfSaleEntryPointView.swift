@@ -37,6 +37,7 @@ public struct PointOfSaleEntryPointView: View {
     @State private var onboardingGuideModel: POSOnboardingGuideModel
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
+    private let onPointOfSaleOpened: () -> Void
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
     private let itemsController: PointOfSaleItemsControllerProtocol
     private let purchasableItemsSearchController: PointOfSaleSearchingItemsControllerProtocol
@@ -73,6 +74,7 @@ public struct PointOfSaleEntryPointView: View {
          refundsService: POSRefundsServiceProtocol,
          refundSubmissionProcessor: POSRefundSubmissionProcessing,
          onPointOfSaleModeActiveStateChange: @escaping ((Bool) -> Void),
+         onPointOfSaleOpened: @escaping () -> Void,
          cardPresentPaymentService: CardPresentPaymentFacade,
          receiptService: POSReceiptServiceProtocol,
          pluginsService: PluginsServiceProtocol,
@@ -98,6 +100,7 @@ public struct PointOfSaleEntryPointView: View {
          registerOnDismiss: @escaping (@escaping () -> Void) -> Bool = { _ in true }) {
         self.registerOnDismiss = registerOnDismiss
         self.onPointOfSaleModeActiveStateChange = onPointOfSaleModeActiveStateChange
+        self.onPointOfSaleOpened = onPointOfSaleOpened
 
         let selectedItemProvider = itemProvider ?? PointOfSaleItemService(currencySettings: services.currency.currencySettings)
 
@@ -239,6 +242,7 @@ public struct PointOfSaleEntryPointView: View {
         }
         .onChange(of: posEntryPointController.eligibilityState, initial: true) { _, eligibilityState in
             onboardingGuideModel.resolveVisibility(eligibilityState: eligibilityState)
+            reportPointOfSaleOpenedIfEligible()
         }
         // POS waits behind the guide, so its catalog sync starts only once the guide is gone.
         .task(id: onboardingGuideModel.visibility) {
@@ -303,6 +307,7 @@ public struct PointOfSaleEntryPointView: View {
                 return
             }
             onPointOfSaleModeActiveStateChange(true)
+            reportPointOfSaleOpenedIfEligible()
 
             // Warm the store's receipt settings while POS starts up so printing a receipt after a
             // payment doesn't wait on a fetch.
@@ -344,6 +349,13 @@ public struct PointOfSaleEntryPointView: View {
         }
     }
 
+    /// POS counts as opened only once it runs for an eligible store. POS also starts behind the onboarding guide's
+    /// exit and the ineligible screen, and neither should stop the guide from showing next time, like on Android.
+    private func reportPointOfSaleOpenedIfEligible() {
+        guard posModel != nil, posEntryPointController.eligibilityState == .eligible else { return }
+        onPointOfSaleOpened()
+    }
+
     private enum Constants {
         static let minimumSplitWidth: CGFloat = 700
         // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
@@ -364,6 +376,7 @@ public struct PointOfSaleEntryPointView: View {
         refundsService: POSRefundsServicePreview(),
         refundSubmissionProcessor: POSNoOpRefundSubmissionProcessor(),
         onPointOfSaleModeActiveStateChange: { _ in },
+        onPointOfSaleOpened: {},
         cardPresentPaymentService: CardPresentPaymentPreviewService(),
         receiptService: POSReceiptServicePreview(),
         pluginsService: PluginsServicePreview(),

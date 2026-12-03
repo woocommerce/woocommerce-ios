@@ -393,12 +393,10 @@ private extension POSTabCoordinator {
                     refundsService: refundsService,
                     refundSubmissionProcessor: refundSubmissionProcessor,
                     onPointOfSaleModeActiveStateChange: { [weak self] isEnabled in
-                        // POS starts only once the onboarding guide is gone, so leaving from the guide
-                        // doesn't count as opening POS and the guide shows again next time, like on Android.
-                        if isEnabled {
-                            self?.setPOSHasBeenOpened()
-                        }
                         self?.updateDefaultConfigurationForPointOfSale(isEnabled)
+                    },
+                    onPointOfSaleOpened: { [weak self] in
+                        self?.setPOSHasBeenOpened()
                     },
                     cardPresentPaymentService: cardPresentPaymentService,
                     receiptService: receiptService,

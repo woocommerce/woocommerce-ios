@@ -24,7 +24,7 @@ struct PerformanceCardDataSyncUseCase {
     /// Returns the previous period's order stats only when asked; they are not saved to storage.
     ///
     @discardableResult
-    func sync(includingPreviousPeriod: Bool = false) async throws -> OrderStatsV4? {
+    func sync(includingPreviousPeriod: Bool = false, currentDate: Date = Date()) async throws -> OrderStatsV4? {
         let timeRange = await {
             guard let initialTimeRange = self.timeRange else {
                 return await loadLastTimeRange()
@@ -33,12 +33,13 @@ struct PerformanceCardDataSyncUseCase {
         }()
 
         guard includingPreviousPeriod else {
-            try await syncAllStats(timeRange: timeRange)
+            try await syncAllStats(timeRange: timeRange, currentDate: currentDate)
             return nil
         }
-        async let previousPeriodStats = retrievePreviousPeriodStats(timeRange: timeRange)
-        try await syncAllStats(timeRange: timeRange)
-        return await previousPeriodStats
+        // Unstructured so a failed sync throws without waiting for the comparison request.
+        let previousPeriodStats = Task { await retrievePreviousPeriodStats(timeRange: timeRange, currentDate: currentDate) }
+        try await syncAllStats(timeRange: timeRange, currentDate: currentDate)
+        return await previousPeriodStats.value
     }
 
     /// Loads the last selected time range in any. If there isn't any returns the `.today` range.
@@ -54,8 +55,7 @@ struct PerformanceCardDataSyncUseCase {
 
     /// Orchestrate all networks request needed for the performance card.
     ///
-    private func syncAllStats(timeRange: StatsTimeRangeV4) async throws {
-        let currentDate = Date()
+    private func syncAllStats(timeRange: StatsTimeRangeV4, currentDate: Date) async throws {
         let latestDateToInclude = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
 
         try await withThrowingTaskGroup(of: Void.self) { group in
@@ -99,9 +99,9 @@ struct PerformanceCardDataSyncUseCase {
 
     /// Uses the Analytics Hub's previous period, e.g. yesterday up to the same time for `.today`.
     /// Returns `nil` on failure so a missing comparison doesn't fail the current stats.
-    private func retrievePreviousPeriodStats(timeRange: StatsTimeRangeV4) async -> OrderStatsV4? {
+    private func retrievePreviousPeriodStats(timeRange: StatsTimeRangeV4, currentDate: Date) async -> OrderStatsV4? {
         do {
-            let selection = AnalyticsHubTimeRangeSelection(selectionType: .init(timeRange), timezone: siteTimezone)
+            let selection = AnalyticsHubTimeRangeSelection(selectionType: .init(timeRange), currentDate: currentDate, timezone: siteTimezone)
             let previousPeriod = try selection.unwrapPreviousTimeRange()
             return try await withCheckedThrowingContinuation { continuation in
                 stores.dispatch(StatsActionV4.retrieveCustomStats(siteID: siteID,

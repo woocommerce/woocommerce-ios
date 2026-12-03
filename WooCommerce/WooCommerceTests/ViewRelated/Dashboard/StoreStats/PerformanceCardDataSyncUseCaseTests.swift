@@ -8,6 +8,8 @@ import Yosemite
 struct PerformanceCardDataSyncUseCaseTests {
     private let siteID: Int64 = 123
     private let timezone = TimeZone.gmt
+    /// 15 Jan 2026, 12:00 GMT.
+    private let fixedDate = Date(timeIntervalSince1970: 1_768_478_400)
 
     @Test func sync_when_previous_period_not_requested_then_makes_no_extra_request() async throws {
         // Given
@@ -32,17 +34,38 @@ struct PerformanceCardDataSyncUseCaseTests {
 
         // When
         let previousPeriodStats = try await withRestoredTimestamp(for: .today) {
-            try await useCase.sync(includingPreviousPeriod: true)
+            try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
         }
 
         // Then
         #expect(previousPeriodStats == expectedStats)
         let request = try #require(customStatsRequests(in: stores).first)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timezone
         // Comparing with yesterday is only meaningful when yesterday is fully before today.
-        #expect(request.latest < calendar.startOfDay(for: .now))
+        #expect(request.latest < calendar.startOfDay(for: fixedDate))
         #expect(request.unit == .hourly)
+    }
+
+    @Test func sync_when_previous_period_requested_then_both_periods_come_from_the_same_date() async throws {
+        // Given
+        let stores = makeStores(previousPeriodResult: .success(.fake()))
+        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores)
+
+        // When
+        _ = try await withRestoredTimestamp(for: .today) {
+            try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
+        }
+
+        // Then
+        // Both periods must come from the same instant, or Today is compared with a slice of itself.
+        let currentLatest = try #require(stores.receivedActions.compactMap { action -> Date? in
+            guard case let .retrieveStats(_, _, _, _, latest, _, _, _) = action as? StatsActionV4 else {
+                return nil
+            }
+            return latest
+        }.first)
+        let previousLatest = try #require(customStatsRequests(in: stores).first?.latest)
+        #expect(calendar.component(.day, from: currentLatest) == 15)
+        #expect(calendar.component(.day, from: previousLatest) == 14)
     }
 
     @Test func sync_when_previous_period_request_fails_then_still_saves_current_stats() async throws {
@@ -65,6 +88,12 @@ struct PerformanceCardDataSyncUseCaseTests {
 
 private extension PerformanceCardDataSyncUseCaseTests {
     typealias CustomStatsRequest = (unit: StatsGranularityV4, earliest: Date, latest: Date)
+
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        return calendar
+    }
 
     func makeStores(previousPeriodResult: Result<OrderStatsV4, Error>) -> MockStoresManager {
         let stores = MockStoresManager(sessionManager: .testingInstance)

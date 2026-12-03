@@ -35,7 +35,8 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
     @State private var onboardingGuideModel: POSOnboardingGuideModel
-    @State private var isIgnoringTapsAfterOnboardingGuide = false
+    @State private var isOnboardingGuideFadingOut = false
+    @State private var onboardingGuideOpacity: Double = 1
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -210,7 +211,9 @@ public struct PointOfSaleEntryPointView: View {
     }
 
     private func content(isCompactLayout: Bool) -> some View {
-        Group {
+        // A ZStack, not a Group: a Group applies its modifiers to the current branch, so the onboarding guide overlay
+        // would be rebuilt when POS replaces the loading view, cutting its fade-out short.
+        ZStack {
             if let posModel {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
                                          opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
@@ -229,27 +232,26 @@ public struct PointOfSaleEntryPointView: View {
             }
         }
         .overlay {
-            if onboardingGuideModel.visibility == .visible {
+            if onboardingGuideModel.visibility == .visible || isOnboardingGuideFadingOut {
                 POSOnboardingGuideView(model: onboardingGuideModel,
-                                       onStartSelling: { isIgnoringTapsAfterOnboardingGuide = true },
+                                       onStartSelling: fadeOutOnboardingGuide,
                                        onExit: { dismiss() })
                     // VoiceOver stays in the guide while it covers POS.
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
-            } else if isIgnoringTapsAfterOnboardingGuide {
-                // The guide closes on the first tap, so the second tap of a double tap on Start selling
-                // would otherwise land on the POS screen beneath it, such as Exit POS while the catalog syncs.
-                Color.clear
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
-                    .task {
-                        do {
-                            try await Task.sleep(for: Constants.ignoredTapsAfterOnboardingGuideDuration)
-                        } catch {
-                            return
+                    .allowsHitTesting(!isOnboardingGuideFadingOut)
+                    .opacity(onboardingGuideOpacity)
+                    // Catches taps until the guide is gone, so the second tap of a double tap on Start selling
+                    // neither repeats it nor reaches POS while it is still hidden, such as Exit POS while the catalog syncs.
+                    // Kept outside the opacity, so it catches taps for the whole fade. It needs a gesture to stop taps.
+                    .overlay {
+                        if isOnboardingGuideFadingOut {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture {}
+                                .ignoresSafeArea()
+                                .accessibilityHidden(true)
                         }
-                        isIgnoringTapsAfterOnboardingGuide = false
                     }
             }
         }
@@ -359,12 +361,24 @@ public struct PointOfSaleEntryPointView: View {
         }
     }
 
+    private func fadeOutOnboardingGuide() {
+        guard !isOnboardingGuideFadingOut else {
+            return
+        }
+        isOnboardingGuideFadingOut = true
+        withAnimation(.easeOut(duration: Constants.onboardingGuideFadeOutDuration)) {
+            onboardingGuideOpacity = 0
+        } completion: {
+            isOnboardingGuideFadingOut = false
+        }
+    }
+
     private enum Constants {
         static let minimumSplitWidth: CGFloat = 700
         // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
         static let maximumTopClearance: CGFloat = 64
-        // Longer than the gap between the taps of a slow double tap.
-        static let ignoredTapsAfterOnboardingGuideDuration: Duration = .milliseconds(500)
+        // Longer than the gap between the two taps of a double tap.
+        static let onboardingGuideFadeOutDuration: TimeInterval = 0.3
     }
 }
 

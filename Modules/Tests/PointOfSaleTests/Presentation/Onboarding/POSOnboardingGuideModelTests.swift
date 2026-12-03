@@ -147,6 +147,21 @@ struct POSOnboardingGuideModelTests {
         #expect(event.properties["step"] as? String == "step_3")
     }
 
+    @Test func startSellingTapped_when_guide_already_hidden_then_does_nothing() throws {
+        // Given
+        let sut = makeSUT()
+        sut.resolveVisibility(eligibilityState: .eligible)
+        let step = try #require(steps.first)
+        sut.startSellingTapped(on: step)
+
+        // When
+        sut.startSellingTapped(on: step)
+
+        // Then
+        #expect(preferences.markedSiteIDs == [siteID])
+        #expect(analytics.events.map(\.eventName) == ["pos_onboarding_shown", "pos_onboarding_start_selling_tapped"])
+    }
+
     @Test func exitTapped_then_tracks_step_without_saving_choice() throws {
         // Given
         let sut = makeSUT()

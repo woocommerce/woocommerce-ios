@@ -62,6 +62,10 @@ final class POSOnboardingGuideModel {
     }
 
     func startSellingTapped(on step: POSOnboardingGuideStep) {
+        // The second tap of a double tap can reach the button while the guide fades out.
+        guard visibility == .visible else {
+            return
+        }
         analytics.track(event: WooAnalyticsEvent.POSOnboardingGuide.startSellingTapped(step: step))
         preferences.markGuideCompleted(for: siteID)
         visibility = .hidden

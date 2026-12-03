@@ -183,7 +183,6 @@ private func onboardingGuidePreview(page: Int) -> some View {
     POSOnboardingGuideView(currentPage: page,
                            model: POSOnboardingGuideModel(siteID: 1,
                                                           featureFlags: EmptyPOSFeatureFlags(),
-                                                          hasOpenedPOSBefore: false,
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
                            onExit: {})

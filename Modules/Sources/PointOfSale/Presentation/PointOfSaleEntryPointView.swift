@@ -212,7 +212,8 @@ public struct PointOfSaleEntryPointView: View {
         Group {
             if let posModel {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
-                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
+                                         onLoaded: onboardingGuideModel.posLoaded)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     // Lock modifiers capture their session once; keep this branch gated on the model created after accessSession is set.

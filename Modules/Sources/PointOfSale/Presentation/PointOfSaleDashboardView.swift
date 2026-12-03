@@ -30,10 +30,14 @@ struct PointOfSaleDashboardView: View {
     @State private var phoneCartPresentationDetent: PresentationDetent = .medium
     private let httpsConfigurationNotice: POSHTTPSConfigurationNotice?
     private let opensAfterOnboardingGuide: Bool
+    private let onLoaded: () -> Void
 
-    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil, opensAfterOnboardingGuide: Bool = false) {
+    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
+         opensAfterOnboardingGuide: Bool = false,
+         onLoaded: @escaping () -> Void = {}) {
         self.httpsConfigurationNotice = httpsConfigurationNotice
         self.opensAfterOnboardingGuide = opensAfterOnboardingGuide
+        self.onLoaded = onLoaded
     }
 
     private var viewStateCoordinator: PointOfSaleViewStateCoordinator {
@@ -791,6 +795,7 @@ private extension PointOfSaleDashboardView {
                                                                       "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
             analytics.track(event: event)
             self.waitingTimeTracker = nil
+            onLoaded()
         }
     }
 

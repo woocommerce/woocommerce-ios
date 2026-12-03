@@ -198,17 +198,14 @@ final class POSTabCoordinator {
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
-        setPOSHasBeenOpened()
+        setPOSLastOpenedDate()
         presentPOSView(siteID: siteID)
     }
 }
 
 private extension POSTabCoordinator {
-    func setPOSHasBeenOpened() {
+    func setPOSLastOpenedDate() {
         Task { @MainActor in
-            let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-            storesManager.dispatch(action)
-
             // Track last opened date for sync eligibility
             let lastOpenedAction = AppSettingsAction.setPOSLastOpenedDate(siteID: siteID, date: Date()) {}
             storesManager.dispatch(lastOpenedAction)

@@ -6,8 +6,11 @@ final class MockPOSScanToPayHandler: POSScanToPayHandling {
     var completeScanToPayPaymentCalled = false
     var errorToThrow: Error?
     var recordedOrderToReturn: Order?
+    /// Runs inside the manual confirmation, before it returns, so a test can act while it is in flight.
+    var onCompleteScanToPayPaymentInFlight: (@MainActor () async -> Void)?
 
     func completeScanToPayPayment() async throws -> Order? {
+        await onCompleteScanToPayPaymentInFlight?()
         completeScanToPayPaymentCalled = true
         if let error = errorToThrow { throw error }
         return recordedOrderToReturn

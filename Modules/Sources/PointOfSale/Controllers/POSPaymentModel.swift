@@ -929,9 +929,8 @@ extension POSPaymentModel {
             currentOrder = try await orderProvider.provideOrder().order
         }
         guard let order = currentOrder else { return }
-        if let recordedOrder = try await scanToPayHandler.completeScanToPayPayment() {
-            currentOrder = recordedOrder
-        }
+        let recordedOrder = try await scanToPayHandler.completeScanToPayPayment()
+        applyPaymentMethodTitle(of: recordedOrder)
         try? await postPaymentStep?()
         scanToPayPaymentSuccess(order: order)
     }
@@ -1019,11 +1018,17 @@ extension POSPaymentModel {
             self?.scanToPayPaymentSuccess(order: order)
 
             let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
-            // The merchant may have moved on to a new order while the title was being recorded.
-            if let recordedOrder, self?.currentOrder?.orderID == recordedOrder.orderID {
-                self?.currentOrder = recordedOrder
-            }
+            self?.applyPaymentMethodTitle(of: recordedOrder)
         }
+    }
+
+    /// Takes only the title, because the merchant may have sent a receipt email or started a new order
+    /// while it was being recorded.
+    private func applyPaymentMethodTitle(of recordedOrder: Order?) {
+        guard let recordedOrder, let latestOrder = currentOrder, latestOrder.orderID == recordedOrder.orderID else {
+            return
+        }
+        currentOrder = latestOrder.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
     }
 }
 
@@ -1116,7 +1121,11 @@ extension POSPaymentModel {
             throw POSPaymentError.noOrder
         }
         try await receiptSender.sendReceipt(orderID: order.orderID, recipientEmail: emailAddress)
-        currentOrder = order.copy(billingAddress: order.billingAddress?.copy(email: emailAddress))
+        // Takes only the email, because the Scan to Pay title may have been recorded or a new order started while sending.
+        guard let latestOrder = currentOrder, latestOrder.orderID == order.orderID else {
+            return
+        }
+        currentOrder = latestOrder.copy(billingAddress: latestOrder.billingAddress?.copy(email: emailAddress))
     }
 
     /// Prints the current order's receipt on the connected printer. The aggregate model supplies

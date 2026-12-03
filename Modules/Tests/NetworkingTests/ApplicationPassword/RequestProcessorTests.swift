@@ -1078,7 +1078,7 @@ private extension RequestProcessorTests {
             let authenticator = MockRequestAuthenticator()
             authenticator.jetpackSiteID = 123
             authenticator.onGenerate = {
-                while await gate.joinedCallers < 1 {
+                while gate.joinedCallers < 1 {
                     await Task.yield()
                 }
                 if let failure {

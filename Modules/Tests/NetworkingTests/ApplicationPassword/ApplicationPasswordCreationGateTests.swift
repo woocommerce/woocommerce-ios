@@ -1,83 +1,78 @@
 import Testing
-import Synchronization
 @testable import NetworkingCore
 
 @Suite("ApplicationPasswordCreationGate", .timeLimit(.minutes(5)))
 struct ApplicationPasswordCreationGateTests {
     private struct CreationError: Error {}
 
-    @Test func test_run_when_two_callers_need_the_same_key_then_creates_once_and_shares_the_result() async {
+    @Test func test_join_when_no_creation_is_running_then_returns_nil_so_the_caller_creates() async {
         // Given
         let gate = ApplicationPasswordCreationGate()
-        let createCount = Mutex(0)
-        // Whichever caller creates waits until the other has joined, so the two calls overlap.
-        let create: @Sendable () async throws -> Void = {
-            createCount.withLock { $0 += 1 }
-            while await gate.joinedCallers < 1 {
-                await Task.yield()
-            }
-        }
 
         // When
-        async let first = gate.run(key: "site", create: create)
-        async let second = gate.run(key: "site", create: create)
-        let results = await [first, second]
+        let result = await gate.join(key: "site")
 
         // Then
-        #expect(createCount.withLock { $0 } == 1)
-        #expect(results.filter { $0.created }.count == 1)
-        #expect(results.allSatisfy { (try? $0.result.get()) != nil })
+        #expect(result == nil)
     }
 
-    @Test func test_run_when_the_shared_creation_fails_then_both_callers_get_the_error() async {
+    @Test func test_join_when_a_creation_is_running_then_waits_for_it_and_gets_its_success() async throws {
         // Given
         let gate = ApplicationPasswordCreationGate()
-        let create: @Sendable () async throws -> Void = {
-            while await gate.joinedCallers < 1 {
-                await Task.yield()
-            }
-            throw CreationError()
-        }
+        _ = await gate.join(key: "site")
 
         // When
-        async let first = gate.run(key: "site", create: create)
-        async let second = gate.run(key: "site", create: create)
-        let results = await [first, second]
+        async let joined = gate.join(key: "site")
+        while gate.joinedCallers < 1 {
+            await Task.yield()
+        }
+        gate.finish(key: "site", with: .success(()))
 
         // Then
-        #expect(results.allSatisfy { (try? $0.result.get()) == nil })
+        let result = try #require(await joined)
+        #expect((try? result.get()) != nil)
     }
 
-    @Test func test_run_when_a_creation_for_another_key_is_running_then_creates_separately() async {
+    @Test func test_join_when_the_running_creation_fails_then_gets_the_error() async throws {
         // Given
         let gate = ApplicationPasswordCreationGate()
-        let otherKeyCreated = Mutex(false)
+        _ = await gate.join(key: "site")
 
         // When
-        let outcome = await gate.run(key: "site-1") {
-            let otherOutcome = await gate.run(key: "site-2") {}
-            otherKeyCreated.withLock { $0 = otherOutcome.created }
+        async let joined = gate.join(key: "site")
+        while gate.joinedCallers < 1 {
+            await Task.yield()
         }
+        gate.finish(key: "site", with: .failure(CreationError()))
 
         // Then
-        #expect(outcome.created)
-        #expect(otherKeyCreated.withLock { $0 })
+        let result = try #require(await joined)
+        #expect(throws: CreationError.self) { try result.get() }
     }
 
-    @Test func test_run_when_the_previous_creation_finished_then_creates_again() async {
+    @Test func test_join_when_a_creation_for_another_key_is_running_then_returns_nil() async {
         // Given
         let gate = ApplicationPasswordCreationGate()
-        let createCount = Mutex(0)
-        let create: @Sendable () async throws -> Void = {
-            createCount.withLock { $0 += 1 }
-        }
-        _ = await gate.run(key: "site", create: create)
+        _ = await gate.join(key: "site-1")
 
         // When
-        let outcome = await gate.run(key: "site", create: create)
+        let result = await gate.join(key: "site-2")
 
         // Then
-        #expect(outcome.created)
-        #expect(createCount.withLock { $0 } == 2)
+        #expect(result == nil)
+    }
+
+    @Test func test_join_when_the_previous_creation_finished_then_returns_nil_again() async {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        _ = await gate.join(key: "site")
+        gate.finish(key: "site", with: .success(()))
+
+        // When
+        let result = await gate.join(key: "site")
+
+        // Then
+        #expect(result == nil)
+        #expect(gate.joinedCallers == 0)
     }
 }

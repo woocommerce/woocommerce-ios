@@ -114,8 +114,21 @@ private extension RequestProcessor {
             // The attempt can end after a logout and a new login, so observers need to know whose credentials it used.
             userInfo[ApplicationPasswordGenerationUserInfoKey.siteAddress] = authenticator.credentials?.siteAddress
             userInfo[ApplicationPasswordGenerationUserInfoKey.username] = authenticator.credentials?.username
-            let (created, result) = await self.creationGate.run(key: Self.creationKey(for: authenticator)) {
-                try await authenticator.generateApplicationPassword()
+            let creationKey = Self.creationKey(for: authenticator)
+            let created: Bool
+            let result: Result<Void, Error>
+            if let sharedResult = await self.creationGate.join(key: creationKey) {
+                created = false
+                result = sharedResult
+            } else {
+                do {
+                    try await authenticator.generateApplicationPassword()
+                    result = .success(())
+                } catch {
+                    result = .failure(error)
+                }
+                self.creationGate.finish(key: creationKey, with: result)
+                created = true
             }
             switch result {
             case .success:

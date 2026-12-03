@@ -1712,6 +1712,19 @@ extension AppSettingsStoreTests {
         XCTAssertTrue(savedSettings.hasPOSBeenOpenedAtLeastOnce)
     }
 
+    func test_resetHasPOSBeenOpenedAtLeastOnce_when_POS_was_opened_then_stores_false() throws {
+        // Given
+        try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
+        subject?.onAction(AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in })
+
+        // When
+        subject?.onAction(AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce)
+
+        // Then
+        let savedSettings: GeneralAppSettings = try XCTUnwrap(fileStorage?.data(for: expectedGeneralAppSettingsFileURL))
+        XCTAssertFalse(savedSettings.hasPOSBeenOpenedAtLeastOnce)
+    }
+
     func test_resetPOSSurveyNotificationScheduled_resets_all_flags_to_false() throws {
         // Given
         try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)

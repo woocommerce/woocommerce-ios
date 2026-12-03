@@ -13,10 +13,14 @@ final class RequestProcessor: RequestInterceptor, @unchecked Sendable {
 
     private let state: RequestProcessorState
 
+    private let creationGate: ApplicationPasswordCreationGate
+
     init(requestAuthenticator: RequestAuthenticator,
-         notificationCenter: NotificationCenter = .default) {
+         notificationCenter: NotificationCenter = .default,
+         creationGate: ApplicationPasswordCreationGate = .shared) {
         self.notificationCenter = notificationCenter
         self.state = RequestProcessorState(requestAuthenticator: requestAuthenticator)
+        self.creationGate = creationGate
     }
 
     weak var delegate: RequestProcessorDelegate? {
@@ -110,16 +114,24 @@ private extension RequestProcessor {
             // The attempt can end after a logout and a new login, so observers need to know whose credentials it used.
             userInfo[ApplicationPasswordGenerationUserInfoKey.siteAddress] = authenticator.credentials?.siteAddress
             userInfo[ApplicationPasswordGenerationUserInfoKey.username] = authenticator.credentials?.username
-            do {
-                let _ = try await authenticator.generateApplicationPassword()
+            let (created, result) = await self.creationGate.run(key: Self.creationKey(for: authenticator)) {
+                try await authenticator.generateApplicationPassword()
+            }
+            switch result {
+            case .success:
                 let finished = self.state.finishGeneration(failure: nil)
 
                 // Post a notification for tracking
-                self.notificationCenter.post(name: .ApplicationPasswordsNewPasswordCreated, object: nil, userInfo: userInfo)
+                if created {
+                    self.notificationCenter.post(name: .ApplicationPasswordsNewPasswordCreated, object: nil, userInfo: userInfo)
+                }
 
                 self.completeGeneration(finished, with: .retryWithDelay(0))
-            } catch {
-
+            case .failure(let error) where !created:
+                // The processor that ran the creation reports the failure and decides whether to try again.
+                let finished = self.state.finishGeneration(failure: error)
+                self.completeGeneration(finished, with: .doNotRetryWithError(error))
+            case .failure(let error):
                 // Post a notification for tracking
                 self.notificationCenter.post(name: .ApplicationPasswordsGenerationFailed, object: error, userInfo: userInfo)
 
@@ -135,6 +147,13 @@ private extension RequestProcessor {
                 }
             }
         }
+    }
+
+    /// Creations that save the same site's password for the same account share one request.
+    static func creationKey(for authenticator: RequestAuthenticator) -> String {
+        [authenticator.jetpackSiteID.map { String($0) } ?? "",
+         authenticator.credentials?.siteAddress ?? "",
+         authenticator.credentials?.username ?? ""].joined(separator: "|")
     }
 
     func completeGeneration(_ finished: RequestProcessorState.FinishedGeneration, with result: RetryResult) {

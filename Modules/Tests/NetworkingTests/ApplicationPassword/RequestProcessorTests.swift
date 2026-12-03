@@ -21,7 +21,8 @@ final class RequestProcessorTests: XCTestCase {
         mockRequestAuthenticator = MockRequestAuthenticator()
         mockNotificationCenter = MockNotificationCenter()
         sut = RequestProcessor(requestAuthenticator: mockRequestAuthenticator,
-                               notificationCenter: mockNotificationCenter)
+                               notificationCenter: mockNotificationCenter,
+                               creationGate: ApplicationPasswordCreationGate())
     }
 
     override func tearDown() {
@@ -435,6 +436,57 @@ final class RequestProcessorTests: XCTestCase {
         // Then
         XCTAssertEqual(mockRequestAuthenticator.generateApplicationPasswordCallCount, 1)
         XCTAssertEqual(mockNotificationCenter.notifications.map(\.name), [.ApplicationPasswordsGenerationFailed])
+    }
+
+    // MARK: Creation shared between processors
+    //
+    @MainActor
+    func test_retry_when_two_processors_need_a_password_at_the_same_time_then_creates_it_once() async throws {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let processors = makeProcessorsSharingCreation(gate: gate)
+        let completions = expectation(description: "Both processors' requests complete")
+        completions.expectedFulfillmentCount = 2
+        var results: [RetryResult] = []
+
+        // When
+        for processor in processors {
+            processor.sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                results.append(result)
+                completions.fulfill()
+            }
+        }
+        await fulfillment(of: [completions], timeout: 2)
+
+        // Then
+        XCTAssertEqual(processors.map { $0.authenticator.generateApplicationPasswordCallCount }.reduce(0, +), 1)
+        XCTAssertTrue(results.allSatisfy { $0.retryRequired })
+        XCTAssertEqual(processors.flatMap { $0.notificationCenter.notifications }.map(\.name), [.ApplicationPasswordsNewPasswordCreated])
+    }
+
+    @MainActor
+    func test_retry_when_a_shared_creation_fails_then_both_requests_fail_and_only_one_failure_is_reported() async throws {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let failure = NSError(domain: "ApplicationPasswordCreation", code: 1)
+        let processors = makeProcessorsSharingCreation(gate: gate, failure: failure)
+        let completions = expectation(description: "Both processors' requests complete")
+        completions.expectedFulfillmentCount = 2
+        var results: [RetryResult] = []
+
+        // When
+        for processor in processors {
+            processor.sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                results.append(result)
+                completions.fulfill()
+            }
+        }
+        await fulfillment(of: [completions], timeout: 2)
+
+        // Then
+        XCTAssertEqual(processors.map { $0.authenticator.generateApplicationPasswordCallCount }.reduce(0, +), 1)
+        XCTAssertTrue(results.allSatisfy { $0.retryRequired == false && $0.error != nil })
+        XCTAssertEqual(processors.flatMap { $0.notificationCenter.notifications }.map(\.name), [.ApplicationPasswordsGenerationFailed])
     }
 
     @MainActor
@@ -1015,6 +1067,28 @@ private extension RequestProcessorTests {
             interceptor: nil,
             delegate: session
         )
+    }
+
+    /// Two processors for the same site and account, like two `AlamofireNetwork`s in the app.
+    /// Whichever processor creates the password waits until the other has joined, so their creations overlap.
+    func makeProcessorsSharingCreation(gate: ApplicationPasswordCreationGate,
+                                       failure: Error? = nil)
+    -> [(sut: RequestProcessor, authenticator: MockRequestAuthenticator, notificationCenter: MockNotificationCenter)] {
+        (0..<2).map { _ in
+            let authenticator = MockRequestAuthenticator()
+            authenticator.jetpackSiteID = 123
+            authenticator.onGenerate = {
+                while await gate.joinedCallers < 1 {
+                    await Task.yield()
+                }
+                if let failure {
+                    throw failure
+                }
+            }
+            let notificationCenter = MockNotificationCenter()
+            let sut = RequestProcessor(requestAuthenticator: authenticator, notificationCenter: notificationCenter, creationGate: gate)
+            return (sut, authenticator, notificationCenter)
+        }
     }
 }
 

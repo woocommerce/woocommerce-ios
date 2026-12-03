@@ -19,7 +19,7 @@ public struct CookieNonceAuthenticatorConfiguration {
 
 /// Class to handle WP.org REST API requests.
 ///
-public final class WordPressOrgNetwork: Network {
+public final class WordPressOrgNetwork: Network, RouteReportingNetwork {
 
     private let authenticator: CookieNonceAuthenticator
     private let userAgent: String?

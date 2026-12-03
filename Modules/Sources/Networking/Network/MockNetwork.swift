@@ -93,7 +93,6 @@ class MockNetwork: Network, @unchecked Sendable {
     /// specified response file, loaded as *Data*. Otherwise, an error will be relayed back (.notFound!).
     ///
     func responseData(for request: URLRequestConvertible, completion: @escaping (Swift.Result<Data, Error>) -> Void) {
-        let request = RouteReportingRequest.unwrap(request).request
         recordRequest(request)
 
         if let error = error(for: request) {
@@ -111,7 +110,6 @@ class MockNetwork: Network, @unchecked Sendable {
 
     func responseDataAndHeaders(for request: any URLRequestConvertible,
                                 isolation: isolated (any Actor)?) async throws -> (Data, ResponseHeaders?) {
-        let request = RouteReportingRequest.unwrap(request).request
         recordRequest(request)
 
         if let error = error(for: request) {
@@ -126,7 +124,6 @@ class MockNetwork: Network, @unchecked Sendable {
     }
 
     func responseDataPublisher(for request: URLRequestConvertible) -> AnyPublisher<Swift.Result<Data, Error>, Never> {
-        let request = RouteReportingRequest.unwrap(request).request
         recordRequest(request)
 
         if let error = error(for: request) {

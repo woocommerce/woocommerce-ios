@@ -33,7 +33,7 @@ extension Alamofire.MultipartFormData: MultipartFormData {
 // subscriptions, kept in `subscriptions`. The state requests read is in `routing`.
 /// AlamofireWrapper: Encapsulates all of the Alamofire OP's
 ///
-public final class AlamofireNetwork: Network, @unchecked Sendable {
+public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked Sendable {
 
     /// What the site and app password subscriptions change while requests read it from any thread.
     ///

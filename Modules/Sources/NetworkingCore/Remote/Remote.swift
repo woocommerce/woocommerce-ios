@@ -40,6 +40,13 @@ open class Remote: NSObject, @unchecked Sendable {
         route.tunneled ?? network.usesJetpackTunnel(for: request.originalResponseRequest)
     }
 
+    /// What to send for `route`: the wrapper for networks that record the route on it, and the request
+    /// itself for any other network, which may rely on the request's type to decide how to send it.
+    ///
+    private func outgoingRequest(for route: RouteReportingRequest) -> URLRequestConvertible {
+        network is RouteReportingNetwork ? route : route.original
+    }
+
     /// Designated Initializer.
     ///
     /// - Parameters:
@@ -72,7 +79,7 @@ open class Remote: NSObject, @unchecked Sendable {
         let route = RouteReportingRequest(request)
         let data: Data
         do {
-            data = try await network.responseData(for: route, isolation: isolation)
+            data = try await network.responseData(for: outgoingRequest(for: route), isolation: isolation)
         } catch {
             throw mapNetworkError(error: error, for: request, route: route)
         }
@@ -96,7 +103,7 @@ open class Remote: NSObject, @unchecked Sendable {
         let route = RouteReportingRequest(request)
         let data: Data
         do {
-            data = try await network.responseData(for: route, isolation: isolation)
+            data = try await network.responseData(for: outgoingRequest(for: route), isolation: isolation)
         } catch {
             throw mapNetworkError(error: error, for: request, route: route)
         }
@@ -125,7 +132,7 @@ open class Remote: NSObject, @unchecked Sendable {
     ///
     public func enqueue<M: Mapper>(_ request: Request, mapper: M, completion: @escaping (M.Output?, Error?) -> Void) {
         let route = RouteReportingRequest(request)
-        network.responseData(for: route) { [weak self] data, networkError in
+        network.responseData(for: outgoingRequest(for: route)) { [weak self] data, networkError in
             guard let self else {
                 return
             }
@@ -161,7 +168,7 @@ open class Remote: NSObject, @unchecked Sendable {
                             completion: @escaping (Result<M.Output, Error>) -> Void) {
         let request = UnexpectedResponseRequest.wrap(request, enabled: detectUnexpectedResponses)
         let route = RouteReportingRequest(request)
-        network.responseData(for: route) { [weak self] result in
+        network.responseData(for: outgoingRequest(for: route)) { [weak self] result in
             guard let self else {
                 return
             }
@@ -191,7 +198,7 @@ open class Remote: NSObject, @unchecked Sendable {
                 return
             }
             let route = RouteReportingRequest(request)
-            self.network.responseData(for: route) { [weak self] (result: Swift.Result<Data, Error>) in
+            self.network.responseData(for: self.outgoingRequest(for: route)) { [weak self] (result: Swift.Result<Data, Error>) in
                 guard let self else {
                     return
                 }
@@ -230,7 +237,7 @@ open class Remote: NSObject, @unchecked Sendable {
                                                    completion: @escaping (Result<M.Output, Error>) -> Void) {
         let route = RouteReportingRequest(request)
         network.uploadMultipartFormData(multipartFormData: multipartFormData,
-                                        to: route) { [weak self] data, networkError in
+                                        to: outgoingRequest(for: route)) { [weak self] data, networkError in
                                             guard let self else {
                                                 return
                                             }
@@ -272,7 +279,7 @@ open class Remote: NSObject, @unchecked Sendable {
                                                       isolation: isolated (any Actor)? = #isolation) async throws -> (data: M.Output, headers: [String: String]?) {
         let route = RouteReportingRequest(request)
         do {
-            let (data, headers) = try await network.responseDataAndHeaders(for: route, isolation: isolation)
+            let (data, headers) = try await network.responseDataAndHeaders(for: outgoingRequest(for: route), isolation: isolation)
             let parsedData = try validateAndParseData(data, request: request, route: route, mapper: mapper)
             return (data: parsedData, headers: headers)
         } catch {
@@ -292,7 +299,7 @@ open class Remote: NSObject, @unchecked Sendable {
                                            isolation: isolated (any Actor)? = #isolation) async throws -> [String: String] {
         let route = RouteReportingRequest(request)
         do {
-            let (data, headers) = try await network.responseDataAndHeaders(for: route, isolation: isolation)
+            let (data, headers) = try await network.responseDataAndHeaders(for: outgoingRequest(for: route), isolation: isolation)
             do {
                 // A 2xx is not enough on its own: the Jetpack tunnel answers with a healthy status and
                 // an error body. The body decides whether the store is reachable, so it is validated

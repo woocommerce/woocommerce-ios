@@ -580,6 +580,27 @@ final class RemoteTests: XCTestCase {
         XCTAssertEqual(recorder.invalidSignatureSiteIDs, [123])
     }
 
+    /// A network that does not record routes may decide how to send a request from its type, so it has
+    /// to receive the request it was built with.
+    ///
+    func test_enqueue_when_the_network_does_not_report_routes_then_it_receives_the_original_request() {
+        // Given
+        let network = MockNetwork()
+        let remote = Remote(network: network)
+        network.simulateResponse(requestUrlSuffix: "something", filename: "generic_success_data")
+
+        let expectationForRequest = expectation(description: "Request")
+
+        // When
+        remote.enqueue(request, mapper: DummyMapper()) { _, _ in
+            expectationForRequest.fulfill()
+        }
+        wait(for: [expectationForRequest], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertTrue(network.requestsForResponseData.first is JetpackRequest)
+    }
+
     /// A request sent directly before the network switched to the tunnel must not clear a store whose
     /// tunnel may still be broken.
     ///
@@ -1919,7 +1940,7 @@ private final class BodyAndErrorNetwork: Network {
 
 /// Reports a successful response for every path, for exercising the self-healing clear.
 ///
-private final class SuccessfulNetwork: Network {
+private final class SuccessfulNetwork: RouteReportingNetwork {
     private let data: Data
     private let headers: Network.ResponseHeaders?
     private let reportedTunneledRoute: Bool?

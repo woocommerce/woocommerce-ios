@@ -2,6 +2,13 @@ import Alamofire
 import Foundation
 import os
 
+/// A network that unwraps `RouteReportingRequest` and records the route of each response on it.
+///
+/// `Remote` sends the wrapper only to networks that adopt this, so every other network keeps receiving
+/// the request it was built with.
+///
+protocol RouteReportingNetwork: Network {}
+
 /// Wraps one call's request so the network can report the route its response actually took.
 ///
 /// A Jetpack request's route can change between sending it and reading its response: a direct request
@@ -10,7 +17,7 @@ import os
 /// answers for the next request rather than this one, so the network records the route on this object
 /// as it delivers the response.
 ///
-package final class RouteReportingRequest: URLRequestConvertible {
+final class RouteReportingRequest: URLRequestConvertible {
     let original: URLRequestConvertible
 
     // The network writes before completion; `Remote` may read on a different queue.
@@ -30,13 +37,13 @@ package final class RouteReportingRequest: URLRequestConvertible {
         route.withLock { $0 = tunneled }
     }
 
-    package func asURLRequest() throws -> URLRequest {
+    func asURLRequest() throws -> URLRequest {
         try original.asURLRequest()
     }
 
     /// Splits `request` into the request to send and the route report attached to it, if any.
     ///
-    package static func unwrap(_ request: URLRequestConvertible) -> (request: URLRequestConvertible, report: RouteReportingRequest?) {
+    static func unwrap(_ request: URLRequestConvertible) -> (request: URLRequestConvertible, report: RouteReportingRequest?) {
         guard let report = request as? RouteReportingRequest else {
             return (request, nil)
         }

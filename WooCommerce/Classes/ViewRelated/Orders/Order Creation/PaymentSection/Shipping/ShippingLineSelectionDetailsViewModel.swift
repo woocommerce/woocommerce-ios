@@ -45,6 +45,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     private let initialMethodID: String
     private let initialAmount: Decimal?
     private let initialMethodTitle: String
+    private let storeDecimalSeparator: String
 
     /// Returns true when existing shipping line is edited.
     ///
@@ -90,6 +91,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         self.initialMethodID = initialMethodID
         self.initialMethodTitle = initialMethodTitle
         self.methodTitle = initialMethodTitle
+        self.storeDecimalSeparator = storeCurrencySettings.sanitizedDecimalSeparator
         placeholderMethod = ShippingMethod(siteID: siteID, methodID: "", title: Localization.placeholderMethodTitle)
         selectedMethod = placeholderMethod
 
@@ -140,7 +142,8 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
-                                        total: formattableAmountViewModel.amount.withASCIIDigits,
+                                        total: formattableAmountViewModel.amount.withASCIIDigits
+                                            .replacingOccurrences(of: storeDecimalSeparator, with: "."),
                                         totalTax: "",
                                         taxes: [])
         didSelectSave(shippingLine)

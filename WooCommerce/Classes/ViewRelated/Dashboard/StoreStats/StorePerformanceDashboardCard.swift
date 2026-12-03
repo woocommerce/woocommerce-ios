@@ -132,11 +132,28 @@ private extension StorePerformanceDashboardCard {
     }
 
     var statItems: some View {
-        HStack(alignment: .bottom, spacing: StoreSpacing.s0) {
-            ordersStat.frame(maxWidth: .infinity)
-            statItem(Localization.visitors, value: viewModel.visitorStatsText, redactMode: .withIcon).frame(maxWidth: .infinity)
-            statItem(Localization.conversion, value: viewModel.conversionStatsText, redactMode: .withoutIcon).frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: StoreSpacing.s0) {
+                statColumns
+            }
+            VStack(spacing: StoreSpacing.s5) {
+                statColumns
+            }
         }
+    }
+
+    @ViewBuilder var statColumns: some View {
+        ordersStat.frame(maxWidth: .infinity)
+        statItem(
+            Localization.visitors,
+            value: viewModel.visitorStatsText,
+            redactMode: .withIcon
+        ).frame(maxWidth: .infinity)
+        statItem(
+            Localization.conversion,
+            value: viewModel.conversionStatsText,
+            redactMode: .withoutIcon
+        ).frame(maxWidth: .infinity)
     }
 
     var ordersStat: some View {

@@ -4,8 +4,9 @@ import os
 
 /// A network that unwraps `RouteReportingRequest` and records the route of each response on it.
 ///
-/// `Remote` sends the wrapper only to networks that adopt this, so every other network keeps receiving
-/// the request it was built with.
+/// Only a network whose route can change after a request is sent needs this, as `AlamofireNetwork` does
+/// when it falls back to the tunnel or swaps its converter. `Remote` sends the wrapper only to networks that
+/// adopt it, so every other network keeps receiving the request it was built with.
 ///
 protocol RouteReportingNetwork: Network {}
 

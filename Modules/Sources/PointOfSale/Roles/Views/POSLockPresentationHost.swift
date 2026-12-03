@@ -4,6 +4,7 @@ import Observation
 
 struct POSLockPresentationHost<LockContent: View>: UIViewControllerRepresentable {
     let session: POSAccessSession
+    let locksInBackground: () -> Bool
     let lockContent: LockContent
 
     func makeCoordinator() -> POSLockPresentationCoordinator {
@@ -34,7 +35,7 @@ struct POSLockPresentationHost<LockContent: View>: UIViewControllerRepresentable
             .environment(\.dynamicTypeSize, environment.dynamicTypeSize)
             .environment(\.colorScheme, environment.colorScheme)
             .environment(\.layoutDirection, environment.layoutDirection)
-        context.coordinator.update(session: session, content: AnyView(content))
+        context.coordinator.update(session: session, content: AnyView(content), locksInBackground: locksInBackground)
     }
 
     static func dismantleUIViewController(_ controller: POSLockPresentationController, coordinator: POSLockPresentationCoordinator) {
@@ -75,7 +76,11 @@ final class POSLockPresentationCoordinator: NSObject {
     private weak var sourceWindow: UIWindow?
     private weak var previousKeyWindow: UIWindow?
     private var lockWindow: UIWindow?
+    private let privacyCover = POSPrivacyCoverView(frame: .zero)
     private var sourceAccessibilityHidden = false
+    private var sourceInteractionEnabled = true
+    private var sceneIsInactive = false
+    private var locksInBackground: () -> Bool = { false }
     private var session: POSAccessSession?
     private var observationID = UUID()
     private var content = AnyView(EmptyView())
@@ -83,6 +88,8 @@ final class POSLockPresentationCoordinator: NSObject {
 
     override init() {
         super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(sceneDeactivating), name: UIScene.willDeactivateNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(sceneBackgrounded), name: UIScene.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneActivated), name: UIScene.didActivateNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sceneDisconnected), name: UIScene.didDisconnectNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(sourceBecameKey), name: UIWindow.didBecomeKeyNotification, object: nil)
@@ -91,15 +98,18 @@ final class POSLockPresentationCoordinator: NSObject {
     func attach(to window: UIWindow) {
         if sourceWindow !== window {
             removeLock()
+            privacyCover.removeFromSuperview()
             sourceWindow = window
+            sceneIsInactive = window.windowScene?.activationState != .foregroundActive
         }
         synchronize()
     }
 
-    func update(session: POSAccessSession, content: AnyView) {
+    func update(session: POSAccessSession, content: AnyView, locksInBackground: @escaping () -> Bool = { false }) {
         let sessionChanged = self.session !== session
         self.session = session
         self.content = content
+        self.locksInBackground = locksInBackground
         if sessionChanged {
             synchronizationTask?.cancel()
             observeLock()
@@ -127,6 +137,7 @@ final class POSLockPresentationCoordinator: NSObject {
         synchronizationTask?.cancel()
         synchronizationTask = nil
         removeLock()
+        privacyCover.removeFromSuperview()
         sourceWindow = nil
         session = nil
         content = AnyView(EmptyView())
@@ -144,6 +155,7 @@ final class POSLockPresentationCoordinator: NSObject {
     }
 
     private func synchronizeWindow() {
+        updateSourcePrivacy(forInactiveScene: sceneIsInactive)
         guard session?.isLocked == true, let sourceWindow, let scene = sourceWindow.windowScene,
               scene.activationState != .unattached else {
             removeLock()
@@ -161,6 +173,8 @@ final class POSLockPresentationCoordinator: NSObject {
         previousKeyWindow = scene.keyWindow
         sourceAccessibilityHidden = sourceWindow.accessibilityElementsHidden
         sourceWindow.accessibilityElementsHidden = true
+        sourceInteractionEnabled = sourceWindow.isUserInteractionEnabled
+        sourceWindow.isUserInteractionEnabled = false
         let controller = UIHostingController(rootView: content)
         controller.view.backgroundColor = UIColor(Color.posSurfaceContainerLow)
         controller.view.accessibilityViewIsModal = true
@@ -180,6 +194,7 @@ final class POSLockPresentationCoordinator: NSObject {
         let scene = window.windowScene
         lockWindow = nil
         sourceWindow?.accessibilityElementsHidden = sourceAccessibilityHidden
+        sourceWindow?.isUserInteractionEnabled = sourceInteractionEnabled
         window.isHidden = true
         window.rootViewController = nil
         window.windowScene = nil
@@ -197,14 +212,79 @@ final class POSLockPresentationCoordinator: NSObject {
         synchronize()
     }
 
+    private var shouldLockInBackground: Bool {
+        session?.isPINProtectionEnabled == true && session?.isLocked == false &&
+            session?.currentStaff != nil && locksInBackground()
+    }
+
+    private func updateSourcePrivacy(forInactiveScene isInactive: Bool) {
+        guard let sourceWindow, session?.isLocked == true || (isInactive && session?.isPINProtectionEnabled == true) else {
+            privacyCover.removeFromSuperview()
+            return
+        }
+        privacyCover.frame = sourceWindow.bounds
+        sourceWindow.addSubview(privacyCover)
+    }
+
+    @objc private func sceneDeactivating(_ notification: Notification) {
+        guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
+        sceneIsInactive = true
+        updateSourcePrivacy(forInactiveScene: true)
+    }
+
+    @objc private func sceneBackgrounded(_ notification: Notification) {
+        guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
+        if shouldLockInBackground { session?.lock() }
+        synchronizeWindow()
+    }
+
     @objc private func sceneActivated(_ notification: Notification) {
         guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
-        synchronize()
+        sceneIsInactive = false
+        synchronizeWindow()
     }
 
     @objc private func sceneDisconnected(_ notification: Notification) {
         guard notification.object as? UIWindowScene === sourceWindow?.windowScene else { return }
         synchronizationTask?.cancel()
         removeLock()
+        privacyCover.removeFromSuperview()
+    }
+}
+
+private final class POSPrivacyCoverView: UIView {
+    private let catalogPanel = UIView()
+    private let cartPanel = UIView()
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(Color.posSurfaceContainerLow)
+        isOpaque = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        catalogPanel.backgroundColor = UIColor(Color.posSurfaceContainerHighest)
+        cartPanel.backgroundColor = UIColor(Color.posPrimary).withAlphaComponent(0.55)
+        addSubview(catalogPanel)
+        addSubview(cartPanel)
+        addSubview(blurView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = bounds.width
+        let height = bounds.height
+        let cornerRadius = min(width, height) * 0.08
+        catalogPanel.frame = CGRect(x: width * 0.08, y: height * 0.15, width: width * 0.64, height: height * 0.45)
+        catalogPanel.layer.cornerRadius = cornerRadius
+        cartPanel.frame = CGRect(x: width * 0.42, y: height * 0.42, width: width * 0.50, height: height * 0.43)
+        cartPanel.layer.cornerRadius = cornerRadius
+        blurView.frame = bounds
     }
 }

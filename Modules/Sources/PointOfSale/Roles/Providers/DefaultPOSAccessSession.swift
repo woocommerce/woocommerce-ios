@@ -34,7 +34,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
         self.isPINProtectionEnabled = isProtected
         self.currentStaff = nil
         self.isLocked = isProtected
-        if hasCredentials != nil { persistLockState(isLocked) }
+        if hasCredentials != nil { persistReopenRequirement(isProtected) }
     }
 
     func refreshPINProtection() throws(POSPINStoreError) {
@@ -60,13 +60,13 @@ final class DefaultPOSAccessSession: POSAccessSession {
                 isLocked = false
             }
             isPINProtectionEnabled = isProtected
-            persistLockState(isLocked)
+            persistReopenRequirement(isProtected)
         } catch {
             accessScope = POSPINSessionTokens.Token()
             isPINProtectionEnabled = true
             currentStaff = nil
             isLocked = true
-            if hasKnownProtection { persistLockState(true) }
+            if hasKnownProtection { persistReopenRequirement(true) }
             throw error
         }
     }
@@ -91,7 +91,8 @@ final class DefaultPOSAccessSession: POSAccessSession {
         accessScope = POSPINSessionTokens.Token()
         currentStaff = staff
         isLocked = false
-        persistLockState(false)
+        hasKnownProtection = true
+        persistReopenRequirement(true)
     }
 
     func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError) {
@@ -107,13 +108,14 @@ final class DefaultPOSAccessSession: POSAccessSession {
         isLocked = true
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else { return }
         generation = request
-        persistLockState(true)
+        persistReopenRequirement(true)
     }
 
     func endSession() {
         accessScope = POSPINSessionTokens.Token()
         currentStaff = nil
-        _ = rateLimiter.sessionTokens.invalidate(ifCurrent: generation)
+        guard rateLimiter.sessionTokens.invalidate(ifCurrent: generation) != nil else { return }
+        persistReopenRequirement(false)
     }
 
     func checkLockoutState() async throws(POSAuthError) {
@@ -126,9 +128,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
 }
 
 private extension DefaultPOSAccessSession {
-    /// The app target reads this on cold launch to decide whether to reopen POS
-    /// (see `MainTabBarController.autoReopenPOSIfNeeded`).
-    func persistLockState(_ locked: Bool) {
-        userDefaults.set(locked, forKey: POSLockStateKey.key(for: siteID))
+    func persistReopenRequirement(_ isRequired: Bool) {
+        userDefaults.set(isRequired, forKey: POSLockStateKey.key(for: siteID))
     }
 }

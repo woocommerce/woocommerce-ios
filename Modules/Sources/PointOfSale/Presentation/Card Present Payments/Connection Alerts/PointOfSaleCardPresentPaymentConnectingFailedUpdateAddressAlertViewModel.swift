@@ -19,7 +19,7 @@ final class PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewM
     private let retrySearchAction: () -> Void
     private let openURL: (URL) -> Void
 
-    private let notificationCenter: NotificationCenter
+    private let foregroundNotifications: NotificationCenter.Publisher
     private var foregroundRetrySubscription: AnyCancellable?
 
     private var openSettingsButtonViewModel: CardPresentPaymentsModalButtonViewModel {
@@ -30,8 +30,7 @@ final class PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewM
                 if showsInAuthenticatedWebView {
                     shouldShowSettingsWebView = true
                 } else {
-                    foregroundRetrySubscription = notificationCenter
-                        .publisher(for: UIApplication.willEnterForegroundNotification)
+                    foregroundRetrySubscription = foregroundNotifications
                         .first()
                         .sink { [weak self] _ in
                             self?.retrySearchAction()
@@ -44,17 +43,18 @@ final class PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewM
 
     private var retryButtonViewModel: CardPresentPaymentsModalButtonViewModel
 
+    @MainActor
     init(settingsAdminUrl: URL,
          showsInAuthenticatedWebView: Bool,
          retrySearchAction: @escaping () -> Void,
          cancelSearchAction: @escaping () -> Void,
-         openURL: @escaping (URL) -> Void = { UIApplication.shared.open($0) },
+         openURL: ((URL) -> Void)? = nil,
          notificationCenter: NotificationCenter = .default) {
         self.settingsAdminUrl = settingsAdminUrl
         self.showsInAuthenticatedWebView = showsInAuthenticatedWebView
         self.retrySearchAction = retrySearchAction
-        self.openURL = openURL
-        self.notificationCenter = notificationCenter
+        self.openURL = openURL ?? { UIApplication.shared.open($0) }
+        foregroundNotifications = notificationCenter.publisher(for: UIApplication.willEnterForegroundNotification)
         self.retryButtonViewModel = CardPresentPaymentsModalButtonViewModel(
             title: Localization.retry,
             actionHandler: retrySearchAction)

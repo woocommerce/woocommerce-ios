@@ -23,7 +23,13 @@ final class POSSecuritySettingsController {
         let scope: POSPINSessionTokens.Token
         let action: ApprovalAction
     }
+    private enum GuidedAccessSettingsReturn {
+        case visiting(id: UUID, slide: POSGuidedAccessGuideSlide, scope: POSPINSessionTokens.Token)
+        case unlocked(slide: POSGuidedAccessGuideSlide, scope: POSPINSessionTokens.Token)
+        case resuming(slide: POSGuidedAccessGuideSlide, scope: POSPINSessionTokens.Token)
+    }
     private var approvalRequest: ApprovalRequest?
+    private var guidedAccessSettingsReturn: GuidedAccessSettingsReturn?
     private var isVerifyingApproval = false
     private var editorID: UUID?
     private let store: POSPINManaging
@@ -60,6 +66,48 @@ final class POSSecuritySettingsController {
 
     func closeGuidedAccessGuide() {
         guidedAccessGuide = nil
+    }
+
+    func beginGuidedAccessSettingsVisit() -> UUID? {
+        guard isVisible, let slide = guidedAccessGuide?.slide else { return nil }
+        let id = UUID()
+        guidedAccessSettingsReturn = .visiting(id: id, slide: slide, scope: session.accessScope)
+        return id
+    }
+
+    func cancelGuidedAccessSettingsVisit(_ id: UUID? = nil) {
+        guard case .visiting(let visitID, _, _) = guidedAccessSettingsReturn,
+              id == nil || id == visitID else { return }
+        guidedAccessSettingsReturn = nil
+    }
+
+    func finishGuidedAccessSettingsVisitIfStillUnlocked() {
+        guard !session.isLocked, case .visiting(_, _, let scope) = guidedAccessSettingsReturn,
+              scope == session.accessScope else { return }
+        guidedAccessSettingsReturn = nil
+    }
+
+    func prepareGuidedAccessGuideResume(canPresent: Bool) -> Bool {
+        guard !session.isLocked else { return false }
+        if case .visiting(_, let slide, let scope) = guidedAccessSettingsReturn, scope != session.accessScope {
+            guidedAccessSettingsReturn = isVisible && session.isPINProtectionEnabled ? .unlocked(slide: slide, scope: session.accessScope) : nil
+        }
+        guard case .unlocked(let slide, let scope) = guidedAccessSettingsReturn else { return false }
+        guard isVisible, session.isCurrent(scope) else {
+            guidedAccessSettingsReturn = nil
+            return false
+        }
+        guard canPresent else { return false }
+        guidedAccessSettingsReturn = .resuming(slide: slide, scope: session.accessScope)
+        return true
+    }
+
+    func resumeGuidedAccessGuide() -> Bool {
+        guard case .resuming(let slide, let scope) = guidedAccessSettingsReturn else { return false }
+        guidedAccessSettingsReturn = nil
+        guard isVisible, session.isCurrent(scope) else { return false }
+        guidedAccessGuide = POSGuidedAccessGuide(slide: slide)
+        return true
     }
 
     func pinActions(for role: POSLocalRole) -> [POSPINAction] {

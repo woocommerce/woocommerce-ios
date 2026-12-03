@@ -142,6 +142,9 @@ private extension POSManagerOverrideHandler {
         let request = POSManagerOverrideRequest(capability: capability, reason: reason)
         latestRequestID = request.id
         self.request = request
+        if let session, !session.isLocked {
+            session.rolesAnalytics.track(.pointOfSaleApprovalRequested, parameters: ["required_capability": capability.rawValue])
+        }
         pinEntryState = .checkingLockout
         let (pins, input) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingOldest(1))
         pinInput = input

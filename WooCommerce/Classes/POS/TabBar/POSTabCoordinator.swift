@@ -425,6 +425,7 @@ private extension POSTabCoordinator {
         }
 
         hostingController.rootView = AnyView(POSLaunchView(siteID: siteID, featureFlags: services.featureFlags, pinRecovery: services.pinRecovery,
+                                                           analytics: services.analytics,
                                                            isReopening: isReopening, registerSession: {
             [weak hostingController] context, endSession in
             guard let hostingController, !hostingController.isBeingDismissed, hostingController.presentingViewController != nil else { return false }

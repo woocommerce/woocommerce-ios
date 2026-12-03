@@ -7,8 +7,12 @@ final class DefaultPOSAccessSession: POSAccessSession {
     private(set) var currentStaff: POSStaff?
     private(set) var isLocked: Bool
     private(set) var isPINProtectionEnabled: Bool
+    private(set) var accessControlMode: String?
     @ObservationIgnored private(set) var accessScope = POSPINSessionTokens.Token()
 
+    @ObservationIgnored let rolesAnalytics: POSAnalyticsProviding
+    @ObservationIgnored private let lockSettings: POSLockSettings
+    @ObservationIgnored private var hasPendingEntryLock: Bool
     @ObservationIgnored private let credentialProvider: POSPINCredentialProviding
     @ObservationIgnored private let siteID: Int64
     @ObservationIgnored private let authenticator: POSPINAuthenticating
@@ -21,7 +25,11 @@ final class DefaultPOSAccessSession: POSAccessSession {
          authenticator: POSPINAuthenticating,
          rateLimiter: POSLocalRateLimiter,
          credentialProvider: POSPINCredentialProviding,
-         userDefaults: UserDefaults = .standard) {
+         userDefaults: UserDefaults = .standard,
+         analytics: POSAnalyticsProviding = EmptyPOSAnalytics(),
+         lockSettings: POSLockSettings? = nil) {
+        self.rolesAnalytics = analytics
+        self.lockSettings = lockSettings ?? POSLockSettings(siteID: siteID, userDefaults: userDefaults)
         self.credentialProvider = credentialProvider
         self.siteID = siteID
         self.authenticator = authenticator
@@ -34,11 +42,14 @@ final class DefaultPOSAccessSession: POSAccessSession {
         self.isPINProtectionEnabled = isProtected
         self.currentStaff = nil
         self.isLocked = isProtected
+        self.hasPendingEntryLock = isProtected
+        self.accessControlMode = hasCredentials.map { $0 ? "local" : "none" }
         if hasCredentials != nil { persistReopenRequirement(isProtected) }
     }
 
     func refreshPINProtection() throws(POSPINStoreError) {
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else {
+            accessControlMode = nil
             accessScope = POSPINSessionTokens.Token()
             currentStaff = nil
             isPINProtectionEnabled = true
@@ -48,6 +59,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
         generation = request
         do {
             let isProtected = try !credentialProvider.credentials().isEmpty
+            accessControlMode = isProtected ? "local" : "none"
             hasKnownProtection = isProtected
             if isProtected != isPINProtectionEnabled {
                 accessScope = POSPINSessionTokens.Token()
@@ -62,6 +74,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
             isPINProtectionEnabled = isProtected
             persistReopenRequirement(isProtected)
         } catch {
+            accessControlMode = nil
             accessScope = POSPINSessionTokens.Token()
             isPINProtectionEnabled = true
             currentStaff = nil
@@ -86,29 +99,54 @@ final class DefaultPOSAccessSession: POSAccessSession {
 
     func signIn(withPIN pin: String) async throws(POSAuthError) {
         let request = generation
-        let staff = try await rateLimiter.authenticate(pin: pin, using: authenticator, token: request)
+        let staff: POSStaff
+        do {
+            staff = try await rateLimiter.authenticate(pin: pin, using: authenticator, token: request)
+        } catch {
+            if isLocked, rateLimiter.sessionTokens.isCurrent(request), !Task.isCancelled {
+                rolesAnalytics.trackUnlockFailure(error)
+            }
+            throw error
+        }
         guard rateLimiter.sessionTokens.isCurrent(request), !Task.isCancelled else { throw .unknown }
+        let wasLocked = isLocked
         accessScope = POSPINSessionTokens.Token()
         currentStaff = staff
         isLocked = false
+        hasPendingEntryLock = false
         hasKnownProtection = true
+        accessControlMode = "local"
         persistReopenRequirement(true)
+        if wasLocked { rolesAnalytics.trackUnlock(staff: staff, preferences: lockSettings.preferences) }
     }
 
     func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError) {
         let request = generation
+        let scope = accessScope
+        let requester = currentStaff
         _ = try await rateLimiter.authenticate(pin: pin, using: authenticator, capability: requiredCapability, token: request)
         guard rateLimiter.sessionTokens.isCurrent(request), !Task.isCancelled else { throw .unknown }
+        if isCurrent(scope) {
+            rolesAnalytics.trackApprovalGranted(for: requiredCapability, mode: accessControlMode, requester: requester)
+        }
     }
 
-    func lock() {
+    func lockScreenPresented() {
+        guard hasPendingEntryLock, isLocked, rateLimiter.sessionTokens.isCurrent(generation) else { return }
+        hasPendingEntryLock = false
+        rolesAnalytics.track(.pointOfSaleLocked, parameters: ["reason": POSLockReason.entry.rawValue])
+    }
+
+    func lock(reason: POSLockReason) {
         guard isPINProtectionEnabled else { return }
+        let wasLocked = isLocked
         accessScope = POSPINSessionTokens.Token()
         currentStaff = nil
         isLocked = true
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else { return }
         generation = request
         persistReopenRequirement(true)
+        if !wasLocked { rolesAnalytics.track(.pointOfSaleLocked, parameters: ["reason": reason.rawValue]) }
     }
 
     func endSession() {

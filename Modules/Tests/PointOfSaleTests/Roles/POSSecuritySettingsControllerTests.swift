@@ -180,7 +180,8 @@ struct POSSecuritySettingsControllerTests {
 
     @Test func test_setup_when_first_write_fails_then_stays_unprotected_and_reports_failure() async {
         // Given
-        let (controller, session, _) = makeSUT()
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
         controller.load()
         storage.shouldFailWrites = true
 
@@ -193,6 +194,28 @@ struct POSSecuritySettingsControllerTests {
         #expect(controller.roles == [])
         #expect(!session.isPINProtectionEnabled)
         #expect(!session.isLocked)
+        #expect(analytics.events.isEmpty)
+    }
+
+    @Test func test_removal_when_admin_removes_protection_then_tracks_one_admin_removal() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        #expect(await removeProtection(using: controller))
+
+        // Then
+        #expect(try store.configuredRoles().isEmpty)
+        let saves = analytics.events.filter { $0.eventName == "pos_pin_saved" }
+        #expect(saves.compactMap { $0.properties["pin_type"] as? String } == ["admin", "cashier"])
+        #expect(saves.compactMap { $0.properties["operation"] as? String } == ["set", "set"])
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "admin")
     }
 
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {
@@ -1074,14 +1097,16 @@ struct POSSecuritySettingsControllerTests {
         return await setup.submit(pin) == .saved
     }
 
-    private func makeSUT(lockSettings: POSLockSettings? = nil) -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
+    private func makeSUT(lockSettings: POSLockSettings? = nil,
+                         analytics: POSAnalyticsProviding = EmptyPOSAnalytics()) -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         let defaults = defaultsScope.defaults
         let session = DefaultPOSAccessSession(siteID: 123,
                                              authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
                                              rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
                                              credentialProvider: store,
-                                             userDefaults: defaults)
+                                             userDefaults: defaults,
+                                             analytics: analytics)
         let controller = POSSecuritySettingsController(store: store, session: session,
                                                        lockSettings: lockSettings ?? makeLockSettings(), flowSleep: { _ in })
         return (controller, session, store)

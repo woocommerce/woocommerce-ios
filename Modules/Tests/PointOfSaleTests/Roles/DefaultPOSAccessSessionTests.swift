@@ -5,10 +5,56 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct DefaultPOSAccessSessionTests {
+    @Test func test_lock_when_presentation_repeats_then_tracks_each_lock_once() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), analytics: analytics)
+
+        // When
+        #expect(analytics.events.isEmpty)
+        sut.session.lockScreenPresented()
+        sut.session.lockScreenPresented()
+        try await sut.session.signIn(withPIN: "1234")
+        sut.session.lock(reason: .background)
+        sut.session.lock(reason: .manual)
+        sut.session.lockScreenPresented()
+
+        // Then
+        let locks = analytics.events.filter { $0.eventName == "pos_locked" }
+        #expect(locks.compactMap { $0.properties["reason"] as? String } == ["entry", "background"])
+    }
+
+    @Test func test_requestManagerApproval_when_cashier_gets_admin_approval_then_tracks_cashier_capabilities() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let authenticator = MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff))
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
+        try await sut.session.signIn(withPIN: "1234")
+        authenticator.authenticateResult = .success(POSLocalRole.admin.staff)
+        let handler = POSManagerOverrideHandler(session: sut.session)
+
+        // When
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+        #expect(await handler.submit(pin: "2345"))
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_unlock_success", "pos_approval_requested", "pos_approval_granted"])
+        let unlock = try #require(analytics.events.first)
+        let approval = try #require(analytics.events.last)
+        let encoded = try #require(approval.properties["operator_pos_capabilities"] as? String)
+        let capabilities = try JSONDecoder().decode([String].self, from: Data(encoded.utf8))
+        #expect(capabilities == ["woocommerce_pos_apply_coupons", "woocommerce_pos_process_sales", "woocommerce_pos_view_orders"])
+        #expect(unlock.properties["operator_pos_capabilities"] as? String == encoded)
+        #expect(approval.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+        #expect(approval.properties["access_control_mode"] as? String == "local")
+        #expect(sut.session.currentStaff == POSLocalRole.cashier.staff)
+    }
+
     @Test func test_signIn_when_pin_is_valid_then_sets_currentStaff_and_unlocks_and_resets_limiter() async throws {
         // Given
         let staff = makeStaff()
-        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(staff)))
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(staff)), analytics: analytics)
         await seedFailures(1, sut: sut)
 
         // When
@@ -17,6 +63,12 @@ struct DefaultPOSAccessSessionTests {
         // Then
         #expect(sut.session.currentStaff == staff)
         #expect(sut.session.isLocked == false)
+        let event = try #require(analytics.events.first)
+        #expect(event.eventName == "pos_unlock_success")
+        #expect(event.properties["access_control_mode"] as? String == "local")
+        #expect(event.properties["lock_on_background"] as? Bool == true)
+        #expect(event.properties["lock_after_sale"] as? Bool == false)
+        #expect(event.properties["inactivity_timeout"] as? String == "5")
         try await sut.limiter.checkAllowed(token: sut.limiter.sessionTokens.current())
     }
 
@@ -53,15 +105,17 @@ struct DefaultPOSAccessSessionTests {
         #expect(thrown == .rateLimited(remainingSeconds: 30))
     }
 
-    @Test func test_signIn_when_already_rate_limited_then_throws_without_calling_authenticator() async {
+    @Test func test_signIn_when_already_rate_limited_then_throws_without_calling_authenticator() async throws {
         // Given
         let authenticator = MockPOSPINAuthenticator(authenticateResult: .failure(.invalidPIN))
-        let sut = makeSUT(authenticator: authenticator)
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
         for _ in 0..<5 {
             await seedFailures(1, sut: sut)
         }
 
         // When
+        _ = try? await sut.session.checkLockoutState()
         var thrown: POSAuthError?
         do {
             try await sut.session.signIn(withPIN: "0000")
@@ -72,6 +126,11 @@ struct DefaultPOSAccessSessionTests {
         // Then
         #expect(thrown == .rateLimited(remainingSeconds: 30))
         #expect(authenticator.authenticatedPINs.isEmpty)
+        #expect(analytics.events.count == 1)
+        let event = try #require(analytics.events.first)
+        #expect(event.eventName == "pos_unlock_failed")
+        #expect(event.properties["reason"] as? String == "rate_limited")
+        #expect(event.properties["wait_seconds_remaining"] as? Int == 30)
     }
 
     @Test func test_signIn_when_authenticator_throws_unknown_then_rethrows_without_recording_failure() async throws {
@@ -541,7 +600,8 @@ private extension DefaultPOSAccessSessionTests {
     }
 
     func makeSUT(authenticator: POSPINAuthenticating,
-                 credentials: Result<[POSPINCredential], POSPINStoreError>? = nil) -> SUT {
+                 credentials: Result<[POSPINCredential], POSPINStoreError>? = nil,
+                 analytics: POSAnalyticsProviding = EmptyPOSAnalytics()) -> SUT {
         let scope = UserDefaultsTestScope()
         let credentialProvider = MockPOSPINCredentialProvider(credentialsResult: credentials ?? .success([makeAdminCredential()]))
         let limiter = POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock())
@@ -550,7 +610,8 @@ private extension DefaultPOSAccessSessionTests {
             authenticator: authenticator,
             rateLimiter: limiter,
             credentialProvider: credentialProvider,
-            userDefaults: scope.defaults
+            userDefaults: scope.defaults,
+            analytics: analytics
         )
         return SUT(session: session, limiter: limiter, scope: scope, credentialProvider: credentialProvider)
     }

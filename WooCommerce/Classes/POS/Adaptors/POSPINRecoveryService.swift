@@ -1,5 +1,6 @@
 import Foundation
 import Yosemite
+import protocol WooFoundation.Analytics
 import protocol PointOfSale.POSPINRecoveryProviding
 
 @MainActor
@@ -12,17 +13,21 @@ final class POSPINRecoveryService: POSPINRecoveryProviding {
     private let userDefaults: UserDefaults
     private let currentIdentity: @MainActor () -> Identity?
     private let performSignOut: @MainActor () -> Void
+    private let analytics: Analytics
     private static let reminderKey = "pos.pinRecovery.pendingSetupReminders"
 
     init(userDefaults: UserDefaults = .standard,
          currentIdentity: @escaping @MainActor () -> Identity? = { POSPINRecoveryService.identity() },
-         performSignOut: @escaping @MainActor () -> Void = { ServiceLocator.stores.deauthenticate() }) {
+         performSignOut: @escaping @MainActor () -> Void = { ServiceLocator.stores.deauthenticate() },
+         analytics: Analytics = ServiceLocator.analytics) {
         self.userDefaults = userDefaults
         self.currentIdentity = currentIdentity
         self.performSignOut = performSignOut
+        self.analytics = analytics
     }
 
     func signOut() {
+        analytics.track(.pointOfSaleForgotPINSignOutTapped)
         if let identity = currentIdentity(), !reminders.contains(identity) {
             reminders.append(identity)
         }

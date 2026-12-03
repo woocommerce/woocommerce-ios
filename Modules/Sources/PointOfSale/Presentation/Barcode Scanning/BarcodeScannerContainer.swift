@@ -30,17 +30,15 @@ struct BarcodeScannerContainer: View {
     }
 
     var body: some View {
-        if !session.isLocked {
-            BarcodeScannerContainerRepresentable(
-                configuration: configuration,
-                analytics: analytics,
-                isScanningEnabled: { !session.isLocked && isScanningEnabled() },
-                onScan: onScan
-            )
-            .frame(width: 0, height: 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        BarcodeScannerContainerRepresentable(
+            configuration: configuration,
+            analytics: analytics,
+            isScanningEnabled: { !session.isLocked && isScanningEnabled() },
+            onScan: onScan
+        )
+        .frame(width: 0, height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

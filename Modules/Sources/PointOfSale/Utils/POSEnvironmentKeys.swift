@@ -157,7 +157,6 @@ struct EmptyPOSAnalytics: POSAnalyticsProviding {
 }
 
 struct EmptyPOSExternalView: POSExternalViewProviding {
-    var canManageStoreSettings: Bool { false }
     func createSupportFormView(isPresented: Binding<Bool>, sourceTag: String) -> AnyView { AnyView(EmptyView()) }
     func createCouponCreationView(discountType: Coupon.DiscountType,
                                   showTypeSelection: Binding<Bool>,

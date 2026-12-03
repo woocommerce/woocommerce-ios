@@ -48,7 +48,6 @@ public protocol POSExternalNavigationProviding {
 /// This is used as a workaround to enable POS modularization without requiring a larger refactoring effort
 ///
 public protocol POSExternalViewProviding {
-    @MainActor var canManageStoreSettings: Bool { get }
     @MainActor
     func createSupportFormView(isPresented: Binding<Bool>, sourceTag: String) -> AnyView
     @MainActor
@@ -77,24 +76,6 @@ public struct POSExternalViewContext {
 
     public var canReuseAppWebSignIn: Bool {
         !session.isLocked && session.allows(.manageStoreSettings)
-    }
-
-    public func sessionValidityCheck() -> @MainActor () -> Bool {
-        let scope = session.accessScope
-        return { session.isCurrent(scope) }
-    }
-
-    public func whileSessionIsCurrent<Value>(_ action: @escaping (Value) -> Void) -> (Value) -> Void {
-        let isCurrent = sessionValidityCheck()
-        return { value in
-            guard isCurrent() else { return }
-            action(value)
-        }
-    }
-
-    public func whileSessionIsCurrent(_ action: @escaping () -> Void) -> () -> Void {
-        let perform = whileSessionIsCurrent { (_: Void) in action() }
-        return { perform(()) }
     }
 }
 

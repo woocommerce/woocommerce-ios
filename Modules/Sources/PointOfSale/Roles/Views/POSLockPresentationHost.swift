@@ -217,7 +217,7 @@ final class POSLockPresentationCoordinator: NSObject {
     }
 
     private func updateSourcePrivacy(forInactiveScene isInactive: Bool) {
-        guard let sourceWindow, session?.isLocked == true || (isInactive && shouldLockInBackground) else {
+        guard let sourceWindow, session?.isLocked == true || (isInactive && session?.isPINProtectionEnabled == true) else {
             privacyCover.removeFromSuperview()
             return
         }

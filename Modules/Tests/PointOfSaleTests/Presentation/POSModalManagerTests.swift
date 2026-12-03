@@ -4,33 +4,13 @@ import Testing
 
 @MainActor
 struct POSModalManagerTests {
-    @Test func test_present_when_locked_or_covered_then_ignores_ordinary_modal() {
+    @Test func test_present_when_locked_then_ignores_ordinary_modal() {
         // Given
         let sut = POSModalManager()
         let session = MockPOSAccessSession(isLocked: true)
 
         // When
         sut.present(compactStyle: .dialog, session: session, onDismiss: {}) { EmptyView() }
-
-        // Then
-        #expect(!sut.isPresented)
-
-        // When
-        sut.present(compactStyle: .cardReaderConnection, isCovered: true, onDismiss: {}) { EmptyView() }
-
-        // Then
-        #expect(!sut.isPresented)
-    }
-
-    @Test func test_dismiss_when_callback_changes_access_scope_then_ignores_completion() {
-        // Given
-        let sut = POSModalManager()
-        let session = MockPOSAccessSession()
-        sut.present(compactStyle: .dialog, session: session, onDismiss: { session.endSession() },
-                    onDismissCompleted: { Issue.record("Completion ran for an expired session") }) { EmptyView() }
-
-        // When
-        sut.dismiss()
 
         // Then
         #expect(!sut.isPresented)

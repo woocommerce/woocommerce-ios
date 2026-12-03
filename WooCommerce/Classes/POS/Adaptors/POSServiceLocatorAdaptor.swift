@@ -91,7 +91,6 @@ private struct POSExternalNavigationAdaptor: POSExternalNavigationProviding {
 private struct POSExternalViewAdaptor: POSExternalViewProviding {
     let context: POSExternalViewContext
 
-    var canManageStoreSettings: Bool { context.canReuseAppWebSignIn }
 
     func createSupportFormView(isPresented: Binding<Bool>, sourceTag: String) -> AnyView {
         AnyView(
@@ -110,9 +109,9 @@ private struct POSExternalViewAdaptor: POSExternalViewProviding {
         AnyView(POSCouponCreationViewAdaptor(
             discountType: discountType,
             showTypeSelection: showTypeSelection,
-            onSuccess: context.whileSessionIsCurrent(onSuccess),
+            onSuccess: onSuccess,
             dismissHandler: dismissHandler,
-            onDisappear: context.whileSessionIsCurrent(onDisappear)
+            onDisappear: onDisappear
         ))
     }
 
@@ -129,8 +128,6 @@ private struct POSExternalViewAdaptor: POSExternalViewProviding {
     }
 
     func createAuthenticatedWebView(url: URL, title: String, completion: @escaping () -> Void) -> AnyView {
-        AnyView(WCAuthenticatedWebView(url: url, title: title,
-                                       session: context.canReuseAppWebSignIn ? .app : .isolatedSignIn,
-                                       completion: context.whileSessionIsCurrent(completion)))
+        AnyView(WCAuthenticatedWebView(url: url, title: title, completion: completion))
     }
 }

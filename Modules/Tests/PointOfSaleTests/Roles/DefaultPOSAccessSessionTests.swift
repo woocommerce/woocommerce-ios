@@ -227,15 +227,26 @@ struct DefaultPOSAccessSessionTests {
         #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == true)
     }
 
-    @Test func test_signIn_when_pin_is_valid_then_persists_false_to_per_site_lock_key() async throws {
+    @Test func test_signIn_when_pin_is_valid_then_keeps_the_reopen_requirement_for_a_killed_app() async throws {
         // Given
         let staff = makeStaff()
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(staff)))
         sut.session.lock()
-        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == true)
 
         // When
         try await sut.session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == true)
+    }
+
+    @Test func test_endSession_when_protected_POS_closes_then_clears_the_reopen_requirement() async throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(makeStaff())))
+        try await sut.session.signIn(withPIN: "1234")
+
+        // When
+        sut.session.endSession()
 
         // Then
         #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
@@ -327,7 +338,7 @@ struct DefaultPOSAccessSessionTests {
         #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
     }
 
-    @Test func test_endSession_when_comparison_is_pending_then_late_result_cannot_clear_the_lock_marker() async {
+    @Test func test_endSession_when_comparison_is_pending_then_POS_close_clears_the_reopen_marker_and_late_result_is_ignored() async {
         // Given
         let authenticator = MockPOSPINAuthenticator()
         let sut = makeSUT(authenticator: authenticator)
@@ -336,7 +347,7 @@ struct DefaultPOSAccessSessionTests {
         // When / Then
         await #expect(throws: POSAuthError.unknown) { try await sut.session.signIn(withPIN: "1234") }
         #expect(sut.session.currentStaff == nil)
-        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
     }
 
     @Test func test_replacement_session_when_old_comparison_completes_then_only_current_session_can_write_authority() async {
@@ -386,7 +397,7 @@ struct DefaultPOSAccessSessionTests {
 
         // Then
         #expect(sut.limiter.sessionTokens.isCurrent(token))
-        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == !unlockFirst)
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
         try await replacement.checkLockoutState()
         try await replacement.signIn(withPIN: "1234")
         #expect(replacement.isLocked == false)
@@ -408,7 +419,7 @@ struct DefaultPOSAccessSessionTests {
         #expect(sut.session.isLocked)
         #expect(sut.session.isPINProtectionEnabled)
         #expect(sut.limiter.sessionTokens.isCurrent(token))
-        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
+        #expect(sut.scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)))
         #expect(replacement.allows(.manageStoreSettings))
     }
 
@@ -478,7 +489,7 @@ struct DefaultPOSAccessSessionTests {
                                               rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
                                               credentialProvider: provider, userDefaults: scope.defaults)
         if wasProtected { try await session.signIn(withPIN: "1234") }
-        #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
+        #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == wasProtected)
         provider.credentialsResult = .failure(.storageFailure)
 
         // When / Then

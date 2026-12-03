@@ -274,9 +274,10 @@ struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>:
     }
 
     private func present(_ item: Item) {
+        // Don't show a modal if a full screen overlay is presented on top
+        guard !coverManager.isPresented else { return }
         let completed = onDismissCompleted.map { completion in { completion(item) } }
-        modalManager.present(compactStyle: compactStyle, owner: owner, session: session,
-                             isCovered: coverManager.isPresented, onDismiss: {
+        modalManager.present(compactStyle: compactStyle, owner: owner, session: session, onDismiss: {
             onDismiss?()
             self.item = nil
         }, onDismissCompleted: completed) {

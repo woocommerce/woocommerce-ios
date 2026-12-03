@@ -33,18 +33,17 @@ struct POSLockScreenOverlay<Content: View>: View {
 
 private struct POSLockScreenOverlayModifier: ViewModifier {
     @Environment(\.posAccessSession) private var session
-    let locksInBackground: () -> Bool
 
     func body(content: Content) -> some View {
-        POSLockScreenOverlay(session: session, locksInBackground: locksInBackground) {
+        POSLockScreenOverlay(session: session, locksInBackground: { false }) {
             content
         }
     }
 }
 
 extension View {
-    func posLockScreenOverlay(locksInBackground: @escaping () -> Bool = { false }) -> some View {
-        modifier(POSLockScreenOverlayModifier(locksInBackground: locksInBackground))
+    func posLockScreenOverlay() -> some View {
+        modifier(POSLockScreenOverlayModifier())
     }
 }
 

@@ -20,24 +20,4 @@ struct POSExternalViewContextTests {
         // Then
         #expect(sut.canReuseAppWebSignIn)
     }
-
-    @Test func test_external_callback_when_lock_and_unlock_replace_scope_then_only_new_callback_runs() async throws {
-        // Given
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-        let sut = POSExternalViewContext(session: session)
-        var selections: [Int] = []
-        let oldSelection = sut.whileSessionIsCurrent { selections.append($0) }
-
-        // When
-        session.lock()
-        oldSelection(1)
-        #expect(!sut.canReuseAppWebSignIn)
-        try await session.signIn(withPIN: "1234")
-        oldSelection(2)
-        let newSelection = sut.whileSessionIsCurrent { selections.append($0) }
-        newSelection(3)
-
-        // Then
-        #expect(selections == [3])
-    }
 }

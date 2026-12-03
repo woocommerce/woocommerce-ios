@@ -187,6 +187,7 @@ final class MainTabBarController: UITabBarController {
     private var needsPOSAutoReopenCheck = true
     private let posStartupCover = UIView()
     private var isWaitingForStartupDismissal = false
+    private var afterLockedPOSReopen: [() -> Void] = []
     private var posPresentationGeneration = UUID()
 
     private let bookingsContainerController = TabContainerController()
@@ -404,14 +405,21 @@ final class MainTabBarController: UITabBarController {
         return userDefaults.bool(forKey: POSLockStateKey.key(for: siteID))
     }
 
-    func beginExternalNavigation() -> (() -> Bool)? {
-        guard !isPOSExitBlocked else { return nil }
-        let generation = posPresentationGeneration
-        let isCurrentSession = (presentedViewController as? POSHostingController)?.accessContext?.sessionValidityCheck()
-        return { [weak self] in
-            guard let self, generation == posPresentationGeneration, !isPOSExitBlocked else { return false }
-            return isCurrentSession?() ?? true
+    /// The one check for routes that start outside the app UI: notifications, links, activities and quick actions.
+    static var blocksExternalRoutes: Bool {
+        AppDelegate.shared.tabBarController?.isPOSExitBlocked ?? hasSavedPOSLock()
+    }
+
+    /// Runs startup work once a locked POS has reopened, so nothing the app starts can appear before the PIN.
+    /// Returns whether the work waits for that reopen.
+    @discardableResult
+    func whenLockedPOSReopenSettles(_ action: @escaping () -> Void) -> Bool {
+        guard hasSavedPOSLockToReopen else {
+            action()
+            return false
         }
+        afterLockedPOSReopen.append(action)
+        return true
     }
 
     /// Switches the TabBarController to the specified Tab
@@ -723,8 +731,7 @@ extension MainTabBarController {
         switch notification.kind {
         case .storeOrder:
             switchToOrdersTab {
-                guard let isCurrent = AppDelegate.shared.tabBarController?.beginExternalNavigation() else { return }
-                ordersTabSplitViewWrapper()?.presentDetails(for: notification, isCurrent: isCurrent)
+                ordersTabSplitViewWrapper()?.presentDetails(for: notification)
             }
         case .blazeApprovedNote, .blazeRejectedNote, .blazeCancelledNote, .blazePerformedNote:
            navigateToBlazeCampaignDetails(using: notification)
@@ -795,9 +802,8 @@ extension MainTabBarController {
                     return
                 }
 
-                guard let isCurrent = AppDelegate.shared.tabBarController?.beginExternalNavigation() else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + Constants.screenTransitionsDelay) {
-                    if isCurrent() { presentDetails(for: orderID, siteID: siteID) }
+                    presentDetails(for: orderID, siteID: siteID)
                 }
             }
         })
@@ -820,10 +826,11 @@ extension MainTabBarController {
 
         showStore(with: Int64(siteID), onCompletion: { storeIsShown in
             // It failed to show the campaign's store.
-            guard storeIsShown, let isCurrent = AppDelegate.shared.tabBarController?.beginExternalNavigation() else { return }
+            guard storeIsShown else {
+                return
+            }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + Constants.blazeScreenTransitionsDelay) {
-                guard isCurrent() else { return }
                 switchToHubMenuTab() { hubMenuViewController in
                     hubMenuViewController?.showBlazeCampaign("\(campaignID)")
                 }
@@ -838,9 +845,8 @@ extension MainTabBarController {
         }
 
         switchToProductsTab {
-            guard let isCurrent = AppDelegate.shared.tabBarController?.beginExternalNavigation() else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + Constants.screenTransitionsDelay) {
-                if isCurrent() { presentProductDetails(productID: Int64(productID), siteID: notification.resolvedSiteID()) }
+                presentProductDetails(productID: Int64(productID), siteID: notification.resolvedSiteID())
             }
         }
     }
@@ -859,10 +865,11 @@ extension MainTabBarController {
     static func navigateToBlazeCampaignCreation(for siteID: Int64) {
         showStore(with: Int64(siteID), onCompletion: { storeIsShown in
             // It failed to show the campaign's store.
-            guard storeIsShown, let isCurrent = AppDelegate.shared.tabBarController?.beginExternalNavigation() else { return }
+            guard storeIsShown else {
+                return
+            }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + Constants.blazeScreenTransitionsDelay) {
-                guard isCurrent() else { return }
                 switchToHubMenuTab() { hubMenuViewController in
                     hubMenuViewController?.showBlazeCampaignCreation()
                 }
@@ -935,7 +942,6 @@ extension MainTabBarController: DeepLinkNavigator {
                 self?.presentAnalyticsHub(for: analyticsDestination)
             }
         case is POSPromotionDestination:
-            guard !isPOSExitBlocked else { return }
             presentPOSPromotionModal()
         default:
             return
@@ -1307,7 +1313,6 @@ private extension MainTabBarController {
                            storesManager: stores,
                            httpsConfigurationWarningViewModel: httpsConfigurationWarningViewModel,
                            tapToPayBadgePromotionChecker: viewModel.tapToPayBadgePromotionChecker,
-                           canOpenNotification: { [weak self] in self?.isPOSExitBlocked == false },
                            openHubMenu: { [weak self] siteID, completion in
             self?.performStoreSwitch(to: siteID, storedSiteOnly: false) { [weak self] result in
                 guard result != nil else { return }
@@ -1510,14 +1515,14 @@ private extension MainTabBarController {
     func openLockedPOSIfNeeded(siteID: Int64) {
         guard hasSavedPOSLockToReopen else {
             posStartupCover.removeFromSuperview()
+            settleLockedPOSReopen()
             return
         }
         guard viewIfLoaded?.window != nil, !isWaitingForStartupDismissal,
               stores.sessionManager.defaultStoreID == siteID,
               posTabCoordinator != nil else { return }
+        // Locked POS takes priority: whatever was presented first closes and can show again on a later launch.
         if let presentedViewController {
-            guard presentedViewController.presentedViewController == nil,
-                  presentedViewController is UIAlertController || presentedViewController is WhatsNewHostingController else { return }
             isWaitingForStartupDismissal = true
             let resume: () -> Void = { [weak self] in
                 guard let self else { return }
@@ -1538,6 +1543,13 @@ private extension MainTabBarController {
         guard presentedViewController is POSHostingController else { return }
         needsPOSAutoReopenCheck = false
         posStartupCover.removeFromSuperview()
+        settleLockedPOSReopen()
+    }
+
+    func settleLockedPOSReopen() {
+        let actions = afterLockedPOSReopen
+        afterLockedPOSReopen = []
+        actions.forEach { $0() }
     }
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {

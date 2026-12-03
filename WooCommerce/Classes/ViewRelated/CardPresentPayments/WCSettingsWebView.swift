@@ -4,14 +4,12 @@ import SwiftUI
 struct WCAuthenticatedWebView: View {
     let url: URL
     let title: String
-    var session: AuthenticatedWebViewController.Session = .app
     let completion: () -> Void
 
     var body: some View {
         NavigationView {
             AuthenticatedWebView(isPresented: .constant(true),
-                                 url: url,
-                                 session: session)
+                                 url: url)
                                  .navigationTitle(title)
                                  .navigationBarTitleDisplayMode(.inline)
                                  .toolbar {

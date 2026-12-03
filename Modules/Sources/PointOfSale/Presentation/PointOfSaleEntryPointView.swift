@@ -32,8 +32,8 @@ public struct PointOfSaleEntryPointView: View {
     @State private var posEntryPointController: POSEntryPointController
     @Environment(\.posAccessSession) private var accessSession
     @Environment(\.posLaunchLockSettings) private var lockSettings
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.posLayoutScale) private var layoutScale
+    @Environment(\.posRequestExit) private var requestExit
     @State private var onboardingGuideModel: POSOnboardingGuideModel
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
@@ -197,17 +197,11 @@ public struct PointOfSaleEntryPointView: View {
         ))
     }
 
-    public var body: some View {
-        GeometryReader { geometry in
-            // Keep native compact windows compact; collapse regular windows that cannot fit two panes.
-            let isCompactLayout = horizontalSizeClass == .compact || geometry.size.width < Constants.minimumSplitWidth
-            content(isCompactLayout: isCompactLayout)
-                .environment(\.posHeaderTopPadding, geometry.safeAreaInsets.top > Constants.maximumTopClearance ? 0 : nil)
-                .environment(\.horizontalSizeClass, isCompactLayout ? .compact : .regular)
-        }
+    private var isCompactLayout: Bool {
+        layoutScale == .compact
     }
 
-    private func content(isCompactLayout: Bool) -> some View {
+    public var body: some View {
         Group {
             if let posModel, let lockSettings {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
@@ -226,7 +220,7 @@ public struct PointOfSaleEntryPointView: View {
         }
         .overlay {
             if onboardingGuideModel.visibility == .visible {
-                POSOnboardingGuideView(model: onboardingGuideModel, onExit: { dismiss() })
+                POSOnboardingGuideView(model: onboardingGuideModel, onExit: requestExit)
                     // VoiceOver stays in the guide while it covers POS.
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
@@ -303,24 +297,17 @@ public struct PointOfSaleEntryPointView: View {
         .environment(orderListModel.refundSubmissionModel)
         .environment(\.siteTimezone, siteTimezone)
         .injectKeyboardObserver()
-        .environment(\.posLayoutScale, isCompactLayout ? .compact : .regular)
         .onChange(of: isCompactLayout) { _, isCompactLayout in
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
         }
-        .onChange(of: accessSession.isLocked) { _, isLocked in
-            guard let paymentModel = posModel?.paymentModel else { return }
-            if isLocked {
-                paymentModel.cancelCardPaymentForLock()
-            } else {
-                Task { await paymentModel.restartCardPaymentAfterUnlock() }
-            }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            // The lock host has already locked on the scene's background event.
+            posModel?.paymentModel.cancelCardPaymentForLock()
         }
-    }
-
-    private enum Constants {
-        static let minimumSplitWidth: CGFloat = 700
-        // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
-        static let maximumTopClearance: CGFloat = 64
+        .onChange(of: accessSession.isLocked) { _, isLocked in
+            guard !isLocked, let paymentModel = posModel?.paymentModel else { return }
+            Task { await paymentModel.restartCardPaymentAfterUnlock() }
+        }
     }
 }
 

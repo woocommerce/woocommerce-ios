@@ -132,6 +132,7 @@ final class MainTabBarControllerTests: XCTestCase {
         // Arrange
         let pushNotificationsManager = MockPushNotificationsManager()
         ServiceLocator.setPushNotesManager(pushNotificationsManager)
+
         // Hides POS tab.
         let mockPOSEligibilityChecker = MockPOSTabVisibilityChecker()
         mockPOSEligibilityChecker.visibility = false
@@ -181,6 +182,7 @@ final class MainTabBarControllerTests: XCTestCase {
         assertThat(hubMenuNavigationController.topViewController, isAnInstanceOf: HubMenuViewController.self)
 
         // Action
+        // Send push notification in inactive state
         let pushNotification = WooCommerce.PushNotification(noteID: 1_234, siteID: 1, kind: .comment, title: "", subtitle: "", message: "", note: nil, meta: nil)
         pushNotificationsManager.sendInactiveNotification(pushNotification)
 
@@ -465,6 +467,32 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_whenLockedPOSReopenSettles_when_lock_is_saved_then_waits_for_the_reopen() throws {
+        // Given
+        let siteID: Int64 = 134
+        let defaultsName = "POSStartupOrder.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        stores.updateDefaultStore(storeID: siteID)
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: self.stores, userDefaults: defaults)
+        })
+        var actions: [String] = []
+
+        // When
+        let waitsWithoutLock = tabBar.whenLockedPOSReopenSettles { actions.append("regular") }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        let waitsWithLock = tabBar.whenLockedPOSReopenSettles { actions.append("locked") }
+
+        // Then
+        XCTAssertFalse(waitsWithoutLock)
+        XCTAssertTrue(waitsWithLock)
+        XCTAssertEqual(actions, ["regular"])
+    }
+
+    @MainActor
     func test_navigateTo_when_pos_denies_exit_then_keeps_pos_and_discards_the_request() throws {
         // Given
         let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
@@ -473,6 +501,7 @@ final class MainTabBarControllerTests: XCTestCase {
         pos.modalPresentationStyle = .fullScreen
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
         pos.accessContext = POSExternalViewContext(session: session)
+        defer { pos.accessContext = nil }
         tabBar.present(pos, animated: false)
         XCTAssertTrue(tabBar.presentedViewController === pos)
 

@@ -88,16 +88,6 @@ final class HubMenuCoordinatorTests: XCTestCase {
         assertThat(navigationController.topViewController, isAnInstanceOf: HubMenuViewController.self)
     }
 
-    func test_when_navigation_is_blocked_then_review_tap_does_not_start_lookup() {
-        let coordinator = makeHubMenuCoordinator(canOpenNotification: { false })
-        coordinator.activate(siteID: siteID)
-
-        pushNotificationsManager.sendInactiveNotification(
-            .init(noteID: 1, siteID: 1, kind: .comment, title: "", subtitle: "", message: "", note: nil, meta: nil))
-
-        assertEmpty(storesManager.receivedActions)
-    }
-
     func test_when_viewing_a_review_notification_then_opens_the_hub_menu_for_the_review_store() throws {
         // Given
         let reviewSiteID: Int64 = 2
@@ -159,15 +149,13 @@ final class HubMenuCoordinatorTests: XCTestCase {
 // MARK: - Utils
 private extension HubMenuCoordinatorTests {
     @MainActor
-    func makeHubMenuCoordinator(canOpenNotification: @escaping @MainActor () -> Bool = { true },
-                                openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void = { _, _ in }) -> HubMenuCoordinator {
+    func makeHubMenuCoordinator(openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void = { _, _ in }) -> HubMenuCoordinator {
         HubMenuCoordinator(tabContainerController: TabContainerController(),
                            pushNotificationsManager: pushNotificationsManager,
                            storesManager: storesManager,
                            noticePresenter: noticePresenter,
                            httpsConfigurationWarningViewModel: HTTPSConfigurationWarningViewModel(stores: storesManager),
                            tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
-                           canOpenNotification: canOpenNotification,
                            openHubMenu: openHubMenu)
     }
 }

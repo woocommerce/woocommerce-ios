@@ -430,10 +430,10 @@ private extension POSTabCoordinator {
             hostingController.accessContext = context
             hostingController.endSession = endSession
             return true
-        }) { [weak hostingController] in
-            POSPresentationRootView(preparation: preparation, prepare: prepare) {
-                hostingController?.dismiss(animated: true)
-            }
+        }, onExit: { [weak hostingController] in
+            hostingController?.dismiss(animated: true)
+        }) {
+            POSPresentationRootView(preparation: preparation, prepare: prepare)
         })
         hostingController.modalPresentationStyle = .fullScreen
         viewControllerToPresent.present(hostingController, animated: !isReopening)
@@ -443,7 +443,13 @@ private extension POSTabCoordinator {
 
 /// Temporary payment coverage must not end the POS presentation.
 final class POSHostingController: UIHostingController<AnyView> {
-    var accessContext: POSExternalViewContext?
+    var accessContext: POSExternalViewContext? {
+        didSet {
+            AuthenticatedWebViewController.posSessionPolicy = accessContext.map { context in
+                { context.canReuseAppWebSignIn ? .app : .isolatedSignIn }
+            }
+        }
+    }
     var endSession: (() -> Void)?
     var onDismiss: (() -> Void)?
 
@@ -475,7 +481,6 @@ private final class POSPreparation: ObservableObject {
 private struct POSPresentationRootView: View {
     @ObservedObject var preparation: POSPreparation
     let prepare: @MainActor () async -> Void
-    let onExit: () -> Void
 
     var body: some View {
         switch preparation.state {
@@ -485,7 +490,7 @@ private struct POSPresentationRootView: View {
         case .ready(let posView):
             posView
         case .unavailable:
-            POSLaunchIneligibleView(onRefresh: prepare, onExit: onExit)
+            POSLaunchIneligibleView(onRefresh: prepare)
         }
     }
 }

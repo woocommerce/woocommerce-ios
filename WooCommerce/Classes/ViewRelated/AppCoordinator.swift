@@ -131,8 +131,13 @@ final class AppCoordinator {
                 case (true, false):
                     self.validateRoleEligibility {
                         self.displayLoggedInUI()
-                        self.triggerAgeVerification(trigger: .sessionStart)
-                        self.synchronizeAndShowWhatsNew()
+                        let reopensLockedPOS = self.tabBarController.whenLockedPOSReopenSettles { [weak self] in
+                            self?.triggerAgeVerification(trigger: .sessionStart)
+                        }
+                        // Announcements wait for a regular launch so they never compete with the PIN.
+                        if !reopensLockedPOS {
+                            self.synchronizeAndShowWhatsNew()
+                        }
                     }
                 }
                 self.isLoggedIn = isLoggedIn
@@ -197,7 +202,6 @@ private extension AppCoordinator {
     }
 
     private func presentSurveyWebView(url: URL) {
-        guard !tabBarController.isPOSExitBlocked else { return }
         let safariViewController = SFSafariViewController(url: url)
         // POS mode is presented via a UIHostingController as full-screen view on top of the tabBarController, so
         // we have to target the topmost VC if we want to present a web view on top of this when tapping on the local notification.
@@ -251,7 +255,6 @@ private extension AppCoordinator {
     func showWhatsNewIfNeeded() {
         stores.dispatch(AnnouncementsAction.loadSavedAnnouncement(onCompletion: { [weak self] result in
             guard let self else { return }
-            guard !tabBarController.isPOSExitBlocked else { return }
             guard let (announcement, displayed) = try? result.get(), !displayed else {
                 return DDLogInfo("📣 There are no announcements to show!")
             }

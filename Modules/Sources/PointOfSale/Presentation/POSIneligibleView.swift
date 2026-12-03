@@ -271,28 +271,14 @@ private extension POSIneligibleReason {
 #endif
 
 public struct POSLaunchIneligibleView: View {
-    @State private var approval = POSManagerOverrideHandler()
-    @StateObject private var modalManager = POSModalManager()
-    @StateObject private var coverManager = POSFullScreenCoverManager()
-    @StateObject private var sheetManager = POSSheetManager()
+    @Environment(\.posRequestExit) private var requestExit
     private let onRefresh: () async throws -> Void
-    private let onExit: () -> Void
 
-    public init(onRefresh: @escaping () async throws -> Void, onExit: @escaping () -> Void) {
+    public init(onRefresh: @escaping () async throws -> Void) {
         self.onRefresh = onRefresh
-        self.onExit = onExit
     }
 
     public var body: some View {
-        POSIneligibleView(reason: .siteSettingsNotAvailable, onRefresh: onRefresh) {
-            approval.gate(.exitPOS, reason: POSManagerOverrideHandler.exitReason) { _ in
-                onExit()
-            }
-        }
-        .posManagerOverrideModal(handler: approval)
-        .posRootModal()
-        .environmentObject(modalManager)
-        .environmentObject(coverManager)
-        .environmentObject(sheetManager)
+        POSIneligibleView(reason: .siteSettingsNotAvailable, onRefresh: onRefresh, onExit: requestExit)
     }
 }

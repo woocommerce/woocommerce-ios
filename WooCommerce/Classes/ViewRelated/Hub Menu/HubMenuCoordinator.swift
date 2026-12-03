@@ -19,7 +19,6 @@ final class HubMenuCoordinator {
 
     private var notificationsSubscription: AnyCancellable?
 
-    private let canOpenNotification: @MainActor () -> Bool
     private let openHubMenu: @MainActor (Int64, @escaping () -> Void) -> Void
 
     private let tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker
@@ -30,7 +29,6 @@ final class HubMenuCoordinator {
          noticePresenter: NoticePresenter = ServiceLocator.noticePresenter,
          httpsConfigurationWarningViewModel: HTTPSConfigurationWarningViewModel,
          tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker,
-         canOpenNotification: @escaping @MainActor () -> Bool,
          openHubMenu: @escaping @MainActor (Int64, @escaping () -> Void) -> Void) {
 
         self.pushNotificationsManager = pushNotificationsManager
@@ -38,7 +36,6 @@ final class HubMenuCoordinator {
         self.noticePresenter = noticePresenter
         self.httpsConfigurationWarningViewModel = httpsConfigurationWarningViewModel
         self.tapToPayBadgePromotionChecker = tapToPayBadgePromotionChecker
-        self.canOpenNotification = canOpenNotification
         self.openHubMenu = openHubMenu
         self.tabContainerController = tabContainerController
     }
@@ -71,7 +68,7 @@ final class HubMenuCoordinator {
 
     @MainActor
     private func handleNotification(_ notification: WooCommerce.PushNotification) {
-        guard notification.kind == .comment, canOpenNotification() else { return }
+        guard notification.kind == .comment else { return }
 
         let completion: (Result<ProductReviewFromNoteParcel, Error>) -> Void = { [weak self] result in
             guard let self else { return }

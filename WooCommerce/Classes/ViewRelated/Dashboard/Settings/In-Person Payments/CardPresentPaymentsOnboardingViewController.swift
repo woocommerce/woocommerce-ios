@@ -39,8 +39,7 @@ struct CardPresentPaymentsOnboardingView: View {
     }
 
     var body: some View {
-        CardPresentPaymentsOnboardingContent(viewModel: viewModel, presentedAdminURL: $presentedAdminURL,
-                                             canManagePlugins: { viewModel.userIsAdministrator })
+        CardPresentPaymentsOnboardingContent(viewModel: viewModel, presentedAdminURL: $presentedAdminURL)
             .sheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
                 AuthenticatableWebView(url: url, title: CardPresentPaymentsOnboardingContent.Localization.storeAdmin)
             }
@@ -52,7 +51,6 @@ struct CardPresentPaymentsOnboardingView: View {
 struct CardPresentPaymentsOnboardingContent: View {
     @ObservedObject var viewModel: CardPresentPaymentsOnboardingViewModel
     @Binding var presentedAdminURL: URL?
-    let canManagePlugins: () -> Bool
 
     var body: some View {
         Group {
@@ -75,8 +73,8 @@ struct CardPresentPaymentsOnboardingContent: View {
                                                            onRefresh: viewModel.refresh)
             case .pluginNotInstalled:
                 InPersonPaymentsPluginNotInstalled(analyticReason: viewModel.state.reasonForAnalytics,
-                                                   userIsAdministrator: canManagePlugins(),
-                                                   onInstall: { managePlugins(viewModel.installPlugin) },
+                                                   userIsAdministrator: viewModel.userIsAdministrator,
+                                                   onInstall: viewModel.installPlugin,
                                                    onRefresh: viewModel.refresh)
             case .pluginUnsupportedVersion(let plugin):
                 InPersonPaymentsPluginNotSupportedVersion(plugin: plugin, analyticReason: viewModel.state.reasonForAnalytics,
@@ -88,14 +86,14 @@ struct CardPresentPaymentsOnboardingContent: View {
                 case .wcPay:
                     InPersonPaymentsPluginNotActivated(plugin: plugin,
                                                        analyticReason: viewModel.state.reasonForAnalytics,
-                                                       userIsAdministrator: canManagePlugins(),
-                                                       onActivate: { managePlugins(viewModel.activatePlugin) },
+                                                       userIsAdministrator: viewModel.userIsAdministrator,
+                                                       onActivate: viewModel.activatePlugin,
                                                        onRefresh: viewModel.refresh)
                 case .stripe:
                     // Show WCPay install flow when only Stripe is installed, but not active
                     InPersonPaymentsPluginNotInstalled(analyticReason: viewModel.state.reasonForAnalytics,
-                                                       userIsAdministrator: canManagePlugins(),
-                                                       onInstall: { managePlugins(viewModel.installPlugin) },
+                                                       userIsAdministrator: viewModel.userIsAdministrator,
+                                                       onInstall: viewModel.installPlugin,
                                                        onRefresh: viewModel.refresh)
                 }
             case .pluginInTestModeWithLiveStripeAccount(let plugin):
@@ -104,7 +102,8 @@ struct CardPresentPaymentsOnboardingContent: View {
                                                   adminButtonViewModel: adminButton(text: Localization.paymentSettings,
                                                                                    url: viewModel.paymentSettingsURL(for: plugin), plugin: plugin))
             case .pluginSetupNotCompleted(let plugin):
-                InPersonPaymentsPluginNotSetup(plugin: plugin, analyticReason: viewModel.state.reasonForAnalytics, onRefresh: viewModel.refresh)
+                InPersonPaymentsPluginNotSetup(plugin: plugin, analyticReason: viewModel.state.reasonForAnalytics,
+                                               presentedSetupURL: $presentedAdminURL, onRefresh: viewModel.refresh)
             case .stripeAccountOverdueRequirement(let plugin):
                 InPersonPaymentsStripeAccountOverdue(analyticReason: viewModel.state.reasonForAnalytics,
                                                      onRefresh: viewModel.refresh,
@@ -143,10 +142,6 @@ struct CardPresentPaymentsOnboardingContent: View {
             }
         })
         .navigationTitle(Localization.title)
-    }
-
-    private func managePlugins(_ action: () -> Void) {
-        if canManagePlugins() { action() }
     }
 
     private func adminButton(text: String, url: URL?, plugin: CardPresentPaymentsPlugin) -> InPersonPaymentsOnboardingErrorButtonViewModel? {

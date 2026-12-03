@@ -271,7 +271,10 @@ final class POSLockPresentationTests {
     @Test func test_background_when_protected_session_locks_then_covers_the_source_and_restores_input_on_unlock() async throws {
         // Given
         defer { unmount() }
-        let source = try await mount(WindowPresentationState())
+        // Only the coordinator under test protects this window.
+        let state = WindowPresentationState()
+        state.session.isPINProtectionEnabled = false
+        let source = try await mount(state)
         let scene = try #require(source.windowScene)
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
         let coordinator = POSLockPresentationCoordinator()
@@ -303,6 +306,32 @@ final class POSLockPresentationTests {
         #expect(source.subviews.count == originalSubviews)
         #expect(source.isUserInteractionEnabled)
         #expect(source.isKeyWindow)
+    }
+
+    @Test func test_deactivate_when_background_lock_is_off_then_covers_the_source_without_locking() async throws {
+        // Given
+        defer { unmount() }
+        // Only the coordinator under test protects this window.
+        let state = WindowPresentationState()
+        state.session.isPINProtectionEnabled = false
+        let source = try await mount(state)
+        let scene = try #require(source.windowScene)
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let coordinator = POSLockPresentationCoordinator()
+        defer { coordinator.detach() }
+        coordinator.update(session: session, content: AnyView(Color.clear), locksInBackground: { false })
+        coordinator.attach(to: source)
+        let originalSubviews = source.subviews.count
+
+        // When
+        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
+        NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: scene)
+
+        // Then
+        #expect(source.subviews.count == originalSubviews + 1)
+        #expect(!session.isLocked)
+        NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
+        #expect(source.subviews.count == originalSubviews)
     }
 
     @Test func test_scene_notifications_when_locked_then_retains_gate_and_recreates_after_disconnect() async throws {

@@ -88,11 +88,7 @@ private struct POSCardPresentPaymentsOnboardingView: View {
     @Environment(\.posExternalViews) private var externalViews
 
     var body: some View {
-        CardPresentPaymentsOnboardingContent(viewModel: viewModel,
-                                             presentedAdminURL: $presentedAdminURL,
-                                             canManagePlugins: {
-            externalViews.canManageStoreSettings && viewModel.stores.sessionManager.defaultRoles.contains(.administrator)
-        })
+        CardPresentPaymentsOnboardingContent(viewModel: viewModel, presentedAdminURL: $presentedAdminURL)
             .posSheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
                 externalViews.createAuthenticatedWebView(url: url, title: CardPresentPaymentsOnboardingContent.Localization.storeAdmin) {
                     presentedAdminURL = nil

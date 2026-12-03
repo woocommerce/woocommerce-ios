@@ -15,11 +15,10 @@ final class POSModalManager: ObservableObject {
     func present<Content: View>(compactStyle: POSModalCompactStyle,
                                 owner: UUID? = nil,
                                 session: POSAccessSession? = nil,
-                                isCovered: Bool = false,
                                 onDismiss: @escaping () -> Void,
                                 onDismissCompleted: (() -> Void)? = nil,
                                 content: @escaping () -> Content) {
-        guard !isCovered, session?.isLocked != true || compactStyle.preservesOnLock else { return }
+        guard session?.isLocked != true || compactStyle.preservesOnLock else { return }
         self.compactStyle = compactStyle
         self.owner = owner
         self.session = session
@@ -36,18 +35,12 @@ final class POSModalManager: ObservableObject {
             return
         }
         let onDismiss = self.onDismiss
-        let completion = onDismissCompleted
-        let session = self.session
-        let scope = session?.accessScope
         let changes = {
             self.clearPresentation()
             onDismiss?()
         }
-        if let completion {
-            withAnimation(completionCriteria: .removed, changes) {
-                if let session, let scope, !session.isCurrent(scope) { return }
-                completion()
-            }
+        if let completion = onDismissCompleted {
+            withAnimation(completionCriteria: .removed, changes, completion: completion)
         } else {
             changes()
         }

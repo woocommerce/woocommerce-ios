@@ -52,7 +52,7 @@ final class POSAutoLockActivityController {
         guard !newState.isAutoLockSuppressing else { return }
         let leftCompletedSale = oldState.isSuccess && !newState.isSuccess
         if locksAfterSale, leftCompletedSale, hasUnlockedStaff {
-            session.lock()
+            session.lock(reason: .afterSale)
         } else {
             noteActivity()
         }
@@ -72,7 +72,7 @@ final class POSAutoLockActivityController {
             restartTimer()
             return
         }
-        session.lock()
+        session.lock(reason: .inactivity)
     }
 }
 

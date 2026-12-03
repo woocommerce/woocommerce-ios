@@ -316,7 +316,7 @@ struct POSManagerOverrideHandlerTests {
                 sut.cancel()
             }
         }
-        let operation: POSManagerOverrideHandler.PINOperation? = custom ? { _ in await change(); return true } : nil
+        let operation: POSManagerOverrideHandler.PINOperation? = custom ? { _, _ in await change(); return true } : nil
         let approval = await present(sut, operation: operation)
         if !custom { session.onManagerApproval = change }
 
@@ -339,7 +339,7 @@ struct POSManagerOverrideHandlerTests {
     @Test func test_custom_submission_when_cancelled_before_error_returns_then_does_not_publish_error() async {
         // Given
         let sut = POSManagerOverrideHandler()
-        let approval = await present(sut, operation: { _ throws(POSAuthError) in
+        let approval = await present(sut, operation: { _, _ throws(POSAuthError) in
             sut.cancel()
             throw .invalidPIN
         })
@@ -357,7 +357,7 @@ struct POSManagerOverrideHandlerTests {
         let session = MockPOSAccessSession()
         let sut = POSManagerOverrideHandler(session: session)
         var saved = false
-        let approval = await present(sut, operation: { _ in
+        let approval = await present(sut, operation: { _, _ in
             #expect(sut.pinEntryState == .loading)
             return saved
         })
@@ -378,7 +378,7 @@ struct POSManagerOverrideHandlerTests {
         // Given
         let sut = POSManagerOverrideHandler()
         var count = 0
-        let approval = await present(sut, operation: { _ in
+        let approval = await present(sut, operation: { _, _ in
             count += 1
             #expect(await sut.submit(pin: "5678") == false)
             return true
@@ -396,7 +396,7 @@ struct POSManagerOverrideHandlerTests {
         // Given
         let sut = POSManagerOverrideHandler()
         var approval: Task<POSManagerOverrideHandler.ApprovalResult, Never>?
-        approval = await present(sut, operation: { _ in
+        approval = await present(sut, operation: { _, _ in
             approval?.cancel()
             #expect(Task.isCancelled)
             return true
@@ -416,7 +416,7 @@ struct POSManagerOverrideHandlerTests {
         let seconds = 30
         let session = MockPOSAccessSession(managerApprovalResult: .failure(.rateLimited(remainingSeconds: seconds)))
         let sut = POSManagerOverrideHandler(session: session)
-        let operation: POSManagerOverrideHandler.PINOperation? = custom ? { _ throws(POSAuthError) in
+        let operation: POSManagerOverrideHandler.PINOperation? = custom ? { _, _ throws(POSAuthError) in
             throw .rateLimited(remainingSeconds: seconds)
         } : nil
         let approval = await present(sut, operation: operation)

@@ -80,7 +80,7 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         XCTAssertEqual(conversionStatsTextValues, ["-"])
 
         // When
-        let dateString = StatsStoreV4.buildDateString(from: defaultDate, timeRange: .today)
+        let dateString = "2022-12-15" // `defaultDate` in `defaultSiteTimezone`
         let siteSummaryStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: dateString, visitors: 22)
         insertSiteSummaryStats(siteSummaryStats, timeRange: timeRange)
 
@@ -89,6 +89,28 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         XCTAssertEqual(revenueStatsTextValues, ["-"])
         XCTAssertEqual(visitorStatsTextValues, ["-", "22"])
         XCTAssertEqual(conversionStatsTextValues, ["-"])
+    }
+
+    func test_visitorStatsText_when_device_timezone_is_ahead_of_site_timezone_then_summary_stats_for_site_day_are_emitted() {
+        // Given
+        // Before any stats request, the shared day formatter uses the device time zone, here one hour ahead of the store.
+        let sharedDayFormatter = DateFormatter.Stats.statsDayFormatter
+        let originalTimeZone = sharedDayFormatter.timeZone
+        defer { sharedDayFormatter.timeZone = originalTimeZone }
+        sharedDayFormatter.timeZone = TimeZone(identifier: "America/Phoenix")
+
+        let siteTimezone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let currentDate = Date(timeIntervalSince1970: 1794529200) // Nov 12, 2026, 4:20 PM PST
+        let timeRange: StatsTimeRangeV4 = .today
+        let viewModel = createViewModel(timeRange: timeRange, siteTimezone: siteTimezone, currentDate: currentDate)
+        observeStatsEmittedValues(viewModel: viewModel)
+
+        // When
+        let siteSummaryStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: "2026-11-12", visitors: 22)
+        insertSiteSummaryStats(siteSummaryStats, timeRange: timeRange)
+
+        // Then
+        XCTAssertEqual(visitorStatsTextValues, ["-", "22"])
     }
 
     func test_visitorStatsText_is_not_emitted_for_time_range_with_inequivalent_granularities_of_order_and_visit_stats() {
@@ -150,7 +172,7 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         observeStatsEmittedValues(viewModel: viewModel)
 
         // When
-        let dateString = StatsStoreV4.buildDateString(from: defaultDate, timeRange: .today)
+        let dateString = "2022-12-15" // `defaultDate` in `defaultSiteTimezone`
         let siteSummaryStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: dateString, visitors: 15)
         insertSiteSummaryStats(siteSummaryStats, timeRange: timeRange)
 
@@ -517,12 +539,14 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
 
 private extension StoreStatsPeriodViewModelTests {
     func createViewModel(timeRange: StatsTimeRangeV4,
+                         siteTimezone: TimeZone? = nil,
+                         currentDate: Date? = nil,
                          crashLogging: CrashLogger = MockCrashLogger(),
                          analytics: Analytics = WooAnalytics(analyticsProvider: MockAnalyticsProvider())) -> StoreStatsPeriodViewModel {
         StoreStatsPeriodViewModel(siteID: siteID,
                                   timeRange: timeRange,
-                                  siteTimezone: defaultSiteTimezone,
-                                  currentDate: defaultDate,
+                                  siteTimezone: siteTimezone ?? defaultSiteTimezone,
+                                  currentDate: currentDate ?? defaultDate,
                                   currencyFormatter: currencyFormatter,
                                   currencySettings: currencySettings,
                                   storageManager: storageManager,

@@ -29,7 +29,7 @@ struct POSCashAmountTextField: View {
                 .font(.posHeadingRegular)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             TextField("", text: $input.displayText,
-                      selection: $selection,
+                      selection: validatedSelection,
                       prompt: Text(formatter.formattedAmount(from: ""))
                         .foregroundColor(.posOnDisabledContainer))
                 .keyboardType(formatter.hasFractionDigits ? .decimalPad : .numberPad)
@@ -69,6 +69,13 @@ struct POSCashAmountTextField: View {
         }
     }
 
+    private var validatedSelection: Binding<TextSelection?> {
+        Binding(
+            get: { POSAmountTextSelection.validated(selection, for: input.displayText) },
+            set: { selection = $0 }
+        )
+    }
+
     /// A preset is replaced by the first key press, so it is shown selected to signal that.
     /// Watches both focus and the preset because either can arrive first.
     private func selectPresetIfNeeded() {
@@ -99,6 +106,7 @@ struct POSCashAmountTextField: View {
         input.amount = formattedAmount
         if input.displayText != formattedAmount {
             input.displayText = formattedAmount
+            selection = POSAmountTextSelection.caretAtEnd(of: formattedAmount)
         }
     }
 }

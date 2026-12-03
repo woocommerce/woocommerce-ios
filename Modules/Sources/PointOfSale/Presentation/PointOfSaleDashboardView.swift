@@ -1,7 +1,5 @@
 import SwiftUI
 import WooFoundation
-import CocoaLumberjackSwift
-import struct Storage.GeneralAppSettingsStorage
 
 struct PointOfSaleDashboardView: View {
     @Environment(\.posMetrics) private var metrics
@@ -793,17 +791,6 @@ private extension PointOfSaleDashboardView {
                                                                       "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
             analytics.track(event: event)
             self.waitingTimeTracker = nil
-            recordPOSOpened()
-        }
-    }
-
-    /// POS counts as opened once the merchant reaches the items, so leaving from the onboarding guide
-    /// or from the ineligible screen still shows the guide next time, like on Android.
-    func recordPOSOpened() {
-        do {
-            try GeneralAppSettingsStorage().setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
-        } catch {
-            DDLogError("⛔️ PointOfSaleDashboardView: Failed to save that POS was opened: \(error)")
         }
     }
 

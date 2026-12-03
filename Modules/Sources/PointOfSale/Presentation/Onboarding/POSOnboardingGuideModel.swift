@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import struct WooFoundation.WooAnalyticsEvent
 
 /// Decides once per POS session whether the onboarding guide covers POS, and records the merchant's choice.
@@ -16,18 +16,18 @@ final class POSOnboardingGuideModel {
 
     private let siteID: Int64
     private let featureFlags: POSFeatureFlagProviding
-    private let hasOpenedPOSBefore: Bool
+    private let deviceIdiom: UIUserInterfaceIdiom
     private let preferences: POSOnboardingGuidePreferenceStoring
     private let analytics: POSAnalyticsProviding
 
     init(siteID: Int64,
          featureFlags: POSFeatureFlagProviding,
-         hasOpenedPOSBefore: Bool,
+         deviceIdiom: UIUserInterfaceIdiom? = nil,
          preferences: POSOnboardingGuidePreferenceStoring = POSOnboardingGuidePreferences(),
          analytics: POSAnalyticsProviding) {
         self.siteID = siteID
         self.featureFlags = featureFlags
-        self.hasOpenedPOSBefore = hasOpenedPOSBefore
+        self.deviceIdiom = deviceIdiom ?? UIDevice.current.userInterfaceIdiom
         self.preferences = preferences
         self.analytics = analytics
     }
@@ -38,9 +38,9 @@ final class POSOnboardingGuideModel {
         guard visibility == .undetermined else {
             return
         }
-        // Only merchants new to POS see the guide, so merchants who already sell with it aren't interrupted.
+        // The device idiom, not the size class, so iPad split view never shows the guide.
         guard featureFlags.isFeatureFlagEnabled(.pointOfSaleOnboardingGuide),
-              !hasOpenedPOSBefore,
+              deviceIdiom == .phone,
               !preferences.hasCompletedGuide(for: siteID) else {
             visibility = .hidden
             return

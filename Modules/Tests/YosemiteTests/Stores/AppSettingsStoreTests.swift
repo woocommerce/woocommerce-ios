@@ -1679,7 +1679,8 @@ extension AppSettingsStoreTests {
     func test_getHasPOSBeenOpenedAtLeastOnce_returns_true_after_setting() throws {
         // Given
         try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
-        try XCTUnwrap(generalAppSettings).setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
+        let setAction = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
+        subject?.onAction(setAction)
 
         // When
         let result: Bool = waitFor { promise in
@@ -1693,6 +1694,24 @@ extension AppSettingsStoreTests {
         XCTAssertTrue(result)
     }
 
+    func test_setHasPOSBeenOpenedAtLeastOnce_stores_value_correctly() throws {
+        // Given
+        try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
+
+        // When
+        var result: Result<Void, Error>?
+        let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { aResult in
+            result = aResult
+        }
+        subject?.onAction(action)
+
+        // Then
+        XCTAssertTrue(try XCTUnwrap(result).isSuccess)
+
+        let savedSettings: GeneralAppSettings = try XCTUnwrap(fileStorage?.data(for: expectedGeneralAppSettingsFileURL))
+        XCTAssertTrue(savedSettings.hasPOSBeenOpenedAtLeastOnce)
+    }
+
     func test_resetPOSSurveyNotificationScheduled_resets_all_flags_to_false() throws {
         // Given
         try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
@@ -1702,7 +1721,8 @@ extension AppSettingsStoreTests {
         subject?.onAction(setPotentialAction)
         let setCurrentAction = AppSettingsAction.setPOSSurveyCurrentMerchantNotificationScheduled { _ in }
         subject?.onAction(setCurrentAction)
-        try XCTUnwrap(generalAppSettings).setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
+        let setPOSOpenedAction = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
+        subject?.onAction(setPOSOpenedAction)
 
         // 2. Verify all are true
         let checkPotentialBeforeReset: Bool = waitFor { promise in

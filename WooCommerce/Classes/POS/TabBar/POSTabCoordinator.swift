@@ -198,27 +198,24 @@ final class POSTabCoordinator {
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
-        setPOSLastOpenedDate()
-        presentPOSView(siteID: siteID, hasOpenedPOSBefore: hasPOSBeenOpenedAtLeastOnce())
+        setPOSHasBeenOpened()
+        presentPOSView(siteID: siteID)
     }
 }
 
 private extension POSTabCoordinator {
-    func hasPOSBeenOpenedAtLeastOnce() -> Bool {
-        var hasOpenedPOS = false
-        storesManager.dispatch(AppSettingsAction.getHasPOSBeenOpenedAtLeastOnce { hasOpenedPOS = $0 })
-        return hasOpenedPOS
-    }
-
-    /// Tracks the last opened date for sync eligibility.
-    func setPOSLastOpenedDate() {
+    func setPOSHasBeenOpened() {
         Task { @MainActor in
+            let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
+            storesManager.dispatch(action)
+
+            // Track last opened date for sync eligibility
             let lastOpenedAction = AppSettingsAction.setPOSLastOpenedDate(siteID: siteID, date: Date()) {}
             storesManager.dispatch(lastOpenedAction)
         }
     }
 
-    func presentPOSView(siteID: Int64, hasOpenedPOSBefore: Bool) {
+    func presentPOSView(siteID: Int64) {
         let httpsConfigurationNotice = httpsConfigurationNoticeProvider()
         let hostingController = POSHostingController(
             rootView: POSPresentationRootView(posView: nil)
@@ -411,7 +408,6 @@ private extension POSTabCoordinator {
                     receiptPrinter: receiptPrinter,
                     services: serviceAdaptor,
                     httpsConfigurationNotice: httpsConfigurationNotice,
-                    hasOpenedPOSBefore: hasOpenedPOSBefore,
                     itemProvider: itemProvider,
                     registerOnDismiss: { [weak hostingController] cleanup in
                         guard let hostingController,

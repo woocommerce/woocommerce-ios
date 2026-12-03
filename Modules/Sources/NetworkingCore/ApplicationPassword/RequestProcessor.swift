@@ -115,48 +115,51 @@ private extension RequestProcessor {
             userInfo[ApplicationPasswordGenerationUserInfoKey.siteAddress] = authenticator.credentials?.siteAddress
             userInfo[ApplicationPasswordGenerationUserInfoKey.username] = authenticator.credentials?.username
             let creationKey = Self.creationKey(for: authenticator)
-            let created: Bool
-            let result: Result<Void, Error>
+            // Whether this processor ran the creation, so it alone tracks the outcome and reports failures.
+            var ranCreation = false
+            var createdPassword = false
+            var result: Result<Void, Error> = .success(())
             if let sharedResult = await self.creationGate.join(key: creationKey) {
-                created = false
                 result = sharedResult
+            } else if !generation.isRegeneration && authenticator.hasApplicationPassword {
+                // Another processor saved a password after these requests found none, so they can retry with it.
+                self.creationGate.finish(key: creationKey, with: result)
             } else {
-                do {
-                    try await authenticator.generateApplicationPassword()
-                    result = .success(())
-                } catch {
-                    result = .failure(error)
+                ranCreation = true
+                // The gate stays held while a same-named password is deleted and creation is tried again,
+                // so joined processors get the final result and no other creation starts meanwhile.
+                for attempt in 0..<2 {
+                    do {
+                        try await authenticator.generateApplicationPassword()
+                        result = .success(())
+                        createdPassword = true
+                        break
+                    } catch {
+                        result = .failure(error)
+                        // Post a notification for tracking
+                        self.notificationCenter.post(name: .ApplicationPasswordsGenerationFailed, object: error, userInfo: userInfo)
+                        guard attempt == 0, await self.checkIfRetryingGenerationIsNeeded(for: error) else {
+                            break
+                        }
+                    }
                 }
                 self.creationGate.finish(key: creationKey, with: result)
-                created = true
             }
             switch result {
             case .success:
                 let finished = self.state.finishGeneration(failure: nil)
 
                 // Post a notification for tracking
-                if created {
+                if createdPassword {
                     self.notificationCenter.post(name: .ApplicationPasswordsNewPasswordCreated, object: nil, userInfo: userInfo)
                 }
 
                 self.completeGeneration(finished, with: .retryWithDelay(0))
-            case .failure(let error) where !created:
-                // The processor that ran the creation reports the failure and decides whether to try again.
+            case .failure(let error):
                 let finished = self.state.finishGeneration(failure: error)
                 self.completeGeneration(finished, with: .doNotRetryWithError(error))
-            case .failure(let error):
-                // Post a notification for tracking
-                self.notificationCenter.post(name: .ApplicationPasswordsGenerationFailed, object: error, userInfo: userInfo)
-
-                let shouldRetry = await self.checkIfRetryingGenerationIsNeeded(for: error)
-                if shouldRetry {
-                    self.generateApplicationPassword()
-                } else {
-                    let finished = self.state.finishGeneration(failure: error)
-                    self.completeGeneration(finished, with: .doNotRetryWithError(error))
-                    if let siteID = generation.siteID {
-                        self.notifyFailureIfNeeded(error, for: siteID)
-                    }
+                if ranCreation, let siteID = generation.siteID {
+                    self.notifyFailureIfNeeded(error, for: siteID)
                 }
             }
         }

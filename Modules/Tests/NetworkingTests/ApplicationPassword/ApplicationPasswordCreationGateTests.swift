@@ -23,12 +23,11 @@ struct ApplicationPasswordCreationGateTests {
 
         // When
         async let joined = gate.join(key: "site")
-        while gate.joinedCallers < 1 {
-            await Task.yield()
-        }
+        let didJoin = await gate.waitForJoinedCallers()
         gate.finish(key: "site", with: .success(()))
 
         // Then
+        #expect(didJoin)
         let result = try #require(await joined)
         #expect((try? result.get()) != nil)
     }
@@ -40,12 +39,11 @@ struct ApplicationPasswordCreationGateTests {
 
         // When
         async let joined = gate.join(key: "site")
-        while gate.joinedCallers < 1 {
-            await Task.yield()
-        }
+        let didJoin = await gate.waitForJoinedCallers()
         gate.finish(key: "site", with: .failure(CreationError()))
 
         // Then
+        #expect(didJoin)
         let result = try #require(await joined)
         #expect(throws: CreationError.self) { try result.get() }
     }
@@ -74,5 +72,20 @@ struct ApplicationPasswordCreationGateTests {
         // Then
         #expect(result == nil)
         #expect(gate.joinedCallers == 0)
+    }
+}
+
+extension ApplicationPasswordCreationGate {
+    /// Waits until `count` callers have joined a running creation.
+    /// Returns `false` after `timeout`, so a test that expects a caller to join fails instead of waiting forever.
+    func waitForJoinedCallers(_ count: Int = 1, timeout: Duration = .seconds(1)) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while joinedCallers < count {
+            guard ContinuousClock.now < deadline else {
+                return false
+            }
+            await Task.yield()
+        }
+        return true
     }
 }

@@ -12,6 +12,9 @@ protocol RequestAuthenticator {
 
     var jetpackSiteID: Int64? { get }
 
+    /// Whether an application password is saved and can authenticate requests.
+    var hasApplicationPassword: Bool { get }
+
     /// Authenticates the provided urlRequest using the `credentials`
     ///
     /// - Parameter urlRequest: `URLRequest` to authenticate
@@ -122,6 +125,10 @@ public struct DefaultRequestAuthenticator: RequestAuthenticator {
         } else {
             return try authenticateUsingWPCOMTokenIfPossible(urlRequest)
         }
+    }
+
+    var hasApplicationPassword: Bool {
+        applicationPasswordUseCase?.applicationPassword != nil
     }
 
     /// Checks whether app password generation is possible

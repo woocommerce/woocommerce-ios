@@ -10,9 +10,7 @@ struct POSLockScreenLayoutTests {
         let footerHeight: CGFloat = 44
 
         // When
-        let layout = POSLockScreenLayout(viewportSize: viewport, preferredKeySize: 90, titleHeight: 36,
-                                         illustrationHeight: 88, statusHeight: 48, footerHeight: footerHeight,
-                                         isCompactHeight: false, metrics: metrics)
+        let layout = makeLayout(viewport)
         let headerHeight: CGFloat = layout.showsIllustration ? 36 + 88 + metrics.spacing.xLarge : 36
         let keypad = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: layout.keySize, metrics: metrics)
         let totalHeight = headerHeight + layout.sectionSpacing * 2 + 48 + metrics.spacing.xLarge

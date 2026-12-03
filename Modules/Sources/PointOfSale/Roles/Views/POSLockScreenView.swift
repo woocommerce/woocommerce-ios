@@ -100,24 +100,22 @@ private extension POSLockScreenView {
             header(showsIllustration: configuration.showsIllustration,
                    viewportSize: viewportSize)
                 .zIndex(1)
-            pinEntry(keySize: configuration.keySize)
-                .frame(maxWidth: POSPINEntryView.contentWidth)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { keypadHeight = $0 }
-                .opacity(showsContent ? 1 : 0)
-                .offset(y: introOffset(viewportSize: viewportSize).height)
-                .allowsHitTesting(!isIntroActive)
-                .accessibilityHidden(isIntroActive)
-            Button { showSignOutAlert = true } label: {
-                Text(Localization.forgotPIN)
-                    .font(.posBodySmallRegular(underline: true))
-                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                    .frame(minHeight: Constants.minimumTapTargetSize)
-                    .contentShape(Rectangle())
+            VStack(spacing: configuration.sectionSpacing) {
+                pinEntry(keySize: configuration.keySize)
+                    .frame(maxWidth: POSPINEntryView.contentWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { keypadHeight = $0 }
+                Button { showSignOutAlert = true } label: {
+                    Text(Localization.forgotPIN)
+                        .font(.posBodySmallRegular(underline: true))
+                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                        .frame(minHeight: Constants.minimumTapTargetSize)
+                        .contentShape(Rectangle())
+                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { footerHeight = $0 }
+                .disabled(model.pinEntryState == .loading)
+                .accessibilityIdentifier("pos-lock-forgot-pin")
             }
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { footerHeight = $0 }
-            .disabled(model.pinEntryState == .loading)
-            .accessibilityIdentifier("pos-lock-forgot-pin")
             .opacity(showsContent ? 1 : 0)
             .offset(y: introOffset(viewportSize: viewportSize).height)
             .allowsHitTesting(!isIntroActive)

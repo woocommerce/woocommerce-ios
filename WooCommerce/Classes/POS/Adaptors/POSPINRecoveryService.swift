@@ -73,7 +73,7 @@ final class POSPINRecoveryService: POSPINRecoveryProviding {
             do {
                 return try JSONDecoder().decode([Identity].self, from: data)
             } catch {
-                DDLogError("Unable to read the POS PIN setup reminders.")
+                DDLogError("Unable to read the POS PIN setup reminders: \(error)")
                 return []
             }
         }
@@ -81,7 +81,7 @@ final class POSPINRecoveryService: POSPINRecoveryProviding {
             do {
                 userDefaults.set(try JSONEncoder().encode(newValue), forKey: Self.reminderKey)
             } catch {
-                DDLogError("Unable to save the POS PIN setup reminders.")
+                DDLogError("Unable to save the POS PIN setup reminders: \(error)")
             }
         }
     }

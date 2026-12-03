@@ -2,35 +2,21 @@ import Testing
 @testable import PointOfSale
 
 struct POSPINSetupReminderPresentationTests {
-    @Test(arguments: [(true, true, false), (true, false, false), (false, true, false), (false, false, true)])
-    func test_retry_when_deferred_then_waits_until_both_presentations_close(isCoverPresented: Bool, isModalPresented: Bool, expected: Bool) {
+    @Test func test_reminder_when_blocked_then_stays_idle_and_presents_once_unblocked() {
         // Given
         var presentation = POSPINSetupReminderPresentation.idle
-        _ = presentation.apply(.deferred)
 
         // When
-        let shouldRetry = presentation.shouldRetry(isCoverPresented: isCoverPresented, isModalPresented: isModalPresented)
+        _ = presentation.apply(.none)
+        let isPresentedWhileBlocked = presentation.isPresented
+        _ = presentation.apply(.show)
 
         // Then
-        #expect(!presentation.isPresented)
-        #expect(shouldRetry == expected)
-    }
-
-    @Test func test_reminder_when_deferred_and_unblocked_then_presents() {
-        // Given
-        var presentation = POSPINSetupReminderPresentation.idle
-        _ = presentation.apply(.deferred)
-
-        // When
-        let shouldRetry = presentation.shouldRetry(isCoverPresented: false, isModalPresented: false)
-        if shouldRetry { _ = presentation.apply(.show) }
-
-        // Then
-        #expect(shouldRetry)
+        #expect(!isPresentedWhileBlocked)
         #expect(presentation.isPresented)
     }
 
-    @Test func test_reminder_when_merchant_dismisses_then_does_not_retry_in_same_visit() {
+    @Test func test_reminder_when_merchant_dismisses_then_does_not_show_again_in_same_visit() {
         // Given
         var presentation = POSPINSetupReminderPresentation.idle
         _ = presentation.apply(.show)
@@ -42,31 +28,18 @@ struct POSPINSetupReminderPresentationTests {
         // Then
         #expect(presentation == .dismissed)
         #expect(result == .none)
-        #expect(!presentation.shouldRetry(isCoverPresented: false, isModalPresented: false))
     }
 
-    @Test func test_reminder_when_its_own_modal_is_open_then_does_not_defer_or_close() {
+    @Test func test_reminder_when_its_own_modal_blocks_refresh_then_stays_presented() {
         // Given
         var presentation = POSPINSetupReminderPresentation.idle
         _ = presentation.apply(.show)
 
         // When
-        let result = presentation.apply(.deferred)
+        let result = presentation.apply(.none)
 
         // Then
         #expect(presentation.isPresented)
         #expect(result == .none)
-        #expect(!presentation.shouldRetry(isCoverPresented: false, isModalPresented: false))
-    }
-
-    @Test func test_retry_when_idle_without_a_deferred_request_then_does_nothing() {
-        // Given
-        let presentation = POSPINSetupReminderPresentation.idle
-
-        // When
-        let shouldRetry = presentation.shouldRetry(isCoverPresented: false, isModalPresented: false)
-
-        // Then
-        #expect(!shouldRetry)
     }
 }

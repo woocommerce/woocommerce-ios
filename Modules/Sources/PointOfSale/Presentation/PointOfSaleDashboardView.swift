@@ -226,9 +226,7 @@ struct PointOfSaleDashboardView: View {
             }
         }
         .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
-            if pinSetupReminder.shouldRetry(isCoverPresented: coverManager.isPresented, isModalPresented: modalManager.isPresented) {
-                refreshPINSetupReminder()
-            }
+            refreshPINSetupReminder()
         }
     }
 

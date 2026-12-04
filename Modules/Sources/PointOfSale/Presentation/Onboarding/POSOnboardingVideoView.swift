@@ -67,6 +67,6 @@ private struct POSYouTubeEmbedView: UIViewRepresentable {
 
 #if DEBUG
 #Preview {
-    POSOnboardingVideoView(player: POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo.asURL()))
+    POSOnboardingVideoView(player: POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo().asURL()))
 }
 #endif

@@ -1,4 +1,5 @@
 import SwiftUI
+import class WooFoundation.WaitingTimeTracker
 import UIKit
 import protocol Storage.GRDBManagerProtocol
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
@@ -35,6 +36,7 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
     @State private var onboardingGuideModel: POSOnboardingGuideModel
+    @State private var posOpenedLoadTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -212,7 +214,9 @@ public struct PointOfSaleEntryPointView: View {
         Group {
             if let posModel {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
-                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
+                                         // After the guide, time loading from Start selling rather than from POS open.
+                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     // Lock modifiers capture their session once; keep this branch gated on the model created after accessSession is set.

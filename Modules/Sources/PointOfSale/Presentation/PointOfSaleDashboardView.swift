@@ -28,10 +28,15 @@ struct PointOfSaleDashboardView: View {
     @State private var phoneCartPresentationDetent: PresentationDetent = .medium
     private let httpsConfigurationNotice: POSHTTPSConfigurationNotice?
     private let opensAfterOnboardingGuide: Bool
+    private let posOpenedLoadTracker: WaitingTimeTracker?
 
-    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil, opensAfterOnboardingGuide: Bool = false) {
+    /// - Parameter posOpenedLoadTracker: started when POS opened, so `pos_loaded` includes the wait before the dashboard exists.
+    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
+         opensAfterOnboardingGuide: Bool = false,
+         posOpenedLoadTracker: WaitingTimeTracker? = nil) {
         self.httpsConfigurationNotice = httpsConfigurationNotice
         self.opensAfterOnboardingGuide = opensAfterOnboardingGuide
+        self.posOpenedLoadTracker = posOpenedLoadTracker
     }
 
     private var viewStateCoordinator: PointOfSaleViewStateCoordinator {
@@ -187,10 +192,14 @@ struct PointOfSaleDashboardView: View {
             loadItemsWhenEligible()
         }
         .onAppear {
-            trackTimeForInitialLoadingState()
-            // The onboarding guide waits for eligibility, so POS can open straight to content
-            // and no change to content would track it as loaded.
-            if opensAfterOnboardingGuide && !hasAppeared && viewState == .content {
+            if hasAppeared {
+                trackTimeForInitialLoadingState()
+            } else {
+                waitingTimeTracker = posOpenedLoadTracker ?? WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
+            }
+            // The dashboard is created only after the access session and the onboarding guide, so it can
+            // open straight to content and no change to content would track it as loaded.
+            if PointOfSaleDashboardViewHelper.tracksLoadedOnAppear(isFirstAppearance: !hasAppeared, viewState: viewState) {
                 trackElapsedTimeForInitialLoadingState()
             }
             hasAppeared = true

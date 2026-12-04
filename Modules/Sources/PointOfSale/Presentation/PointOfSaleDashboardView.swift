@@ -11,6 +11,7 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
+    @Environment(\.posFeatureFlags) private var featureFlags
     @EnvironmentObject private var modalManager: POSModalManager
     @EnvironmentObject private var coverManager: POSFullScreenCoverManager
 
@@ -31,10 +32,15 @@ struct PointOfSaleDashboardView: View {
     @State private var phoneCartPresentationDetent: PresentationDetent = .medium
     private let httpsConfigurationNotice: POSHTTPSConfigurationNotice?
     private let opensAfterOnboardingGuide: Bool
+    private let posOpenedLoadTracker: WaitingTimeTracker?
 
-    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil, opensAfterOnboardingGuide: Bool = false) {
+    /// - Parameter posOpenedLoadTracker: started when POS opened, so `pos_loaded` includes the wait before the dashboard exists.
+    init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
+         opensAfterOnboardingGuide: Bool = false,
+         posOpenedLoadTracker: WaitingTimeTracker? = nil) {
         self.httpsConfigurationNotice = httpsConfigurationNotice
         self.opensAfterOnboardingGuide = opensAfterOnboardingGuide
+        self.posOpenedLoadTracker = posOpenedLoadTracker
     }
 
     private var viewStateCoordinator: PointOfSaleViewStateCoordinator {
@@ -157,7 +163,9 @@ struct PointOfSaleDashboardView: View {
             documentationView
         }
         .posFullScreenCover(item: $settingsDestination) { destination in
-            POSSettingsView(settingsController: posModel.settingsController, initialSelection: destination.initialSelection)
+            POSSettingsView(settingsController: posModel.settingsController,
+                            initialSelection: destination.initialSelection,
+                            initialSecuritySource: destination.securitySource)
         }
         .posFullScreenCover(isPresented: $showOrders) {
             POSOrdersView(isPresented: $showOrders)
@@ -194,10 +202,14 @@ struct PointOfSaleDashboardView: View {
         }
         .onAppear {
             refreshSecurityPresentation()
-            trackTimeForInitialLoadingState()
-            // The onboarding guide waits for eligibility, so POS can open straight to content
-            // and no change to content would track it as loaded.
-            if opensAfterOnboardingGuide && !hasAppeared && viewState == .content {
+            if hasAppeared {
+                trackTimeForInitialLoadingState()
+            } else {
+                waitingTimeTracker = posOpenedLoadTracker ?? WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
+            }
+            // The dashboard is created only after the access session and the onboarding guide, so it can
+            // open straight to content and no change to content would track it as loaded.
+            if PointOfSaleDashboardViewHelper.tracksLoadedOnAppear(isFirstAppearance: !hasAppeared, viewState: viewState) {
                 trackElapsedTimeForInitialLoadingState()
             }
             hasAppeared = true
@@ -209,7 +221,7 @@ struct PointOfSaleDashboardView: View {
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
                                            accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
                 showsPINSetupReminder = false
-                settingsDestination = .security
+                settingsDestination = .recoveryReminder
             }),
                       secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
                                              accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
@@ -721,9 +733,10 @@ struct PointOfSaleDashboardView: View {
     }
 
     private enum SettingsDestination: String, Identifiable {
-        case root, security
+        case root, security, recoveryReminder
         var id: Self { self }
-        var initialSelection: POSSettingsView.SidebarNavigation? { self == .security ? .security : nil }
+        var initialSelection: POSSettingsView.SidebarNavigation? { self == .root ? nil : .security }
+        var securitySource: POSSecurityOpenSource { self == .recoveryReminder ? .recoveryReminder : .settings }
     }
 
     private func refreshSecurityPresentation() {
@@ -797,8 +810,12 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            var properties = ["sync_strategy": syncStrategy, "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"]
-            properties["access_control_mode"] = session.accessControlMode
+            var properties: [String: WooAnalyticsEventPropertyType] = [
+                "sync_strategy": syncStrategy,
+                "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"
+            ]
+            let isDeviceSecurityActive = featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) ? UIAccessibility.isGuidedAccessEnabled : nil
+            properties.merge(session.loadedAnalyticsProperties(isDeviceSecurityActive: isDeviceSecurityActive)) { $1 }
             let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil

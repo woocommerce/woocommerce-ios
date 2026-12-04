@@ -171,6 +171,10 @@ final class RetrieveProductReviewFromNoteUseCase {
             return next(productInStorage.toReadOnly())
         }
 
+        // `loadProduct` calls back once, on the main queue, and nothing else calls these blocks; the rest of this chain is not `Sendable`.
+        // Remove once the use case's completion chain is `@Sendable`.
+        nonisolated(unsafe) let abort = abort
+        nonisolated(unsafe) let next = next
         productsRemote.loadProduct(for: siteID, productID: productID) { result in
             switch result {
             case .failure(let error):

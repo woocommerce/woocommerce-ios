@@ -306,14 +306,14 @@ final class SessionManager: SessionManagerProtocol {
                     siteAddress: siteAddress,
                     authenticationEndpoints: authenticationEndpoints
                 )
-            case let .applicationPassword(_, _, siteAddress):
-                return OneTimeApplicationPasswordUseCase(siteAddress: siteAddress)
+            case let .applicationPassword(username, _, siteAddress):
+                return OneTimeApplicationPasswordUseCase(username: username, siteAddress: siteAddress)
             case .wpcom:
-                guard let siteID = defaultStoreID else {
+                guard let siteID = defaultStoreID, let siteAddress = defaultSite?.url else {
                     return nil
                 }
                 let network = AlamofireNetwork(credentials: credentials, selectedSite: nil, appPasswordSupportState: nil)
-                return DefaultApplicationPasswordUseCase(type: .wpcom(siteID: siteID), network: network)
+                return DefaultApplicationPasswordUseCase(type: .wpcom(siteID: siteID, siteAddress: siteAddress), network: network)
             }
         }
         guard let useCase else {

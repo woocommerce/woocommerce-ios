@@ -168,7 +168,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     /// Returns the locally saved ApplicationPassword if available
     ///
     public var applicationPassword: ApplicationPassword? {
-        storage.applicationPassword
+        storage.applicationPassword(for: owner)
     }
 
     /// Whether the use case is capable of re-generating password
@@ -195,7 +195,8 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
             }
         }()
 
-        storage.saveApplicationPassword(applicationPassword)
+        // The store may have changed while the password was created, so it's saved for the store it was created for.
+        storage.saveApplicationPassword(applicationPassword, for: owner)
         return applicationPassword
     }
 
@@ -204,13 +205,8 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     ///  Deletes locally and also sends an API request to delete it from the site
     ///
     public func deletePassword(locally: Bool) async throws {
-        // Get the uuid before removing the password from storage
-        let uuidFromLocalPassword = locally ? storage.applicationPassword?.uuid : nil
-
-        if locally {
-            // Remove password from storage
-            storage.removeApplicationPassword()
-        }
+        // Removing returns the removed password, so its uuid is the one deleted from the site.
+        let uuidFromLocalPassword = locally ? storage.removeApplicationPassword(for: owner)?.uuid : nil
 
         let uuidToBeDeleted = try await {
             if let uuidFromLocalPassword {
@@ -224,6 +220,15 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 }
 
 private extension DefaultApplicationPasswordUseCase {
+    var owner: ApplicationPasswordOwner {
+        switch authenticationType {
+        case let .wporg(username, _, siteAddress):
+            return .site(address: siteAddress, username: username)
+        case let .wpcom(_, siteAddress):
+            return .wpcomSite(address: siteAddress)
+        }
+    }
+
     /// Awaits REST API discovery before making REST requests when the network is not `AlamofireNetwork`.
     /// No-op when the discovery task is nil (e.g. for wpcom auth or when `AlamofireNetwork` handles it).
     ///
@@ -258,7 +263,7 @@ private extension DefaultApplicationPasswordUseCase {
 
     private func constructRequest(method: HTTPMethod, path: String, requestParameters: RequestParameterDictionary?) -> Request {
         let request: Request = switch authenticationType {
-        case .wpcom(let siteID):
+        case .wpcom(let siteID, _):
             JetpackRequest(wooApiVersion: .none,
                            method: method,
                            siteID: siteID,
@@ -288,7 +293,7 @@ private extension DefaultApplicationPasswordUseCase {
             switch authenticationType {
             case .wporg(let username, _, _):
                 return username
-            case .wpcom(let siteID):
+            case .wpcom(let siteID, _):
                 return try await fetchWPOrgUsername(siteID: siteID)
             }
         }()
@@ -415,7 +420,7 @@ private extension DefaultApplicationPasswordUseCase {
 extension DefaultApplicationPasswordUseCase {
     public enum AuthenticationType {
         case wporg(username: String, password: String, siteAddress: String)
-        case wpcom(siteID: Int64)
+        case wpcom(siteID: Int64, siteAddress: String)
     }
 }
 

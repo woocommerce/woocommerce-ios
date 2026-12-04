@@ -86,7 +86,6 @@ final class HubMenuViewModel: ObservableObject {
 
     private let posEligibilityService: POSEligibilityServiceProtocol
     private let bookingsEligibilityCheckerFactory: (Site) -> BookingsTabEligibilityCheckerProtocol
-    private let isPad: Bool
 
     private let appPasswordSupportState = ApplicationPasswordsExperimentState()
 
@@ -136,8 +135,6 @@ final class HubMenuViewModel: ObservableObject {
          bookingsEligibilityCheckerFactory: @escaping (Site) -> BookingsTabEligibilityCheckerProtocol = { site in
              BookingsTabEligibilityChecker(site: site)
          },
-         // Injected for mocking in tests.
-         isPad: Bool? = nil,
          analytics: Analytics = ServiceLocator.analytics) {
         self.siteID = siteID
         self.credentials = stores.sessionManager.defaultCredentials
@@ -149,7 +146,6 @@ final class HubMenuViewModel: ObservableObject {
         self.googleAdsEligibilityChecker = googleAdsEligibilityChecker
         self.posEligibilityService = posEligibilityService
         self.bookingsEligibilityCheckerFactory = bookingsEligibilityCheckerFactory
-        self.isPad = isPad ?? UIDevice.isPad()
         self.cardPresentPaymentsOnboarding = CardPresentPaymentsOnboardingUseCase()
         self.analytics = analytics
         observeSiteForUIUpdates()
@@ -443,7 +439,7 @@ private extension HubMenuViewModel {
     }
 
     var shouldShowBookingsInMenu: Bool {
-        isPad && isPOSTabCachedVisible
+        isPOSTabCachedVisible
     }
 }
 

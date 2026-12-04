@@ -874,7 +874,7 @@ final class MainTabBarControllerTests: XCTestCase {
         assertEqual(true, analyticsProvider.receivedProperties[safe: indexOfEvent]?["is_visible"] as? Bool)
     }
 
-    func test_initial_tabs_visibility_on_phone_uses_cached_pos_visibility() throws {
+    func test_initial_tabs_visibility_uses_cached_pos_visibility() throws {
         // Given
         let siteID: Int64 = 1126
         let mockPOSEligibilityService = MockPOSEligibilityService()
@@ -885,8 +885,7 @@ final class MainTabBarControllerTests: XCTestCase {
         guard let tabBarController = UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController(creator: { coder in
             return MainTabBarController(coder: coder,
                                         stores: stores,
-                                        posEligibilityService: mockPOSEligibilityService,
-                                        isPad: false)
+                                        posEligibilityService: mockPOSEligibilityService)
         }) else {
             XCTFail("Failed to instantiate MainTabBarController")
             return
@@ -997,6 +996,42 @@ final class MainTabBarControllerTests: XCTestCase {
             isPOSTabVisible: false,
             isBookingsTabVisible: true
         ), isAnInstanceOf: BookingsTabViewHostingController.self)
+    }
+
+    @MainActor
+    func test_conditional_tabs_when_pos_becomes_visible_with_bookings_tab_then_bookings_tab_is_removed_to_keep_five_tabs() throws {
+        // Given
+        let mockPOSEligibilityChecker = MockAsyncPOSEligibilityChecker()
+        let mockBookingsEligibilityChecker = MockAsyncBookingsEligibilityChecker()
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+
+        let tabBarController = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController(creator: { coder in
+            MainTabBarController(coder: coder,
+                                 stores: stores,
+                                 posTabVisibilityCheckerFactory: { _ in mockPOSEligibilityChecker },
+                                 bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker })
+        }))
+        window.rootViewController = tabBarController
+        XCTAssertNotNil(tabBarController.view)
+
+        let siteID: Int64 = 4940
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        mockBookingsEligibilityChecker.setVisibilityResult(true)
+        waitUntil {
+            tabBarController.tabRootViewControllers.contains(where: { $0 is BookingsTabViewHostingController })
+        }
+
+        // When
+        mockPOSEligibilityChecker.setVisibilityResult(true)
+
+        // Then
+        waitUntil {
+            tabBarController.tabRootViewControllers.contains(where: { $0 is POSTabViewController })
+        }
+        // A sixth tab makes UIKit add a "More" tab, which breaks every index-based tab lookup.
+        XCTAssertEqual(tabBarController.viewControllers?.count, 5)
+        XCTAssertFalse(tabBarController.tabRootViewControllers.contains(where: { $0 is BookingsTabViewHostingController }))
     }
 
     // MARK: - Tab re-selection

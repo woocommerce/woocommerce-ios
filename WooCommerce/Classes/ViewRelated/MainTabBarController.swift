@@ -207,7 +207,6 @@ final class MainTabBarController: UITabBarController {
     private let posEligibilityService: POSEligibilityServiceProtocol
     private let bookingsEligibilityCheckerFactory: ((_ site: Site) -> BookingsTabEligibilityCheckerProtocol)
     private let userDefaults: UserDefaults
-    private let isPad: Bool
 
     private var productImageUploadErrorsSubscription: AnyCancellable?
 
@@ -233,9 +232,7 @@ final class MainTabBarController: UITabBarController {
           posTabVisibilityCheckerFactory: ((Site) -> POSTabVisibilityCheckerProtocol)? = nil,
           posEligibilityService: POSEligibilityServiceProtocol = POSEligibilityService(),
           bookingsEligibilityCheckerFactory: ((Site) -> BookingsTabEligibilityCheckerProtocol)? = nil,
-          userDefaults: UserDefaults = .standard,
-          // Injected for mocking in tests.
-          isPad: Bool? = nil) {
+          userDefaults: UserDefaults = .standard) {
         self.featureFlagService = featureFlagService
         self.noticePresenter = noticePresenter
         self.productImageUploader = productImageUploader
@@ -251,7 +248,6 @@ final class MainTabBarController: UITabBarController {
             BookingsTabEligibilityChecker(site: site)
         }
         self.userDefaults = userDefaults
-        self.isPad = isPad ?? UIDevice.isPad()
         super.init(coder: coder)
     }
 
@@ -272,7 +268,6 @@ final class MainTabBarController: UITabBarController {
             BookingsTabEligibilityChecker(site: site)
         }
         self.userDefaults = .standard
-        self.isPad = UIDevice.isPad()
         super.init(coder: coder)
     }
 
@@ -1284,7 +1279,7 @@ private extension MainTabBarController {
         guard bookingsFeatureAvailable else {
             return false
         }
-        return isPad ? !isPOSTabVisible : true
+        return !isPOSTabVisible
     }
 }
 
@@ -1310,9 +1305,9 @@ private extension MainTabBarController {
 
         switch action {
         case .show:
-            tabBar.items?[tabIndex].badgeValue = "•"
+            tabBar.items?[safe: tabIndex]?.badgeValue = "•"
         case .hide:
-            tabBar.items?[tabIndex].badgeValue = nil
+            tabBar.items?[safe: tabIndex]?.badgeValue = nil
         }
     }
 }

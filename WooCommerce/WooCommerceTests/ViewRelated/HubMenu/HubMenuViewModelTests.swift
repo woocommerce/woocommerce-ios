@@ -499,7 +499,7 @@ final class HubMenuViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_menuElements_include_bookings_on_ipad_when_eligible() {
+    func test_menuElements_when_pos_tab_visible_and_eligible_for_bookings_then_include_bookings() {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
         stores.updateDefaultStore(storeID: sampleSiteID)
@@ -515,8 +515,7 @@ final class HubMenuViewModelTests: XCTestCase {
             tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
             stores: stores,
             posEligibilityService: posEligibilityService,
-            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker },
-            isPad: true
+            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker }
         )
         viewModel.setupMenuElements()
 
@@ -533,7 +532,7 @@ final class HubMenuViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_menuElements_exclude_bookings_on_ipad_when_pos_not_available() {
+    func test_menuElements_when_pos_tab_not_visible_then_exclude_bookings() {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
         stores.updateDefaultStore(storeID: sampleSiteID)
@@ -548,19 +547,19 @@ final class HubMenuViewModelTests: XCTestCase {
             siteID: sampleSiteID,
             tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
             stores: stores,
+            blazeEligibilityChecker: MockBlazeEligibilityChecker(isSiteEligible: true),
             posEligibilityService: posEligibilityService,
-            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker },
-            isPad: true
+            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker }
         )
         viewModel.setupMenuElements()
 
+        // Blaze is checked after Bookings, so once its row shows, a Bookings check would have started.
         waitUntil {
-            !viewModel.generalElements.contains(where: { item in
-                item.id == HubMenuViewModel.Bookings.id
-            })
+            viewModel.generalElements.contains(where: { $0.id == HubMenuViewModel.Blaze.id })
         }
 
         // Then
+        XCTAssertEqual(mockBookingsEligibilityChecker.checkVisibilityCallCount, 0)
         XCTAssertNil(viewModel.generalElements.firstIndex(where: { item in
             item.id == HubMenuViewModel.Bookings.id
         }))
@@ -829,12 +828,14 @@ private extension HubMenuViewModelTests {
 
 private final class MockBookingsEligibilityChecker: BookingsTabEligibilityCheckerProtocol {
     private let isEligible: Bool
+    private(set) var checkVisibilityCallCount = 0
 
     init(isEligible: Bool) {
         self.isEligible = isEligible
     }
 
     func checkVisibility() async -> Bool {
-        isEligible
+        checkVisibilityCallCount += 1
+        return isEligible
     }
 }

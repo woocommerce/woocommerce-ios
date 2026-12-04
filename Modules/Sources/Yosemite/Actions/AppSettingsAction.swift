@@ -419,10 +419,6 @@ public enum AppSettingsAction: Action {
     ///
     case getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: (Bool) -> Void)
 
-    /// Sets that POS mode has been opened at least once
-    ///
-    case setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void)
-
     /// Gets whether POS mode has been opened at least once
     ///
     case getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void)

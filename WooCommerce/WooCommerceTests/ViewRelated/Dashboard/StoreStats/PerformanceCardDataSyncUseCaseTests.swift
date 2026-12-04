@@ -10,16 +10,22 @@ struct PerformanceCardDataSyncUseCaseTests {
     private let timezone = TimeZone.gmt
     /// 15 Jan 2026, 12:00 GMT.
     private let fixedDate = Date(timeIntervalSince1970: 1_768_478_400)
+    /// A private suite keeps "Last updated" timestamps away from tests using the standard defaults.
+    private let timestampStore: UserDefaults
+
+    init() throws {
+        let suiteName = "PerformanceCardDataSyncUseCaseTests"
+        timestampStore = try #require(UserDefaults(suiteName: suiteName))
+        timestampStore.removePersistentDomain(forName: suiteName)
+    }
 
     @Test func sync_when_previous_period_not_requested_then_makes_no_extra_request() async throws {
         // Given
         let stores = makeStores(previousPeriodResult: .success(.fake()))
-        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores)
+        let useCase = makeUseCase(stores: stores)
 
         // When
-        let previousPeriodStats = try await withRestoredTimestamp(for: .today) {
-            try await useCase.sync()
-        }
+        let previousPeriodStats = try await useCase.sync()
 
         // Then
         #expect(previousPeriodStats == nil)
@@ -30,12 +36,10 @@ struct PerformanceCardDataSyncUseCaseTests {
         // Given
         let expectedStats = OrderStatsV4.fake().copy(siteID: siteID, granularity: .hourly)
         let stores = makeStores(previousPeriodResult: .success(expectedStats))
-        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores)
+        let useCase = makeUseCase(stores: stores)
 
         // When
-        let previousPeriodStats = try await withRestoredTimestamp(for: .today) {
-            try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
-        }
+        let previousPeriodStats = try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
 
         // Then
         #expect(previousPeriodStats == expectedStats)
@@ -48,12 +52,10 @@ struct PerformanceCardDataSyncUseCaseTests {
     @Test func sync_when_previous_period_requested_then_both_periods_come_from_the_same_date() async throws {
         // Given
         let stores = makeStores(previousPeriodResult: .success(.fake()))
-        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores)
+        let useCase = makeUseCase(stores: stores)
 
         // When
-        _ = try await withRestoredTimestamp(for: .today) {
-            try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
-        }
+        _ = try await useCase.sync(includingPreviousPeriod: true, currentDate: fixedDate)
 
         // Then
         // Both periods must come from the same instant, or Today is compared with a slice of itself.
@@ -71,13 +73,11 @@ struct PerformanceCardDataSyncUseCaseTests {
     @Test func sync_when_previous_period_request_fails_then_still_saves_current_stats() async throws {
         // Given
         let stores = makeStores(previousPeriodResult: .failure(NSError(domain: "test", code: 0)))
-        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores)
+        let useCase = makeUseCase(stores: stores)
 
         // When
-        let (previousPeriodStats, isCurrentStatsFresh) = try await withRestoredTimestamp(for: .today) {
-            let stats = try await useCase.sync(includingPreviousPeriod: true)
-            return (stats, DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today))
-        }
+        let previousPeriodStats = try await useCase.sync(includingPreviousPeriod: true)
+        let isCurrentStatsFresh = DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore)
 
         // Then
         // A missing comparison should only hide the comparison, not fail the card.
@@ -93,6 +93,10 @@ private extension PerformanceCardDataSyncUseCaseTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timezone
         return calendar
+    }
+
+    func makeUseCase(stores: MockStoresManager) -> PerformanceCardDataSyncUseCase {
+        PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores, timestampStore: timestampStore)
     }
 
     func makeStores(previousPeriodResult: Result<OrderStatsV4, Error>) -> MockStoresManager {
@@ -120,18 +124,5 @@ private extension PerformanceCardDataSyncUseCaseTests {
             }
             return (unit, earliest, latest)
         }
-    }
-
-    /// `sync` saves a "Last updated" timestamp to shared defaults; put back whatever was there.
-    func withRestoredTimestamp<T>(for range: DashboardTimestampStore.TimeRange, _ body: () async throws -> T) async rethrows -> T {
-        let original = DashboardTimestampStore.loadTimestamp(for: .performance, at: range)
-        defer {
-            if let original {
-                DashboardTimestampStore.saveTimestamp(original, for: .performance, at: range)
-            } else {
-                DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
-            }
-        }
-        return try await body()
     }
 }

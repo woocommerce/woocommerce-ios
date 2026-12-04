@@ -10,14 +10,20 @@ struct PerformanceCardDataSyncUseCase {
     let siteTimezone: TimeZone
     let timeRange: StatsTimeRangeV4?
     let stores: StoresManager
+    let timestampStore: UserDefaults
 
     /// The provided `timeRange` will be used. If non is provided, the last used one(stored in settings) will be used.
     ///
-    init(siteID: Int64, siteTimezone: TimeZone, timeRange: StatsTimeRangeV4? = nil, stores: StoresManager = ServiceLocator.stores) {
+    init(siteID: Int64,
+         siteTimezone: TimeZone,
+         timeRange: StatsTimeRangeV4? = nil,
+         stores: StoresManager = ServiceLocator.stores,
+         timestampStore: UserDefaults = .standard) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.timeRange = timeRange
         self.stores = stores
+        self.timestampStore = timestampStore
     }
 
     /// Sync all stats needed for the performance card.
@@ -36,10 +42,9 @@ struct PerformanceCardDataSyncUseCase {
             try await syncAllStats(timeRange: timeRange, currentDate: currentDate)
             return nil
         }
-        // Unstructured so a failed sync throws without waiting for the comparison request.
-        let previousPeriodStats = Task { await retrievePreviousPeriodStats(timeRange: timeRange, currentDate: currentDate) }
+        async let previousPeriodStats = retrievePreviousPeriodStats(timeRange: timeRange, currentDate: currentDate)
         try await syncAllStats(timeRange: timeRange, currentDate: currentDate)
-        return await previousPeriodStats.value
+        return await previousPeriodStats
     }
 
     /// Loads the last selected time range in any. If there isn't any returns the `.today` range.
@@ -77,7 +82,7 @@ struct PerformanceCardDataSyncUseCase {
             }
         }
 
-        DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: timeRange.timestampRange)
+        DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: timeRange.timestampRange, store: timestampStore)
     }
 
     /// Syncs store stats for dashboard UI.
@@ -115,7 +120,10 @@ struct PerformanceCardDataSyncUseCase {
                 })
             }
         } catch {
-            DDLogError("⛔️ Error synchronizing previous period stats: \(error)")
+            // Cancelled when the sync failed or its caller was cancelled; nobody reads the result then.
+            if !Task.isCancelled {
+                DDLogError("⛔️ Error synchronizing previous period stats: \(error)")
+            }
             return nil
         }
     }

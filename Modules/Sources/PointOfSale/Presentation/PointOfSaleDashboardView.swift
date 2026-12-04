@@ -19,6 +19,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showDocumentation: Bool = false
     @State private var settingsDestination: SettingsDestination?
     @State private var showsPINSetupReminder = false
+    @State private var didTrackPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -140,7 +141,7 @@ struct PointOfSaleDashboardView: View {
         }
         .posDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
                    onDismissCompleted: { request in
-            exitFlow.confirmationDismissed(request, session: session, reason: Localization.exitOverrideDescription) {
+            exitFlow.confirmationDismissed(request, session: session, reason: POSManagerOverrideHandler.exitReason) {
                 analytics.track(.pointOfSaleExitConfirmed)
                 dismiss()
             }
@@ -178,28 +179,25 @@ struct PointOfSaleDashboardView: View {
             }
         }
         .onChange(of: session.isLocked) { _, isLocked in
-            // Locking ends the current staff context; dismiss dashboard-owned presentations
-            // so the next signed-in staff member does not inherit them.
             guard isLocked else {
-                refreshPINSetupReminder()
+                refreshSecurityPresentation()
                 return
             }
             exitFlow.cancel()
-            showSupport = false
-            showDocumentation = false
-            settingsDestination = nil
-            showOrders = false
-            posModel.customAmountFlow = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            posModel.settingsController.securityController?.finishGuidedAccessSettingsVisitIfStillUnlocked()
+            refreshSecurityPresentation()
         }
         .onChange(of: posModel.entryPointController.eligibilityState) { oldValue, newValue in
             guard case .eligible = newValue, oldValue != newValue else { return }
             loadItemsWhenEligible()
         }
         .onChange(of: posModel.settingsController.securityController?.isVisible) { _, _ in
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
         }
         .onAppear {
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
             trackTimeForInitialLoadingState()
             // The onboarding guide waits for eligibility, so POS can open straight to content
             // and no change to content would track it as loaded.
@@ -209,7 +207,7 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showsPINSetupReminder) {
+        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
@@ -225,11 +223,11 @@ struct PointOfSaleDashboardView: View {
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
                 trackElapsedTimeForInitialLoadingState()
-                refreshPINSetupReminder()
+                refreshSecurityPresentation()
             }
         }
         .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
-            refreshPINSetupReminder()
+            refreshSecurityPresentation()
         }
     }
 
@@ -732,18 +730,31 @@ struct PointOfSaleDashboardView: View {
         var initialSelection: POSSettingsView.SidebarNavigation? { self == .security ? .security : nil }
     }
 
-    private func refreshPINSetupReminder() {
+    private func refreshSecurityPresentation() {
+        let isPresentationBlocked = coverManager.isPresented || modalManager.isPresented
+        let securityController = posModel.settingsController.securityController
+        let canOpenSecurity = viewState == .content && !isPresentationBlocked && settingsDestination == nil
+        if securityController?.prepareGuidedAccessGuideResume(canPresent: canOpenSecurity) == true {
+            settingsDestination = .security
+            return
+        }
         let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
             viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
             hasAdminPIN: session.isPINProtectionEnabled,
-            isSecurityVisible: posModel.settingsController.securityController?.isVisible == true,
-            isPresentationBlocked: coverManager.isPresented || modalManager.isPresented
+            isSecurityVisible: securityController?.isVisible == true,
+            isPresentationBlocked: isPresentationBlocked
         )
         guard action != .none else { return }
         pinRecovery.acknowledgePINSetupReminder()
         if action == .show {
             showsPINSetupReminder = true
         }
+    }
+
+    private func trackPINSetupReminder() {
+        guard showsPINSetupReminder, !didTrackPINSetupReminder else { return }
+        didTrackPINSetupReminder = true
+        analytics.track(.pointOfSalePINRecoveryReminderShown)
     }
 }
 
@@ -790,9 +801,9 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            let event = waitingTimeTracker.end(using: .milliseconds,
-                                               additionalProperties: ["sync_strategy": syncStrategy,
-                                                                      "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
+            var properties = ["sync_strategy": syncStrategy, "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"]
+            properties["access_control_mode"] = session.accessControlMode
+            let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil
             onLoaded()
@@ -816,7 +827,7 @@ private extension PointOfSaleDashboardView {
         if confirmingFirst {
             exitFlow.request(session: session)
         } else {
-            exitFlow.requestWithoutConfirmation(session: session, reason: Localization.exitOverrideDescription) {
+            exitFlow.requestWithoutConfirmation(session: session, reason: POSManagerOverrideHandler.exitReason) {
                 dismiss()
             }
         }
@@ -891,12 +902,6 @@ private extension PointOfSaleDashboardView {
             "pointOfSaleDashboard.phone.menu.settings",
             value: "Settings",
             comment: "Phone-only overflow menu item to open Point of Sale settings."
-        )
-        static let exitOverrideDescription = NSLocalizedString(
-            "pointOfSaleDashboard.exit.overrideReason",
-            value: "Exiting Point of Sale requires approval",
-            comment: "Message shown in the manager-override PIN prompt when a staff member without the "
-                + "exit permission tries to leave Point of Sale."
         )
         static let phoneMenuOrders = NSLocalizedString(
             "pointOfSaleDashboard.phone.menu.orders",

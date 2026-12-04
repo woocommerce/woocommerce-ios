@@ -368,4 +368,31 @@ struct PointOfSaleDashboardViewHelperTests {
         // Then
         #expect(result == false)
     }
+
+    // MARK: - Track Loaded On Appear
+
+    @Test func tracksLoadedOnAppear_when_first_appearance_shows_content_returns_true() {
+        // When
+        let result = PointOfSaleDashboardViewHelper.tracksLoadedOnAppear(isFirstAppearance: true, viewState: .content)
+
+        // Then
+        #expect(result == true)
+    }
+
+    @Test(arguments: [PointOfSaleDashboardView.ViewState.loading(catalogSyncState: nil), .ineligible(reason: .featureSwitchDisabled)])
+    func tracksLoadedOnAppear_when_first_appearance_does_not_show_content_returns_false(viewState: PointOfSaleDashboardView.ViewState) {
+        // When
+        let result = PointOfSaleDashboardViewHelper.tracksLoadedOnAppear(isFirstAppearance: true, viewState: viewState)
+
+        // Then
+        #expect(result == false)
+    }
+
+    @Test func tracksLoadedOnAppear_when_appearing_again_with_content_returns_false() {
+        // When
+        let result = PointOfSaleDashboardViewHelper.tracksLoadedOnAppear(isFirstAppearance: false, viewState: .content)
+
+        // Then
+        #expect(result == false)
+    }
 }

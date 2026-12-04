@@ -10,6 +10,7 @@ struct POSSecuritySettingsView: View {
     @Environment(\.posAnalytics) private var analytics
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
+    let source: POSSecurityOpenSource
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
@@ -55,7 +56,7 @@ struct POSSecuritySettingsView: View {
         .onAppear {
             if !didTrackVisit {
                 didTrackVisit = true
-                analytics.track(.pointOfSaleSecurityOpened)
+                analytics.track(.pointOfSaleSecurityOpened, parameters: ["source": source.rawValue])
             }
             controller.load()
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
@@ -136,7 +137,7 @@ struct POSSecuritySettingsView: View {
     }
 
     private func startGuidedAccessGuide() {
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         if controller.guidedAccessGuide != nil {
             presentation.present(.guidedAccessGuide)
         }
@@ -148,7 +149,7 @@ struct POSSecuritySettingsView: View {
         }
         controller.endPINEditing()
         controller.load()
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .pinSetup)
     }
 
     private func closeGuidedAccessGuide() {
@@ -521,7 +522,8 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
 #Preview("Security on iPad") {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
-                                                                     lockSettings: POSLockSettings(siteID: 0)))
+                                                                     lockSettings: POSLockSettings(siteID: 0)),
+                            source: .settings)
         .disabled(true)
 }
 #endif

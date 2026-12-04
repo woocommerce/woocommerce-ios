@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Yosemite
+import Synchronization
 import enum Networking.DotcomError
 import class Networking.UserAgent
 import class Networking.WordPressOrgNetwork
@@ -11,10 +12,13 @@ import WordPressAuthenticator
 import enum NetworkingCore.RequestAuthenticationMode
 import enum PointOfSale.POSRolesPersistence
 import enum PointOfSale.POSCustomAmountTaxPersistence
+import enum PointOfSale.POSOnboardingGuidePersistence
 
 // MARK: - DefaultStoresManager
 //
 class DefaultStoresManager: StoresManager {
+
+    typealias WordPressComSiteInfoFetcher = (String, @escaping (Result<WordPressComSiteInfo, Error>) -> Void) -> Void
 
     private let sessionManagerLockQueue = DispatchQueue(label: "StoresManager.sessionManagerLockQueue")
 
@@ -58,6 +62,8 @@ class DefaultStoresManager: StoresManager {
     private let cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache
 
     private let grdbManagerProvider: GRDBManagerProviding
+
+    private let wordPressComSiteInfoFetcher: WordPressComSiteInfoFetcher
 
     /// Tracks site IDs that are eligible for app password support to prevent duplicate analytics events
     ///
@@ -175,7 +181,10 @@ class DefaultStoresManager: StoresManager {
          pushNotificationDefaults: UserDefaults = .group ?? .standard,
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
-         grdbManagerProvider: GRDBManagerProviding = ServiceLocatorGRDBManagerProvider()) {
+         grdbManagerProvider: GRDBManagerProviding = ServiceLocatorGRDBManagerProvider(),
+         wordPressComSiteInfoFetcher: @escaping WordPressComSiteInfoFetcher = { siteURL, completion in
+             WordPressAuthenticator.fetchSiteInfo(for: siteURL, onCompletion: completion)
+         }) {
         _sessionManager = sessionManager
         self.state = stateFactory(sessionManager)
         self.notificationCenter = notificationCenter
@@ -183,8 +192,10 @@ class DefaultStoresManager: StoresManager {
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
+        self.wordPressComSiteInfoFetcher = wordPressComSiteInfoFetcher
 
         isLoggedIn = isAuthenticated
+        PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom = isLoggedIn && isAuthenticatedWithoutWPCom
         if isLoggedIn, case .some(.wpcom) = sessionManager.defaultCredentials {
             startObservingNetworkNotifications()
         } else if isLoggedIn {
@@ -208,16 +219,24 @@ class DefaultStoresManager: StoresManager {
             return state.onAction(action)
         }
 
+        // StoresManager.dispatch is nonisolated until WOOMOB-4186; Dispatcher calls run on main.
+        nonisolated(unsafe) let manager = self
         switch accountAction {
         case let .loadAndSynchronizeSite(siteID, forcedUpdate, shouldSynchronize, onCompletion):
-            loadAndSynchronizeSite(siteID: siteID,
-                                   forcedUpdate: forcedUpdate,
-                                   shouldSynchronize: shouldSynchronize,
-                                   onCompletion: onCompletion)
+            MainActor.assumeIsolated {
+                manager.loadAndSynchronizeSite(siteID: siteID,
+                                               forcedUpdate: forcedUpdate,
+                                               shouldSynchronize: shouldSynchronize,
+                                               onCompletion: onCompletion)
+            }
         case let .synchronizeSites(siteIDToPreserve, onCompletion):
-            synchronizeSites(preservingSiteID: siteIDToPreserve, onCompletion: onCompletion)
+            MainActor.assumeIsolated {
+                manager.synchronizeSites(preservingSiteID: siteIDToPreserve, onCompletion: onCompletion)
+            }
         case let .synchronizeSitesAndReturnSelectedSiteInfo(siteAddress, onCompletion):
-            synchronizeSitesAndReturnSelectedSiteInfo(siteAddress: siteAddress, onCompletion: onCompletion)
+            MainActor.assumeIsolated {
+                manager.synchronizeSitesAndReturnSelectedSiteInfo(siteAddress: siteAddress, onCompletion: onCompletion)
+            }
         default:
             state.onAction(action)
         }
@@ -250,6 +269,7 @@ class DefaultStoresManager: StoresManager {
                                    sessionManager: sessionManager,
                                    cookieNonceAuthenticationEndpoints: cookieNonceAuthenticationEndpoints)
         sessionManager.defaultCredentials = credentials
+        PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom = isAuthenticatedWithoutWPCom
 
         if case .wpcom = credentials {
             stopObservingApplicationPasswordInvalidation()
@@ -368,19 +388,22 @@ class DefaultStoresManager: StoresManager {
     func synchronizeEntities(preservingSelectedSite: Bool = false, onCompletion: (() -> Void)? = nil) -> StoresManager {
         let selectedSiteID = preservingSelectedSite ? sessionManager.defaultStoreID : nil
         let group = DispatchGroup()
-
-        group.enter()
-        synchronizeAccount { [weak self] _ in
+        // StoresManager declares no isolation until WOOMOB-4186; this runs on main.
+        nonisolated(unsafe) let manager = self
+        MainActor.assumeIsolated {
             group.enter()
-            self?.synchronizeAccountSettings { _ in
+            manager.synchronizeAccount { [weak manager] _ in
+                group.enter()
+                manager?.synchronizeAccountSettings { _ in
+                    group.leave()
+                }
                 group.leave()
             }
-            group.leave()
-        }
 
-        group.enter()
-        synchronizeSitesForSession(preservingSiteID: selectedSiteID) { _ in
-            group.leave()
+            group.enter()
+            manager.synchronizeSitesForSession(preservingSiteID: selectedSiteID) { _ in
+                group.leave()
+            }
         }
 
         group.notify(queue: .main) {
@@ -442,7 +465,10 @@ class DefaultStoresManager: StoresManager {
     ///
     @discardableResult
     func deauthenticate() -> StoresManager {
-        PushNotificationRegistrationState(defaults: pushNotificationDefaults).clearConnectedSiteIDs()
+        let registrationState = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+        registrationState.clearConnectedSiteIDs()
+        registrationState.isAuthenticatedWithoutWPCom = false
+        registrationState.siteCredentialsBlogID = nil
         let pushNotesManager = ServiceLocator.pushNotesManager
         pushNotesManager.resetBadgeCountForAllStores(onCompletion: {})
 
@@ -487,6 +513,7 @@ class DefaultStoresManager: StoresManager {
         }
 
         POSCustomAmountTaxPersistence.clearAll(userDefaults: defaults)
+        POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)
 
         sessionManager.deleteApplicationPassword(locally: true)
         sessionManager.reset()
@@ -507,7 +534,11 @@ class DefaultStoresManager: StoresManager {
             }
         }
 
-        ServiceLocator.productImageUploader.reset()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { ServiceLocator.productImageUploader.reset() }
+        } else {
+            DispatchQueue.main.sync { ServiceLocator.productImageUploader.reset() }
+        }
 
         updateAndReloadWidgetInformation(with: nil)
 
@@ -637,46 +668,59 @@ private extension DefaultStoresManager {
 
     /// Runs `/me/sites` only for WordPress.com sessions and applies successful results while the
     /// credentials that started the request are still active.
-    func synchronizeSites(preservingSiteID: Int64? = nil, onCompletion: @escaping (Result<SiteSynchronizationResult, Error>) -> Void) {
+    @MainActor
+    func synchronizeSites(preservingSiteID: Int64? = nil, onCompletion: @escaping @Sendable (Result<SiteSynchronizationResult, Error>) -> Void) {
         guard let authToken = wpcomAuthToken(for: sessionManager.defaultCredentials) else {
             onCompletion(.failure(StoresManagerError.missingDefaultSite))
             return
         }
 
-        state.onAction(AccountAction.synchronizeSites(preservingSiteID: preservingSiteID) { [weak self] result in
-            if case let .success(result) = result {
-                self?.reconcileSynchronizedSites(result, authToken: authToken, preservingSiteID: preservingSiteID)
+        let reconcile: @MainActor @Sendable (SiteSynchronizationResult) -> Void = { [weak self] result in
+            self?.reconcileSynchronizedSites(result, authToken: authToken, preservingSiteID: preservingSiteID)
+        }
+        state.onAction(AccountAction.synchronizeSites(preservingSiteID: preservingSiteID) { result in
+            if case let .success(value) = result {
+                MainActor.assumeIsolated { reconcile(value) }
             }
             onCompletion(result)
         })
     }
 
+    @MainActor
     func loadAndSynchronizeSite(siteID: Int64,
                                 forcedUpdate: Bool,
                                 shouldSynchronize: Bool,
-                                onCompletion: @escaping (Result<SiteLoadResult, Error>) -> Void) {
+                                onCompletion: @escaping @Sendable (Result<SiteLoadResult, Error>) -> Void) {
         let authToken = wpcomAuthToken(for: sessionManager.defaultCredentials)
-        state.onAction(AccountAction.loadAndSynchronizeSite(siteID: siteID,
-                                                            forcedUpdate: forcedUpdate,
-                                                            shouldSynchronize: shouldSynchronize && authToken != nil) { [weak self] result in
-            if case let .success(result) = result, let synchronizationResult = result.synchronizationResult, let authToken {
+        let reconcile: @MainActor @Sendable (SiteLoadResult) -> Void = { [weak self] result in
+            if let synchronizationResult = result.synchronizationResult, let authToken {
                 self?.reconcileSynchronizedSites(synchronizationResult, authToken: authToken)
             }
-
+        }
+        state.onAction(AccountAction.loadAndSynchronizeSite(siteID: siteID,
+                                                            forcedUpdate: forcedUpdate,
+                                                            shouldSynchronize: shouldSynchronize && authToken != nil) { result in
+            if case let .success(value) = result, value.synchronizationResult != nil {
+                MainActor.assumeIsolated { reconcile(value) }
+            }
             onCompletion(result)
         })
     }
 
+    @MainActor
     func synchronizeSitesAndReturnSelectedSiteInfo(siteAddress: String,
-                                                    onCompletion: @escaping (Result<SelectedSiteSynchronizationResult, Error>) -> Void) {
+                                                    onCompletion: @escaping @Sendable (Result<SelectedSiteSynchronizationResult, Error>) -> Void) {
         guard let authToken = wpcomAuthToken(for: sessionManager.defaultCredentials) else {
             onCompletion(.failure(StoresManagerError.missingDefaultSite))
             return
         }
 
-        state.onAction(AccountAction.synchronizeSitesAndReturnSelectedSiteInfo(siteAddress: siteAddress) { [weak self] result in
-            if case let .success(result) = result {
-                self?.reconcileSynchronizedSites(result.synchronizationResult, authToken: authToken)
+        let reconcile: @MainActor @Sendable (SelectedSiteSynchronizationResult) -> Void = { [weak self] result in
+            self?.reconcileSynchronizedSites(result.synchronizationResult, authToken: authToken)
+        }
+        state.onAction(AccountAction.synchronizeSitesAndReturnSelectedSiteInfo(siteAddress: siteAddress) { result in
+            if case let .success(value) = result {
+                MainActor.assumeIsolated { reconcile(value) }
             }
             onCompletion(result)
         })
@@ -732,6 +776,7 @@ private extension DefaultStoresManager {
 
     /// Synchronizes the WordPress.com Account, associated with the current credentials.
     ///
+    @MainActor
     func synchronizeAccount(onCompletion: @escaping (Result<Void, Error>) -> Void) {
         let action = AccountAction.synchronizeAccount { [weak self] result in
             switch result {
@@ -751,6 +796,7 @@ private extension DefaultStoresManager {
 
     /// Synchronizes the WordPress.com Account Settings, associated with the current credentials.
     ///
+    @MainActor
     func synchronizeAccountSettings(onCompletion: @escaping (Result<Void, Error>) -> Void) {
         guard let userID = sessionManager.defaultAccount?.userID else {
             onCompletion(.failure(StoresManagerError.missingDefaultSite))
@@ -791,7 +837,8 @@ private extension DefaultStoresManager {
 
     /// Synchronizes the WordPress.com Sites, associated with the current credentials.
     ///
-    func synchronizeSitesForSession(preservingSiteID: Int64?, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+    @MainActor
+    func synchronizeSitesForSession(preservingSiteID: Int64?, onCompletion: @escaping @Sendable (Result<Void, Error>) -> Void) {
         let action = AccountAction
             .synchronizeSites(preservingSiteID: preservingSiteID) { result in
                 onCompletion(result.map { _ in () })
@@ -814,13 +861,13 @@ private extension DefaultStoresManager {
         }
 
         let group = DispatchGroup()
-        var errors = [Error]()
+        let errors = Mutex([Error]())
 
         group.enter()
         let generalSettingsAction = SettingAction.synchronizeGeneralSiteSettings(siteID: siteID) { error in
             ServiceLocator.selectedSiteSettings.refresh()
             if let error {
-                errors.append(error)
+                errors.withLock { $0.append(error) }
             }
             group.leave()
         }
@@ -829,7 +876,7 @@ private extension DefaultStoresManager {
         group.enter()
         let productSettingsAction = SettingAction.synchronizeProductSiteSettings(siteID: siteID) { error in
             if let error {
-                errors.append(error)
+                errors.withLock { $0.append(error) }
             }
             group.leave()
         }
@@ -841,7 +888,7 @@ private extension DefaultStoresManager {
             group.enter()
             let sitePlanAction = AccountAction.synchronizeSitePlan(siteID: siteID) { result in
                 if case let .failure(error) = result {
-                    errors.append(error)
+                    errors.withLock { $0.append(error) }
                 }
                 group.leave()
             }
@@ -849,6 +896,7 @@ private extension DefaultStoresManager {
         }
 
         group.notify(queue: .main) {
+            let errors = errors.withLock { $0 }
             if errors.isEmpty {
                 DDLogInfo("🎛 Site settings sync completed for siteID \(siteID)")
             } else {
@@ -1017,7 +1065,8 @@ private extension DefaultStoresManager {
         let checkAvailabilityAction = AppSettingsAction.getTelemetryInfo(siteID: siteID) { [weak self] isAvailable, telemetryLastReportedTime in
             guard let self else { return }
 
-            if isAvailable {
+            // The availability flag comes from a WP.com-only request, so site-credential sessions send regardless.
+            if isAvailable || self.isAuthenticatedWithoutWPCom {
                 self.sendTelemetry(siteID: siteID,
                                    telemetryLastReportedTime: telemetryLastReportedTime,
                                    installationDate: self.defaults.object(forKey: .installationDate))
@@ -1037,14 +1086,14 @@ private extension DefaultStoresManager {
 
             switch result {
             case .success:
-                let saveTimestampAction = AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date())
-                self.dispatch(saveTimestampAction)
                 DDLogInfo("Successfully sent telemetry for siteID: \(siteID).")
+            case .failure(let error as TelemetryError) where error == .requestThrottled:
+                return
             case .failure(let error):
-                if error as? TelemetryError != .requestThrottled {
-                    DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
-                }
+                DDLogError("⛔️ Failed to send telemetry for siteID: \(siteID). Error: \(error)")
             }
+            // Saved after failures too, as on Android, so a store that can't record usage is retried daily.
+            self.dispatch(AppSettingsAction.setTelemetryLastReportedTime(siteID: siteID, time: Date()))
         }
         dispatch(action)
     }
@@ -1103,13 +1152,13 @@ private extension DefaultStoresManager {
                 self.updateAndReloadWidgetInformation(with: site.siteID)
                 /// Trigger the `v1.1/connect/site-info` API to get information about
                 /// the site's Jetpack status and whether it's a WPCom site.
-                WordPressAuthenticator.fetchSiteInfo(for: url) { [weak self] result in
+                wordPressComSiteInfoFetcher(url) { [weak self] result in
                     guard let self else { return }
                     switch result {
                     case .success(let info):
                         let updatedSite = site.copy(isJetpackThePluginInstalled: info.hasJetpack,
                                                     isJetpackConnected: info.isJetpackConnected,
-                                                    isWordPressComStore: info.isWPCom)
+                                                    isWordPressComStore: info.isWPCom && !isAuthenticatedWithoutWPCom)
                         self.sessionManager.defaultSite = self.siteByApplyingCookieNonceAuthenticationEndpoints(to: updatedSite)
                         trackSiteConnectionType()
                         self.updateAndReloadWidgetInformation(with: site.siteID)
@@ -1128,8 +1177,20 @@ private extension DefaultStoresManager {
     /// If the site does not exist in storage, it synchronizes the site asynchronously.
     ///
     func restoreJetpackSiteAndSynchronizeIfNeeded(with siteID: Int64) {
-        let action = AccountAction
-            .loadAndSynchronizeSite(siteID: siteID, forcedUpdate: false, shouldSynchronize: true) { [weak self] result in
+        // StoresManager declares no isolation until WOOMOB-4186; this runs on main.
+        nonisolated(unsafe) let manager = self
+        let handleResult = MainActor.assumeIsolated {
+            manager.makeRestoreJetpackSiteCompletion(siteID: siteID)
+        }
+        dispatch(AccountAction.loadAndSynchronizeSite(siteID: siteID, forcedUpdate: false, shouldSynchronize: true) { result in
+            guard case .success = result else { return }
+            runOnMainActor { handleResult(result) }
+        })
+    }
+
+    @MainActor
+    func makeRestoreJetpackSiteCompletion(siteID: Int64) -> @MainActor @Sendable (Result<SiteLoadResult, Error>) -> Void {
+        { [weak self] result in
             guard let self else { return }
             guard case let .success(siteLoadResult) = result else {
                 return
@@ -1151,7 +1212,6 @@ private extension DefaultStoresManager {
                 }
             })
         }
-        dispatch(action)
     }
 
     /// Updates the necessary dependencies for the widget to function correctly.
@@ -1284,4 +1344,12 @@ protocol StoresManagerState {
 //
 enum StoresManagerError: Error {
     case missingDefaultSite
+}
+
+func runOnMainActor(_ operation: @escaping @MainActor @Sendable () -> Void) {
+    if Thread.isMainThread {
+        MainActor.assumeIsolated { operation() }
+    } else {
+        DispatchQueue.main.async { operation() }
+    }
 }

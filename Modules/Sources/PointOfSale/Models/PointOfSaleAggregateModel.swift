@@ -10,6 +10,7 @@ import struct Yosemite.Order
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.OrderItem
 import struct Yosemite.POSCoupon
+import enum Hardware.HIDBarcodeParserError
 import struct Yosemite.POSCustomAmount
 import enum Yosemite.POSItem
 import enum Yosemite.SystemStatusAction
@@ -168,7 +169,8 @@ protocol PointOfSaleAggregateModelProtocol {
          receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
-         customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences()) {
+         customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences(),
+         isPOSLocked: @escaping @MainActor () -> Bool = { false }) {
         self.entryPointController = entryPointController
         self.purchasableItemsController = itemsController
         self.purchasableItemsSearchController = purchasableItemsSearchController
@@ -214,7 +216,8 @@ protocol PointOfSaleAggregateModelProtocol {
             collectOrderPaymentAnalyticsTracker: collectOrderPaymentAnalyticsTracker,
             preferredConnectionMethod: preferredConnectionMethod,
             cardPaymentSelectionMode: cardPaymentSelectionMode,
-            paymentState: paymentState)
+            paymentState: paymentState,
+            isPOSLocked: isPOSLocked)
         weakSelf = self
 
         setupReaderReconnectionObservation()

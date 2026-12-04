@@ -128,7 +128,14 @@ final class ServiceLocator {
 
     /// Support for discovering and connecting to external receipt printers
     ///
-    private static var _printerDiscovery: PrinterDiscoveryService = StarPrinterService()
+    private static var _printerDiscovery: PrinterDiscoveryService = {
+        #if DEBUG
+        if let scenario = ProcessConfiguration.fakeReceiptPrinterScenario {
+            return FakePrinterDiscoveryService(scenario: scenario)
+        }
+        #endif
+        return StarPrinterService()
+    }()
 
     /// Observer for network connectivity
     ///
@@ -363,8 +370,8 @@ final class ServiceLocator {
 
     /// Provides the access point to the receipt printer device service used to discover and connect to physical printers.
     /// - Returns: An implementation of the ReceiptPrinterServiceProtocol protocol.
-    static var posReceiptPrinterService: ReceiptPrinterServiceProtocol {
-        ReceiptPrinterService(printerDiscoveryService: _printerDiscovery)
+    static func posReceiptPrinterService(siteTimezone: TimeZone) -> ReceiptPrinterServiceProtocol {
+        ReceiptPrinterService(printerDiscoveryService: _printerDiscovery, currencySettings: currencySettings, siteTimezone: siteTimezone)
     }
 
     /// Provides access point to the ConnectivityObserver.

@@ -9,6 +9,122 @@ struct POSSecuritySettingsControllerTests {
     private let storage = InMemoryPOSSecureStorage()
     private let defaultsScope = POSSecurityTestDefaults()
 
+    @Test func test_close_when_guide_has_progress_then_preserves_saved_admin_pin_and_reopens_at_first_step() async throws {
+        // Given
+        let (controller, _, store) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let credentials = try store.credentials()
+        controller.startGuidedAccessGuide()
+        controller.guidedAccessGuide?.slide = .start
+
+        // When
+        controller.closeGuidedAccessGuide()
+
+        // Then
+        #expect(controller.guidedAccessGuide == nil)
+        #expect(try store.credentials() == credentials)
+        controller.startGuidedAccessGuide()
+        #expect(controller.guidedAccessGuide?.slide == .openSettings)
+    }
+
+    @Test(arguments: [POSLocalRole.admin, .cashier])
+    func test_guided_access_settings_return_when_pos_locks_then_only_authorized_unlock_resumes_the_saved_slide(role: POSLocalRole) async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        try #require(await save("5678", for: .cashier, using: controller))
+        controller.startGuidedAccessGuide()
+        controller.guidedAccessGuide?.slide = .turnOn
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+
+        // When
+        try await session.signIn(withPIN: role == .admin ? "1234" : "5678")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: false))
+        #expect(!controller.resumeGuidedAccessGuide())
+        let shouldPresent = controller.prepareGuidedAccessGuideResume(canPresent: true)
+        #expect(controller.guidedAccessGuide == nil)
+        let didResume = controller.resumeGuidedAccessGuide()
+
+        // Then
+        let canManageSettings = role.capabilities.contains(.manageStoreSettings)
+        #expect(shouldPresent == canManageSettings)
+        #expect(didResume == canManageSettings)
+        #expect(controller.guidedAccessGuide?.slide == (canManageSettings ? .turnOn : nil))
+        #expect(!controller.resumeGuidedAccessGuide())
+        session.lock()
+        try await session.signIn(withPIN: "1234")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+    }
+
+    @Test func test_guided_access_settings_return_when_pos_stays_unlocked_then_keeps_the_open_guide_and_consumes_the_visit() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        let guide = try #require(controller.guidedAccessGuide)
+        guide.slide = .turnOn
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+
+        // When
+        controller.finishGuidedAccessSettingsVisitIfStillUnlocked()
+        let shouldPresent = controller.prepareGuidedAccessGuideResume(canPresent: true)
+
+        // Then
+        #expect(!shouldPresent)
+        #expect(controller.guidedAccessGuide === guide)
+        #expect(controller.guidedAccessGuide?.slide == .turnOn)
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+    }
+
+    @Test func test_guided_access_settings_return_when_settings_fails_to_open_then_clears_the_visit() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        let visitID = try #require(controller.beginGuidedAccessSettingsVisit())
+
+        // When
+        controller.cancelGuidedAccessSettingsVisit(visitID)
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(!controller.prepareGuidedAccessGuideResume(canPresent: true))
+        #expect(!controller.resumeGuidedAccessGuide())
+    }
+
+    @Test func test_guided_access_resume_when_access_scope_changes_before_presentation_then_drops_the_saved_step() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1234", for: .admin, using: controller))
+        controller.startGuidedAccessGuide()
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1234")
+        try #require(controller.prepareGuidedAccessGuideResume(canPresent: true))
+
+        // When
+        session.lock()
+        try await session.signIn(withPIN: "1234")
+
+        // Then
+        #expect(!controller.resumeGuidedAccessGuide())
+        #expect(controller.guidedAccessGuide == nil)
+    }
+
     @Test func test_confirmation_when_other_role_changes_after_validation_then_final_save_still_rejects_duplicate() async throws {
         // Given
         let (controller, _, store) = makeSUT()
@@ -40,7 +156,6 @@ struct POSSecuritySettingsControllerTests {
         // Then
         #expect(result == .rejected)
         #expect(setup.error == .storageFailure)
-        #expect(!setup.isConfirmingPIN)
         #expect(storage.values.isEmpty)
     }
 
@@ -65,7 +180,8 @@ struct POSSecuritySettingsControllerTests {
 
     @Test func test_setup_when_first_write_fails_then_stays_unprotected_and_reports_failure() async {
         // Given
-        let (controller, session, _) = makeSUT()
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
         controller.load()
         storage.shouldFailWrites = true
 
@@ -78,6 +194,106 @@ struct POSSecuritySettingsControllerTests {
         #expect(controller.roles == [])
         #expect(!session.isPINProtectionEnabled)
         #expect(!session.isLocked)
+        #expect(analytics.events.isEmpty)
+    }
+
+    @Test func test_removal_when_admin_removes_protection_then_tracks_one_admin_removal() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        #expect(await removeProtection(using: controller))
+
+        // Then
+        #expect(try store.configuredRoles().isEmpty)
+        let saves = analytics.events.filter { $0.eventName == "pos_pin_saved" }
+        #expect(saves.compactMap { $0.properties["pin_type"] as? String } == ["admin", "cashier"])
+        #expect(saves.compactMap { $0.properties["operation"] as? String } == ["set", "set"])
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "admin")
+    }
+
+    @Test func test_removal_when_cashier_removal_repeats_then_tracks_one_removal() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, _) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // When
+        await controller.requestRemoval(for: .cashier)
+        await controller.requestRemoval(for: .cashier)
+
+        // Then
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.count == 1)
+        #expect(removals.first?.properties["pin_type"] as? String == "cashier")
+    }
+
+    @Test(arguments: [true, false])
+    func test_removal_when_commit_precedes_logout_or_background_lock_then_tracks_only_current_session(signsOut: Bool) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
+        try store.setPIN("1234", for: .admin)
+        try store.setPIN("5678", for: .cashier)
+        let limiter = POSLocalRateLimiter(siteID: 123, storage: storage, clock: MockPOSPINClock())
+        let session = DefaultPOSAccessSession(siteID: 123, authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
+                                              rateLimiter: limiter, credentialProvider: store,
+                                              userDefaults: defaultsScope.defaults, analytics: analytics)
+        try await session.signIn(withPIN: "1234")
+        let blocking = MockBlockingPOSPINStore(store: store, blocksRemovalAfterCommit: true)
+        let controller = POSSecuritySettingsController(store: blocking, session: session, lockSettings: makeLockSettings())
+        controller.load()
+        let removal = Task { await controller.requestRemoval(for: .cashier) }
+        defer { blocking.releaseMutation() }
+        try await blocking.waitUntilEntered()
+        try #require(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_pin_removed" })
+
+        // When
+        if signsOut {
+            try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: defaultsScope.defaults)
+        } else {
+            session.lock(reason: .background)
+        }
+        blocking.releaseMutation()
+        await removal.value
+
+        // Then
+        #expect(try store.configuredRoles() == (signsOut ? [] : [.admin]))
+        let removals = analytics.events.filter { $0.eventName == "pos_pin_removed" }
+        #expect(removals.compactMap { $0.properties["pin_type"] as? String } == (signsOut ? [] : ["cashier"]))
+    }
+
+    @Test func test_removal_when_valid_approval_is_retried_after_failed_write_then_tracks_one_grant() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, store) = makeSUT(analytics: analytics)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let (handler, approval) = await removalRequest(for: controller)
+        defer { handler.cancel() }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+
+        // When
+        storage.shouldFailWrites = true
+        #expect(await handler.submit(pin: "1234") == false)
+        #expect(try store.configuredRoles() == [.admin])
+        #expect(analytics.events.filter { $0.eventName == "pos_approval_granted" }.count == 1)
+        storage.shouldFailWrites = false
+        #expect(await handler.submit(pin: "1234"))
+
+        // Then
+        #expect(await approval.value == .completed)
+        #expect(analytics.events.map(\.eventName) == ["pos_pin_saved", "pos_approval_requested", "pos_approval_granted", "pos_pin_removed"])
     }
 
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {
@@ -85,7 +301,6 @@ struct POSSecuritySettingsControllerTests {
         let (controller, _, _) = makeSUT()
         controller.load()
         #expect(!controller.offersCashierPINSetup)
-        #expect(!controller.hasOnlyAdminPIN)
         #expect(!controller.isPINProtectionEnabled)
 
         // When
@@ -93,32 +308,32 @@ struct POSSecuritySettingsControllerTests {
 
         // Then
         #expect(controller.offersCashierPINSetup)
-        #expect(controller.hasOnlyAdminPIN)
         #expect(controller.isPINProtectionEnabled)
         #expect(await save("5678", for: .cashier, using: controller))
         #expect(controller.offersCashierPINSetup)
-        #expect(!controller.hasOnlyAdminPIN)
         #expect(await removeProtection(using: controller))
         #expect(!controller.offersCashierPINSetup)
-        #expect(!controller.hasOnlyAdminPIN)
         #expect(!controller.isPINProtectionEnabled)
     }
 
-    @Test func test_change_when_admin_matches_cashier_then_preserves_both_pins() async {
+    @Test func test_change_when_admin_matches_cashier_then_preserves_both_pins() async throws {
         // Given
         let (controller, session, _) = makeSUT()
         controller.load()
         #expect(await save("1234", for: .admin, using: controller))
         #expect(await save("5678", for: .cashier, using: controller))
 
+        let (handler, approval) = await changeRequest(for: controller)
+        #expect(await handler.submit(pin: "1234"))
+        let setup = try #require(await approval.value)
+
         // When
-        let setup = controller.makePINSetupController(for: .admin)
         let result = await setup.submit("5678")
 
         // Then
-        #expect(result == .rejected)
-        #expect(!setup.isConfirmingPIN)
-        #expect(setup.error == .pinMatchesOtherRole)
+        #expect(!result)
+        await waitUntil { setup.feedback != nil }
+        #expect(setup.feedback == .failure(.pinMatchesOtherRole))
         #expect(controller.roles == [.admin, .cashier])
         #expect(session.currentStaff == POSLocalRole.admin.staff)
     }
@@ -129,8 +344,13 @@ struct POSSecuritySettingsControllerTests {
         controller.load()
         #expect(await save("1234", for: .admin, using: controller))
 
+        let (handler, approval) = await changeRequest(for: controller)
+        #expect(await handler.submit(pin: "1234"))
+        let setup = try #require(await approval.value)
+
         // When
-        #expect(await save("2468", for: .admin, using: controller))
+        #expect(await setup.submit("2468") == true)
+        #expect(await setup.submit("2468") == true)
         session.lock()
 
         // Then
@@ -151,7 +371,6 @@ struct POSSecuritySettingsControllerTests {
 
         // Then
         #expect(result == .rejected)
-        #expect(!setup.isConfirmingPIN)
         #expect(setup.error == .pinMatchesOtherRole)
         #expect(controller.roles == [.admin])
         #expect(session.isPINProtectionEnabled)
@@ -244,7 +463,8 @@ struct POSSecuritySettingsControllerTests {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         try store.setPIN("1234", for: .admin)
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-        let controller = POSSecuritySettingsController(store: store, session: session)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
         controller.load()
         let (handler, approval) = await removalRequest(for: controller)
         session.onManagerApproval = { handler.cancel() }
@@ -266,7 +486,8 @@ struct POSSecuritySettingsControllerTests {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         try store.setPIN("1234", for: .admin)
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-        let controller = POSSecuritySettingsController(store: store, session: session)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
         controller.load()
 
         // When
@@ -304,7 +525,6 @@ struct POSSecuritySettingsControllerTests {
         #expect(await setup.submit("1234") == .rejected)
 
         // Then
-        #expect(!setup.isConfirmingPIN)
         #expect(setup.error == .pinMatchesOtherRole)
         #expect(controller.roles == [.admin])
         #expect(await setup.submit("5678") == .confirmationRequired)
@@ -372,6 +592,78 @@ struct POSSecuritySettingsControllerTests {
         #expect(try store.credentials().count == 2)
     }
 
+    @Test func test_pinActions_when_only_admin_pin_is_set_then_offers_admin_change_and_cashier_setup() async {
+        // Given
+        let (controller, _, _) = makeSUT()
+        controller.load()
+
+        // When
+        #expect(await save("1234", for: .admin, using: controller))
+
+        // Then
+        #expect(controller.pinActions(for: .admin) == [.change])
+        #expect(controller.pinActions(for: .cashier) == [.setUp])
+    }
+
+    @Test func test_pinActions_when_cashier_pin_is_set_then_offers_change_and_delete_for_cashier_only() async {
+        // Given
+        let (controller, _, _) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+
+        // When
+        #expect(await save("5678", for: .cashier, using: controller))
+
+        // Then
+        #expect(controller.pinActions(for: .admin) == [.change])
+        #expect(controller.pinActions(for: .cashier) == [.change, .delete])
+    }
+
+    @Test func test_pinActions_when_no_pin_is_set_then_offers_only_admin_setup() {
+        // Given
+        let (controller, _, _) = makeSUT()
+
+        // When
+        controller.load()
+
+        // Then
+        #expect(controller.pinActions(for: .admin) == [.setUp])
+        #expect(controller.pinActions(for: .cashier).isEmpty)
+    }
+
+    @Test func test_updateLockPreferences_when_admin_is_unlocked_then_saves_change() async {
+        // Given
+        let lockSettings = POSLockSettings(siteID: 123, userDefaults: defaultsScope.defaults)
+        let (controller, _, _) = makeSUT(lockSettings: lockSettings)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+
+        // When
+        controller.updateLockPreferences { $0.inactivityTimeout = .never }
+
+        // Then
+        #expect(controller.lockPreferences.inactivityTimeout == .never)
+        #expect(POSLockSettings(siteID: 123, userDefaults: defaultsScope.defaults).preferences.inactivityTimeout == .never)
+    }
+
+    @Test func test_updateLockPreferences_when_locked_or_cashier_then_keeps_preferences() async throws {
+        // Given
+        let lockSettings = POSLockSettings(siteID: 123, userDefaults: defaultsScope.defaults)
+        let (controller, session, _) = makeSUT(lockSettings: lockSettings)
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+        session.lock()
+
+        // When
+        controller.updateLockPreferences { $0.locksInBackground = false }
+        try await session.signIn(withPIN: "5678")
+        controller.updateLockPreferences { $0.locksAfterSale = true }
+
+        // Then
+        #expect(lockSettings.preferences == POSLockPreferences())
+    }
+
     @Test(arguments: [POSLocalRole.admin, .cashier])
     func test_role_display_names_when_local_roles_then_maps_to_current_names(role: POSLocalRole) {
         // Given / When / Then
@@ -385,7 +677,8 @@ struct POSSecuritySettingsControllerTests {
         let limiter = POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock())
         let session = DefaultPOSAccessSession(siteID: 123, authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
                                               rateLimiter: limiter, credentialProvider: store, userDefaults: defaultsScope.defaults)
-        let controller = POSSecuritySettingsController(store: store, session: session)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
         controller.load()
         if wasProtected { #expect(await save("1234", for: .admin, using: controller)) }
         let before = storage.values
@@ -415,7 +708,8 @@ struct POSSecuritySettingsControllerTests {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         try store.setPIN("1234", for: .admin)
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-        let controller = POSSecuritySettingsController(store: store, session: session)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
         controller.load()
         let (handler, approval) = await removalRequest(for: controller)
         session.onManagerApproval = {
@@ -439,7 +733,8 @@ struct POSSecuritySettingsControllerTests {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         try store.setPIN("1234", for: .admin)
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-        let controller = POSSecuritySettingsController(store: store, session: session)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
         controller.load()
         let (handler, approval) = await removalRequest(for: controller)
         var replacement: Task<POSManagerOverrideHandler.ApprovalResult, Never>?
@@ -528,6 +823,326 @@ struct POSSecuritySettingsControllerTests {
         #expect(await approval.value == .cancelled)
     }
 
+    @Test func test_admin_change_when_approved_then_preserves_role_and_replaces_only_after_confirmation_once() async throws {
+        // Given
+        let (controller, session, store) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+        let before = try store.credentials()
+        let scope = session.accessScope
+        let (handler, approval) = await changeRequest(for: controller)
+
+        // When
+        #expect(await handler.submit(pin: "1234"))
+        let setup = try #require(await approval.value)
+
+        // Then
+        #expect(setup.configuration == .adminChange)
+        #expect(session.currentStaff == POSLocalRole.admin.staff)
+        #expect(session.accessScope == scope)
+        #expect(!controller.isApprovingProtectionRemoval)
+        #expect(try store.credentials() == before)
+        #expect(await setup.submit("2468") == true)
+        #expect(try store.credentials() == before)
+        #expect(await setup.submit("2468") == true)
+        let after = try store.credentials()
+        #expect(after.first { $0.staff == POSLocalRole.admin.staff }?.pinHash.matches("2468") == true)
+        #expect(after.first { $0.staff == POSLocalRole.admin.staff }?.pinHash.matches("1234") == false)
+        #expect(after.first { $0.staff == POSLocalRole.cashier.staff } == before.first { $0.staff == POSLocalRole.cashier.staff })
+        #expect(await setup.submit("1357") == false)
+        session.lock()
+        try await session.signIn(withPIN: "2468")
+        #expect(session.currentStaff == POSLocalRole.admin.staff)
+    }
+
+    @Test func test_admin_change_when_no_fresh_approval_then_cannot_start_editor() async {
+        // Given
+        let (controller, _, _) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let before = storage.values
+
+        // When / Then
+        #expect(await save("2468", for: .admin, using: controller) == false)
+        #expect(storage.values == before)
+    }
+
+    @Test(arguments: ["0000", "5678"])
+    func test_admin_change_when_wrong_or_cashier_pin_then_rejects_without_changing_credentials(pin: String) async {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+        let before = storage.values
+        let (handler, approval) = await changeRequest(for: controller)
+
+        // When
+        #expect(await handler.submit(pin: pin) == false)
+        handler.cancel()
+
+        // Then
+        #expect(await approval.value == nil)
+        #expect(storage.values == before)
+        #expect(session.currentStaff == POSLocalRole.admin.staff)
+    }
+
+    @Test func test_admin_change_when_attempt_budget_is_exhausted_then_shares_unlock_wait() async {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let before = storage.values
+        let (handler, approval) = await changeRequest(for: controller)
+
+        // When
+        for _ in 0..<5 { #expect(await handler.submit(pin: "0000") == false) }
+
+        // Then
+        guard case .waiting = handler.pinEntryState else { Issue.record("Expected shared cooldown"); handler.cancel(); return }
+        #expect(await handler.submit(pin: "1234") == false)
+        do {
+            try await session.signIn(withPIN: "1234")
+            Issue.record("Expected shared cooldown at unlock")
+        } catch {
+            guard case .rateLimited = error else { Issue.record("Expected rate limited"); handler.cancel(); return }
+        }
+        handler.cancel()
+        #expect(await approval.value == nil)
+        #expect(storage.values == before)
+    }
+
+    @Test(arguments: [0, 1, 2, 3])
+    func test_admin_change_when_approval_loses_admission_then_does_not_return_editor(change: Int) async throws {
+        // Given
+        let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
+        try store.setPIN("1234", for: .admin)
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
+        controller.load()
+        let before = storage.values
+        let (handler, approval) = await changeRequest(for: controller)
+        session.onManagerApproval = {
+            switch change {
+            case 0: session.lock()
+            case 1: session.endSession()
+            case 2: approval.cancel()
+            default: handler.cancel()
+            }
+        }
+
+        // When
+        _ = await handler.submit(pin: "1234")
+        handler.cancel()
+
+        // Then
+        #expect(await approval.value == nil)
+        #expect(session.managerApprovalPINs == ["1234"])
+        #expect(session.signInPINs.isEmpty)
+        #expect(storage.values == before)
+    }
+
+    @Test(arguments: [POSLocalRole.admin, .cashier])
+    func test_replacement_when_write_fails_then_keeps_old_pin_and_retry_requires_confirmation(role: POSLocalRole) async throws {
+        // Given
+        let (controller, _, store) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+        let setup: POSPINSetupFlow
+        if role == .admin {
+            let (handler, approval) = await changeRequest(for: controller)
+            #expect(await handler.submit(pin: "1234"))
+            setup = try #require(await approval.value)
+        } else {
+            setup = controller.makePINSetupFlow(for: .cashier)
+        }
+        let before = try store.credentials()
+        #expect(await setup.submit("2468") == true)
+        storage.shouldFailWrites = true
+
+        // When
+        #expect(await setup.submit("2468") == false)
+
+        // Then
+        #expect(try store.credentials() == before)
+        #expect(controller.error == .storageFailure)
+        storage.shouldFailWrites = false
+        #expect(await setup.submit("2468") == true)
+        #expect(await setup.submit("2468") == true)
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func test_cashier_editor_when_scope_changes_before_confirmation_then_keeps_existing_pin(change: Int) async throws {
+        // Given
+        let (controller, session, store) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        #expect(await save("5678", for: .cashier, using: controller))
+        let setup = controller.makePINSetupController(for: .cashier)
+        #expect(await setup.submit("2468") == .confirmationRequired)
+        let before = try store.credentials()
+
+        // When
+        switch change {
+        case 0:
+            session.lock()
+            try await session.signIn(withPIN: "1234")
+        case 1: controller.endPINEditing()
+        default: _ = controller.makePINSetupController(for: .cashier)
+        }
+
+        // Then
+        #expect(await setup.submit("2468") == .rejected)
+        #expect(try store.credentials() == before)
+    }
+
+    @Test(arguments: [POSLocalRole.admin, .cashier], [0, 1, 2, 3, 4])
+    func test_replacement_when_preparation_becomes_stale_then_does_not_commit(role: POSLocalRole, change: Int) async throws {
+        // Given
+        let (original, session, store) = makeSUT()
+        original.load()
+        #expect(await save("1234", for: .admin, using: original))
+        #expect(await save("5678", for: .cashier, using: original))
+        let blocking = MockBlockingPOSPINStore(store: store)
+        let controller = POSSecuritySettingsController(store: blocking, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
+        controller.load()
+        let setup: POSPINSetupFlow
+        if role == .admin {
+            let (handler, approval) = await changeRequest(for: controller)
+            #expect(await handler.submit(pin: "1234"))
+            setup = try #require(await approval.value)
+        } else {
+            setup = controller.makePINSetupFlow(for: .cashier)
+        }
+        #expect(await setup.submit("2468") == true)
+        let before = try store.credentials()
+        let save = Task { await setup.submit("2468") }
+        defer { blocking.releaseMutation() }
+        try await blocking.waitUntilEntered()
+
+        // When
+        switch change {
+        case 0:
+            session.lock()
+            try await session.signIn(withPIN: "1234")
+        case 1: session.endSession()
+        case 2: setup.discard()
+        case 3: controller.endPINEditing()
+        default: save.cancel()
+        }
+        blocking.releaseMutation()
+
+        // Then
+        #expect(await save.value == false)
+        #expect(try store.credentials() == before)
+    }
+
+    @Test(arguments: [(.admin, .initialAdmin), (.cashier, .cashier)] as [(POSLocalRole, POSPINSetupFlow.Configuration)])
+    func test_direct_setup_when_created_then_uses_role_preset(role: POSLocalRole, configuration: POSPINSetupFlow.Configuration) async throws {
+        // Given
+        let (controller, _, store) = makeSUT()
+        controller.load()
+        if role == .cashier { #expect(await save("1234", for: .admin, using: controller)) }
+        let flow = controller.makePINSetupFlow(for: role)
+
+        // When
+        #expect(await flow.submit("5678"))
+        #expect(await flow.submit("5678"))
+
+        // Then
+        #expect(flow.configuration == configuration)
+        #expect(try store.credentials().first { $0.staff == role.staff }?.pinHash.matches("5678") == true)
+        #expect(flow.continueFromSuccess() == (role == .cashier))
+    }
+
+    @Test func test_admin_handoff_when_settings_closes_before_dismissal_then_revokes_editor_and_keeps_pins() async throws {
+        // Given
+        let (controller, _, store) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+        let (handler, approval) = await changeRequest(for: controller)
+        #expect(await handler.submit(pin: "1234"))
+        let flow = try #require(await approval.value)
+        let presentation = POSSecurityPINPresentation()
+        let destination = POSSecurityPINPresentation.Destination.approval(
+            POSManagerOverrideRequest(capability: .manageStoreSettings, reason: "Change Admin PIN"))
+        presentation.present(destination)
+        presentation.finishApproval(editor: flow)
+        let before = try store.credentials()
+
+        // When
+        presentation.cancel()
+        controller.endPINEditing()
+        presentation.dismissalCompleted(for: destination)
+
+        // Then
+        #expect(presentation.destination == nil)
+        #expect(await flow.submit("2468") == false)
+        #expect(try store.credentials() == before)
+    }
+
+    private enum WorkerStage: CaseIterable {
+        case validation
+        case preparation
+    }
+
+    @Test(arguments: WorkerStage.allCases)
+    private func test_editor_when_failing_worker_finishes_after_editing_ends_then_does_not_publish_error(stage: WorkerStage) async throws {
+        // Given
+        let (original, session, store) = makeSUT()
+        original.load()
+        #expect(await save("1234", for: .admin, using: original))
+        #expect(await save("5678", for: .cashier, using: original))
+        let blocking = MockBlockingPOSPINStore(store: store, fails: true, blocksValidation: stage == .validation)
+        let controller = POSSecuritySettingsController(store: blocking, session: session,
+                                                       lockSettings: makeLockSettings(), flowSleep: { _ in })
+        controller.load()
+        let setup = controller.makePINSetupController(for: .cashier)
+        if stage == .preparation {
+            #expect(await setup.submit("2468") == .confirmationRequired)
+        }
+        let before = try store.credentials()
+        let submission = Task { await setup.submit("2468") }
+        defer { blocking.releaseMutation() }
+        try await blocking.waitUntilEntered()
+
+        // When
+        controller.endPINEditing()
+        blocking.releaseMutation()
+
+        // Then
+        #expect(await submission.value == .rejected)
+        #expect(controller.error == nil)
+        #expect(setup.error == nil)
+        #expect(try store.credentials() == before)
+    }
+
+    private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async {
+        while !condition() {
+            await withCheckedContinuation { continuation in
+                withObservationTracking { _ = condition() } onChange: {
+                    Task { @MainActor in continuation.resume() }
+                }
+            }
+        }
+    }
+
+    private func changeRequest(for controller: POSSecuritySettingsController) async
+        -> (POSManagerOverrideHandler, Task<POSPINSetupFlow?, Never>) {
+        let handler = POSManagerOverrideHandler()
+        let (ready, input) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        withObservationTracking { _ = handler.request } onChange: { input.yield(()) }
+        let approval = Task { await controller.requestAdminPINChange(using: handler, reason: "Change Admin PIN") }
+        var readiness = ready.makeAsyncIterator()
+        _ = await readiness.next()
+        input.finish()
+        return (handler, approval)
+    }
+
     private func removalRequest(for controller: POSSecuritySettingsController,
                                 using suppliedHandler: POSManagerOverrideHandler? = nil) async
         -> (POSManagerOverrideHandler, Task<POSManagerOverrideHandler.ApprovalResult, Never>) {
@@ -560,15 +1175,23 @@ struct POSSecuritySettingsControllerTests {
         return await setup.submit(pin) == .saved
     }
 
-    private func makeSUT() -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
+    private func makeSUT(lockSettings: POSLockSettings? = nil,
+                         analytics: POSAnalyticsProviding = EmptyPOSAnalytics()) -> (POSSecuritySettingsController, DefaultPOSAccessSession, POSLocalPINStore) {
         let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
         let defaults = defaultsScope.defaults
         let session = DefaultPOSAccessSession(siteID: 123,
                                              authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
                                              rateLimiter: POSLocalRateLimiter(siteID: 123, storage: InMemoryPOSSecureStorage(), clock: MockPOSPINClock()),
                                              credentialProvider: store,
-                                             userDefaults: defaults)
-        return (POSSecuritySettingsController(store: store, session: session), session, store)
+                                             userDefaults: defaults,
+                                             analytics: analytics)
+        let controller = POSSecuritySettingsController(store: store, session: session,
+                                                       lockSettings: lockSettings ?? makeLockSettings(), flowSleep: { _ in })
+        return (controller, session, store)
+    }
+
+    private func makeLockSettings() -> POSLockSettings {
+        POSLockSettings(siteID: 123, userDefaults: defaultsScope.defaults)
     }
 }
 

@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import protocol Alamofire.URLRequestConvertible
+import enum WooFoundationCore.SensitiveDataSanitizer
 
 // `@unchecked` only because the class is `open`: Swift checks `Sendable` on final classes only. Its own stored
 // properties are `Sendable` `let`s. Subclasses inherit the conformance unchecked, so they must keep only `Sendable`
@@ -21,15 +22,29 @@ open class Remote: NSObject, @unchecked Sendable {
     ///
     let storeConnectionErrorRecorder: StoreConnectionErrorRecording
 
-    /// The recorder for a response to `request`, or `nil` when the request did not go through the Jetpack
-    /// tunnel.
+    /// The recorder for a response to `request`, or `nil` when the response did not come through the
+    /// Jetpack tunnel.
     ///
     /// A direct request authenticated with an application password is never signed, so it cannot fail
     /// signature verification, and its success says nothing about whether the tunnel works. Recording it
     /// would clear a store that is still unreachable through the tunnel.
     ///
-    private func connectionErrorRecorder(for request: Request) -> StoreConnectionErrorRecording? {
-        network.usesJetpackTunnel(for: request.originalResponseRequest) ? storeConnectionErrorRecorder : nil
+    private func connectionErrorRecorder(for request: Request, route: RouteReportingRequest) -> StoreConnectionErrorRecording? {
+        usesJetpackTunnel(for: request, route: route) ? storeConnectionErrorRecorder : nil
+    }
+
+    /// The route the network reported for this call. Networks that do not report one are asked instead,
+    /// which only describes where a request would go now.
+    ///
+    private func usesJetpackTunnel(for request: Request, route: RouteReportingRequest) -> Bool {
+        route.tunneled ?? network.usesJetpackTunnel(for: request.originalResponseRequest)
+    }
+
+    /// What to send for `route`: the wrapper for networks that record the route on it, and the request
+    /// itself for any other network, which may rely on the request's type to decide how to send it.
+    ///
+    private func outgoingRequest(for route: RouteReportingRequest) -> URLRequestConvertible {
+        network is RouteReportingNetwork ? route : route.original
     }
 
     /// Designated Initializer.
@@ -61,15 +76,16 @@ open class Remote: NSObject, @unchecked Sendable {
     ///   - isolation: The caller's actor isolation, forwarded to the network so the request runs on it.
     ///
     public func enqueue(_ request: Request, isolation: isolated (any Actor)? = #isolation) async throws {
+        let route = RouteReportingRequest(request)
         let data: Data
         do {
-            data = try await network.responseData(for: request, isolation: isolation)
+            data = try await network.responseData(for: outgoingRequest(for: route), isolation: isolation)
         } catch {
-            throw mapNetworkError(error: error, for: request)
+            throw mapNetworkError(error: error, for: request, route: route)
         }
 
         do {
-            try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request), outcome: .succeeded)
+            try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request, route: route), outcome: .succeeded)
         } catch {
             logJetpackTunnelRawBodyErrorIfPresent(responseData: data, request: request, transportStatus: nil)
             handleResponseError(error: error, for: request)
@@ -84,15 +100,16 @@ open class Remote: NSObject, @unchecked Sendable {
     ///   - isolation: The caller's actor isolation, forwarded to the network so the request runs on it.
     /// - Returns: The result from the JSON parsed response for the expected type.
     public func enqueue<T: Decodable>(_ request: Request, isolation: isolated (any Actor)? = #isolation) async throws -> T {
+        let route = RouteReportingRequest(request)
         let data: Data
         do {
-            data = try await network.responseData(for: request, isolation: isolation)
+            data = try await network.responseData(for: outgoingRequest(for: route), isolation: isolation)
         } catch {
-            throw mapNetworkError(error: error, for: request)
+            throw mapNetworkError(error: error, for: request, route: route)
         }
 
         do {
-            try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request), outcome: .succeeded)
+            try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request, route: route), outcome: .succeeded)
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
             logJetpackTunnelRawBodyErrorIfPresent(responseData: data, request: request, transportStatus: nil)
@@ -114,19 +131,20 @@ open class Remote: NSObject, @unchecked Sendable {
     ///     - completion: Closure to be executed upon completion.
     ///
     public func enqueue<M: Mapper>(_ request: Request, mapper: M, completion: @escaping (M.Output?, Error?) -> Void) {
-        network.responseData(for: request) { [weak self] data, networkError in
+        let route = RouteReportingRequest(request)
+        network.responseData(for: outgoingRequest(for: route)) { [weak self] data, networkError in
             guard let self else {
                 return
             }
 
             guard let data else {
-                let error: Error? = networkError.map { self.mapNetworkError(error: $0, for: request) }
+                let error: Error? = networkError.map { self.mapNetworkError(error: $0, for: request, route: route) }
                 completion(nil, error)
                 return
             }
 
             let outcome: ResponseOutcome = networkError.map { .failed($0) } ?? .succeeded
-            self.parseResponse(data, request: request, mapper: mapper, outcome: outcome) { result in
+            self.parseResponse(data, request: request, route: route, mapper: mapper, outcome: outcome) { result in
                 switch result {
                 case .success(let parsed):
                     completion(parsed, nil)
@@ -149,16 +167,17 @@ open class Remote: NSObject, @unchecked Sendable {
     public func enqueue<M: Mapper>(_ request: Request, mapper: M, detectUnexpectedResponses: Bool = false,
                             completion: @escaping (Result<M.Output, Error>) -> Void) {
         let request = UnexpectedResponseRequest.wrap(request, enabled: detectUnexpectedResponses)
-        network.responseData(for: request) { [weak self] result in
+        let route = RouteReportingRequest(request)
+        network.responseData(for: outgoingRequest(for: route)) { [weak self] result in
             guard let self else {
                 return
             }
 
             switch result {
             case .success(let data):
-                self.parseResponse(data, request: request, mapper: mapper, outcome: .succeeded, completion: completion)
+                self.parseResponse(data, request: request, route: route, mapper: mapper, outcome: .succeeded, completion: completion)
             case .failure(let error):
-                completion(.failure(self.mapNetworkError(error: error, for: request)))
+                completion(.failure(self.mapNetworkError(error: error, for: request, route: route)))
             }
         }
     }
@@ -178,18 +197,19 @@ open class Remote: NSObject, @unchecked Sendable {
             guard let self else {
                 return
             }
-            self.network.responseData(for: request) { [weak self] (result: Swift.Result<Data, Error>) in
+            let route = RouteReportingRequest(request)
+            self.network.responseData(for: self.outgoingRequest(for: route)) { [weak self] (result: Swift.Result<Data, Error>) in
                 guard let self else {
                     return
                 }
 
                 switch result {
                 case .success(let data):
-                    self.parseResponse(data, request: request, mapper: mapper, outcome: .succeeded) { parsed in
+                    self.parseResponse(data, request: request, route: route, mapper: mapper, outcome: .succeeded) { parsed in
                         promise(.success(parsed))
                     }
                 case .failure(let error):
-                    let mappedError = self.mapNetworkError(error: error, for: request)
+                    let mappedError = self.mapNetworkError(error: error, for: request, route: route)
                     if let dotcomError = mappedError as? DotcomError {
                         self.handleResponseError(error: dotcomError, for: request)
                     }
@@ -215,8 +235,9 @@ open class Remote: NSObject, @unchecked Sendable {
                                                    mapper: M,
                                                    multipartFormData: @escaping (MultipartFormData) -> Void,
                                                    completion: @escaping (Result<M.Output, Error>) -> Void) {
+        let route = RouteReportingRequest(request)
         network.uploadMultipartFormData(multipartFormData: multipartFormData,
-                                        to: request) { [weak self] data, networkError in
+                                        to: outgoingRequest(for: route)) { [weak self] data, networkError in
                                             guard let self else {
                                                 return
                                             }
@@ -228,6 +249,7 @@ open class Remote: NSObject, @unchecked Sendable {
 
                                             self.parseResponse(data,
                                                                request: request,
+                                                               route: route,
                                                                mapper: mapper,
                                                                // Uploads report only serialization
                                                                // failures, not error status codes, so
@@ -255,13 +277,14 @@ open class Remote: NSObject, @unchecked Sendable {
     public func enqueueWithResponseHeaders<M: Mapper>(_ request: Request,
                                                       mapper: M,
                                                       isolation: isolated (any Actor)? = #isolation) async throws -> (data: M.Output, headers: [String: String]?) {
+        let route = RouteReportingRequest(request)
         do {
-            let (data, headers) = try await network.responseDataAndHeaders(for: request, isolation: isolation)
-            let parsedData = try validateAndParseData(data, request: request, mapper: mapper)
+            let (data, headers) = try await network.responseDataAndHeaders(for: outgoingRequest(for: route), isolation: isolation)
+            let parsedData = try validateAndParseData(data, request: request, route: route, mapper: mapper)
             return (data: parsedData, headers: headers)
         } catch {
             handleResponseError(error: error, for: request)
-            throw mapNetworkError(error: error, for: request)
+            throw mapNetworkError(error: error, for: request, route: route)
         }
     }
 
@@ -274,25 +297,29 @@ open class Remote: NSObject, @unchecked Sendable {
     /// - Returns: The headers from the response
     public func enqueueWithResponseHeaders(_ request: Request,
                                            isolation: isolated (any Actor)? = #isolation) async throws -> [String: String] {
+        let route = RouteReportingRequest(request)
         do {
-            let (data, headers) = try await network.responseDataAndHeaders(for: request, isolation: isolation)
+            let (data, headers) = try await network.responseDataAndHeaders(for: outgoingRequest(for: route), isolation: isolation)
             do {
                 // A 2xx is not enough on its own: the Jetpack tunnel answers with a healthy status and
                 // an error body. The body decides whether the store is reachable, so it is validated
                 // here even though this overload does not parse it.
-                try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request), outcome: .succeeded)
+                try Self.validateResponse(data, for: request, recorder: connectionErrorRecorder(for: request, route: route), outcome: .succeeded)
             } catch {
                 // Handled but deliberately not rethrown. This overload has never surfaced body-level
                 // errors to its callers and widening that is a separate change, but now that the body is
                 // read, an expired token or an unknown blog has to reach the notifications the rest of
                 // the app listens for.
                 handleResponseError(error: error, for: request)
-                DDLogDebug("Response body error on a headers-only request: \(error)")
+                if !(error is DotcomError) {
+                    // `validateResponse` already logged the DotcomError.
+                    DDLogDebug("Response body error on a headers-only request: \(String(reflecting: error))")
+                }
             }
             return headers ?? [:]
         } catch {
             handleResponseError(error: error, for: request)
-            throw mapNetworkError(error: error, for: request)
+            throw mapNetworkError(error: error, for: request, route: route)
         }
     }
 }
@@ -348,12 +375,13 @@ private extension Remote {
     ///
     func parseResponse<M: Mapper>(_ data: Data,
                                               request: Request,
+                                              route: RouteReportingRequest,
                                               mapper: M,
                                               outcome: ResponseOutcome,
                                               completion: @escaping (Result<M.Output, Error>) -> Void) {
         // Read before hopping queues so the outcome is still recorded, and the completion still called,
         // if this remote goes away while the response is being parsed.
-        let recorder = connectionErrorRecorder(for: request)
+        let recorder = connectionErrorRecorder(for: request, route: route)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result: Result<M.Output, Error>
             do {
@@ -371,7 +399,7 @@ private extension Remote {
                     self?.logJetpackTunnelRawBodyErrorIfPresent(responseData: data, request: request, transportStatus: nil)
                     self?.handleResponseError(error: error, for: request)
                     self?.handleDecodingError(error: error, for: request, entityName: "\(M.Output.self)")
-                    DDLogError("<> Mapping Error: \(error)")
+                    Self.logMappingErrorIfNeeded(error)
                 }
                 completion(result)
             }
@@ -379,19 +407,27 @@ private extension Remote {
     }
 
     // Validation and parsing of the response data is separated so that the decoding error can be handled separately from network error.
-    func validateAndParseData<M: Mapper>(_ data: Data, request: Request, mapper: M) throws -> M.Output {
+    func validateAndParseData<M: Mapper>(_ data: Data, request: Request, route: RouteReportingRequest, mapper: M) throws -> M.Output {
         do {
             return try Self.validateAndMap(data,
                                            request: request,
                                            mapper: mapper,
-                                           recorder: connectionErrorRecorder(for: request),
+                                           recorder: connectionErrorRecorder(for: request, route: route),
                                            outcome: .succeeded)
         } catch {
             logJetpackTunnelRawBodyErrorIfPresent(responseData: data, request: request, transportStatus: nil)
-            DDLogError("<> Mapping Error: \(error)")
+            Self.logMappingErrorIfNeeded(error)
             handleDecodingError(error: error, for: request, entityName: "\(M.Output.self)")
             throw error
         }
+    }
+
+    /// Skips DotcomErrors: only `DotcomValidator` makes them in `validateAndMap`, and `validateResponse` logs each one.
+    static func logMappingErrorIfNeeded(_ error: Error) {
+        guard !(error is DotcomError) else {
+            return
+        }
+        DDLogError("<> Mapping Error: \(String(reflecting: error))")
     }
 }
 
@@ -453,6 +489,9 @@ private extension Remote {
         do {
             try request.responseDataValidator().validate(data: data)
         } catch {
+            if let dotcomError = error as? DotcomError {
+                DDLogError(dotcomErrorLogMessage(dotcomError, request: request, tunneled: recorder != nil))
+            }
             recordStoreConnectionFailure(error: error, for: request, recorder: recorder)
             throw error
         }
@@ -526,7 +565,7 @@ private extension Remote {
 
     /// Maps an error from `network.responseData` so that the request's corresponding error can be returned.
     ///
-    func mapNetworkError(error: Error, for request: Request) -> Error {
+    func mapNetworkError(error: Error, for request: Request, route: RouteReportingRequest) -> Error {
         guard let networkError = error as? NetworkError else {
             return error
         }
@@ -534,7 +573,7 @@ private extension Remote {
         if let policy = request as? UnexpectedResponseRequest,
            let status = networkError.responseCode,
            let failure = policy.responseError(data: networkError.response, status: status,
-                                              tunneled: network.usesJetpackTunnel(for: request.originalResponseRequest)) {
+                                              tunneled: usesJetpackTunnel(for: request, route: route)) {
             return failure
         }
 
@@ -559,10 +598,14 @@ private extension Remote {
         do {
             let validator = request.responseDataValidator()
             try validator.validate(data: response)
-            Self.recordStoreConnectionFailure(error: networkError, for: request, recorder: connectionErrorRecorder(for: request))
+            Self.recordStoreConnectionFailure(error: networkError, for: request, recorder: connectionErrorRecorder(for: request, route: route))
             return networkError
         } catch {
-            Self.recordStoreConnectionFailure(error: error, for: request, recorder: connectionErrorRecorder(for: request))
+            if let dotcomError = error as? DotcomError {
+                let tunneled = usesJetpackTunnel(for: request, route: route)
+                DDLogError(Self.dotcomErrorLogMessage(dotcomError, request: request, tunneled: tunneled))
+            }
+            Self.recordStoreConnectionFailure(error: error, for: request, recorder: connectionErrorRecorder(for: request, route: route))
             return error
         }
     }
@@ -592,6 +635,29 @@ private extension Remote {
             JSONParsingErrorUserInfoKey.path: path,
             JSONParsingErrorUserInfoKey.entityName: entityName
         ].compactMapValues { $0 })
+    }
+}
+
+extension Remote {
+    /// Names the site, path and auth path, since the same code can mean a per-user or a site-wide failure.
+    ///
+    static func dotcomErrorLogMessage(_ error: DotcomError, request: Request, tunneled: Bool) -> String {
+        let siteID = affectedSiteID(for: request).map { String($0) } ?? "none"
+        let path = request.pathForAnalytics.map { SensitiveDataSanitizer.sanitize($0) } ?? "none"
+        let connection: String = {
+            switch request.originalResponseRequest {
+            case is JetpackRequest:
+                return tunneled ? "jetpack_tunnel" : "application_password"
+            case is DotcomRequest:
+                return "wpcom"
+            default:
+                return "other"
+            }
+        }()
+        // Only the case label, since `.unknown` carries the free-form server message.
+        let caseName = Mirror(reflecting: error).children.first?.label ?? "unknown"
+        let code = error.rawCode ?? "none"
+        return "<> DotcomError: case=\(caseName), code=\(code), site_id=\(siteID), path=\(path), connection=\(connection)"
     }
 }
 

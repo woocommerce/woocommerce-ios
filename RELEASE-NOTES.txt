@@ -1,14 +1,50 @@
 *** PLEASE FOLLOW THIS FORMAT: [<priority indicator, more stars = higher priority>] <description> [<PR URL>]
 *** Use [*****] to indicate smoke tests of all critical flows should be run on the final IPA before release (e.g. major library or OS update).
 
+26.3
+-----
+- [*] My store: Visitors and Conversion on the Performance card no longer show placeholders when the device's time zone is ahead of the store's. [https://github.com/woocommerce/woocommerce-ios/pull/18522]
+- [*] Notifications: After signing in with store credentials, order notifications from other stores are no longer synced or opened in the selected store, and they're removed from Notification Center. Requires WooCommerce 11.4 or later. [https://github.com/woocommerce/woocommerce-ios/pull/18434]
+- [*] Product images that a store serves over http:// now show in Products and order details instead of a placeholder. [https://github.com/woocommerce/woocommerce-ios/pull/18478]
+- [*] Login: When a store gives an unexpected response to site credentials, like a two-factor code page, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18492]
+- [*] Products and orders that fail to load, or products that were deleted, no longer keep a "Loading" title. [https://github.com/woocommerce/woocommerce-ios/pull/18499]
+- [*] More menu: View Store has a Share button to share your store's address. [https://github.com/woocommerce/woocommerce-ios/pull/18504]
+- [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
+- [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
+- [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
+
+
 26.2
 -----
+- [**] POS: On iPhone, a short guide now introduces POS and how to start selling in person. [https://github.com/woocommerce/woocommerce-ios/pull/18479]
+- [*] On iPhone Duo, carrier search results in Add Tracking start right below the search bar, and the Bulk Update loading placeholder sits below the navigation bar. [https://github.com/woocommerce/woocommerce-ios/pull/18482]
+- [*] POS: Pressing Return on the Email receipt screen while a receipt is sending no longer sends a second email. [https://github.com/woocommerce/woocommerce-ios/pull/18480]
+- [*] POS: On iPhone, the keyboard on Email receipt, Refund reason, Cash payment and custom amount screens now comes up together with the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18461]
+- [*] POS: With large accessibility text sizes, item cards hide the image so names stay readable, the iPhone header leaves more room for the Products and Coupons tabs, and two-line button labels are centered. [https://github.com/woocommerce/woocommerce-ios/pull/18455]
+- [*] Plugin updates and other store pages that open in Safari inside the app can now be closed by dragging them down. [https://github.com/woocommerce/woocommerce-ios/pull/18476]
+- [*] POS: On iPhone, full-screen pages now slide up to open and slide down to close, and the barcode scanner and receipt printer setups slide between their steps. [https://github.com/woocommerce/woocommerce-ios/pull/18441]
+- [***] In-Person Payments: Tap to Pay on iPhone is now available for stores in the Netherlands, Ireland, Finland, Luxembourg, New Zealand and Singapore. [https://github.com/woocommerce/woocommerce-ios/pull/18405]
+- [**] POS: Print receipts on Star Micronics printers over Bluetooth. Connect a printer in Settings › Hardware › Receipt printers, then tap Print receipt after a sale. [https://github.com/woocommerce/woocommerce-ios/pull/18473]
+- [*] Cancel is no longer cut off to "Ca…" on payments setup, the admin role required screen and Blaze Edit Ad. [https://github.com/woocommerce/woocommerce-ios/pull/18470]
+- [*] POS: The recent search shadow is no longer cut on the search screen before typing, and that screen now has even gaps under the section titles, with more space between the sections. [https://github.com/woocommerce/woocommerce-ios/pull/18439]
+- [*] POS: On iPhone, the Cart button no longer shows under Retry on the "Unable to load coupons" and "No supported variations found" screens. [https://github.com/woocommerce/woocommerce-ios/pull/18439]
+- [*] POS: On iPhone, order details actions (Issue refund, Email receipt) are now in the ellipsis menu in the header, so the order number has more room. [https://github.com/woocommerce/woocommerce-ios/pull/18453]
+- [*] Order details now show state names instead of codes like CN24 for China and other countries with numeric state codes. [https://github.com/woocommerce/woocommerce-ios/pull/18452]
+- [*] POS: On iPhone, the refund reason Add button now sits right above the keyboard, and the Select items and Review refund screens line up with their headers. [https://github.com/woocommerce/woocommerce-ios/pull/18430]
+- [*] POS: On iPhone, payment buttons on Checkout no longer stay disabled after a payment that could not start, for example Tap to Pay on a $0.00 order. [https://github.com/woocommerce/woocommerce-ios/pull/18419]
+- [*] POS: Coupon search now shows a coupon illustration and a short hint before you type, instead of an almost empty screen. Empty and error screens now keep their illustration while the keyboard is up and scroll if it doesn't fit, and the search "not found" messages are shorter. [https://github.com/woocommerce/woocommerce-ios/pull/18431]
+- [*] POS: On an iPhone Duo, the checkout no longer stays shrunk after you fold and unfold the phone. [https://github.com/woocommerce/woocommerce-ios/pull/18442]
+- [*] POS: On iPhone, the cart no longer shows a back arrow and loses its buttons while it closes after tapping Check out. [https://github.com/woocommerce/woocommerce-ios/pull/18416]
+- [*] POS: On iPhone, the search keyboard now closes after you tap a product or an order in search results, so it no longer covers the Cart button or the refund screens. [https://github.com/woocommerce/woocommerce-ios/pull/18417]
 - [***] POS: Custom amounts is now available in POS [https://github.com/woocommerce/woocommerce-ios/pull/18400/]
+- [*] Login: Site-credential login now completes only once if Retry is tapped again while sign-in is still in progress. [https://github.com/woocommerce/woocommerce-ios/pull/18429]
+- [*] Login: WP-Admin sign-in now starts with a fresh web session. [https://github.com/woocommerce/woocommerce-ios/pull/18450]
 - [*] Login: Stores that require a security challenge during site-credentials login can now continue signing in through WP-Admin. [https://github.com/woocommerce/woocommerce-ios/pull/18412]
 - [*] Login: On stores that move WP-Admin, for example with WP Ghost, WP-Admin pages in the app now open the moved address after signing in with store credentials, instead of a missing /wp-admin/ page. [https://github.com/woocommerce/woocommerce-ios/pull/18407]
+- [*] Login: WordPress.com-hosted stores signed in with a WP-Admin QR code no longer show WordPress.com-only AI and Themes features that cannot work with that session. [https://github.com/woocommerce/woocommerce-ios/pull/18438]
 - [**] POS: Point of Sale is now available on iPhone in the Netherlands, Ireland, Finland, Luxembourg, New Zealand and Singapore. [https://github.com/woocommerce/woocommerce-ios/pull/18404]
-- [*] Dashboard: The Most recent orders card now shows an order's new status and details after it's edited in the app, and drops orders that no longer match its status filter. [https://github.com/woocommerce/woocommerce-ios/pull/18406]
 - [*] Dashboard: The Most recent orders card now updates when an order's status or details change in the app, or the order is trashed. [https://github.com/woocommerce/woocommerce-ios/pull/18406]
+- [*] Dashboard: Unsaved card changes in Customize no longer reset after opening Control Center or returning to the app. [https://github.com/woocommerce/woocommerce-ios/pull/18413]
 - [*] POS: Action menus now match POS styling in light and dark mode. [https://github.com/woocommerce/woocommerce-ios/pull/18390]
 - [*] Orders: On stores with WooCommerce 11.1 or later, refund amounts in Issue Refund are calculated by the store. [https://github.com/woocommerce/woocommerce-ios/pull/18373]
 - [*] POS: On iPhone, Exit POS is now a small dialog in the center of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18315]
@@ -25,9 +61,12 @@
 - [*] Order creation: A custom amount of 1,000 or more entered as a percentage of the order total no longer briefly shows a much smaller amount after adding it. [https://github.com/woocommerce/woocommerce-ios/pull/18318]
 - [*] Orders: Country names like Curaçao no longer show HTML codes in the address country picker. [https://github.com/woocommerce/woocommerce-ios/pull/18359]
 - [*] Products: The error shown when a scanned barcode can't be matched no longer mentions orders. [https://github.com/woocommerce/woocommerce-ios/pull/18360]
+- [*] Order creation: Custom amounts are no longer lost when the phone uses Eastern Arabic numerals. [https://github.com/woocommerce/woocommerce-ios/pull/18382]
+- [**] Orders and Products: Bluetooth and USB barcode scanners now work outside POS. Scan on the Orders or Products screen, while creating an order, or on the camera scanner screen. [https://github.com/woocommerce/woocommerce-ios/pull/18378]
 - [*] Dashboard: The Performance and Top Performers cards no longer get stuck after failing to load. The time range picker now stays visible, so another range can be picked to recover. [https://github.com/woocommerce/woocommerce-ios/pull/17355]
 - [*] Login: Browser sign-in for site credentials now only saves a password approved on the store you're logging into. [https://github.com/woocommerce/woocommerce-ios/pull/18321]
-
+- [*] Login: QR code sign-in no longer gets stuck on "Signing you in…" after a failed site address login. [https://github.com/woocommerce/woocommerce-ios/pull/18420]
+- [*] Login: When QR code sign-in is rejected after approving the number, for example because of the user's role, the app now shows the reason instead of going back to the welcome screen. [https://github.com/woocommerce/woocommerce-ios/pull/18421]
 
 26.1
 -----
@@ -174,7 +213,7 @@
 - [Internal] POS: Refund submission events now use the POS Tracks prefix when issued from POS. [https://github.com/woocommerce/woocommerce-ios/pull/17744]
 - [*] Order creation: the Add Shipping button now stays above the keyboard after returning from the shipping method picker. [https://github.com/woocommerce/woocommerce-ios/pull/17767]
 - [Internal] POS: Removed the WooCommerce 10.5.0 sunset warning banner that promised an August 1st requirement that is not enforced. [https://github.com/woocommerce/woocommerce-ios/pull/17763]
-- [Internal] Payments: Added the card reader discovery and connection Tracks events that iOS was missing, for parity with Android. [PR_URL]
+- [Internal] Payments: Added the card reader discovery and connection Tracks events that iOS was missing, for parity with Android. [https://github.com/woocommerce/woocommerce-ios/pull/17773]
 - [*] Order Creation: Scanning a subscription or bookable product now explains why it can't be added to an order instead of adding it. [https://github.com/woocommerce/woocommerce-ios/pull/17710]
 - [*] Orders paid via Scan to Pay or Mark as Paid now show their actual payment method instead of "Other". [https://github.com/woocommerce/woocommerce-ios/pull/17470]
 - [Internal] Analytics: Site enrichment no longer drops caller-supplied properties when the session cache is still empty [https://github.com/woocommerce/woocommerce-ios/pull/17809]

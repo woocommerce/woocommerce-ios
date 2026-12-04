@@ -126,11 +126,12 @@ private struct POSMenuBubble: Shape {
 
 private struct POSMenuLabelStyle: LabelStyle {
     @Environment(\.posMetrics) private var metrics
+    @ScaledMetric private var iconScale: CGFloat = 1
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: metrics.spacing.medium) {
             configuration.icon
-                .frame(minWidth: metrics.spacing.large)
+                .frame(width: metrics.spacing.large * iconScale)
             configuration.title
         }
     }
@@ -191,12 +192,17 @@ extension POSMenuButton where Label == Text {
 
 private struct POSMenuButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     let isHighlighted: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(isEnabled && (configuration.isPressed || isHighlighted) ? Color.posSurface : .clear)
+            .background(isEnabled && (configuration.isPressed || isHighlighted) ? highlightColor : .clear)
             .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
+    }
+
+    private var highlightColor: Color {
+        colorScheme == .dark ? .posOutlineVariant : .posSurface
     }
 }
 

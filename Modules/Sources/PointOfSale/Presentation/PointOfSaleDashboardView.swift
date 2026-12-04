@@ -33,14 +33,17 @@ struct PointOfSaleDashboardView: View {
     private let httpsConfigurationNotice: POSHTTPSConfigurationNotice?
     private let opensAfterOnboardingGuide: Bool
     private let posOpenedLoadTracker: WaitingTimeTracker?
+    private let onLoaded: () -> Void
 
     /// - Parameter posOpenedLoadTracker: started when POS opened, so `pos_loaded` includes the wait before the dashboard exists.
     init(httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
          opensAfterOnboardingGuide: Bool = false,
-         posOpenedLoadTracker: WaitingTimeTracker? = nil) {
+         posOpenedLoadTracker: WaitingTimeTracker? = nil,
+         onLoaded: @escaping () -> Void = {}) {
         self.httpsConfigurationNotice = httpsConfigurationNotice
         self.opensAfterOnboardingGuide = opensAfterOnboardingGuide
         self.posOpenedLoadTracker = posOpenedLoadTracker
+        self.onLoaded = onLoaded
     }
 
     private var viewStateCoordinator: PointOfSaleViewStateCoordinator {
@@ -819,6 +822,7 @@ private extension PointOfSaleDashboardView {
             let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil
+            onLoaded()
         }
     }
 

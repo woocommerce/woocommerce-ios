@@ -53,7 +53,14 @@ public struct ApplicationPasswordOwner: Codable, Equatable, Sendable {
 
 public protocol ApplicationPasswordStorageType {
     /// Returns the saved application password if it belongs to `owner`.
+    ///
+    /// A password saved before owners were recorded isn't returned: it may belong to a store the user switched away from.
     func applicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword?
+
+    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s.
+    ///
+    /// Only for logins that can't create a new password. They're tied to one site, so the saved password is that site's.
+    func claimApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword?
 
     /// Saves the application password into keychain, replacing any other owner's password.
     func saveApplicationPassword(_ password: ApplicationPassword, for owner: ApplicationPasswordOwner)
@@ -61,6 +68,7 @@ public protocol ApplicationPasswordStorageType {
     /// Removes the saved password if it belongs to `owner`, and returns it.
     ///
     /// Reading and removing happen together, so a password saved in between is never removed unseen.
+    /// A password saved before owners were recorded is removed too, but isn't returned, as it may belong to another store.
     @discardableResult
     func removeApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword?
 }
@@ -81,10 +89,22 @@ public struct ApplicationPasswordStorage: ApplicationPasswordStorageType {
 
     /// Returns the saved application password if it belongs to `owner`.
     ///
-    /// A password saved before owners were recorded is claimed by the first owner that reads it,
-    /// so updating the app doesn't make every device create a new password.
+    /// A password saved before owners were recorded isn't returned: it may belong to a store the user switched away from.
     ///
     public func applicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
+        Self.lock.withLockUnchecked {
+            guard let savedOwner = keychain.owner, Self.decodeOwner(savedOwner) == owner else {
+                return nil
+            }
+            return savedPassword()
+        }
+    }
+
+    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s.
+    ///
+    /// Only for logins that can't create a new password. They're tied to one site, so the saved password is that site's.
+    ///
+    public func claimApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
         Self.lock.withLockUnchecked {
             guard let password = savedPassword() else {
                 return nil
@@ -118,13 +138,18 @@ public struct ApplicationPasswordStorage: ApplicationPasswordStorageType {
         }
     }
 
-    /// Removes the saved password if it belongs to `owner`, or if it was saved before owners were recorded,
-    /// and returns it.
+    /// Removes the saved password if it belongs to `owner`, and returns it.
+    ///
+    /// A password saved before owners were recorded is removed too, but isn't returned, as it may belong to another store.
     ///
     @discardableResult
     public func removeApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
         Self.lock.withLockUnchecked {
-            if let savedOwner = keychain.owner, Self.decodeOwner(savedOwner) != owner {
+            guard let savedOwner = keychain.owner else {
+                clear()
+                return nil
+            }
+            guard Self.decodeOwner(savedOwner) == owner else {
                 return nil
             }
             let removedPassword = savedPassword()

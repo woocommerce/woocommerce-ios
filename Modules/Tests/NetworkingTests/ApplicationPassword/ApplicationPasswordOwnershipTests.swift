@@ -110,6 +110,62 @@ struct ApplicationPasswordOwnershipTests {
         }
     }
 
+    @Test func test_authenticate_when_slot_holds_only_password_saved_before_owners_then_does_not_send_it() throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        let authenticator = makeWPCOMAuthenticator(siteID: 2, siteAddress: Constants.storeBAddress, storage: storage)
+        storage.saveLegacyApplicationPassword(storeAPassword)
+        let request = try RESTRequest(siteURL: Constants.storeBAddress, method: .get, path: "test").asURLRequest()
+
+        // When
+        let error = #expect(throws: RequestAuthenticatorError.self) {
+            try authenticator.authenticate(request)
+        }
+
+        // Then
+        #expect(error == .applicationPasswordNotAvailable)
+        #expect(storage.owner == nil)
+    }
+
+    @Test func test_deletePassword_when_slot_holds_only_password_saved_before_owners_then_deletes_password_found_by_name() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        let network = MockNetwork()
+        let passwordFoundByNameUUID = "8ffe00cb-f903-49f9-a3e7-7674fb90fd1b"
+        network.simulateResponse(requestUrlSuffix: "users/me/application-passwords",
+                                 filename: "get-application-passwords-success-with-data")
+        network.simulateResponse(requestUrlSuffix: "users/me/application-passwords/" + passwordFoundByNameUUID,
+                                 filename: "delete-application-password-success")
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 2, siteAddress: Constants.storeBAddress),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: storage)
+        storage.saveLegacyApplicationPassword(storeAPassword)
+
+        // When
+        try await sut.deletePassword(locally: true)
+
+        // Then
+        // The Jetpack tunnel sends the path in the body, so it's read from the request itself.
+        let requestedPaths = network.requestsForResponseData.compactMap { ($0 as? JetpackRequest)?.path }
+        #expect(storage.applicationPassword == nil)
+        #expect(requestedPaths.contains { $0.hasSuffix(passwordFoundByNameUUID) })
+        #expect(!requestedPaths.contains { $0.contains(storeAPassword.uuid) })
+    }
+
+    @Test func test_oneTimeUseCase_when_slot_holds_password_saved_before_owners_then_claims_it() {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        storage.saveLegacyApplicationPassword(storeAPassword)
+
+        // When
+        let sut = OneTimeApplicationPasswordUseCase(username: "admin", siteAddress: Constants.storeAAddress, injectedStorage: storage)
+
+        // Then
+        #expect(sut.applicationPassword == storeAPassword)
+        #expect(storage.owner == .site(address: Constants.storeAAddress, username: "admin"))
+    }
+
     @Test func test_oneTimeUseCase_when_slot_holds_another_sites_password_then_has_no_password() {
         // Given
         let storage = MockApplicationPasswordStorage()

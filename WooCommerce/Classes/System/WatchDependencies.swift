@@ -58,7 +58,13 @@ public struct WatchDependencies: Codable, Equatable {
         // Always get the stored application password as the application networking classes rely on it.
         // Ideally this should be refactored to live in the credentials object.
         // The watch reaches WordPress.com stores through the Jetpack tunnel, so only site credentials need the password.
-        self.applicationPassword = ApplicationPasswordOwner(credentials: credentials, siteAddress: nil)
-            .flatMap { ApplicationPasswordStorage().applicationPassword(for: $0) }
+        self.applicationPassword = ApplicationPasswordOwner(credentials: credentials, siteAddress: nil).flatMap { owner in
+            let storage = ApplicationPasswordStorage()
+            // Application password logins can't create a new password, so they keep one saved before owners were recorded.
+            if case .applicationPassword = credentials {
+                return storage.claimApplicationPassword(for: owner)
+            }
+            return storage.applicationPassword(for: owner)
+        }
     }
 }

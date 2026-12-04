@@ -51,7 +51,9 @@ public final class OneTimeApplicationPasswordUseCase: ApplicationPasswordUseCase
                 discovery: ((_ siteURL: String) async -> String?)? = nil) {
         self.storage = injectedStorage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
         self.owner = .site(address: siteAddress, username: username)
-        self.applicationPassword = storage.applicationPassword(for: owner)
+        // This login can't create a new password and is tied to one site, so a password saved before owners
+        // were recorded is its own.
+        self.applicationPassword = storage.claimApplicationPassword(for: owner)
         self.siteAddress = siteAddress.normalizedToHTTPS()
         self.session = session
         if let discovery {

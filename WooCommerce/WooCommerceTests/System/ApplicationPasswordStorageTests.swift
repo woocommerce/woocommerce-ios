@@ -67,18 +67,43 @@ final class ApplicationPasswordStorageTests {
         #expect(password == storeAPassword)
     }
 
-    @Test func test_applicationPassword_when_saved_before_owners_were_recorded_then_first_reader_claims_it() {
+    @Test func test_applicationPassword_when_saved_before_owners_were_recorded_then_returns_nil_and_keeps_it_unclaimed() {
         // Given
         saveLegacyPassword(storeAPassword)
         let sut = ApplicationPasswordStorage(keychain: keychain)
 
         // When
-        let firstRead = sut.applicationPassword(for: storeA)
-        let otherStoreRead = sut.applicationPassword(for: storeB)
+        let password = sut.applicationPassword(for: storeA)
 
         // Then
-        #expect(firstRead == storeAPassword)
-        #expect(otherStoreRead == nil)
+        #expect(password == nil)
+        #expect(keychain["ApplicationPasswordOwner"] == nil)
+    }
+
+    @Test func test_claimApplicationPassword_when_saved_before_owners_were_recorded_then_records_owner() {
+        // Given
+        saveLegacyPassword(storeAPassword)
+        let sut = ApplicationPasswordStorage(keychain: keychain)
+
+        // When
+        let claimedPassword = sut.claimApplicationPassword(for: storeA)
+
+        // Then
+        #expect(claimedPassword == storeAPassword)
+        #expect(sut.applicationPassword(for: storeA) == storeAPassword)
+        #expect(sut.claimApplicationPassword(for: storeB) == nil)
+    }
+
+    @Test func test_claimApplicationPassword_when_saved_for_another_store_then_returns_nil() {
+        // Given
+        let sut = ApplicationPasswordStorage(keychain: keychain)
+        sut.saveApplicationPassword(storeAPassword, for: storeA)
+
+        // When
+        let password = sut.claimApplicationPassword(for: storeB)
+
+        // Then
+        #expect(password == nil)
         #expect(sut.applicationPassword(for: storeA) == storeAPassword)
     }
 
@@ -121,16 +146,16 @@ final class ApplicationPasswordStorageTests {
         #expect(keychain["ApplicationPassword"] == nil)
     }
 
-    @Test func test_removeApplicationPassword_when_saved_before_owners_were_recorded_then_removes_password() {
+    @Test func test_removeApplicationPassword_when_saved_before_owners_were_recorded_then_removes_without_returning_it() {
         // Given
         saveLegacyPassword(storeAPassword)
         let sut = ApplicationPasswordStorage(keychain: keychain)
 
         // When
-        sut.removeApplicationPassword(for: storeB)
+        let removedPassword = sut.removeApplicationPassword(for: storeB)
 
         // Then
-        #expect(sut.applicationPassword(for: storeB) == nil)
+        #expect(removedPassword == nil)
         #expect(keychain["ApplicationPassword"] == nil)
     }
 

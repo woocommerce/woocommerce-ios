@@ -690,51 +690,32 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         XCTAssertFalse(storageOrder.needsFullSync)
     }
 
-    func test_upsert_when_excluding_metadata_derived_fields_and_dateModified_is_unchanged_then_full_sync_flag_is_kept() throws {
-        // Given
-        let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000))
-        let useCase = OrdersUpsertUseCase(storage: viewStorage)
-        useCase.upsert([order])
-
-        // When
-        useCase.upsert([order.copy(status: .completed)], includingMetadataDerivedFields: false)
-
-        // Then
-        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
-        XCTAssertFalse(storageOrder.needsFullSync)
-    }
-
-    func test_upsert_when_excluding_metadata_derived_fields_and_dateModified_changed_then_order_needs_full_sync() throws {
+    func test_upsert_when_excluding_metadata_derived_fields_then_full_sync_follows_dateModified_and_fields_are_kept() throws {
         // Given
         let fields = makeAdditionalCheckoutFields()
         let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000), additionalCheckoutFields: fields)
         let useCase = OrdersUpsertUseCase(storage: viewStorage)
-        useCase.upsert([order])
+        let cases: [(label: String, dateModified: TimeInterval, insertingSearchResults: Bool, needsFullSync: Bool)] = [
+            ("dateModified unchanged keeps the flag", 1_000, false, false),
+            ("dateModified changed", 2_000, false, true),
+            ("dateModified changed in search results", 2_000, true, true)
+        ]
 
-        // When
-        useCase.upsert([order.copy(dateModified: Date(timeIntervalSince1970: 2_000), additionalCheckoutFields: [])],
-                       includingMetadataDerivedFields: false)
+        for testCase in cases {
+            useCase.upsert([order])
 
-        // Then
-        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
-        XCTAssertTrue(storageOrder.needsFullSync)
-        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, fields)
-    }
+            // When
+            useCase.upsert([order.copy(status: .completed,
+                                       dateModified: Date(timeIntervalSince1970: testCase.dateModified),
+                                       additionalCheckoutFields: [])],
+                           insertingSearchResults: testCase.insertingSearchResults,
+                           includingMetadataDerivedFields: false)
 
-    func test_upsert_when_inserting_search_results_and_dateModified_changed_then_order_needs_full_sync() throws {
-        // Given
-        let order = makeOrder().copy(orderID: 11, dateModified: Date(timeIntervalSince1970: 1_000))
-        let useCase = OrdersUpsertUseCase(storage: viewStorage)
-        useCase.upsert([order])
-
-        // When
-        useCase.upsert([order.copy(dateModified: Date(timeIntervalSince1970: 2_000))],
-                       insertingSearchResults: true,
-                       includingMetadataDerivedFields: false)
-
-        // Then
-        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
-        XCTAssertTrue(storageOrder.needsFullSync)
+            // Then
+            let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: defaultSiteID, orderID: 11))
+            XCTAssertEqual(storageOrder.needsFullSync, testCase.needsFullSync, testCase.label)
+            XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, fields, testCase.label)
+        }
     }
 
     func test_it_removes_existing_order_items_from_storage_if_removed_in_remote() throws {

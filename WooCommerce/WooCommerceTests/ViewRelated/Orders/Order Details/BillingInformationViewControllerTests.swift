@@ -6,33 +6,26 @@ import Yosemite
 
 @MainActor
 struct BillingInformationViewControllerTests {
-    @Test func test_billing_address_cell_when_address_and_billing_fields_exist_then_shows_fields_under_address() throws {
+    private static let billingAddress = Address.fake().copy(address1: "1 Main Street", city: "Paris", country: "FR")
+
+    @Test(arguments: [
+        ("address exists", billingAddress, billingAddress.formattedPostalAddress ?? ""),
+        ("address is missing", nil, "No address specified.")
+    ] as [(String, Address?, String)])
+    func test_billing_address_cell_when_billing_fields_exist_then_shows_them_under_address_or_placeholder(label: String,
+                                                                                                         billingAddress: Address?,
+                                                                                                         expectedAddress: String) throws {
         // Given
-        let billingAddress = Address.fake().copy(address1: "1 Main Street", city: "Paris", country: "FR")
         let order = Order.fake().copy(billingAddress: billingAddress, additionalCheckoutFields: [
             OrderAdditionalCheckoutField(group: .billing, fieldID: "my/floor", label: "Floor", type: "text", value: "Ground"),
             OrderAdditionalCheckoutField(group: .shipping, fieldID: "my/gate", label: "Gate code", type: "text", value: "1234")
         ])
-        let formattedAddress = try #require(billingAddress.formattedPostalAddress)
 
         // When
         let cell = try billingAddressCell(for: order)
 
         // Then
-        #expect(cell.address == formattedAddress + "\n\nFloor: Ground")
-    }
-
-    @Test func test_billing_address_cell_when_address_is_missing_and_billing_fields_exist_then_shows_fields_under_placeholder() throws {
-        // Given
-        let order = Order.fake().copy(billingAddress: .some(nil), additionalCheckoutFields: [
-            OrderAdditionalCheckoutField(group: .billing, fieldID: "my/floor", label: "Floor", type: "text", value: "Ground")
-        ])
-
-        // When
-        let cell = try billingAddressCell(for: order)
-
-        // Then
-        #expect(cell.address == "No address specified.\n\nFloor: Ground")
+        #expect(cell.address == expectedAddress + "\n\nFloor: Ground")
     }
 }
 

@@ -44,7 +44,7 @@ struct DefaultPOSAccessSessionTests {
         #expect(analytics.events.map(\.eventName) == ["pos_unlock_success", "pos_approval_requested", "pos_approval_granted"])
         let unlock = try #require(analytics.events.first)
         let approval = try #require(analytics.events.last)
-        let requested = analytics.events[1]
+        let requested = try #require(analytics.events.dropFirst().first)
         #expect(requested.properties.count == 3)
         #expect(requested.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
         #expect(requested.properties["access_control_mode"] as? String == "local")

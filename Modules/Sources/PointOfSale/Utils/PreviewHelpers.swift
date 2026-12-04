@@ -624,15 +624,15 @@ final class POSOrderServicePreview: POSOrderServiceProtocol {
 
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {}
 
-    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws {}
+    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws -> Yosemite.Order { order }
 
-    func markOrderAsCompletedManually(order: Yosemite.Order) async throws {}
+    func markOrderAsCompletedManually(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func promoteOrderToPending(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws {}
+    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 }
 
 final class POSRefundsServicePreview: POSRefundsServiceProtocol {

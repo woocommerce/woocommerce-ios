@@ -8,6 +8,7 @@ struct ItemListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posFeatureFlags) private var featureFlags
+    @Environment(\.posAccessSession) private var session
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posCurrencyProvider) private var currencyProvider
     @EnvironmentObject var modalManager: POSModalManager
@@ -160,7 +161,9 @@ struct ItemListView: View {
         .posCouponCreationSheet(isPresented: $showCouponCreationModal,
                                 currencySettings: currencyProvider.currencySettings,
                                 onSuccess: { couponItem in
+            let scope = session.accessScope
             Task { @MainActor in
+                guard session.isCurrent(scope) else { return }
                 posModel.addToCart(couponItem)
                 await posModel.couponsController.refreshItems(base: .root)
             }
@@ -251,7 +254,7 @@ struct ItemListView: View {
                 itemsController: itemsController(itemListType),
                 node: .root,
                 itemActionHandler: actionHandler(itemListType),
-                onItemSelected: itemListType.isSearching ? dismissSearchKeyboardIfNeeded : nil,
+                onItemSelected: itemListType.isSearching ? { dismissSearchKeyboardIfNeeded() } : nil,
                 willLoadMore: {
                     analyticsTracker.trackNextPageWillLoad()
                 },

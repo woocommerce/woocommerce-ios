@@ -1,14 +1,22 @@
 import SwiftUI
+import struct WooFoundation.SafariView
 
 struct POSSecuritySettingsView: View {
+    // TODO: Supply the public guide URL in https://linear.app/a8c/issue/WOOMOB-4591.
+    private static let rolesDocumentationURL: URL? = nil
+
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posAnalytics) private var analytics
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
+    let source: POSSecurityOpenSource
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
     @State private var isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+    @State private var didTrackVisit = false
+    @State private var showRolesDocumentation = false
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
@@ -46,8 +54,15 @@ struct POSSecuritySettingsView: View {
         .foregroundStyle(Color.posOnSurface)
         .disabled(controller.isSaving || presentation.isTransitioning)
         .onAppear {
+            if !didTrackVisit {
+                didTrackVisit = true
+                analytics.track(.pointOfSaleSecurityOpened, parameters: ["source": source.rawValue])
+            }
             controller.load()
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+            if controller.resumeGuidedAccessGuide() {
+                presentation.present(.guidedAccessGuide)
+            }
         }
         .onDisappear(perform: endEditing)
         .onChange(of: approval.request) { _, request in
@@ -84,7 +99,10 @@ struct POSSecuritySettingsView: View {
                 }
             case .guidedAccessGuide:
                 if let guide = controller.guidedAccessGuide {
-                    POSGuidedAccessGuideView(guide: guide, close: closeGuidedAccessGuide)
+                    POSGuidedAccessGuideView(guide: guide, close: {
+                        controller.cancelGuidedAccessSettingsVisit()
+                        closeGuidedAccessGuide()
+                    }, openSettings: openGuidedAccessSettings)
                 }
             }
         }
@@ -119,7 +137,7 @@ struct POSSecuritySettingsView: View {
     }
 
     private func startGuidedAccessGuide() {
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         if controller.guidedAccessGuide != nil {
             presentation.present(.guidedAccessGuide)
         }
@@ -131,12 +149,19 @@ struct POSSecuritySettingsView: View {
         }
         controller.endPINEditing()
         controller.load()
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .pinSetup)
     }
 
     private func closeGuidedAccessGuide() {
         controller.closeGuidedAccessGuide()
         presentation.cancel()
+    }
+
+    private func openGuidedAccessSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString), let visitID = controller.beginGuidedAccessSettingsVisit() else { return }
+        UIApplication.shared.open(url) { didOpen in
+            if !didOpen { controller.cancelGuidedAccessSettingsVisit(visitID) }
+        }
     }
 
     private func closeEditor() {
@@ -156,18 +181,23 @@ struct POSSecuritySettingsView: View {
                 Divider()
                 pinRow(.cashier)
             }
-            // WOOMOB-4591 links the roles documentation.
-            Button(Localization.learnMore) {}
+            if let url = Self.rolesDocumentationURL {
+                Button(Localization.learnMore) {
+                    analytics.track(.pointOfSaleRolesLearnMoreTapped)
+                    showRolesDocumentation = true
+                }
                 .buttonStyle(.plain)
                 .font(.posBodyMediumRegular(underline: true))
                 .foregroundStyle(Color.posPrimary)
+                .posFullScreenCover(isPresented: $showRolesDocumentation) {
+                    SafariView(url: url)
+                }
+            }
         }
     }
 
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
         securityCard(title: Localization.lockSettings) {
-            lockToggleRow(Localization.lockWhenPOSOpens, \.locksWhenPOSOpens, in: preferences)
-            Divider()
             lockToggleRow(Localization.lockInBackground, \.locksInBackground, in: preferences)
             Divider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
@@ -391,8 +421,6 @@ struct POSSecuritySettingsView: View {
                                                    comment: "Accessibility label of the menu with PIN actions. %1$@ is the Cashier role.")
         static let lockSettings = NSLocalizedString("pos.security.lockSettings", value: "Lock settings",
                                                     comment: "Title of the Security card with automatic lock settings.")
-        static let lockWhenPOSOpens = NSLocalizedString("pos.security.lockWhenPOSOpens", value: "Require PIN to launch POS",
-                                                        comment: "Switch that locks POS whenever it opens.")
         static let lockInBackground = NSLocalizedString("pos.security.lockInBackground", value: "Lock POS when app goes to background",
                                                         comment: "Switch that locks POS when the app goes to the background.")
         static let lockAfterSale = NSLocalizedString("pos.security.lockAfterSale", value: "Lock POS after each sale",
@@ -494,7 +522,8 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
 #Preview("Security on iPad") {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
-                                                                     lockSettings: POSLockSettings(siteID: 0)))
+                                                                     lockSettings: POSLockSettings(siteID: 0)),
+                            source: .settings)
         .disabled(true)
 }
 #endif

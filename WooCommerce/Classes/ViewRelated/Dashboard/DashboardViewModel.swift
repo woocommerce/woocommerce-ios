@@ -138,12 +138,11 @@ final class DashboardViewModel: ObservableObject {
     }()
 
     var siteURLToShare: URL? {
-        if let site = stores.sessionManager.defaultSite,
-           !site.isWordPressComStore || (site.visibility == .publicSite), // only show share button if it's a .org site or a public .com site
-           let url = URL(string: site.url) {
-            return url
-        }
-        return nil
+        stores.sessionManager.defaultSite?.urlToShare
+    }
+
+    func trackShareStoreButtonTapped() {
+        analytics.track(.dashboardShareStoreButtonTapped)
     }
 
     private lazy var ordersResultsController: ResultsController<StorageOrder> = {
@@ -877,12 +876,7 @@ private extension DashboardViewModel {
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
         do {
-            let mode: AnalyticsImportUpdateMode = try await withCheckedThrowingContinuation { continuation in
-                let action = SettingAction.retrieveAnalyticsImportUpdateMode(siteID: siteID) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            let mode = try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadUpdateMode()
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")

@@ -129,10 +129,14 @@ final class AppCoordinator {
                 case (true, true):
                     self.displayLoggedInStateWithoutDefaultStore()
                 case (true, false):
-                    self.validateRoleEligibility {
+                    self.validateRoleEligibility { [self] in
                         self.displayLoggedInUI()
-                        self.triggerAgeVerification(trigger: .sessionStart)
-                        self.synchronizeAndShowWhatsNew()
+                        let reopensPOS = self.tabBarController.posContainment.afterLaunchReopen { [weak self] in
+                            self?.triggerAgeVerification(trigger: .sessionStart)
+                        }
+                        if !reopensPOS {
+                            self.synchronizeAndShowWhatsNew()
+                        }
                     }
                 }
                 self.isLoggedIn = isLoggedIn
@@ -693,6 +697,7 @@ private extension AppCoordinator {
     }
 
     func cancelDeferredAgeVerification() {
+        tabBarController.posContainment.discardLaunchWork()
         if let observer = deferredAgeVerificationObserver {
             notificationCenter.removeObserver(observer)
             deferredAgeVerificationObserver = nil

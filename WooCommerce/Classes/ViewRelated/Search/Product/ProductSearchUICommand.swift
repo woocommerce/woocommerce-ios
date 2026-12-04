@@ -1,7 +1,10 @@
 import Combine
 import Foundation
+import StoreDesignSystem
+import SwiftUI
 import UIKit
 import Yosemite
+import protocol Experiments.FeatureFlagService
 import protocol WooFoundation.Analytics
 
 /// Implementation of `SearchUICommand` for Product search.
@@ -28,12 +31,15 @@ final class ProductSearchUICommand: SearchUICommand {
 
     var resynchronizeModels: (() -> Void) = {}
 
+    private static let filters: [ProductSearchFilter] = [.all, .sku]
+
     private var lastSearchQueryByFilter: [ProductSearchFilter: String] = [:]
     private var filter: ProductSearchFilter = .all
 
     private let siteID: Int64
     private let stores: StoresManager
     private let analytics: Analytics
+    private let usesStoreDesignSystem: Bool
     private let onProductSelection: (Product) -> Void
     private let onCancel: () -> Void
 
@@ -43,14 +49,19 @@ final class ProductSearchUICommand: SearchUICommand {
 
     private let reloadUINeeded = PassthroughSubject<Void, Never>()
 
+    // `createHeaderView()` hands out only the view, so the command keeps its hosting controller alive.
+    private var storeHeaderHostingController: UIHostingController<ProductSearchFilterHeader>?
+
     init(siteID: Int64,
          stores: StoresManager = ServiceLocator.stores,
          analytics: Analytics = ServiceLocator.analytics,
+         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          onProductSelection: @escaping (Product) -> Void,
          onCancel: @escaping () -> Void) {
         self.siteID = siteID
         self.stores = stores
         self.analytics = analytics
+        self.usesStoreDesignSystem = featureFlagService.usesStoreDesignSystem
         self.onProductSelection = onProductSelection
         self.onCancel = onCancel
 
@@ -70,10 +81,14 @@ final class ProductSearchUICommand: SearchUICommand {
     }
 
     func createHeaderView() -> UIView? {
+        if usesStoreDesignSystem {
+            return createStoreHeaderView()
+        }
+
         let segmentedControl: UISegmentedControl = {
             let segmentedControl = UISegmentedControl()
 
-            let filters: [ProductSearchFilter] = [.all, .sku]
+            let filters = Self.filters
             for (index, filter) in filters.enumerated() {
                 segmentedControl.insertSegment(withTitle: filter.title, at: index, animated: false)
                 if filter == self.filter {
@@ -187,12 +202,48 @@ private extension ProductSearchUICommand {
             }
     }
 
+    func createStoreHeaderView() -> UIView {
+        let header = ProductSearchFilterHeader(selection: filter, options: Self.filters) { [weak self] filter in
+            self?.showResults(filter: filter)
+        }
+        let hostingController = UIHostingController(rootView: header)
+        hostingController.sizingOptions = .intrinsicContentSize
+        hostingController.safeAreaRegions = []
+        hostingController.view.backgroundColor = .clear
+        storeHeaderHostingController = hostingController
+        return hostingController.view
+    }
+
     func showResults(filter: ProductSearchFilter) {
         guard filter != self.filter else {
             return
         }
         self.filter = filter
         resynchronizeModels()
+    }
+}
+
+struct ProductSearchFilterHeader: View {
+    @State private var selection: ProductSearchFilter
+    let options: [ProductSearchFilter]
+    let onSelect: (ProductSearchFilter) -> Void
+
+    init(selection: ProductSearchFilter, options: [ProductSearchFilter], onSelect: @escaping (ProductSearchFilter) -> Void) {
+        _selection = State(initialValue: selection)
+        self.options = options
+        self.onSelect = onSelect
+    }
+
+    var body: some View {
+        StoreSegmentedControl(selection: $selection, options: options, title: \.title)
+            .onChange(of: selection) { _, filter in
+                onSelect(filter)
+            }
+            .padding(.horizontal, StorePadding.p7)
+            .padding(.bottom, StorePadding.p4)
+            .background(Color.storeSurfaceBright)
+            // Stops growing with the search field above it, so the labels fit at the largest text sizes.
+            .dynamicTypeSize(...StoreDynamicTypeScaling.chromeMaximum)
     }
 }
 

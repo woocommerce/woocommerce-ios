@@ -7,6 +7,7 @@ import protocol WooFoundation.Analytics
 enum CardReaderPreflightResult {
     case completed(CardReader, PaymentGatewayAccount)
     case canceled(WooAnalyticsEvent.InPersonPayments.CancellationSource, PaymentGatewayAccount)
+    case failed(Error)
 }
 
 enum CardReaderConnectionResult {
@@ -231,12 +232,13 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
             guard self.isCurrentConnectionAttempt(connectionAttemptID) else { return }
             switch self.discoveryMethod {
             case .bluetoothScan:
-                Task { [weak self] in
+                Task { @MainActor [weak self] in
                     do {
                         try await self?.automaticallyDisconnectFromReader()
                     } catch {
                         DDLogError("⛔️ Failed to disconnect from card reader: \(error)")
-                        return
+                        guard let self, self.isCurrentConnectionAttempt(connectionAttemptID) else { return }
+                        return self.handlePreflightFailure(error: error)
                     }
                     await self?.startReaderConnection(using: paymentGatewayAccount, connectionAttemptID: connectionAttemptID)
                 }
@@ -307,6 +309,8 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
 
     private func handlePreflightFailure(error: Error) {
         alertsPresenter.dismiss()
+        // Async callers wait for a result, so a failure must end the attempt too.
+        readerConnectionSubject.send(.failed(error))
     }
 
     private func observeConnectedReaders() {

@@ -1,4 +1,5 @@
 import SwiftUI
+import class WooFoundation.WaitingTimeTracker
 import UIKit
 import protocol Storage.GRDBManagerProtocol
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
@@ -35,6 +36,7 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.posRequestExit) private var requestExit
     @State private var onboardingGuideModel: POSOnboardingGuideModel
+    @State private var posOpenedLoadTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -205,7 +207,9 @@ public struct PointOfSaleEntryPointView: View {
         Group {
             if let posModel, let lockSettings {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
-                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
+                                         // After the guide, time loading from Start selling rather than from POS open.
+                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     .posAutoLockActivityTracking(

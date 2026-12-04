@@ -35,7 +35,8 @@ public class WaitingTimeTracker {
     /// - Parameter additionalProperties: Optional additional properties to include in the analytics event.
     /// - Returns: The analytics event to be tracked.
     ///
-    public func end(using trackingUnit: TrackingUnit = .seconds, additionalProperties: [String: String] = [:]) -> WooAnalyticsEvent {
+    public func end(using trackingUnit: TrackingUnit = .seconds,
+                    additionalProperties: [String: WooAnalyticsEventPropertyType] = [:]) -> WooAnalyticsEvent {
         let elapsedTime = calculateElapsedTime(in: trackingUnit)
         return .WaitingTime.waitingFinished(scenario: trackScenario, elapsedTime: elapsedTime, additionalProperties: additionalProperties)
     }
@@ -69,11 +70,7 @@ public extension WooAnalyticsEvent {
 
         static func waitingFinished(scenario: Scenario,
                                      elapsedTime: TimeInterval,
-                                     additionalProperties: [String: String] = [:]) -> WooAnalyticsEvent {
-            // Convert additional properties to WooAnalyticsEventPropertyType
-            let typedAdditionalProperties: [String: WooAnalyticsEventPropertyType] =
-                additionalProperties.mapValues { $0 as WooAnalyticsEventPropertyType }
-
+                                     additionalProperties: [String: WooAnalyticsEventPropertyType] = [:]) -> WooAnalyticsEvent {
             let statName: WooAnalyticsStat
             var baseProperties: [String: WooAnalyticsEventPropertyType]
 
@@ -100,7 +97,7 @@ public extension WooAnalyticsEvent {
 
             return WooAnalyticsEvent(
                 statName: statName,
-                properties: baseProperties.merging(typedAdditionalProperties) { $1 })
+                properties: baseProperties.merging(additionalProperties) { $1 })
         }
     }
 }

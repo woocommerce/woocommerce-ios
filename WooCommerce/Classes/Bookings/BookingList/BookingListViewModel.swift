@@ -40,7 +40,7 @@ final class BookingListViewModel: ObservableObject {
     private let tabDateFilters: BookingFilters
     private var filters: BookingFilters
 
-    private static let refreshCacheReason = "refresh-cache"
+    nonisolated private static let refreshCacheReason = "refresh-cache"
     private static let reorderReason = "reorder"
     static let siblingRefreshReason = "sibling-refresh"
 

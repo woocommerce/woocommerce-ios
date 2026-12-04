@@ -27,35 +27,41 @@ struct POSDialog {
     let primaryAction: Action
     let secondaryAction: Action?
     let closeAction: CloseAction?
+    let maximumDynamicTypeSize: DynamicTypeSize
 
     init(icon: Icon? = nil,
          title: String,
          message: String,
          primaryAction: Action,
          secondaryAction: Action? = nil,
-         closeAction: CloseAction? = nil) {
+         closeAction: CloseAction? = nil,
+         maximumDynamicTypeSize: DynamicTypeSize = .accessibility5) {
         self.icon = icon
         self.title = title
         self.message = message
         self.primaryAction = primaryAction
         self.secondaryAction = secondaryAction
         self.closeAction = closeAction
+        self.maximumDynamicTypeSize = maximumDynamicTypeSize
     }
 }
 
 extension View {
     func posDialog(isPresented: Binding<Bool>,
                    onDismiss: (() -> Void)? = nil,
+                   onAppear: (() -> Void)? = nil,
                    dialog: @escaping () -> POSDialog) -> some View {
         posModal(isPresented: isPresented, compactStyle: .dialog, onDismiss: onDismiss) {
             POSDialogView(dialog: dialog())
+                .onAppear(perform: onAppear)
         }
     }
 
     func posDialog<Item: Identifiable & Equatable>(item: Binding<Item?>,
                                                    onDismiss: (() -> Void)? = nil,
+                                                   onDismissCompleted: ((Item) -> Void)? = nil,
                                                    dialog: @escaping (Item) -> POSDialog) -> some View {
-        posModal(item: item, compactStyle: .dialog, onDismiss: onDismiss) { item in
+        posModal(item: item, compactStyle: .dialog, onDismiss: onDismiss, onDismissCompleted: onDismissCompleted) { item in
             POSDialogView(dialog: dialog(item))
         }
     }
@@ -94,6 +100,7 @@ struct POSDialogView: View {
         }
         .padding(metrics.padding.medium)
         .frame(maxWidth: metrics.dialogMaxWidth)
+        .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
     }
 
     private var texts: some View {

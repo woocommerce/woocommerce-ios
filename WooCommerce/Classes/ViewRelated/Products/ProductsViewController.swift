@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import StoreDesignSystem
 import WordPressUI
 import Yosemite
 import Combine
@@ -37,11 +38,14 @@ final class ProductsViewController: UIViewController {
     private let refreshUpdates = ListRefreshUpdates()
     // Match UITableView's installed rows even while refresh updates change the backing store.
     private var presentedProducts: [ProductListItem] = []
-    // The store's name sort can differ from the local sort, so keep products from later pages below earlier pages.
-    private var productPageOrder = ProductListPageOrder()
-    private var syncingPageNumber: Int?
     private var isShowingLoadingRows = false
+    // UIKit also sets `tableView.isEditing` while a row is swiped open, so select mode is tracked separately.
+    private var isSelectingProducts = false
     private lazy var emptyStateView = ListEmptyView()
+    private lazy var storeEmptyStateView = StoreOrderListFooterView(fillsAvailableHeight: true)
+    private lazy var storeFooterSpinnerView = StoreOrderListFooterView()
+    private lazy var storeHeaderView = StoreProductListHeaderView(parent: self)
+    let usesStoreDesignSystem: Bool
 
     /// Pull To Refresh Support.
     ///
@@ -108,7 +112,7 @@ final class ProductsViewController: UIViewController {
     }
 
     private var headerBackgroundColor: UIColor {
-        .listBackground
+        usesStoreDesignSystem ? UIColor(Color.storeSurface) : .listBackground
     }
 
     private var toolbarBackgroundColor: UIColor {
@@ -129,24 +133,25 @@ final class ProductsViewController: UIViewController {
         return button
     }()
 
+    /// The navbar item that enters select mode.
+    private lazy var bulkSelectButton: UIBarButtonItem = {
+        let button = UIBarButtonItem(image: .multiSelectIcon,
+                                     style: .plain,
+                                     target: self,
+                                     action: #selector(startBulkEditing))
+        button.accessibilityTraits = .button
+        button.accessibilityLabel = Localization.bulkEditingNavBarButtonTitle
+        button.accessibilityHint = Localization.bulkEditingNavBarButtonHint
+        return button
+    }()
+
     /// Container of the top banner that shows that the Products feature is still work in progress.
     ///
     private lazy var topBannerContainerView = SwappableSubviewContainerView()
 
     /// Top banner that shows that the Products feature is still work in progress.
     ///
-    private var topBannerView: TopBannerView?
-
-    /// ResultsController: Surrounds us. Binds the galaxy together. And also, keeps the UITableView <> (Stored) Products in sync.
-    ///
-    private lazy var resultsController: ResultsController<StorageProduct> = {
-        let resultsController = providedResultsController ?? createResultsController(siteID: siteID)
-        configureResultsController(resultsController, onReload: { [weak self] in
-            guard let self else { return }
-            refreshUpdates.perform { self.reloadTableAndView() }
-        })
-        return resultsController
-    }()
+    private var topBannerView: UIView?
 
     private var selectedProductListener: EntityListener<Product>?
 
@@ -157,12 +162,11 @@ final class ProductsViewController: UIViewController {
     /// Indicates if there are no results onscreen.
     ///
     private var isEmpty: Bool {
-        resultsController.isEmpty
+        viewModel.isEmpty
     }
 
     /// Supports infinite scroll.
     private let scrollWatcher = ScrollWatcher()
-    private let paginationTracker: PaginationTracker
     private var scrollWatcherSubscription: AnyCancellable?
 
     private lazy var stateCoordinator: PaginatedListViewControllerStateCoordinator = {
@@ -179,12 +183,7 @@ final class ProductsViewController: UIViewController {
     private let pushNotesManager: PushNotesManager
     private var activeUploadIds: [Int64] = []
 
-    private let providedResultsController: ResultsController<StorageProduct>?
     private let siteID: Int64
-
-    /// Set when sync fails, and used to display an error loading data banner
-    ///
-    @Published private var dataLoadingError: Error?
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -208,15 +207,15 @@ final class ProductsViewController: UIViewController {
          selectedProduct: AnyPublisher<Product?, Never>,
          navigateToContent: @escaping (NavigationContentType) -> Void,
          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager,
-         hardwareBarcodeScanner: HardwareBarcodeScanner? = nil) {
+         hardwareBarcodeScanner: HardwareBarcodeScanner? = nil,
+         usesStoreDesignSystem: Bool = false) {
         self.siteID = siteID
+        self.usesStoreDesignSystem = usesStoreDesignSystem
         self.hardwareBarcodeScanner = hardwareBarcodeScanner ?? .shared
-        self.providedResultsController = resultsController
         self.pushNotesManager = pushNotesManager
-        self.viewModel = .init(siteID: siteID, stores: ServiceLocator.stores)
+        self.viewModel = .init(siteID: siteID, stores: ServiceLocator.stores, resultsController: resultsController)
         self.selectedProduct = selectedProduct
         self.navigateToContent = navigateToContent
-        self.paginationTracker = PaginationTracker()
         super.init(nibName: type(of: self).nibName, bundle: nil)
 
         configureTitle()
@@ -234,6 +233,7 @@ final class ProductsViewController: UIViewController {
 
         configureNavigationBar()
         configureMainView()
+        viewModel.loadProducts()
         configureTableView()
         configureHiddenScrollView()
         configureToolbar()
@@ -271,7 +271,9 @@ final class ProductsViewController: UIViewController {
             navigationController?.navigationBar.removeShadow()
         }
 
-        reloadFavoriteProductsIfNeeded()
+        Task { [weak self] in
+            await self?.viewModel.reloadFavoriteProductsIfNeeded()
+        }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
@@ -345,7 +347,7 @@ final class ProductsViewController: UIViewController {
     /// Keeps the page order until the first page succeeds, so a failed sync does not reorder the list.
     func resync() {
         reloadProducts()
-        paginationTracker.resync()
+        viewModel.resync()
     }
 }
 
@@ -477,7 +479,9 @@ private extension ProductsViewController {
 //
 private extension ProductsViewController {
     @objc func startBulkEditing() {
+        isSelectingProducts = true
         tableView.setEditing(true, animated: true)
+        reloadRowsForCheckboxesIfNeeded()
 
         // Disable pull-to-refresh while editing
         uninstallRefreshControl()
@@ -492,7 +496,9 @@ private extension ProductsViewController {
         }
 
         viewModel.deselectAll()
+        isSelectingProducts = false
         tableView.setEditing(false, animated: true)
+        reloadRowsForCheckboxesIfNeeded()
         onTableViewEditingEnd.send(())
 
         bulkEditButton.isEnabled = false
@@ -509,11 +515,17 @@ private extension ProductsViewController {
         bulkEditButton.isEnabled = viewModel.bulkEditActionIsEnabled
     }
 
+    /// Design-system cells draw their own checkbox; rows prepared off screen need the redraw too.
+    func reloadRowsForCheckboxesIfNeeded() {
+        guard usesStoreDesignSystem else { return }
+        tableView.reloadData()
+    }
+
     @objc func selectAllProducts() {
         ServiceLocator.analytics.track(event: .ProductsList.bulkUpdateSelectAllTapped())
 
         let displayedIDs = Set(presentedProducts.map(\.productID))
-        viewModel.selectProducts(resultsController.fetchedObjects.filter { displayedIDs.contains($0.productID) })
+        viewModel.selectProducts(viewModel.fetchedProducts.filter { displayedIDs.contains($0.productID) })
         updatedSelectedItems()
         tableView.reloadRows(at: tableView.indexPathsForVisibleRows ?? [], with: .none)
     }
@@ -703,18 +715,7 @@ private extension ProductsViewController {
         }()
         rightBarButtonItems.append(searchItem)
 
-        let bulkEditItem: UIBarButtonItem = {
-            let button = UIBarButtonItem(image: .multiSelectIcon,
-                                         style: .plain,
-                                         target: self,
-                                         action: #selector(startBulkEditing))
-            button.accessibilityTraits = .button
-            button.accessibilityLabel = Localization.bulkEditingNavBarButtonTitle
-            button.accessibilityHint = Localization.bulkEditingNavBarButtonHint
-
-            return button
-        }()
-        rightBarButtonItems.append(bulkEditItem)
+        rightBarButtonItems.append(bulkSelectButton)
 
 
         navigationItem.rightBarButtonItems = rightBarButtonItems
@@ -744,7 +745,7 @@ private extension ProductsViewController {
     /// Apply Woo styles.
     ///
     func configureMainView() {
-        view.backgroundColor = .listBackground
+        view.backgroundColor = usesStoreDesignSystem ? UIColor(Color.storeSurface) : .listBackground
     }
 
     func configureTabBarItem() {
@@ -762,11 +763,21 @@ private extension ProductsViewController {
         tableView.estimatedRowHeight = Constants.estimatedRowHeight
         tableView.rowHeight = UITableView.automaticDimension
 
-        tableView.backgroundColor = .listBackground
-        tableView.tableFooterView = footerSpinnerView
+        tableView.backgroundColor = usesStoreDesignSystem ? UIColor(Color.storeSurface) : .listBackground
+        if usesStoreDesignSystem {
+            storeFooterSpinnerView.setContent(StoreOrderListProgressView(isAnimating: false))
+            storeFooterSpinnerView.show(in: tableView)
+        } else {
+            tableView.tableFooterView = footerSpinnerView
+        }
         tableView.separatorStyle = .none
 
-        tableView.allowsMultipleSelectionDuringEditing = true
+        if usesStoreDesignSystem {
+            // The view model owns the checked products, so taps in select mode only toggle them.
+            tableView.allowsSelectionDuringEditing = true
+        } else {
+            tableView.allowsMultipleSelectionDuringEditing = true
+        }
         tableView.accessibilityIdentifier = "products-table-view"
 
         installRefreshControl()
@@ -854,9 +865,41 @@ private extension ProductsViewController {
     }
 
     private func setupToolbar() {
-        let sortTitle = NSLocalizedString("Sort by", comment: "Title of the toolbar button to sort products in different ways.")
+        toolbar.backgroundColor = toolbarBackgroundColor
+        if usesStoreDesignSystem {
+            storeHeaderView.translatesAutoresizingMaskIntoConstraints = false
+            toolbar.addSubview(storeHeaderView)
+            // The horizontal safe area keeps the chips in line with the rows in landscape, like the legacy buttons.
+            NSLayoutConstraint.activate([
+                storeHeaderView.leadingAnchor.constraint(equalTo: toolbar.safeAreaLayoutGuide.leadingAnchor),
+                storeHeaderView.trailingAnchor.constraint(equalTo: toolbar.safeAreaLayoutGuide.trailingAnchor),
+                storeHeaderView.topAnchor.constraint(equalTo: toolbar.topAnchor),
+                storeHeaderView.bottomAnchor.constraint(equalTo: toolbar.bottomAnchor)
+            ])
+            updateStoreHeader(filters: viewModel.filters)
+        } else {
+            setupLegacyToolbarButtons()
+        }
+
+        if #available(iOS 26.0, *) {
+            toolbarHeightConstraint.isActive = false
+            toolbar.setContentInsets(Constants.liquidGlassToolbarContentInsets, alignment: .center)
+            toolbarBottomSeparator.backgroundColor = .clear
+        } else {
+            if usesStoreDesignSystem {
+                // The header sizes itself, so the fixed toolbar height would clip it at large text sizes.
+                toolbarHeightConstraint.isActive = false
+            }
+            // The Orders design-system header has no line under it; rows meet the header directly.
+            toolbarBottomSeparator.isHidden = usesStoreDesignSystem
+            toolbarBottomSeparator.backgroundColor = .systemColor(.separator)
+        }
+        toolbarBottomSeparatorHeightConstraint.constant = 1.0 / UIScreen.main.scale
+    }
+
+    private func setupLegacyToolbarButtons() {
         let sortButton = UIButton(frame: .zero)
-        sortButton.setTitle(sortTitle, for: .normal)
+        sortButton.setTitle(Localization.sortButtonTitle, for: .normal)
         sortButton.addTarget(self, action: #selector(sortButtonTapped(sender:)), for: .touchUpInside)
 
         let filterTitle = NSLocalizedString("Filter", comment: "Title of the toolbar button to filter products by different attributes.")
@@ -880,17 +923,7 @@ private extension ProductsViewController {
             }
         }
 
-        toolbar.backgroundColor = toolbarBackgroundColor
         toolbar.setSubviews(leftViews: [sortButton], rightViews: [filterButton])
-
-        if #available(iOS 26.0, *) {
-            toolbarHeightConstraint.isActive = false
-            toolbar.setContentInsets(Constants.liquidGlassToolbarContentInsets, alignment: .center)
-            toolbarBottomSeparator.backgroundColor = .clear
-        } else {
-            toolbarBottomSeparator.backgroundColor = .systemColor(.separator)
-        }
-        toolbarBottomSeparatorHeightConstraint.constant = 1.0 / UIScreen.main.scale
     }
 
     private func configureLiquidGlassHeaderOverlay() {
@@ -984,35 +1017,59 @@ private extension ProductsViewController {
     }
 
     func configurePaginationTracker() {
-        paginationTracker.delegate = self
         scrollWatcherSubscription = scrollWatcher.trigger.sink { [weak self] _ in
             guard let self, !isShowingLoadingRows else { return }
-            paginationTracker.ensureNextPageIsSynced()
+            viewModel.ensureNextPageIsSynced()
         }
     }
 
     func configureViewModel() {
-        viewModel.onSortOrderChanged = { [weak self] sortOrder in
-            guard let self else { return }
-            resultsController.updateSortOrder(sortOrder)
-
-            /// Reload data because `updateSortOrder` generates a new `predicate` which calls `performFetch`
-            resyncWithNewSortOrFilters()
-        }
-        viewModel.onFiltersChanged = { [weak self] filters in
-            guard let self else { return }
-            updateFilterButtonTitle(filters: filters)
-
-            await updatePredicate(filters: filters)
-
-            /// Reload because `updatePredicate` calls `performFetch` when creating a new predicate
-            resyncWithNewSortOrFilters()
-        }
+        // `@Published` emits before the new value is stored, so use the emitted products.
+        viewModel.$products
+            .sink { [weak self] products in
+                guard let self else { return }
+                refreshUpdates.perform {
+                    self.presentedProducts = products
+                    self.tableView?.reloadData()
+                }
+            }
+            .store(in: &subscriptions)
+        viewModel.storageDidChange
+            .sink { [weak self] in
+                guard let self else { return }
+                // `$products` already reloaded the rows, unless loading placeholders still cover them.
+                refreshUpdates.perform { self.reloadTableAndView(reloadsRows: self.isShowingLoadingRows) }
+            }
+            .store(in: &subscriptions)
+        viewModel.$filters
+            .sink { [weak self] filters in
+                self?.updateFilterButtonTitle(filters: filters)
+            }
+            .store(in: &subscriptions)
+        viewModel.$syncState
+            .dropFirst()
+            .sink { [weak self] syncState in
+                guard let self else { return }
+                refreshUpdates.perform {
+                    switch syncState {
+                    case .syncing(let pageNumber):
+                        self.transitionToSyncingState(pageNumber: pageNumber)
+                    case .idle:
+                        self.transitionToResultsUpdatedState()
+                    }
+                }
+            }
+            .store(in: &subscriptions)
     }
 
     /// Register table cells.
     ///
     func registerTableViewCells() {
+        if usesStoreDesignSystem {
+            tableView.register(StoreProductListTableViewCell.self)
+            tableView.register(StoreProductListTableViewCell.self, forCellReuseIdentifier: Constants.loadingCellIdentifier)
+            return
+        }
         tableView.register(ProductsTabProductTableViewCell.self)
         // Loading cells never receive product content or accessibility identifiers.
         tableView.register(ProductsTabProductTableViewCell.self, forCellReuseIdentifier: Constants.loadingCellIdentifier)
@@ -1024,6 +1081,9 @@ private extension ProductsViewController {
     /// if there is 1 or more products, toolbar will be visible
     ///
     func showOrHideToolbar() {
+        // Nothing to select, and select mode drops the add button the empty state's iPad popover anchors to.
+        bulkSelectButton.isHidden = isEmpty
+
         guard !tableView.isEditing else {
             toolbar.isHidden = true
             updateLiquidGlassHeaderVisibility()
@@ -1054,7 +1114,7 @@ private extension ProductsViewController {
     /// Displays an error banner if there is an error loading products data.
     ///
     func showTopBannerViewIfNeeded() {
-        if let error = dataLoadingError {
+        if let error = viewModel.dataLoadingError {
             requestAndShowErrorTopBannerView(for: error)
         }
     }
@@ -1062,22 +1122,27 @@ private extension ProductsViewController {
     /// Request a new error loading data banner from `ErrorTopBannerFactory` and display it in the table header
     ///
     func requestAndShowErrorTopBannerView(for error: Error) {
-        let errorBanner = ErrorTopBannerFactory.createTopBanner(for: error,
-            expandedStateChangeHandler: { [weak self] in
-                self?.view.setNeedsLayout()
-            },
-            onTroubleshootButtonPressed: { [weak self] in
-                guard let self else { return }
-
-                WebviewHelper.launch(ErrorTopBannerFactory.troubleshootUrl(for: error), with: self)
-            },
-            onContactSupportButtonPressed: { [weak self] in
-                guard let self else { return }
-                let supportForm = SupportFormHostingController(
-                    viewModel: .init(mobileStatusReportProvider: MobileStatusReportProvider())
-                )
-                supportForm.show(from: self)
+        let errorBanner: UIView
+        if usesStoreDesignSystem {
+            errorBanner = StoreProductListErrorBannerView(error: error, onExpandedStateChange: { [weak self] in
+                self?.updateTableHeaderViewHeight()
+            }, onTroubleshoot: { [weak self] in
+                self?.showTroubleshooting(for: error)
+            }, onContactSupport: { [weak self] in
+                self?.showSupportForm()
             })
+        } else {
+            errorBanner = ErrorTopBannerFactory.createTopBanner(for: error,
+                expandedStateChangeHandler: { [weak self] in
+                    self?.view.setNeedsLayout()
+                },
+                onTroubleshootButtonPressed: { [weak self] in
+                    self?.showTroubleshooting(for: error)
+                },
+                onContactSupportButtonPressed: { [weak self] in
+                    self?.showSupportForm()
+                })
+        }
         // Resolve the new banner's initial layout without animating its content from zero-sized frames.
         UIView.performWithoutAnimation {
             topBannerContainerView.updateSubview(errorBanner)
@@ -1085,6 +1150,17 @@ private extension ProductsViewController {
             updateTableHeaderViewHeight()
             tableView.tableHeaderView?.layoutIfNeeded()
         }
+    }
+
+    func showTroubleshooting(for error: Error) {
+        WebviewHelper.launch(ErrorTopBannerFactory.troubleshootUrl(for: error), with: self)
+    }
+
+    func showSupportForm() {
+        let supportForm = SupportFormHostingController(
+            viewModel: .init(mobileStatusReportProvider: MobileStatusReportProvider())
+        )
+        supportForm.show(from: self)
     }
 
     func hideTopBannerView() {
@@ -1101,74 +1177,10 @@ private extension ProductsViewController {
         updateEmptyStateHeight()
     }
 
-    func createResultsController(siteID: Int64) -> ResultsController<StorageProduct> {
-        let predicate = NSPredicate.createProductPredicate(siteID: siteID,
-                                                           stockStatus: viewModel.filters.stockStatus,
-                                                           productStatus: viewModel.filters.productStatus,
-                                                           productType: viewModel.filters.promotableProductType?.productType)
-
-        return ResultsController<StorageProduct>(storageManager: ServiceLocator.storageManager,
-                                                 matching: predicate,
-                                                 sortOrder: viewModel.sortOrder)
-    }
-
-    /// Configure resultController.
-    /// Assign closures and start performBatch
-    ///
-    func configureResultsController(_ resultsController: ResultsController<StorageProduct>, onReload: @escaping () -> Void) {
-        setClosuresToResultController(resultsController, onReload: onReload)
-
-        do {
-            try resultsController.performFetch()
-        } catch {
-            ServiceLocator.crashLogging.logError(error)
-        }
-
-        refreshUpdates.perform {
-            presentedProducts = presentableProducts(resultsController.listItems)
-            tableView?.reloadData()
-        }
-    }
-
-    /// Set closure  to methods `onDidChangeContent` and `onDidResetContent
-    ///
-    func setClosuresToResultController(_ resultsController: ResultsController<StorageProduct>, onReload: @escaping () -> Void) {
-        resultsController.onDidChangeContent = { [weak self] in
-            self?.recordProductPages()
-            onReload()
-        }
-
-        resultsController.onDidResetContent = { [weak self] in
-            self?.recordProductPages()
-            onReload()
-        }
-    }
-
     func reloadProducts() {
         refreshUpdates.perform {
-            presentedProducts = presentableProducts(resultsController.listItems)
+            presentedProducts = viewModel.products
             tableView.reloadData()
-        }
-    }
-
-    /// Recorded pages belong to the previous sort or filters.
-    func resyncWithNewSortOrFilters() {
-        productPageOrder.reset()
-        resync()
-    }
-
-    /// Records pages on every storage change, even while a refresh defers presentation.
-    func recordProductPages() {
-        productPageOrder.record(resultsController.productNames, syncingPageNumber: syncingPageNumber)
-    }
-
-    /// Only the name sort can differ between the store and the device.
-    func presentableProducts(_ products: [ProductListItem]) -> [ProductListItem] {
-        switch viewModel.sortOrder {
-        case .nameAscending, .nameDescending:
-            return productPageOrder.ordered(products)
-        case .dateAscending, .dateDescending:
-            return products
         }
     }
 
@@ -1177,31 +1189,29 @@ private extension ProductsViewController {
         guard presentedProducts.indices.contains(indexPath.row) else {
             return nil
         }
-        let productID = presentedProducts[indexPath.row].productID
-        if indexPath.row < resultsController.numberOfObjects,
-           resultsController.listItem(at: indexPath).productID == productID {
-            return resultsController.safeObject(at: indexPath)
-        }
-        guard let currentIndex = resultsController.indexPath(forObjectMatching: { $0.productID == productID }) else {
-            return nil
-        }
-        return resultsController.safeObject(at: currentIndex)
+        return viewModel.product(withID: presentedProducts[indexPath.row].productID, at: indexPath.row)
     }
 
     /// Manages view components and reload tableview
     ///
-    func reloadTableAndView() {
+    func reloadTableAndView(reloadsRows: Bool = true) {
         guard tableView != nil else {
             return
         }
         // Search can populate the shared cache while the initial sync is still running.
         // Install real rows before publishing updates that select or reload product indexes.
-        if !resultsController.isEmpty {
+        if !isEmpty {
             isShowingLoadingRows = false
+        }
+        // The empty state's Add product popover anchors to the add button, which select mode removes.
+        if isEmpty, isSelectingProducts {
+            finishBulkEditing()
         }
         showOrHideToolbar()
         updateEmptyState()
-        reloadProducts()
+        if reloadsRows {
+            reloadProducts()
+        }
         onDataReloaded.send(())
     }
 
@@ -1225,7 +1235,7 @@ private extension ProductsViewController {
             guard let self else { return }
 
             if result.isFailure {
-                paginationTracker.resync()
+                viewModel.resync()
             } else {
                 // Emits `onDataReloaded` when local product settings (filters & sort order) are loaded and synced, so that
                 // the first product selected in `selectFirstProductIfAvailable` is only triggered when the results match
@@ -1245,6 +1255,8 @@ private extension ProductsViewController {
             .map { $0.0 }
             .sink { [weak self] selectedProduct in
                 guard let self, !isShowingLoadingRows else { return }
+                // A table selection would tint the open product's row as if checked; leaving select mode restores it.
+                guard !(usesStoreDesignSystem && isSelectingProducts) else { return }
 
                 refreshUpdates.perform {
                     defer {
@@ -1327,47 +1339,6 @@ private extension ProductsViewController {
         }
         return indexPathsForVisibleRows.contains(indexPath)
     }
-
-    func reloadFavoriteProductsIfNeeded() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-
-            // Reload only if favorite products filter is turned on
-            guard viewModel.filters.favoriteProduct != nil else {
-                return
-            }
-
-            let previousFavoriteProductIDs = viewModel.favoriteProductIDs
-            await viewModel.loadFavoriteProductIDs()
-
-            // Reload only if favorite product IDs changed
-            guard viewModel.favoriteProductIDs != previousFavoriteProductIDs else {
-                return
-            }
-
-            await updatePredicate(filters: viewModel.filters)
-
-            /// Reload because `updatePredicate` calls `performFetch` when creating a new predicate
-            resyncWithNewSortOrFilters()
-        }
-    }
-
-    func updatePredicate(filters: FilterProductListViewModel.Filters) async {
-        let productIDs: [Int64]? = await {
-            guard filters.favoriteProduct != nil else {
-                return nil
-            }
-
-            await viewModel.loadFavoriteProductIDs()
-            return viewModel.favoriteProductIDs
-        }()
-
-        resultsController.updatePredicate(siteID: siteID,
-                                          stockStatus: filters.stockStatus,
-                                          productStatus: filters.productStatus,
-                                          productType: filters.promotableProductType?.productType,
-                                          productIDs: productIDs)
-    }
 }
 
 extension ProductsViewController: ScrollToTopProviding {
@@ -1391,19 +1362,33 @@ extension ProductsViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if isShowingLoadingRows {
             let cell = tableView.dequeueReusableCell(withIdentifier: Constants.loadingCellIdentifier, for: indexPath)
-            cell.stopGhostAnimation()
+            if let storeCell = cell as? StoreProductListTableViewCell {
+                storeCell.configurePlaceholder()
+            } else {
+                cell.stopGhostAnimation()
+            }
             cell.isUserInteractionEnabled = false
             cell.accessibilityElementsHidden = true
             return cell
         }
 
-        let cell = tableView.dequeueReusableCell(ProductsTabProductTableViewCell.self, for: indexPath)
         let product = presentedProducts[indexPath.row]
         let hasPendingUploads = activeUploadIds.contains(where: { $0 == product.productID })
         let viewModel = ProductsTabProductViewModel(product: product,
                                                     hasPendingUploads: hasPendingUploads,
                                                     isSKUShown: true,
                                                     isPriceShown: true)
+        if usesStoreDesignSystem {
+            let cell = tableView.dequeueReusableCell(StoreProductListTableViewCell.self, for: indexPath)
+            let isChecked: Bool? = isSelectingProducts
+                ? presentedProduct(at: indexPath).map { self.viewModel.productIsSelected($0) } ?? false
+                : nil
+            // Every page change reloads all rows, so the previous last row regains its divider.
+            cell.configure(viewModel: viewModel, showsDivider: indexPath.row < presentedProducts.count - 1, isChecked: isChecked)
+            return cell
+        }
+
+        let cell = tableView.dequeueReusableCell(ProductsTabProductTableViewCell.self, for: indexPath)
         cell.update(viewModel: viewModel, imageService: imageService)
 
         return cell
@@ -1422,7 +1407,18 @@ extension ProductsViewController: UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, didEndDisplaying cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        cell.stopGhostAnimation()
+        if !usesStoreDesignSystem {
+            cell.stopGhostAnimation()
+        }
+    }
+
+    func tableView(_ tableView: UITableView, editingStyleForRowAt indexPath: IndexPath) -> UITableViewCell.EditingStyle {
+        // Design-system cells draw their own checkbox instead of the system selection circle.
+        usesStoreDesignSystem ? .none : .delete
+    }
+
+    func tableView(_ tableView: UITableView, shouldIndentWhileEditingRowAt indexPath: IndexPath) -> Bool {
+        !usesStoreDesignSystem
     }
 
     func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -1444,7 +1440,15 @@ extension ProductsViewController: UITableViewDelegate {
             return
         }
 
-        if tableView.isEditing {
+        if isSelectingProducts, usesStoreDesignSystem {
+            if viewModel.productIsSelected(product) {
+                viewModel.deselectProduct(product)
+            } else {
+                viewModel.selectProduct(product)
+            }
+            updatedSelectedItems()
+            tableView.reloadRows(at: [indexPath], with: .none)
+        } else if tableView.isEditing, !usesStoreDesignSystem {
             viewModel.selectProduct(product)
             updatedSelectedItems()
         } else {
@@ -1457,7 +1461,8 @@ extension ProductsViewController: UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
         guard !isShowingLoadingRows else { return }
-        guard tableView.isEditing else {
+        // Design-system select mode toggles on tap, so implicit single-selection deselects must not uncheck.
+        guard tableView.isEditing, !usesStoreDesignSystem else {
             return
         }
 
@@ -1470,8 +1475,10 @@ extension ProductsViewController: UITableViewDelegate {
 
     func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
         if isShowingLoadingRows {
-            cell.layoutIfNeeded()
-            cell.startGhostAnimation(style: .wooDefaultGhostStyle)
+            if !usesStoreDesignSystem {
+                cell.layoutIfNeeded()
+                cell.startGhostAnimation(style: .wooDefaultGhostStyle)
+            }
             return
         }
         // Preserve the Cell Height
@@ -1482,7 +1489,7 @@ extension ProductsViewController: UITableViewDelegate {
         estimatedRowHeights[indexPath] = cell.frame.height
 
         // Restore cell selection state
-        if tableView.isEditing {
+        if tableView.isEditing, !usesStoreDesignSystem {
             guard let product = presentedProduct(at: indexPath) else {
                 return
             }
@@ -1537,7 +1544,7 @@ extension ProductsViewController: UITableViewDelegate {
             ServiceLocator.analytics.track(.productListShareButtonTapped)
             completionHandler(true) // Tells the table that the action was performed and forces it to go back to its original state (un-swiped)
         })
-        shareAction.backgroundColor = .brand
+        shareAction.backgroundColor = usesStoreDesignSystem ? UIColor(Color.storePrimary) : .brand
         shareAction.image = .init(systemName: "square.and.arrow.up")
 
         return UISwipeActionsConfiguration(actions: [shareAction])
@@ -1566,9 +1573,7 @@ private extension ProductsViewController {
 
             ServiceLocator.analytics.track(.productListPulledToRefresh)
 
-            await self.updatePredicate(filters: self.viewModel.filters)
-
-            self.paginationTracker.resync { [weak self] in
+            await self.viewModel.refresh { [weak self] in
                 self?.refreshUpdates.endRefreshing(sender)
             }
         }
@@ -1576,9 +1581,7 @@ private extension ProductsViewController {
 
     @objc func sortButtonTapped(sender: UIButton) {
         ServiceLocator.analytics.track(.productListViewSortingOptionsTapped)
-        let title = NSLocalizedString("Sort by",
-                                      comment: "Message title for sort products action bottom sheet")
-        let viewProperties = BottomSheetListSelectorViewProperties(subtitle: title)
+        let viewProperties = BottomSheetListSelectorViewProperties(subtitle: Localization.sortSheetTitle)
         let command = ProductsSortOrderBottomSheetListSelectorCommand(selected: viewModel.sortOrder) { [weak self] selectedSortOrder in
             self?.dismiss(animated: true, completion: nil)
             guard let selectedSortOrder = selectedSortOrder as ProductsSortOrder? else {
@@ -1624,7 +1627,11 @@ private extension ProductsViewController {
     func displayEmptyState() {
         guard !isShowingLoadingRows else { return }
         configureEmptyStateView()
-        emptyStateView.show(in: tableView)
+        if usesStoreDesignSystem {
+            storeEmptyStateView.show(in: tableView)
+        } else {
+            emptyStateView.show(in: tableView)
+        }
     }
 
     func configureEmptyStateView() {
@@ -1644,6 +1651,20 @@ private extension ProductsViewController {
                                         comment: "The details on the placeholder overlay when there are no products on the Products tab")
         let buttonTitle = NSLocalizedString("Add Product",
                                             comment: "Action to add product on the placeholder overlay when there are no products on the Products tab")
+        if usesStoreDesignSystem {
+            storeEmptyStateView.setContent(StoreOrderListEmptyView(title: message,
+                                                                   titleIsStrong: true,
+                                                                   emphasizedTitle: nil,
+                                                                   details: details,
+                                                                   image: .productBlouseImage,
+                                                                   actionTitle: buttonTitle,
+                                                                   action: { [weak self] in
+                guard let self else { return }
+                // The SwiftUI button has no UIView, so the iPad popover anchors to the navigation bar's add button.
+                addProduct(sourceBarButtonItem: addProductButton, isFirstProduct: true)
+            }))
+            return
+        }
         emptyStateView.configure(
             message: .init(string: message),
             image: .productBlouseImage,
@@ -1661,6 +1682,18 @@ private extension ProductsViewController {
                                         comment: "The text on the placeholder overlay when no products match the filter on the Products tab")
         let buttonTitle = NSLocalizedString("Clear Filters",
                                             comment: "Action to add product on the placeholder overlay when no products match the filter on the Products tab")
+        if usesStoreDesignSystem {
+            storeEmptyStateView.setContent(StoreOrderListEmptyView(title: message,
+                                                                   titleIsStrong: false,
+                                                                   emphasizedTitle: nil,
+                                                                   details: nil,
+                                                                   image: .productBlouseImage,
+                                                                   actionTitle: buttonTitle,
+                                                                   action: { [weak self] in
+                self?.clearFilter()
+            }))
+            return
+        }
         emptyStateView.configure(
             message: .init(string: message),
             image: .productBlouseImage,
@@ -1672,11 +1705,16 @@ private extension ProductsViewController {
     }
 
     func updateEmptyStateHeight() {
-        emptyStateView.updateHeight(in: tableView)
+        if usesStoreDesignSystem {
+            storeEmptyStateView.updateHeight(in: tableView)
+        } else {
+            emptyStateView.updateHeight(in: tableView)
+        }
     }
 
     func removeEmptyState() {
-        if tableView.tableFooterView === emptyStateView {
+        let shownEmptyStateView: UIView = usesStoreDesignSystem ? storeEmptyStateView : emptyStateView
+        if tableView.tableFooterView === shownEmptyStateView {
             tableView.tableFooterView = footerEmptyView
         }
     }
@@ -1709,66 +1747,6 @@ private extension ProductsViewController {
     }
 }
 
-// MARK: - Sync'ing Helpers
-//
-extension ProductsViewController: PaginationTrackerDelegate {
-
-    /// Synchronizes the Products for the Default Store (if any).
-    ///
-    func sync(pageNumber: Int, pageSize: Int, reason: String?, onCompletion: SyncCompletion?) {
-        syncingPageNumber = pageNumber
-        refreshUpdates.perform { transitionToSyncingState(pageNumber: pageNumber) }
-        dataLoadingError = nil
-
-        let action = ProductAction
-            .synchronizeProducts(siteID: siteID,
-                                 pageNumber: pageNumber,
-                                 pageSize: pageSize,
-                                 stockStatus: viewModel.filters.stockStatus,
-                                 productStatus: viewModel.filters.productStatus,
-                                 productType: viewModel.filters.promotableProductType?.productType,
-                                 productCategory: viewModel.filters.productCategory,
-                                 sortOrder: viewModel.sortOrder,
-                                 productIDs: (viewModel.filters.favoriteProduct != nil) ? viewModel.favoriteProductIDs : []) { [weak self] result in
-                                    guard let self else {
-                                        return
-                                    }
-
-                                    switch result {
-                                    case .failure(let error):
-                                        ServiceLocator.analytics.track(.productListLoadError, withError: error)
-                                        DDLogError("⛔️ Error synchronizing products: \(error)")
-                                        self.dataLoadingError = error
-                                    case .success:
-                                        ServiceLocator.analytics.track(
-                                            event: .ProductsList.productListLoaded(
-                                                isEligibleForSubscriptions:
-                                                    viewModel.isEligibleForSubscriptions
-                                            )
-                                        )
-                                    }
-
-                                    // Storage changes from this page are recorded before the completion runs.
-                                    if self.syncingPageNumber == pageNumber {
-                                        self.syncingPageNumber = nil
-                                    }
-                                    // A successful first page replaces the stored products (`shouldDeleteStoredProductsOnFirstPage`).
-                                    if pageNumber == SyncingCoordinator.Defaults.pageFirstIndex, case .success = result {
-                                        let presentedProductIDs = self.presentedProducts.map(\.productID)
-                                        self.productPageOrder.reset()
-                                        self.recordProductPages()
-                                        if self.presentableProducts(self.resultsController.listItems).map(\.productID) != presentedProductIDs {
-                                            self.reloadProducts()
-                                        }
-                                    }
-                                    self.refreshUpdates.perform { self.transitionToResultsUpdatedState() }
-                                    onCompletion?(result)
-        }
-
-        ServiceLocator.stores.dispatch(action)
-    }
-}
-
 // MARK: - Finite State Machine Management
 //
 private extension ProductsViewController {
@@ -1779,7 +1757,7 @@ private extension ProductsViewController {
             displayEmptyState()
         case .syncing(let pageNumber):
             let isFirstPage = pageNumber == SyncingCoordinator.Defaults.pageFirstIndex
-            if isFirstPage && resultsController.isEmpty {
+            if isFirstPage && isEmpty {
                 removeEmptyState()
                 isShowingLoadingRows = true
                 reloadProducts()
@@ -1787,7 +1765,7 @@ private extension ProductsViewController {
                 ensureFooterSpinnerIsStarted()
             }
             // Remove error banner when sync starts
-            if dataLoadingError != nil {
+            if viewModel.dataLoadingError != nil {
                 hideTopBannerView()
             }
         case .results:
@@ -1826,6 +1804,13 @@ private extension ProductsViewController {
 //
 private extension ProductsViewController {
     func updateFilterButtonTitle(filters: FilterProductListViewModel.Filters) {
+        guard !usesStoreDesignSystem else {
+            return updateStoreHeader(filters: filters)
+        }
+        filterButton.setTitle(filterTitle(filters: filters), for: .normal)
+    }
+
+    func filterTitle(filters: FilterProductListViewModel.Filters) -> String {
         let activeFilterCount = filters.numberOfActiveFilters
 
         let titleWithoutActiveFilters =
@@ -1833,10 +1818,25 @@ private extension ProductsViewController {
         let titleFormatWithActiveFilters =
             NSLocalizedString("Filter (%ld)", comment: "Title of the toolbar button to filter products with filters applied.")
 
-        let title = activeFilterCount > 0 ?
+        return activeFilterCount > 0 ?
             String.localizedStringWithFormat(titleFormatWithActiveFilters, activeFilterCount): titleWithoutActiveFilters
+    }
 
-        filterButton.setTitle(title, for: .normal)
+    /// `$filters` emits before the new value is stored, so callers pass the filters to show.
+    func updateStoreHeader(filters: FilterProductListViewModel.Filters) {
+        storeHeaderView.configure(sortTitle: Localization.sortButtonTitle,
+                                  sortOrder: viewModel.sortOrder,
+                                  filterTitle: filterTitle(filters: filters),
+                                  hasActiveFilters: filters.numberOfActiveFilters > 0,
+                                  onSortTapped: {
+            ServiceLocator.analytics.track(.productListViewSortingOptionsTapped)
+        }, onSortOrderSelected: { [weak self] sortOrder in
+            guard let self else { return }
+            viewModel.sortOrder = sortOrder
+            updateStoreHeader(filters: viewModel.filters)
+        }, onFilter: { [weak self] in
+            self?.filterButtonTapped()
+        })
     }
 }
 
@@ -1847,6 +1847,11 @@ private extension ProductsViewController {
     /// Starts the Footer Spinner animation, whenever `mustStartFooterSpinner` returns *true*.
     ///
     func ensureFooterSpinnerIsStarted() {
+        if usesStoreDesignSystem {
+            storeFooterSpinnerView.setContent(StoreOrderListProgressView(isAnimating: true))
+            storeFooterSpinnerView.show(in: tableView)
+            return
+        }
         tableView.tableFooterView = footerSpinnerView
         footerSpinnerView.startAnimating()
     }
@@ -1854,7 +1859,11 @@ private extension ProductsViewController {
     /// Stops animating the Footer Spinner.
     ///
     private func ensureFooterSpinnerIsStopped() {
-        footerSpinnerView.stopAnimating()
+        if usesStoreDesignSystem {
+            storeFooterSpinnerView.setContent(StoreOrderListProgressView(isAnimating: false))
+        } else {
+            footerSpinnerView.stopAnimating()
+        }
         tableView.tableFooterView = footerEmptyView
     }
 }
@@ -1875,6 +1884,8 @@ private extension ProductsViewController {
     }
 
     enum Localization {
+        static let sortButtonTitle = NSLocalizedString("Sort by", comment: "Title of the toolbar button to sort products in different ways.")
+        static let sortSheetTitle = NSLocalizedString("Sort by", comment: "Message title for sort products action bottom sheet")
         static let bulkEditingNavBarButtonTitle = NSLocalizedString("Edit products", comment: "Action to start bulk editing of products")
         static let bulkEditingNavBarButtonHint = NSLocalizedString(
             "Edit status or price for multiple products at once",
@@ -1943,10 +1954,5 @@ extension ResultsController<StorageProduct> {
     /// Product IDs and names, without building full list items.
     var productNames: [(productID: Int64, name: String)] {
         controller.fetchedObjects?.map { ($0.productID, $0.name) } ?? []
-    }
-
-    func listItem(at indexPath: IndexPath) -> ProductListItem {
-        let mutableObject = controller.object(at: indexPath)
-        return ProductListItem(storageProduct: mutableObject)
     }
 }

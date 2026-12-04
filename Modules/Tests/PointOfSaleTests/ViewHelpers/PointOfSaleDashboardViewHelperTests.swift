@@ -5,6 +5,39 @@ import Yosemite
 @testable import PointOfSale
 
 struct PointOfSaleDashboardViewHelperTests {
+    @Test(arguments: [PointOfSaleDashboardView.ViewState.loading(), .ineligible(reason: .siteSettingsNotAvailable)], [false, true])
+    func test_pin_reminder_when_pos_not_ready_then_defers_without_consuming(viewState: PointOfSaleDashboardView.ViewState, hasAdminPIN: Bool) {
+        // Given / When
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: viewState, isLocked: false, isPending: true, hasAdminPIN: hasAdminPIN,
+            isSecurityVisible: true, isPresentationBlocked: false)
+
+        // Then
+        #expect(action == .none)
+    }
+
+    @Test(arguments: [
+        (false, true, false, true, false, PointOfSaleDashboardViewHelper.PINSetupReminderAction.show),
+        (true, true, false, true, false, .none),
+        (false, false, false, true, false, .none),
+        (false, true, true, true, false, .acknowledge),
+        (false, true, false, false, false, .none),
+        (false, true, false, true, true, .none),
+        (false, true, true, true, true, .acknowledge)
+    ])
+    func test_pin_reminder_when_ready_then_applies_access_and_presentation_policy(
+        isLocked: Bool, isPending: Bool, hasAdminPIN: Bool, isSecurityVisible: Bool, isPresentationBlocked: Bool,
+        expectedAction: PointOfSaleDashboardViewHelper.PINSetupReminderAction
+    ) {
+        // Given / When
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: .content, isLocked: isLocked, isPending: isPending, hasAdminPIN: hasAdminPIN,
+            isSecurityVisible: isSecurityVisible, isPresentationBlocked: isPresentationBlocked)
+
+        // Then
+        #expect(action == expectedAction)
+    }
+
     // MARK: - Eligibility State Tests
 
     @Test func determineViewState_when_eligibilityState_is_nil_returns_loading() async throws {
@@ -163,7 +196,8 @@ struct PointOfSaleDashboardViewHelperTests {
         let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
             cartIsEmpty: true,
             floatingControlSuppressed: false,
-            isFullSizeKeyboardVisible: false
+            isFullSizeKeyboardVisible: false,
+            itemListHidesCartButton: false
         )
 
         // Then
@@ -175,7 +209,8 @@ struct PointOfSaleDashboardViewHelperTests {
         let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
             cartIsEmpty: false,
             floatingControlSuppressed: false,
-            isFullSizeKeyboardVisible: false
+            isFullSizeKeyboardVisible: false,
+            itemListHidesCartButton: false
         )
 
         // Then
@@ -187,7 +222,8 @@ struct PointOfSaleDashboardViewHelperTests {
         let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
             cartIsEmpty: false,
             floatingControlSuppressed: true,
-            isFullSizeKeyboardVisible: false
+            isFullSizeKeyboardVisible: false,
+            itemListHidesCartButton: false
         )
 
         // Then
@@ -199,7 +235,8 @@ struct PointOfSaleDashboardViewHelperTests {
         let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
             cartIsEmpty: true,
             floatingControlSuppressed: true,
-            isFullSizeKeyboardVisible: false
+            isFullSizeKeyboardVisible: false,
+            itemListHidesCartButton: false
         )
 
         // Then
@@ -211,7 +248,21 @@ struct PointOfSaleDashboardViewHelperTests {
         let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
             cartIsEmpty: false,
             floatingControlSuppressed: false,
-            isFullSizeKeyboardVisible: true
+            isFullSizeKeyboardVisible: true,
+            itemListHidesCartButton: false
+        )
+
+        // Then
+        #expect(result == false)
+    }
+
+    @Test func showsCompactCartButton_when_cart_has_items_but_item_list_hides_cart_button_returns_false() async throws {
+        // When
+        let result = PointOfSaleDashboardViewHelper.showsCompactCartButton(
+            cartIsEmpty: false,
+            floatingControlSuppressed: false,
+            isFullSizeKeyboardVisible: false,
+            itemListHidesCartButton: true
         )
 
         // Then
@@ -290,30 +341,31 @@ struct PointOfSaleDashboardViewHelperTests {
         #expect(result == false)
     }
 
-    // MARK: - Exit Decision Tests
+    // MARK: - Reset Cash Amount Input
 
-    @Test func exitDecision_when_confirming_first_and_not_approved_then_shows_confirmation() {
+    @Test(arguments: [PointOfSaleCashPaymentState.idle, .paymentSuccess])
+    func shouldResetCashAmountInput_when_entering_collectingCash_returns_true(oldValue: PointOfSaleCashPaymentState) {
         // When
-        let result = PointOfSaleDashboardViewHelper.exitDecision(confirmingFirst: true, approved: false)
+        let result = PointOfSaleDashboardViewHelper.shouldResetCashAmountInput(oldValue: oldValue, newValue: .collectingCash)
 
         // Then
-        #expect(result == .showConfirmation)
+        #expect(result == true)
     }
 
-    @Test func exitDecision_when_confirming_first_and_approved_then_leaves_and_tracks_confirmation() {
+    @Test func shouldResetCashAmountInput_when_staying_in_collectingCash_returns_false() {
         // When
-        let result = PointOfSaleDashboardViewHelper.exitDecision(confirmingFirst: true, approved: true)
+        let result = PointOfSaleDashboardViewHelper.shouldResetCashAmountInput(oldValue: .collectingCash, newValue: .collectingCash)
 
         // Then
-        #expect(result == .leave(tracksConfirmation: true))
+        #expect(result == false)
     }
 
-    @Test(arguments: [true, false])
-    func exitDecision_when_not_confirming_first_then_leaves_without_tracking(approved: Bool) {
+    @Test(arguments: [PointOfSaleCashPaymentState.idle, .paymentSuccess])
+    func shouldResetCashAmountInput_when_leaving_collectingCash_returns_false(newValue: PointOfSaleCashPaymentState) {
         // When
-        let result = PointOfSaleDashboardViewHelper.exitDecision(confirmingFirst: false, approved: approved)
+        let result = PointOfSaleDashboardViewHelper.shouldResetCashAmountInput(oldValue: .collectingCash, newValue: newValue)
 
         // Then
-        #expect(result == .leave(tracksConfirmation: false))
+        #expect(result == false)
     }
 }

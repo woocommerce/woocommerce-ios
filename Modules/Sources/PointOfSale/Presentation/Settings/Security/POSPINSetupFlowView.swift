@@ -1,51 +1,19 @@
 import SwiftUI
 
 struct POSAccessControlSetupView: View {
-    @Environment(\.posMetrics) private var metrics
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let onGetStarted: () -> Void
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: metrics.spacing.xLarge) {
-                    PointOfSaleAssets.accessControl.decorativeImage
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: Constants.artworkSize.width, height: Constants.artworkSize.height)
-                    VStack(spacing: metrics.spacing.small) {
-                        Text(Localization.title)
-                            .font(.posBodyXLargeBold)
-                            .foregroundStyle(Color.posOnSurface)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(Localization.message)
-                            .font(.posBodyLargeRegular())
-                            .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                    }
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Button(Localization.getStarted, action: onGetStarted)
-                        .buttonStyle(POSFilledButtonStyle(size: .normal))
-                        .frame(maxWidth: Constants.buttonMaxWidth)
-                        .accessibilityIdentifier("pos-security-get-started")
-                }
-                .posContentPadding(.horizontal, metrics.padding.xxLarge)
-                .posPadding(.vertical, \.medium)
-                .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 2 * navigationInset))
-            }
-            .contentMargins(.vertical, navigationInset, for: .scrollContent)
-            .scrollBounceBehavior(.basedOnSize)
-        }
+        POSListEmptyView(viewModel: EmptyViewModel(),
+                         actionAccessibilityIdentifier: "pos-security-get-started",
+                         onAction: onGetStarted)
     }
 
-    private var navigationInset: CGFloat {
-        // Equal insets keep the content centered in the full pane while clearing the phone's Back control.
-        horizontalSizeClass == .compact ? POSHeaderLayoutConstants.minHeight + metrics.padding.medium + metrics.padding.large : 0
-    }
-
-    private enum Constants {
-        static let artworkSize = CGSize(width: 140, height: 137)
-        static let buttonMaxWidth: CGFloat = 612
+    private struct EmptyViewModel: POSListEmptyViewModelProtocol {
+        let title = Localization.title
+        let subtitle = Localization.message
+        let buttonTitle: String? = Localization.getStarted
+        let icon = PointOfSaleAssets.accessControl.decorativeImage
     }
 
     private enum Localization {
@@ -58,68 +26,76 @@ struct POSAccessControlSetupView: View {
     }
 }
 
-struct POSAdminPINOnboardingView: View {
+struct POSPINSetupFlowView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
-    @State private var onboarding: POSAdminPINOnboarding
-    @State private var pinStatusAndSpacingHeight: CGFloat = 0
+    private let flow: POSPINSetupFlow
+    @State private var pinContentHeightAboveKeypad: CGFloat = 0
     private let controller: POSSecuritySettingsController
     private let close: () -> Void
+    private let setUpGuidedAccess: () -> Void
 
-    init(controller: POSSecuritySettingsController, close: @escaping () -> Void) {
+    init(flow: POSPINSetupFlow,
+         controller: POSSecuritySettingsController,
+         close: @escaping () -> Void,
+         setUpGuidedAccess: @escaping () -> Void) {
         self.controller = controller
         self.close = close
-        self._onboarding = State(initialValue: POSAdminPINOnboarding(setup: controller.makePINSetupController(for: .admin)))
+        self.setUpGuidedAccess = setUpGuidedAccess
+        self.flow = flow
     }
 
     var body: some View {
         VStack(spacing: metrics.spacing.medium) {
-            if !isFullScreenFlow && onboarding.step != .saving {
+            if !isFullScreenFlow && flow.step != .saving {
                 header
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .posModalFlowHeaderTitle(title, alignment: .center)
-        .posModalFlowBackAction(enabled: isFullScreenFlow && onboarding.canGoBack) { onboarding.goBack() }
+        .posModalFlowBackAction(enabled: isFullScreenFlow && flow.canGoBack) { flow.goBack() }
         .posModalSizing(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
-        .posInteractiveDismissDisabled(onboarding.step == .saving || !onboarding.canClose)
+        .posInteractiveDismissDisabled(flow.step == .saving || !flow.canClose)
         .onChange(of: controller.isVisible) { _, isVisible in
             if !isVisible {
                 dismissModal?()
             }
         }
-        .onChange(of: onboarding.feedback) { _, feedback in
+        .onChange(of: flow.feedback) { _, feedback in
             if let feedback {
                 AccessibilityNotification.Announcement(message(for: feedback)).post()
             }
         }
-        .onDisappear { onboarding.discard() }
-        .accessibilityIdentifier("pos-admin-pin-onboarding")
+        .onDisappear { flow.discard() }
+        .accessibilityIdentifier("pos-pin-setup")
     }
 }
 
-private extension POSAdminPINOnboardingView {
+private extension POSPINSetupFlowView {
     var usesAccessibilityFullScreen: Bool {
         horizontalSizeClass == .regular && dynamicTypeSize.isAccessibilitySize
     }
 
+    var showsContentTitle: Bool {
+        isFullScreenFlow || usesAccessibilityFullScreen
+    }
+
     var title: String {
-        switch onboarding.step {
-        case .choose: Localization.chooseTitle
-        case .confirm: Localization.confirmTitle
+        switch flow.step {
+        case .choose: flow.configuration.copy.chooseTitle
+        case .confirm: flow.configuration.copy.confirmTitle
         case .saving, .saved, .guidedAccessOffer: ""
         }
     }
 
     var header: some View {
         ZStack {
-            if !title.isEmpty {
+            if !showsContentTitle && !title.isEmpty {
                 Text(title)
                     .font(.posBodyXLargeBold)
                     .foregroundStyle(Color.posOnSurface)
@@ -129,16 +105,16 @@ private extension POSAdminPINOnboardingView {
                     .padding(.horizontal, POSHeaderLayoutConstants.compactBackButtonSize)
             }
             HStack {
-                if onboarding.canGoBack {
+                if flow.canGoBack {
                     POSPageHeaderBackButton(configuration: .init(state: .enabled,
-                                                                 action: { onboarding.goBack() },
+                                                                 action: { flow.goBack() },
                                                                  accessibilityLabel: Localization.back))
                 }
                 Spacer()
-                POSPageHeaderBackButton(configuration: .init(state: onboarding.canClose ? .enabled : .disabled,
+                POSPageHeaderBackButton(configuration: .init(state: flow.canClose ? .enabled : .disabled,
                                                              action: closeFlow,
                                                              buttonIcon: "xmark",
-                                                             accessibilityIdentifier: "pos-admin-pin-onboarding-close",
+                                                             accessibilityIdentifier: "pos-pin-setup-close",
                                                              accessibilityLabel: Localization.close))
             }
         }
@@ -147,22 +123,27 @@ private extension POSAdminPINOnboardingView {
 
     @ViewBuilder
     var content: some View {
-        switch onboarding.step {
+        switch flow.step {
         case .choose, .confirm:
             pinEntry
         case .saving:
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
         case .saved:
-            messagePage(art: savedCheck, title: Localization.savedTitle, message: Localization.savedMessage) {
-                Button(Localization.continueAction) { onboarding.continueToGuidedAccessOffer() }
+            messagePage(art: savedCheck, title: flow.configuration.copy.savedTitle, message: flow.configuration.copy.savedMessage) {
+                Button(flow.configuration.successAction.title) {
+                    if flow.continueFromSuccess() { closeFlow() }
+                }
                     .buttonStyle(POSFilledButtonStyle(size: .normal))
             }
             .transition(.opacity.animation(Constants.offerFade))
         case .guidedAccessOffer:
             messagePage(art: POSLockIllustration(), title: Localization.offerTitle, message: Localization.offerMessage) {
-                // WOOMOB-4595 connects the Guided Access guide.
-                Button(Localization.setUpGuidedAccess) {}
+                Button(Localization.setUpGuidedAccess) {
+                    if flow.close() {
+                        setUpGuidedAccess()
+                    }
+                }
                     .buttonStyle(POSFilledButtonStyle(size: .normal))
                 Button(Localization.maybeLater, action: closeFlow)
                     .buttonStyle(POSOutlinedButtonStyle(size: .normal))
@@ -175,23 +156,30 @@ private extension POSAdminPINOnboardingView {
         GeometryReader { geometry in
             let keySize = keySize(fitting: geometry.size)
             let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
-            let verticalInset = min(metrics.padding.xLarge, max(0, (geometry.size.height - keypadHeight - pinStatusAndSpacingHeight) / 2))
+            let verticalInset = min(metrics.padding.xLarge, max(0, (geometry.size.height - keypadHeight - pinContentHeightAboveKeypad) / 2))
             ScrollViewReader { proxy in
                 ScrollView {
-                    POSPINEntryView(state: onboarding.pinEntryState,
-                                    style: .setup(keySize: keySize, page: page, feedback: onboarding.feedback.map(message(for:))),
-                                    onComplete: { pin in await onboarding.submit(pin) })
+                    VStack(spacing: pinTitleSpacing) {
+                        if showsContentTitle {
+                            pinEntryTitle
+                        }
+                        POSPINEntryView(state: flow.pinEntryState,
+                                        style: .setup(keySize: keySize, page: page,
+                                                      feedback: flow.feedback.map(message(for:)),
+                                                      feedbackMessages: feedbackMessages),
+                                        onComplete: { pin in await flow.submit(pin) })
+                    }
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.height - keypadHeight) }) {
-                            pinStatusAndSpacingHeight = $0
+                            pinContentHeightAboveKeypad = $0
                         }
                         .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 2 * verticalInset))
                         .id(Constants.pinEntryTopID)
                 }
                 .contentMargins(.vertical, verticalInset, for: .scrollContent)
                 .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: onboarding.pageID) { proxy.scrollTo(Constants.pinEntryTopID, anchor: .top) }
-                .onChange(of: onboarding.feedback) { _, feedback in
+                .onChange(of: flow.pageID) { proxy.scrollTo(Constants.pinEntryTopID, anchor: .top) }
+                .onChange(of: flow.feedback) { _, feedback in
                     if feedback != nil {
                         proxy.scrollTo(Constants.pinEntryTopID, anchor: .top)
                     }
@@ -199,6 +187,31 @@ private extension POSAdminPINOnboardingView {
             }
         }
         .clipped()
+    }
+
+    var pinTitleSpacing: CGFloat {
+        // Standard-size errors raise the dots; leave room for that existing movement below the title.
+        dynamicTypeSize.isAccessibilitySize ? metrics.spacing.xLarge : metrics.spacing.xxLarge + metrics.spacing.large
+    }
+
+    var feedbackMessages: [String] {
+        [POSPINSetupFlow.Feedback.mismatch, .failure(.pinMatchesOtherRole), .failure(.storageFailure)].map(message(for:))
+    }
+
+    var pinEntryTitle: some View {
+        // Reserve both titles so wrapping cannot move the dots or keypad between steps.
+        ZStack {
+            Text(flow.configuration.copy.chooseTitle).hidden()
+            Text(flow.configuration.copy.confirmTitle).hidden()
+            Text(title)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("pos-pin-setup-title")
+        }
+        .font(.posBodyXLargeBold)
+        .foregroundStyle(Color.posOnSurface)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .transaction { $0.animation = nil }
     }
 
     var savedCheck: some View {
@@ -209,11 +222,11 @@ private extension POSAdminPINOnboardingView {
     }
 
     var page: POSPINEntryPage {
-        POSPINEntryPage(id: onboarding.pageID, edge: onboarding.step == .confirm ? .trailing : .leading)
+        POSPINEntryPage(id: flow.pageID, edge: flow.step == .confirm ? .trailing : .leading)
     }
 
     func keySize(fitting size: CGSize) -> CGFloat {
-        POSPINEntryViewHelper.lockScreenKeySize(fitting: CGSize(width: size.width, height: size.height - pinStatusAndSpacingHeight),
+        POSPINEntryViewHelper.lockScreenKeySize(fitting: CGSize(width: size.width, height: size.height - pinContentHeightAboveKeypad),
                                                preferred: layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize,
                                                metrics: metrics)
     }
@@ -259,7 +272,7 @@ private extension POSAdminPINOnboardingView {
         }
     }
 
-    func message(for feedback: POSAdminPINOnboarding.Feedback) -> String {
+    func message(for feedback: POSPINSetupFlow.Feedback) -> String {
         switch feedback {
         case .mismatch: POSSecuritySettingsView.Localization.mismatch
         case .failure(.pinMatchesOtherRole): POSSecuritySettingsView.Localization.distinctPINs
@@ -268,13 +281,13 @@ private extension POSAdminPINOnboardingView {
     }
 
     func closeFlow() {
-        if onboarding.close() {
+        if flow.close() {
             close()
         }
     }
 
     enum Constants {
-        static let pinEntryTopID = "admin-pin-entry-top"
+        static let pinEntryTopID = "pin-entry-top"
         static let regularKeySize: CGFloat = 90
         static let compactKeySize: CGFloat = 72
         static let checkSize: CGFloat = 80
@@ -284,17 +297,6 @@ private extension POSAdminPINOnboardingView {
     }
 
     enum Localization {
-        static let chooseTitle = NSLocalizedString("pos.adminPINOnboarding.choose.title", value: "Choose your admin PIN",
-                                                   comment: "Title while choosing the first admin PIN in POS.")
-        static let confirmTitle = NSLocalizedString("pos.adminPINOnboarding.confirm.title", value: "Confirm your admin PIN",
-                                                    comment: "Title while re-entering the first admin PIN in POS.")
-        static let savedTitle = NSLocalizedString("pos.adminPINOnboarding.saved.title", value: "Your admin PIN is set",
-                                                  comment: "Title after the first admin PIN is saved in POS.")
-        static let savedMessage = NSLocalizedString("pos.adminPINOnboarding.saved.message",
-                                                    value: "Use your admin PIN to unlock Point of Sale with full access.",
-                                                    comment: "Explanation after the first admin PIN is saved in POS.")
-        static let continueAction = NSLocalizedString("pos.adminPINOnboarding.saved.continue", value: "Continue",
-                                                      comment: "Button after the admin PIN is saved. Shows the Guided Access offer.")
         static let offerTitle = NSLocalizedString("pos.adminPINOnboarding.guidedAccess.title", value: "Keep your device on POS",
                                                   comment: "Title of the optional Guided Access offer after admin PIN setup.")
         static let offerMessage = NSLocalizedString("pos.adminPINOnboarding.guidedAccess.message",

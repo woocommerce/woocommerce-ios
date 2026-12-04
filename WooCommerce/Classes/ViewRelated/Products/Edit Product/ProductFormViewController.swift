@@ -5,6 +5,7 @@ import UIKit
 import WordPressUI
 import Yosemite
 import SwiftUI
+import StoreDesignSystem
 import protocol Storage.StorageManagerType
 
 typealias ProductDuplicateNavigationHandler = (_ sourceViewController: UIViewController, _ duplicatedProduct: Product) -> Void
@@ -18,6 +19,11 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
 
     private let viewModel: ViewModel
     private let eventLogger: ProductFormEventLoggerProtocol
+
+    private lazy var settingsRowActionHandler = ProductFormSettingsRowActionHandler(navigator: self,
+                                                                                     eventLogger: eventLogger)
+    private lazy var actionRoutingHandler = ProductFormActionRoutingHandler(navigator: self,
+                                                                            eventLogger: eventLogger)
 
     private var product: ProductModel {
         viewModel.productModel
@@ -36,6 +42,21 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
     }
 
     private var tableViewModel: ProductFormTableViewModel
+    private let usesStoreRenderer: Bool
+    private lazy var storeRenderer = StoreProductFormRendererStore(
+        sections: tableViewModel.sections,
+        imageStatuses: productImageActionHandler.productImageStatuses,
+        imageLoader: productUIImageLoader,
+        onPrimaryRowSelected: { [weak self] row in
+            guard let self else { return }
+            actionRoutingHandler.handle(row, shouldShowBlazeIntroView: viewModel.shouldShowBlazeIntroView)
+        },
+        onSettingsRowSelected: { [weak self] row in
+            guard let self else { return }
+            settingsRowActionHandler.handle(row, sourceView: nil, productID: product.productID)
+        },
+        onInlineAction: { [weak self] in self?.actionRoutingHandler.handle($0) }
+    )
     private var tableViewDataSource: ProductFormTableViewDataSource {
         didSet {
             registerTableViewCells()
@@ -114,10 +135,12 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          presentationStyle: ProductFormPresentationStyle,
          productImageUploader: ProductImageUploaderProtocol = ServiceLocator.productImageUploader,
+         usesStoreRenderer: Bool = false,
          userDefaults: UserDefaults = .standard,
          onDeleteCompletion: @escaping () -> Void = {},
          onDuplicateCompletion: @escaping ProductDuplicateNavigationHandler) {
         self.viewModel = viewModel
+        self.usesStoreRenderer = usesStoreRenderer
         self.isAIContent = isAIContent
         self.eventLogger = eventLogger
         self.currency = currency
@@ -139,12 +162,22 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
                                                                   productImageStatuses: productImageActionHandler.productImageStatuses,
                                                                   productUIImageLoader: productUIImageLoader)
 
-        super.init(nibName: "ProductFormViewController", bundle: nil)
-        updateDataSourceActions()
+        super.init(nibName: usesStoreRenderer ? nil : "ProductFormViewController", bundle: nil)
+        if !usesStoreRenderer {
+            updateDataSourceActions()
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func loadView() {
+        if usesStoreRenderer {
+            view = UIView()
+        } else {
+            super.loadView()
+        }
     }
 
     override func viewDidLoad() {
@@ -152,10 +185,14 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
         configurePresentationStyle()
         configureNavigationBar()
 
-        configureMainView()
-        configureTableView()
-        configureMoreDetailsContainerView()
-        configureKeyboardAvoidance()
+        if usesStoreRenderer {
+            configureStoreRenderer()
+        } else {
+            configureMainView()
+            configureTableView()
+            configureMoreDetailsContainerView()
+            configureKeyboardAvoidance()
+        }
 
         handleSwipeBackGesture()
 
@@ -199,7 +236,18 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        tableView.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
+        tableView?.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
+    }
+
+    override func present(_ viewControllerToPresent: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        hideStoreAITooltip()
+        super.present(viewControllerToPresent, animated: animated, completion: completion)
+    }
+
+    func hideStoreAITooltip() {
+        guard usesStoreRenderer else { return }
+        // The tooltip lives above the app window, including modals that keep this form visible.
+        storeRenderer.isShowingAITooltip = false
     }
 
     override var shouldShowOfflineBanner: Bool {
@@ -407,73 +455,94 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
         let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         actionSheet.view.tintColor = .text
 
-        if viewModel.canShowPublishOption() {
-            actionSheet.addDefaultActionWithTitle(Localization.publishTitle) { [weak self] _ in
-                self?.publishProduct()
-            }
+        for option in await moreOptions(from: moreOptionsButton) {
+            let style: UIAlertAction.Style = option.isDestructive ? .destructive : .default
+            actionSheet.addAction(UIAlertAction(title: option.title, style: style) { _ in option.handler() })
         }
 
-        if viewModel.canSaveAsDraft() {
-            actionSheet.addDefaultActionWithTitle(ActionSheetStrings.saveProductAsDraft) { [weak self] _ in
-                self?.saveProductAsDraft()
-            }
-        }
-
-        /// The "View product in store" action will be shown only if the product is published.
-        if viewModel.canViewProductInStore() {
-            actionSheet.addDefaultActionWithTitle(ActionSheetStrings.viewProduct) { [weak self] _ in
-                ServiceLocator.analytics.track(.productDetailViewProductButtonTapped)
-                self?.displayWebViewForProductInStore()
-            }
-        }
-
-        if viewModel.canShareProduct() {
-            actionSheet.addDefaultActionWithTitle(ActionSheetStrings.share) { [weak self] _ in
-                self?.displayShareProduct(from: moreOptionsButton, analyticSource: .moreMenu)
-            }
-        }
-
-        if viewModel.canFavoriteProduct() {
-            if await viewModel.isFavorite() {
-                actionSheet.addDefaultActionWithTitle(ActionSheetStrings.Favorite.removeFromFavorite) { [weak self] _ in
-                    ServiceLocator.analytics.track(event: .ProductForm.productDetailRemoveFromFavoriteButtonTapped())
-                    self?.viewModel.removeFromFavorite()
-                }
-            } else {
-                actionSheet.addDefaultActionWithTitle(ActionSheetStrings.Favorite.markAsFavorite) { [weak self] _ in
-                    ServiceLocator.analytics.track(event: .ProductForm.productDetailMarkAsFavoriteButtonTapped())
-                    self?.viewModel.markAsFavorite()
-                }
-            }
-        }
-
-        if viewModel.canEditProductSettings() {
-            actionSheet.addDefaultActionWithTitle(ActionSheetStrings.productSettings) { [weak self] _ in
-                ServiceLocator.analytics.track(.productDetailViewSettingsButtonTapped)
-                self?.displayProductSettings()
-            }
-        }
-
-        if viewModel.canDuplicateProduct() {
-            actionSheet.addDefaultActionWithTitle(ActionSheetStrings.duplicate) { [weak self] _ in
-                ServiceLocator.analytics.track(.productDetailDuplicateButtonTapped)
-                self?.handleProductDuplication()
-            }
-        }
-
-        if viewModel.canDeleteProduct() {
-            actionSheet.addDestructiveActionWithTitle(ActionSheetStrings.trashProduct) { [weak self] _ in
-                self?.displayDeleteProductAlert()
-            }
-        }
-
-        actionSheet.addCancelActionWithTitle(ActionSheetStrings.cancel) { _ in
-        }
+        actionSheet.addCancelActionWithTitle(ActionSheetStrings.cancel)
 
         let popoverController = actionSheet.popoverPresentationController
         popoverController?.barButtonItem = moreOptionsButton
 
         presentIfIdle(actionSheet)
+    }
+
+    private struct MoreOption {
+        let title: String
+        let isDestructive: Bool
+        let handler: () -> Void
+
+        init(_ title: String, isDestructive: Bool = false, handler: @escaping () -> Void) {
+            self.title = title
+            self.isDestructive = isDestructive
+            self.handler = handler
+        }
+    }
+
+    private func moreOptions(from moreOptionsButton: UIBarButtonItem) async -> [MoreOption] {
+        var options: [MoreOption] = []
+        if viewModel.canShowPublishOption() {
+            options.append(MoreOption(Localization.publishTitle) { [weak self] in
+                self?.publishProduct()
+            })
+        }
+
+        if viewModel.canSaveAsDraft() {
+            options.append(MoreOption(ActionSheetStrings.saveProductAsDraft) { [weak self] in
+                self?.saveProductAsDraft()
+            })
+        }
+
+        /// The "View product in store" action will be shown only if the product is published.
+        if viewModel.canViewProductInStore() {
+            options.append(MoreOption(ActionSheetStrings.viewProduct) { [weak self] in
+                ServiceLocator.analytics.track(.productDetailViewProductButtonTapped)
+                self?.displayWebViewForProductInStore()
+            })
+        }
+
+        if viewModel.canShareProduct() {
+            options.append(MoreOption(ActionSheetStrings.share) { [weak self, weak moreOptionsButton] in
+                guard let moreOptionsButton else { return }
+                self?.displayShareProduct(from: moreOptionsButton, analyticSource: .moreMenu)
+            })
+        }
+
+        if viewModel.canFavoriteProduct() {
+            if await viewModel.isFavorite() {
+                options.append(MoreOption(ActionSheetStrings.Favorite.removeFromFavorite) { [weak self] in
+                    ServiceLocator.analytics.track(event: .ProductForm.productDetailRemoveFromFavoriteButtonTapped())
+                    self?.viewModel.removeFromFavorite()
+                })
+            } else {
+                options.append(MoreOption(ActionSheetStrings.Favorite.markAsFavorite) { [weak self] in
+                    ServiceLocator.analytics.track(event: .ProductForm.productDetailMarkAsFavoriteButtonTapped())
+                    self?.viewModel.markAsFavorite()
+                })
+            }
+        }
+
+        if viewModel.canEditProductSettings() {
+            options.append(MoreOption(ActionSheetStrings.productSettings) { [weak self] in
+                ServiceLocator.analytics.track(.productDetailViewSettingsButtonTapped)
+                self?.displayProductSettings()
+            })
+        }
+
+        if viewModel.canDuplicateProduct() {
+            options.append(MoreOption(ActionSheetStrings.duplicate) { [weak self] in
+                ServiceLocator.analytics.track(.productDetailDuplicateButtonTapped)
+                self?.handleProductDuplication()
+            })
+        }
+
+        if viewModel.canDeleteProduct() {
+            options.append(MoreOption(ActionSheetStrings.trashProduct, isDestructive: true) { [weak self] in
+                self?.displayDeleteProductAlert()
+            })
+        }
+        return options
     }
 
     // MARK: - UIScrollViewDelegate
@@ -497,170 +566,13 @@ final class ProductFormViewController<ViewModel: ProductFormViewModelProtocol>: 
         let section = tableViewModel.sections[indexPath.section]
         switch section {
         case .primaryFields(let rows):
-            let row = rows[indexPath.row]
-            switch row {
-            case .images(_, let isStorePublic, _, _):
-                guard isStorePublic else {
-                    presentURL(URLs.wpComPrivacySettings)
-                    return
-                }
-            case .description(_, let isEditable, _):
-                guard isEditable else {
-                    return
-                }
-                eventLogger.logDescriptionTapped()
-                editProductDescription()
-            case .promoteWithBlaze:
-                if !viewModel.shouldShowBlazeIntroView {
-                    ServiceLocator.analytics.track(event: .Blaze.blazeEntryPointTapped(source: .productDetailPromoteButton))
-                }
-                displayBlaze()
-            default:
-                break
-            }
+            actionRoutingHandler.handle(rows[indexPath.row],
+                                        shouldShowBlazeIntroView: viewModel.shouldShowBlazeIntroView)
         case .settings(let rows):
             let row = rows[indexPath.row]
-            switch row {
-            case .price(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                eventLogger.logPriceSettingsTapped()
-                editPriceSettings()
-            case .customFields:
-                ServiceLocator.analytics.track(.productDetailCustomFieldsTapped)
-                showCustomFields()
-            case .reviews:
-                ServiceLocator.analytics.track(.productDetailViewReviewsTapped)
-                showReviews()
-            case .downloadableFiles(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewDownloadableFilesTapped)
-                showDownloadableFiles()
-            case .linkedProducts(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewLinkedProductsTapped)
-                editLinkedProducts()
-            case .productType(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewProductTypeTapped)
-                let cell = tableView.cellForRow(at: indexPath)
-                editProductType(cell: cell)
-            case .shipping(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                eventLogger.logShippingSettingsTapped()
-                editShippingSettings()
-            case .inventory(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                eventLogger.logInventorySettingsTapped()
-                editInventorySettings()
-            case .addOns(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(event: .ProductDetailAddOns.productAddOnsButtonTapped(productID: product.productID))
-                navigateToAddOns()
-            case .categories(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewCategoriesTapped)
-                editCategories()
-            case .tags(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewTagsTapped)
-                editTags()
-            case .shortDescription(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewShortDescriptionTapped)
-                editShortDescription()
-            case .externalURL(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewExternalProductLinkTapped)
-                editExternalLink()
-                break
-            case .simplifiedInventory(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewSKUTapped)
-                editSimplifiedInventory()
-                break
-            case .groupedProducts(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewGroupedProductsTapped)
-                editGroupedProducts()
-                break
-            case .variations(let row):
-                guard row.isActionable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewVariationsTapped)
-                showVariations()
-            case .noPriceWarning(let viewModel):
-                guard viewModel.isActionable else {
-                    return
-                }
-                ServiceLocator.analytics.track(.productDetailViewVariationsTapped)
-                showVariations()
-            case .attributes(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-                editAttributes()
-            case .status:
-                break
-            case .bundledProducts(_, let isActionable):
-                guard isActionable else {
-                    return
-                }
-                ServiceLocator.analytics.track(event: .ProductDetail.bundledProductsTapped())
-                showBundledProducts()
-            case .components(_, let isActionable):
-                guard isActionable else {
-                    return
-                }
-                ServiceLocator.analytics.track(event: .ProductDetail.componentsTapped())
-                showCompositeComponents()
-            case .subscriptionFreeTrial(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-
-                eventLogger.logSubscriptionsFreeTrialTapped()
-                showSubscriptionFreeTrialSettings()
-            case .subscriptionExpiry(_, let isEditable):
-                guard isEditable else {
-                    return
-                }
-
-                eventLogger.logSubscriptionsExpirationDateTapped()
-                showSubscriptionExpirySettings()
-            case .noVariationsWarning:
-                return // This warning is not actionable.
-            case .quantityRules:
-                eventLogger.logQuantityRulesTapped()
-                showQuantityRules()
-                return
-            }
+            settingsRowActionHandler.handle(row,
+                                            sourceView: tableView.cellForRow(at: indexPath),
+                                            productID: product.productID)
         }
     }
 
@@ -686,6 +598,25 @@ private extension ProductFormViewController {
 
     func configureMainView() {
         view.backgroundColor = .basicBackground
+    }
+
+    func configureStoreRenderer() {
+        storeRenderer.onMoreDetailsSelected = { [weak self] action in
+            guard let self else { return }
+            actionRoutingHandler.handle(action, productID: product.productID)
+        }
+        storeRenderer.onAITooltipShown = { [weak self] in self?.didShowTooltip = true }
+        storeRenderer.onAITooltipDismissed = { [weak self] in self?.tooltipUseCase.hasDismissedWriteWithAITooltip = true }
+        updateMoreDetailsButtonVisibility()
+        storeRenderer.updateAITooltipEligibility(tooltipUseCase.shouldShowTooltip(for: product))
+
+        let host = UIHostingController(rootView: StoreProductFormScreen(store: storeRenderer))
+        view.backgroundColor = UIColor(Color.storeSurface)
+        addChild(host)
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(host.view)
+        view.pinSubviewToAllEdges(host.view)
+        host.didMove(toParent: self)
     }
 
     func configureTableView() {
@@ -739,7 +670,7 @@ private extension ProductFormViewController {
     }
 
     func configureMoreDetailsContainerView() {
-        let title = NSLocalizedString("Add more details", comment: "Title of the button at the bottom of the product form to add more product details.")
+        let title = ProductFormTableViewDataSource.Localization.addMoreDetails
         let viewModel = BottomButtonContainerView.ViewModel(style: .link,
                                                             title: title,
                                                             image: .plusImage) { [weak self] button in
@@ -815,9 +746,9 @@ private extension ProductFormViewController {
 
         let tooltip = Tooltip(containerWidth: tableView.bounds.width)
 
-        tooltip.title = Localization.AITooltip.title
-        tooltip.message = Localization.AITooltip.message
-        tooltip.primaryButtonTitle = Localization.AITooltip.gotIt
+        tooltip.title = ProductFormAITooltipLocalization.title
+        tooltip.message = ProductFormAITooltipLocalization.message
+        tooltip.primaryButtonTitle = ProductFormAITooltipLocalization.gotIt
         tooltipPresenter = TooltipPresenter(
             containerView: tableView,
             tooltip: tooltip,
@@ -877,10 +808,12 @@ private extension ProductFormViewController {
     /// The "happened outside" condition is needed to not reload the view while the user is typing a new name.
     ///
     func observeProductName() {
-        productNameSubscription = viewModel.productName?.sink { [weak self] _ in
+        productNameSubscription = viewModel.productName?.sink { [weak self] name in
             guard let self else { return }
             self.updateBackButtonTitle()
-            if self.view.window == nil { // If window is nil, this screen isn't the active screen.
+            if self.usesStoreRenderer {
+                self.storeRenderer.updateProductName(name)
+            } else if self.view.window == nil { // If window is nil, this screen isn't the active screen.
                 self.onProductUpdated(product: self.product)
             }
         }
@@ -926,12 +859,12 @@ private extension ProductFormViewController {
     }
 
     func onProductUpdated(product: ProductModel) {
-        updateMoreDetailsButtonVisibility()
         tableViewModel = DefaultProductFormTableViewModel(product: product,
                                                           actionsFactory: viewModel.actionsFactory,
                                                           currency: currency,
                                                           isDescriptionAIEnabled: aiEligibilityChecker.isFeatureEnabled(.description))
         reconfigureDataSource(tableViewModel: tableViewModel, statuses: productImageActionHandler.productImageStatuses)
+        updateMoreDetailsButtonVisibility()
     }
 
     func onImageStatusesUpdated(statuses: [ProductImageStatus]) {
@@ -980,6 +913,13 @@ private extension ProductFormViewController {
     ///   - reloadClosure: custom tableView reload action, by default `reloadData()` will be triggered
     ///
     func reconfigureDataSource(tableViewModel: ProductFormTableViewModel, statuses: [ProductImageStatus], reloadClosure: (() -> Void)? = nil) {
+        if usesStoreRenderer {
+            storeRenderer.update(sections: tableViewModel.sections)
+            storeRenderer.updateImageStatuses(statuses)
+            let isEligible = tooltipUseCase.shouldShowTooltip(for: product, isAlreadyPresented: storeRenderer.isShowingAITooltip)
+            storeRenderer.updateAITooltipEligibility(isEligible)
+            return
+        }
         tableViewDataSource = ProductFormTableViewDataSource(viewModel: tableViewModel,
                                                              productImageStatuses: statuses,
                                                              productUIImageLoader: productUIImageLoader)
@@ -997,28 +937,25 @@ private extension ProductFormViewController {
 
     func updateDataSourceActions() {
         tableViewDataSource.openLinkedProductsAction = { [weak self] in
-            self?.editLinkedProducts()
+            self?.actionRoutingHandler.handle(.openLinkedProducts)
         }
         tableViewDataSource.reloadLinkedPromoAction = { [weak self] in
-            guard let self else { return }
-            self.reloadLinkedPromoCell()
+            self?.actionRoutingHandler.handle(.reloadLinkedProductsPromo)
         }
         tableViewDataSource.descriptionAIAction = { [weak self] in
-            self?.showProductDescriptionAI()
+            self?.actionRoutingHandler.handle(.descriptionAI)
         }
         tableViewDataSource.openAILegalPageAction = { [weak self] url in
-            guard let self else { return }
-            WebviewHelper.launch(url.absoluteString, with: self)
+            self?.actionRoutingHandler.handle(.openAILegalPage(url))
         }
         tableViewDataSource.configureActions(onNameChange: { [weak self] name in
-            self?.onEditProductNameCompletion(newName: name ?? "")
+            self?.actionRoutingHandler.handle(.nameChanged(name ?? ""))
         }, onStatusChange: { [weak self] isEnabled in
-            self?.onEditStatusCompletion(isEnabled: isEnabled)
+            self?.actionRoutingHandler.handle(.statusChanged(isEnabled))
         }, onAddImage: { [weak self] in
-            self?.eventLogger.logImageTapped()
-            self?.showProductImages()
+            self?.actionRoutingHandler.handle(.addImage)
         }, onFailedImageUpload: { [weak self] asset, error in
-            self?.displayImageUploadErrorAlert(error: error, for: asset)
+            self?.actionRoutingHandler.handle(.failedImageUpload(asset: asset, error: error))
         })
     }
 
@@ -1037,46 +974,14 @@ private extension ProductFormViewController {
 //
 private extension ProductFormViewController {
     func moreDetailsButtonTapped(button: UIButton) {
-        let title = NSLocalizedString("Add more details",
-                                      comment: "Title of the bottom sheet from the product form to add more product details.")
+        let title = ProductFormTableViewDataSource.Localization.addMoreDetails
         let viewProperties = BottomSheetListSelectorViewProperties(subtitle: title)
         let actions = viewModel.actionsFactory.bottomSheetActions()
         let dataSource = ProductFormBottomSheetListSelectorCommand(actions: actions) { [weak self] action in
                                                                     self?.dismiss(animated: true) { [weak self] in
-                                                                        switch action {
-                                                                        case .editInventorySettings:
-                                                                            self?.eventLogger.logInventorySettingsTapped()
-                                                                            self?.editInventorySettings()
-                                                                        case .editShippingSettings:
-                                                                            self?.eventLogger.logShippingSettingsTapped()
-                                                                            self?.editShippingSettings()
-                                                                        case .editCategories:
-                                                                            ServiceLocator.analytics.track(.productDetailViewCategoriesTapped)
-                                                                            self?.editCategories()
-                                                                        case .editTags:
-                                                                            ServiceLocator.analytics.track(.productDetailViewTagsTapped)
-                                                                            self?.editTags()
-                                                                        case .editShortDescription:
-                                                                            ServiceLocator.analytics.track(.productDetailViewShortDescriptionTapped)
-                                                                            self?.editShortDescription()
-                                                                        case .editSimplifiedInventory:
-                                                                            ServiceLocator.analytics.track(.productDetailViewSKUTapped)
-                                                                            self?.editSimplifiedInventory()
-                                                                        case .editLinkedProducts:
-                                                                            ServiceLocator.analytics.track(.productDetailViewLinkedProductsTapped)
-                                                                            self?.editLinkedProducts()
-                                                                        case .editReviews:
-                                                                            ServiceLocator.analytics.track(.productDetailViewReviewsTapped)
-                                                                            self?.showReviews()
-                                                                        case .editDownloadableFiles:
-                                                                            ServiceLocator.analytics.track(.productDetailViewDownloadableFilesTapped)
-                                                                            self?.showDownloadableFiles()
-                                                                        case .editCustomFields:
-                                                                            self?.showCustomFields()
-                                                                        case .editAttributes:
-                                                                            self?.trackAddProductAttributeTapped()
-                                                                            self?.addProductAttribute()
-                                                                        }
+                                                                        guard let self else { return }
+                                                                        self.actionRoutingHandler.handle(action,
+                                                                                                         productID: self.product.productID)
                                                                     }
         }
         let listSelectorPresenter = BottomSheetListSelectorPresenter(viewProperties: viewProperties, command: dataSource)
@@ -1085,7 +990,11 @@ private extension ProductFormViewController {
 
     func updateMoreDetailsButtonVisibility() {
         let moreDetailsActions = viewModel.actionsFactory.bottomSheetActions()
-        moreDetailsContainerView.isHidden = moreDetailsActions.isEmpty
+        if usesStoreRenderer {
+            storeRenderer.updateMoreDetailsActions(moreDetailsActions)
+        } else {
+            moreDetailsContainerView.isHidden = moreDetailsActions.isEmpty
+        }
     }
 }
 
@@ -1245,6 +1154,7 @@ private extension ProductFormViewController {
                                                               productDescription: product.description ?? product.shortDescription ?? "",
                                                               shareSheetAnchorItem: sourceView,
                                                               navigationController: navigationController)
+        hideStoreAITooltip()
         shareProductCoordinator.start()
         self.shareProductCoordinator = shareProductCoordinator
     }
@@ -1372,6 +1282,7 @@ private extension ProductFormViewController {
                 )
             }
         )
+        hideStoreAITooltip()
         coordinator.start()
         blazeCampaignCreationCoordinator = coordinator
     }
@@ -1396,10 +1307,6 @@ private extension ProductFormViewController {
 
     func trackEditProductAttributeRowTapped() {
         ServiceLocator.analytics.track(event: WooAnalyticsEvent.Variations.editAttributesButtonTapped(productID: product.productID))
-    }
-
-    func trackAddProductAttributeTapped() {
-        ServiceLocator.analytics.track(event: WooAnalyticsEvent.Variations.addAttributeButtonTapped(productID: product.productID))
     }
 }
 
@@ -1493,10 +1400,31 @@ private extension ProductFormViewController {
     }
 
     func createMoreOptionsBarButtonItem() -> UIBarButtonItem {
-        let moreButton = UIBarButtonItem(image: .moreImage,
-                                     style: .plain,
-                                     target: self,
-                                     action: #selector(didTapMoreOptions(_:)))
+        let moreButton: UIBarButtonItem
+        if usesStoreRenderer {
+            moreButton = UIBarButtonItem(image: .moreImage, menu: nil)
+            let actions = UIDeferredMenuElement.uncached { [weak self, weak moreButton] completion in
+                Task { @MainActor in
+                    guard let self, let moreButton else {
+                        completion([])
+                        return
+                    }
+                    self.hideStoreAITooltip()
+                    let options = await self.moreOptions(from: moreButton)
+                    completion(options.map { option in
+                        UIAction(title: option.title, attributes: option.isDestructive ? .destructive : []) { _ in
+                            option.handler()
+                        }
+                    })
+                }
+            }
+            moreButton.menu = UIMenu(children: [actions])
+        } else {
+            moreButton = UIBarButtonItem(image: .moreImage,
+                                         style: .plain,
+                                         target: self,
+                                         action: #selector(didTapMoreOptions(_:)))
+        }
         moreButton.accessibilityLabel = NSLocalizedString("More options", comment: "Accessibility label for the Edit Product More Options action sheet")
         moreButton.accessibilityIdentifier = "edit-product-more-options-button"
         return moreButton
@@ -1593,8 +1521,8 @@ private extension ProductFormViewController {
         viewModel.updateName(newName)
 
         /// This refresh is used to adapt the size of the cell to the text
-        tableView.beginUpdates()
-        tableView.endUpdates()
+        tableView?.beginUpdates()
+        tableView?.endUpdates()
     }
 }
 
@@ -1741,7 +1669,7 @@ private extension ProductFormViewController {
 // MARK: Action - Edit Product Type Settings
 //
 private extension ProductFormViewController {
-    func editProductType(cell: UITableViewCell?) {
+    func editProductType(sourceView: UIView?) {
         let title = NSLocalizedString("Change product type",
                                       comment: "Message title of bottom sheet for selecting a product type")
         let viewProperties = BottomSheetListSelectorViewProperties(subtitle: title)
@@ -1769,7 +1697,49 @@ private extension ProductFormViewController {
             })
         }
         let productTypesListPresenter = BottomSheetListSelectorPresenter(viewProperties: viewProperties, command: command, initialPosition: .expanded)
-        productTypesListPresenter.show(from: self, sourceView: cell, arrowDirections: .any)
+        productTypesListPresenter.show(from: self, sourceView: sourceView, arrowDirections: .any)
+    }
+}
+
+// MARK: - ProductFormNavigating
+
+extension ProductFormViewController: ProductFormNavigating {
+    func navigate(to destination: ProductFormDestination) {
+        switch destination {
+        case .privacySettings: presentURL(URLs.wpComPrivacySettings)
+        case .productDescription: editProductDescription()
+        case .blaze: displayBlaze()
+        case .reloadLinkedProductsPromo: reloadLinkedPromoCell()
+        case .descriptionAI: showProductDescriptionAI()
+        case .aiLegalPage(let url): WebviewHelper.launch(url.absoluteString, with: self)
+        case .productNameChanged(let name): onEditProductNameCompletion(newName: name)
+        case .productStatusChanged(let isEnabled): onEditStatusCompletion(isEnabled: isEnabled)
+        case .productImages: showProductImages()
+        case .imageUploadFailure(let asset, let error): displayImageUploadErrorAlert(error: error, for: asset)
+        case .price: editPriceSettings()
+        case .customFields: showCustomFields()
+        case .reviews: showReviews()
+        case .downloadableFiles: showDownloadableFiles()
+        case .linkedProducts: editLinkedProducts()
+        case .productType(let sourceView): editProductType(sourceView: sourceView)
+        case .shipping: editShippingSettings()
+        case .inventory: editInventorySettings()
+        case .addOns: navigateToAddOns()
+        case .categories: editCategories()
+        case .tags: editTags()
+        case .shortDescription: editShortDescription()
+        case .externalURL: editExternalLink()
+        case .simplifiedInventory: editSimplifiedInventory()
+        case .groupedProducts: editGroupedProducts()
+        case .variations: showVariations()
+        case .attributes: editAttributes()
+        case .bundledProducts: showBundledProducts()
+        case .components: showCompositeComponents()
+        case .subscriptionFreeTrial: showSubscriptionFreeTrialSettings()
+        case .subscriptionExpiry: showSubscriptionExpirySettings()
+        case .quantityRules: showQuantityRules()
+        case .addAttribute: addProductAttribute()
+        }
     }
 }
 
@@ -2352,15 +2322,6 @@ private enum Localization {
     )
     static let defaultTitle = NSLocalizedString("productForm.defaultTitle", value: "Product", comment: "Product title")
 
-    enum AITooltip {
-        static let title = NSLocalizedString("Write with AI",
-                                             comment: "The title of the Write with AI tooltip")
-        static let message = NSLocalizedString("Use our AI-powered tool to quickly generate product descriptions. Just input keywords and we'll do the rest!",
-                                               comment: "The message for the Write with AI tooltip")
-        static let gotIt = NSLocalizedString("Got it",
-                                             comment: "Button title that dismisses the Write with AI tooltip")
-    }
-
     enum ImageUploadError {
         static let title = NSLocalizedString(
             "productFormViewController.imageUploadError.title",
@@ -2396,6 +2357,15 @@ private enum Localization {
             comment: "Button on the alert when there is an error saving a product. Tapping the button should retry the saving."
         )
     }
+}
+
+enum ProductFormAITooltipLocalization {
+    static let title = NSLocalizedString("Write with AI",
+                                         comment: "The title of the Write with AI tooltip")
+    static let message = NSLocalizedString("Use our AI-powered tool to quickly generate product descriptions. Just input keywords and we'll do the rest!",
+                                           comment: "The message for the Write with AI tooltip")
+    static let gotIt = NSLocalizedString("Got it",
+                                         comment: "Button title that dismisses the Write with AI tooltip")
 }
 
 private enum URLs {

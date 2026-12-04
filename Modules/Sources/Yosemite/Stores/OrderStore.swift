@@ -495,8 +495,9 @@ private extension OrderStoreRequestHandler {
     /// Updates will be reverted in case of failure.
     ///
     func updateOrderOptimistically(siteID: Int64, order: Order, fields: [OrderUpdateField], onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
-        // Optimistically update the stored order.
-        let backupOrder = upsertStoredOrder(readOnlyOrder: order)
+        // Optimistically update the stored order. Local writes keep stored detail-only values and `needsFullSync`,
+        // since the given order may be a list copy without them.
+        let backupOrder = upsertStoredOrder(readOnlyOrder: order, includingMetadataDerivedFields: false)
 
         remote.updateOrder(from: siteID, order: order, giftCard: nil, fields: fields) { [weak self] result in
             guard case .failure = result else {
@@ -514,7 +515,7 @@ private extension OrderStoreRequestHandler {
                     onCompletion(result)
                 }
             } else {
-                self?.upsertStoredOrder(readOnlyOrder: backupOrder)
+                self?.upsertStoredOrder(readOnlyOrder: backupOrder, includingMetadataDerivedFields: false)
                 onCompletion(result)
             }
         }
@@ -556,7 +557,8 @@ private extension OrderStoreRequestHandler {
                 guard order.status != .autoDraft else {
                     return onCompletion(result)
                 }
-                self?.upsertStoredOrdersInBackground(readOnlyOrders: [order], onCompletion: {
+                // The given order may be a list copy, so the restored order is marked for a full sync.
+                self?.upsertStoredOrdersInBackground(readOnlyOrders: [order], includingMetadataDerivedFields: false, onCompletion: {
                     onCompletion(result)
                 })
             }
@@ -652,11 +654,11 @@ private extension OrderStoreRequestHandler {
     /// the order doesn't exist locally.
     ///
     @discardableResult
-    func upsertStoredOrder(readOnlyOrder: Networking.Order) -> Networking.Order {
+    func upsertStoredOrder(readOnlyOrder: Networking.Order, includingMetadataDerivedFields: Bool = true) -> Networking.Order {
         let storageOrder = storageManager.viewStorage.loadOrder(siteID: readOnlyOrder.siteID, orderID: readOnlyOrder.orderID)
         let oldReadOnlyOrder = storageOrder?.toReadOnly()
 
-        upsertStoredOrdersInBackground(readOnlyOrders: [readOnlyOrder])
+        upsertStoredOrdersInBackground(readOnlyOrders: [readOnlyOrder], includingMetadataDerivedFields: includingMetadataDerivedFields)
 
         if storageOrder == nil {
             DDLogWarn("⚠️ Unable to retrieve stored order with ID \(readOnlyOrder.orderID) to be updated - A new order has been stored as a workaround")
@@ -754,7 +756,7 @@ private extension OrderStoreRequestHandler {
     ///     - readOnlyOrders: Remote Orders to be persisted.
     ///     - insertingSearchResults: Indicates if the "Newly Inserted Entities" should be marked as "Search Results Only"
     ///     - includingMetadataDerivedFields: Pass `false` for orders fetched without the `meta_data` field
-    ///                                       (list and search fetches) so previously stored metadata-derived
+    ///                                       (list and search fetches) and for local writes, so previously stored metadata-derived
     ///                                       values are preserved instead of overwritten.
     ///                                       `false` also marks the order for a full sync when its `dateModified` changed.
     ///     - storage: Where we should save all the things!

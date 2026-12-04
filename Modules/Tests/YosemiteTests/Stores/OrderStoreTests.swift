@@ -975,6 +975,33 @@ final class OrderStoreTests: XCTestCase {
     }
 
     @MainActor
+    func test_optimistic_update_when_it_fails_then_keeps_needsFullSync_and_stored_additional_checkout_fields() async throws {
+        // Given
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let checkoutField = OrderAdditionalCheckoutField(group: .order, fieldID: "namespace/notes", label: "Notes", type: "text", value: "Ring")
+        orderStore.upsertStoredOrder(readOnlyOrder: sampleOrder().copy(additionalCheckoutFields: [checkoutField]), in: viewStorage)
+        viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)?.needsFullSync = true
+
+        // The screen's order is the list copy, without the checkout fields.
+        let updatedOrder = sampleOrder().copy(customerNote: "Updated!", additionalCheckoutFields: [])
+        network.removeAllSimulatedResponses()
+
+        // When
+        let result: Result<Networking.Order, Error> = try await waitForCompletion { promise in
+            let action = OrderAction.updateOrderOptimistically(siteID: self.sampleSiteID, order: updatedOrder, fields: [.customerNote]) { result in
+                promise(result)
+            }
+            orderStore.onAction(action)
+        }
+
+        // Then
+        XCTAssertFalse(result.isSuccess)
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID))
+        XCTAssertTrue(storageOrder.needsFullSync)
+        XCTAssertEqual(storageOrder.toReadOnly().additionalCheckoutFields, [checkoutField])
+    }
+
+    @MainActor
     func test_optimistic_update_order_shipping_phone_correctly() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
@@ -1720,6 +1747,29 @@ final class OrderStoreTests: XCTestCase {
         // Then
         XCTAssertTrue(result.isFailure)
         XCTAssertEqual(storageManager.viewStorage.countObjects(ofType: Storage.Order.self), 1)
+    }
+
+    @MainActor
+    func test_delete_order_when_deletion_fails_then_restored_order_needs_full_sync() async throws {
+        // Given
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let order = sampleOrder()
+        store.upsertStoredOrder(readOnlyOrder: order, in: viewStorage)
+        viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)?.needsFullSync = true
+        network.simulateResponse(requestUrlSuffix: "orders/963", filename: "generic_error")
+
+        // When
+        let result: Result<Yosemite.Order, Error> = try await waitForCompletion { promise in
+            let action = OrderAction.deleteOrder(siteID: self.sampleSiteID, order: order, deletePermanently: false) { result in
+                promise(result)
+            }
+            store.onAction(action)
+        }
+
+        // Then
+        XCTAssertTrue(result.isFailure)
+        let storageOrder = try XCTUnwrap(viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID))
+        XCTAssertTrue(storageOrder.needsFullSync)
     }
 
     @MainActor

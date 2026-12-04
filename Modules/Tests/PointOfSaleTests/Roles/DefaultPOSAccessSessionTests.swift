@@ -674,16 +674,27 @@ struct DefaultPOSAccessSessionTests {
         #expect(inactive["device_security_active"] as? Bool == false)
     }
 
-    @Test func test_loadedAnalyticsProperties_when_credentials_are_unreadable_then_omits_access_values() throws {
+    @Test func test_loadedAnalyticsProperties_when_values_are_unknown_then_omits_them() throws {
         // Given
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .failure(.storageFailure))
 
         // When
-        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: false)
+        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
 
         // Then
-        #expect(Set(properties.keys) == ["device_security_active"])
-        #expect(properties["device_security_active"] as? Bool == false)
+        #expect(properties.isEmpty)
+    }
+
+    @Test func test_loadedAnalyticsProperties_when_Roles_flag_is_off_then_omits_the_new_values() {
+        // Given
+        let session = UnrestrictedPOSAccessSession()
+
+        // When
+        let properties = session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
+
+        // Then
+        #expect(Set(properties.keys) == ["access_control_mode"])
+        #expect(properties["access_control_mode"] as? String == "none")
     }
 
     @Test func test_loadedAnalyticsProperties_when_signed_in_after_unknown_read_then_keeps_Cashier_slot_unknown() async throws {

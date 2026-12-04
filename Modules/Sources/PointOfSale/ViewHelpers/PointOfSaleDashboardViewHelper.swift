@@ -67,6 +67,12 @@ struct PointOfSaleDashboardViewHelper {
         isPhoneLayout && cartIsEmpty
     }
 
+    /// Whether `pos_loaded` should be tracked when the dashboard appears, as it may already show content.
+    /// Later appearances, e.g. after full-screen Tap to Pay, are not a new POS load.
+    static func tracksLoadedOnAppear(isFirstAppearance: Bool, viewState: PointOfSaleDashboardView.ViewState) -> Bool {
+        isFirstAppearance && viewState == .content
+    }
+
     /// Cleared on entry rather than exit, so the cash screen keeps its amount while it slides away.
     static func shouldResetCashAmountInput(oldValue: PointOfSaleCashPaymentState, newValue: PointOfSaleCashPaymentState) -> Bool {
         newValue == .collectingCash && oldValue != .collectingCash

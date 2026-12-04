@@ -15,7 +15,7 @@ struct POSSecuritySettingsControllerTests {
         controller.load()
         #expect(await save("1234", for: .admin, using: controller))
         let credentials = try store.credentials()
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         controller.guidedAccessGuide?.slide = .start
 
         // When
@@ -24,7 +24,7 @@ struct POSSecuritySettingsControllerTests {
         // Then
         #expect(controller.guidedAccessGuide == nil)
         #expect(try store.credentials() == credentials)
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         #expect(controller.guidedAccessGuide?.slide == .openSettings)
     }
 
@@ -35,7 +35,7 @@ struct POSSecuritySettingsControllerTests {
         controller.load()
         try #require(await save("1234", for: .admin, using: controller))
         try #require(await save("5678", for: .cashier, using: controller))
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         controller.guidedAccessGuide?.slide = .turnOn
         _ = try #require(controller.beginGuidedAccessSettingsVisit())
         session.lock()
@@ -66,7 +66,7 @@ struct POSSecuritySettingsControllerTests {
         let (controller, session, _) = makeSUT()
         controller.load()
         try #require(await save("1234", for: .admin, using: controller))
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         let guide = try #require(controller.guidedAccessGuide)
         guide.slide = .turnOn
         _ = try #require(controller.beginGuidedAccessSettingsVisit())
@@ -90,7 +90,7 @@ struct POSSecuritySettingsControllerTests {
         let (controller, session, _) = makeSUT()
         controller.load()
         try #require(await save("1234", for: .admin, using: controller))
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         let visitID = try #require(controller.beginGuidedAccessSettingsVisit())
 
         // When
@@ -109,7 +109,7 @@ struct POSSecuritySettingsControllerTests {
         let (controller, session, _) = makeSUT()
         controller.load()
         try #require(await save("1234", for: .admin, using: controller))
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         _ = try #require(controller.beginGuidedAccessSettingsVisit())
         session.lock()
         controller.closeGuidedAccessGuide()
@@ -294,6 +294,120 @@ struct POSSecuritySettingsControllerTests {
         // Then
         #expect(await approval.value == .completed)
         #expect(analytics.events.map(\.eventName) == ["pos_pin_saved", "pos_approval_requested", "pos_approval_granted", "pos_pin_removed"])
+    }
+
+    @Test func test_admin_PIN_change_approval_when_PINs_are_rejected_then_tracks_each_failure_and_captured_admin_context() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, _) = makeSUT(analytics: analytics)
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+        try #require(await save("2222", for: .cashier, using: controller))
+        let (handler, approval) = await changeRequest(for: controller)
+        defer { handler.cancel() }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+
+        // When
+        #expect(await handler.submit(pin: "9999") == false)
+        #expect(await handler.submit(pin: "2222") == false)
+        #expect(await handler.submit(pin: "1111"))
+
+        // Then
+        #expect(await approval.value != nil)
+        let events = analytics.events.filter { $0.eventName != "pos_pin_saved" }
+        #expect(events.map(\.eventName) == ["pos_approval_requested", "pos_approval_failed", "pos_approval_failed", "pos_approval_granted"])
+        let requested = try #require(events.first)
+        let capabilities = try #require(requested.properties["operator_pos_capabilities"] as? String)
+        #expect(capabilities.contains("woocommerce_pos_manage_store_settings"))
+        #expect(requested.properties["access_control_mode"] as? String == "local")
+        #expect(events.last?.properties["operator_pos_capabilities"] as? String == capabilities)
+        for failure in events.filter({ $0.eventName == "pos_approval_failed" }) {
+            #expect(failure.properties.count == 2)
+            #expect(failure.properties["reason"] as? String == "incorrect_pin")
+            #expect(failure.properties["required_capability"] as? String == "woocommerce_pos_manage_store_settings")
+        }
+    }
+
+    @Test(arguments: [POSDeviceSecurityGuideSource.security, .pinSetup])
+    func test_startGuidedAccessGuide_when_opened_then_tracks_source_and_settings_return_does_not_track_again(
+        source: POSDeviceSecurityGuideSource
+    ) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+
+        // When
+        controller.startGuidedAccessGuide(source: source)
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        controller.finishGuidedAccessSettingsVisitIfStillUnlocked()
+        _ = try #require(controller.beginGuidedAccessSettingsVisit())
+        session.lock()
+        controller.closeGuidedAccessGuide()
+        try await session.signIn(withPIN: "1111")
+        try #require(controller.prepareGuidedAccessGuideResume(canPresent: true))
+        try #require(controller.resumeGuidedAccessGuide())
+
+        // Then
+        let openings = analytics.events.filter { $0.eventName == "pos_device_security_guide_opened" }
+        #expect(openings.count == 1)
+        #expect(openings.first?.properties.count == 2)
+        #expect(openings.first?.properties["method"] as? String == "guided_access")
+        #expect(openings.first?.properties["source"] as? String == source.rawValue)
+    }
+
+    @Test func test_startGuidedAccessGuide_when_security_is_hidden_then_does_not_track() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+        session.lock()
+
+        // When
+        controller.startGuidedAccessGuide(source: .security)
+
+        // Then
+        #expect(controller.guidedAccessGuide == nil)
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_device_security_guide_opened" })
+    }
+
+    @Test func test_isCashierPINConfigured_when_local_Cashier_slot_changes_then_follows_stored_PINs() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        let withoutPINs = session.isCashierPINConfigured
+        try #require(await save("1111", for: .admin, using: controller))
+        let adminOnly = session.isCashierPINConfigured
+
+        // When
+        try #require(await save("2222", for: .cashier, using: controller))
+        let withCashier = session.isCashierPINConfigured
+        await controller.requestRemoval(for: .cashier)
+
+        // Then
+        #expect(withoutPINs == false)
+        #expect(adminOnly == false)
+        #expect(withCashier == true)
+        #expect(session.isCashierPINConfigured == false)
+        #expect(session.currentStaff == POSLocalRole.admin.staff)
+    }
+
+    @Test func test_loadedAnalyticsProperties_when_stored_PINs_become_unreadable_then_omits_access_values() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+        try #require(await save("2222", for: .cashier, using: controller))
+
+        // When
+        storage.shouldFail = true
+        controller.load()
+
+        // Then
+        #expect(Set(session.loadedAnalyticsProperties(isDeviceSecurityActive: false).keys) == ["device_security_active"])
     }
 
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {

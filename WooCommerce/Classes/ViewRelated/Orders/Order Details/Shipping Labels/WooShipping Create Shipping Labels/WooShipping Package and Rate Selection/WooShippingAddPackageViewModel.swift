@@ -1,5 +1,4 @@
 import Combine
-import Experiments
 import Foundation
 import SwiftUI
 import Yosemite
@@ -11,11 +10,9 @@ final class WooShippingAddPackageViewModel: ObservableObject {
     private let stores: StoresManager
     private let storage: StorageManagerType
     private let analytics: Analytics
-    private let featureFlagService: FeatureFlagService
 
     private let starAnimation: Animation = .spring(duration: 0.2)
     private let starToggleService: PackageStarToggleService
-    private var starToggleSubscription: AnyCancellable?
 
     // Holds type of selected package, it can be `custom`, `carrier` or `saved`
     @Published var selectedPackageType: WooShippingAddPackageView.PackageProviderType
@@ -24,13 +21,11 @@ final class WooShippingAddPackageViewModel: ObservableObject {
          siteID: Int64 = ServiceLocator.stores.sessionManager.defaultStoreID ?? 0,
          stores: StoresManager = ServiceLocator.stores,
          storage: StorageManagerType = ServiceLocator.storageManager,
-         analytics: Analytics = ServiceLocator.analytics,
-         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService) {
+         analytics: Analytics = ServiceLocator.analytics) {
         self.siteID = siteID
         self.stores = stores
         self.storage = storage
         self.analytics = analytics
-        self.featureFlagService = featureFlagService
         self.starToggleService = PackageStarToggleService(siteID: siteID, stores: stores, analytics: analytics)
 
         selectedPackageType = .custom
@@ -48,7 +43,7 @@ final class WooShippingAddPackageViewModel: ObservableObject {
         }
         configureResultsController()
         analytics.track(event: .WooShipping.packageSelectionStep(state: .started))
-        starToggleSubscription = starToggleService.$notice.assign(to: \.notice, on: self)
+        starToggleService.$notice.assign(to: &$notice)
     }
 
     @Published private(set) var isLoadingPackages: Bool = false
@@ -143,8 +138,8 @@ final class WooShippingAddPackageViewModel: ObservableObject {
     }()
 
     func configureResultsController() {
-        packagesResultsController.onDidChangeContent = transformLoadedPackages
-        packagesResultsController.onDidResetContent = transformLoadedPackages
+        packagesResultsController.onDidChangeContent = { [weak self] in self?.transformLoadedPackages() }
+        packagesResultsController.onDidResetContent = { [weak self] in self?.transformLoadedPackages() }
 
         do {
             try packagesResultsController.performFetch()

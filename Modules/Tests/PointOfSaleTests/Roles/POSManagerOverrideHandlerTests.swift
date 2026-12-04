@@ -609,7 +609,7 @@ struct POSManagerOverrideHandlerTests {
         await cancel(sut, approval)
     }
 
-    @Test func test_approval_failure_when_polling_a_wait_or_operation_is_obsolete_then_is_not_tracked() async {
+    @Test func test_approval_failure_when_polling_a_wait_or_operation_returns_false_then_is_not_tracked() async {
         // Given
         let analytics = MockPOSAnalytics()
         let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff,

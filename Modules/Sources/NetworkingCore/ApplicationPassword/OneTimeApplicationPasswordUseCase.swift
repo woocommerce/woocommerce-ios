@@ -22,20 +22,36 @@ public final class OneTimeApplicationPasswordUseCase: ApplicationPasswordUseCase
     }
 
     private let siteAddress: String
+    private let owner: ApplicationPasswordOwner
     private let session: URLSessionProtocol
     private let storage: ApplicationPasswordStorageType
     private let discovery: (_ siteURL: String) async -> String?
 
-    public init(applicationPassword: ApplicationPassword? = nil,
+    /// Saves `applicationPassword` for its user on `siteAddress`.
+    public convenience init(applicationPassword: ApplicationPassword,
+                            siteAddress: String,
+                            injectedStorage: ApplicationPasswordStorageType? = nil,
+                            session: URLSessionProtocol = URLSession(configuration: .default),
+                            discovery: ((_ siteURL: String) async -> String?)? = nil) {
+        let storage = injectedStorage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
+        storage.saveApplicationPassword(applicationPassword,
+                                        for: .site(address: siteAddress, username: applicationPassword.wpOrgUsername))
+        self.init(username: applicationPassword.wpOrgUsername,
+                  siteAddress: siteAddress,
+                  injectedStorage: storage,
+                  session: session,
+                  discovery: discovery)
+    }
+
+    /// Uses the password saved for `username` on `siteAddress`, if any.
+    public init(username: String,
                 siteAddress: String,
                 injectedStorage: ApplicationPasswordStorageType? = nil,
                 session: URLSessionProtocol = URLSession(configuration: .default),
                 discovery: ((_ siteURL: String) async -> String?)? = nil) {
         self.storage = injectedStorage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
-        if let applicationPassword {
-            storage.saveApplicationPassword(applicationPassword)
-        }
-        self.applicationPassword = storage.applicationPassword
+        self.owner = .site(address: siteAddress, username: username)
+        self.applicationPassword = storage.applicationPassword(for: owner)
         self.siteAddress = siteAddress.normalizedToHTTPS()
         self.session = session
         if let discovery {
@@ -85,7 +101,7 @@ public final class OneTimeApplicationPasswordUseCase: ApplicationPasswordUseCase
 
         if locally {
             // Remove password from storage
-            storage.removeApplicationPassword()
+            storage.removeApplicationPassword(for: owner)
         }
 
         let request = try URLRequest(url: url, method: .delete)

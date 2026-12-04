@@ -3,12 +3,25 @@ import Foundation
 
 final class MockApplicationPasswordStorage: ApplicationPasswordStorageType {
     private(set) var applicationPassword: ApplicationPassword?
+    private(set) var owner: ApplicationPasswordOwner?
 
-    func saveApplicationPassword(_ password: ApplicationPassword) {
-        applicationPassword = password
+    func applicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
+        self.owner == owner ? applicationPassword : nil
     }
 
-    func removeApplicationPassword() {
+    func saveApplicationPassword(_ password: ApplicationPassword, for owner: ApplicationPasswordOwner) {
+        applicationPassword = password
+        self.owner = owner
+    }
+
+    @discardableResult
+    func removeApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
+        guard self.owner == owner else {
+            return nil
+        }
+        let removedPassword = applicationPassword
         applicationPassword = nil
+        self.owner = nil
+        return removedPassword
     }
 }

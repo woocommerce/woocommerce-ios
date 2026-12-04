@@ -30,41 +30,60 @@ struct StoreHubMenuHeader: View {
     }
 
     private var content: some View {
-        HStack(spacing: StoreSpacing.s4) {
-            avatar
-
-            VStack(alignment: .leading, spacing: StoreSpacing.s1) {
-                storeNameAndPlan
-
-                Text(storeURL.host ?? storeURL.absoluteString)
-                    .storeTextStyle(.bodySmall)
-                    .foregroundStyle(.storeOnSurfaceVariant)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("store-url")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if switchStoreEnabled {
-                StoreIcon.AngleDown.regular.image(size: .medium)
-                    .foregroundStyle(.storeOnSurface)
-                    .accessibilityHidden(true)
-            }
+        ViewThatFits(in: .horizontal) {
+            horizontalHeader(inlineStoreDetails)
+            horizontalHeader(stackedStoreDetails)
+            verticalHeader(stackedStoreDetails)
         }
         .padding(StorePadding.p7)
         .contentShape(Rectangle())
     }
 
-    private var storeNameAndPlan: some View {
-        ViewThatFits(in: .horizontal) {
+    private func horizontalHeader<Details: View>(_ details: Details) -> some View {
+        HStack(spacing: StoreSpacing.s4) {
+            avatar
+            details
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            switchStoreIndicator
+        }
+    }
+
+    private func verticalHeader<Details: View>(_ details: Details) -> some View {
+        VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+            HStack {
+                avatar
+                Spacer(minLength: 0)
+                switchStoreIndicator
+            }
+            details
+        }
+    }
+
+    private var inlineStoreDetails: some View {
+        storeDetails {
             HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s2) {
                 storeName
                 planBadge
             }
+        }
+    }
 
-            VStack(alignment: .leading, spacing: StoreSpacing.s1) {
-                storeName
-                planBadge
-            }
+    private var stackedStoreDetails: some View {
+        storeDetails {
+            storeName
+            planBadge
+        }
+    }
+
+    private func storeDetails<Heading: View>(@ViewBuilder heading: () -> Heading) -> some View {
+        VStack(alignment: .leading, spacing: StoreSpacing.s1) {
+            heading()
+
+            Text(storeURL.host ?? storeURL.absoluteString)
+                .storeTextStyle(.bodySmall)
+                .foregroundStyle(.storeOnSurfaceVariant)
+                .accessibilityIdentifier("store-url")
         }
     }
 
@@ -72,7 +91,6 @@ struct StoreHubMenuHeader: View {
         Text(storeTitle)
             .storeTextStyle(.titleLarge.emphasized)
             .foregroundStyle(.storeOnSurface)
-            .lineLimit(2)
             .accessibilityIdentifier("store-title")
     }
 
@@ -80,6 +98,15 @@ struct StoreHubMenuHeader: View {
     private var planBadge: some View {
         if planName.isNotEmpty {
             StoreBadge(planName)
+        }
+    }
+
+    @ViewBuilder
+    private var switchStoreIndicator: some View {
+        if switchStoreEnabled {
+            StoreIcon.AngleDown.regular.image(size: .medium)
+                .foregroundStyle(.storeOnSurface)
+                .accessibilityHidden(true)
         }
     }
 

@@ -7,6 +7,7 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posPINRecovery) private var pinRecovery
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
@@ -16,7 +17,9 @@ struct PointOfSaleDashboardView: View {
     @State private var exitFlow = POSExitFlow()
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
-    @State private var showSettings: Bool = false
+    @State private var settingsDestination: SettingsDestination?
+    @State private var showsPINSetupReminder = false
+    @State private var didTrackPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
     @State private var hasAppeared = false
 
@@ -73,71 +76,19 @@ struct PointOfSaleDashboardView: View {
 
     var body: some View {
         @Bindable var posModel = posModel
-        Group {
-            switch viewState {
-            case .loading(let catalogSyncState):
-                PointOfSaleLoadingView(
-                    catalogSyncState: catalogSyncState,
-                    onExit: { requestExit() }
-                )
-                    .transition(.opacity)
-            case .ineligible(let reason):
-                POSIneligibleView(reason: reason, onRefresh: {
-                    try await posModel.entryPointController.refreshEligibility(reason: reason)
-                }, onExit: { requestExit() })
-                .frame(maxWidth: .infinity)
-            case .error(let error):
-                PointOfSaleItemListFullscreenErrorView(error: error, onAction: {
-                    if error.errorType == .initialCatalogSyncError {
-                        analytics.track(event: WooAnalyticsEvent.LocalCatalog.splashScreenRetryTapped())
-                    }
-
-                    Task {
-                        switch viewStateCoordinator.selectedItemListType {
-                        case .products(search: false):
-                            await posModel.purchasableItemsController.loadItems(base: .root)
-                        case .products(search: true):
-                            await posModel.purchasableItemsSearchController.loadItems(base: .root)
-                        case .coupons(search: false):
-                            await posModel.couponsSearchController.loadItems(base: .root)
-                        case .coupons(search: true):
-                            await posModel.couponsSearchController.loadItems(base: .root)
-                        }
-                    }
-                }, onExit: error.errorType == .initialCatalogSyncError ? { // TODO: WOOMOB-1692 remove specialisation of errors if possible
-                    requestExit()
-                } : nil)
-            case .content:
-                POSPushTransitionContainer(
-                    item: posModel.customAmountFlow,
-                    // Each custom amount step owns Back; the container must not also dismiss the flow.
-                    isBackGestureEnabled: false,
-                    onBack: { posModel.customAmountFlow = nil }
-                ) {
-                    contentView
-                } pushed: { flow in
-                    if let flow {
-                        POSCustomAmountFlowView(flow: flow)
-                    }
-                }
-                .accessibilitySortPriority(2)
+        POSPushTransitionContainer(
+            item: posModel.customAmountFlow,
+            // Each custom amount step owns Back; the container must not also dismiss the flow.
+            isBackGestureEnabled: false,
+            onBack: { posModel.customAmountFlow = nil }
+        ) {
+            dashboardRoot
+        } pushed: { flow in
+            if let flow {
+                POSCustomAmountFlowView(flow: flow)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Anchor the controls to stable dashboard bounds. The product-list banner can briefly
-        // report its own ideal height while POS is being presented, which must not drive this position.
-        .overlay(alignment: .bottomLeading) {
-            POSFloatingControlView(onExitSelected: { requestExit() },
-                                   showSupport: $showSupport,
-                                   showDocumentation: $showDocumentation,
-                                   showSettings: $showSettings,
-                                   onOrdersSelected: presentOrders)
-            .offset(x: metrics.padding.medium, y: -Constants.floatingControlVerticalOffset)
-            .padding(.bottom, metrics.padding.medium)
-            .trackSize(size: $floatingSize)
-            .accessibilitySortPriority(1)
-            .renderedIf(viewState.showsFloatingControl && !isPhoneLayout && !floatingControlSuppressed && posModel.customAmountFlow == nil)
-        }
+        // Over the push container so the offline banner stays visible while Custom amount is open.
         .overlay {
             POSConnectivityView()
         }
@@ -186,7 +137,7 @@ struct PointOfSaleDashboardView: View {
         }
         .posDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
                    onDismissCompleted: { request in
-            exitFlow.confirmationDismissed(request, session: session, reason: Localization.exitOverrideDescription) {
+            exitFlow.confirmationDismissed(request, session: session, reason: POSManagerOverrideHandler.exitReason) {
                 analytics.track(.pointOfSaleExitConfirmed)
                 dismiss()
             }
@@ -205,8 +156,8 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(isPresented: $showSettings) {
-            POSSettingsView(settingsController: posModel.settingsController)
+        .posFullScreenCover(item: $settingsDestination) { destination in
+            POSSettingsView(settingsController: posModel.settingsController, initialSelection: destination.initialSelection)
         }
         .posFullScreenCover(isPresented: $showOrders) {
             POSOrdersView(isPresented: $showOrders)
@@ -217,28 +168,32 @@ struct PointOfSaleDashboardView: View {
                 phoneShowingCart = false
             }
         }
-        .onChange(of: showSettings) { oldValue, newValue in
-            guard !newValue, oldValue else { return }
+        .onChange(of: settingsDestination) { oldValue, newValue in
+            guard newValue == nil, oldValue != nil else { return }
             Task {
                 await posModel.checkStaleSyncStatus()
             }
         }
         .onChange(of: session.isLocked) { _, isLocked in
-            // Locking ends the current staff context; dismiss dashboard-owned presentations
-            // so the next signed-in staff member does not inherit them.
-            guard isLocked else { return }
+            guard isLocked else {
+                refreshSecurityPresentation()
+                return
+            }
             exitFlow.cancel()
-            showSupport = false
-            showDocumentation = false
-            showSettings = false
-            showOrders = false
-            posModel.customAmountFlow = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            posModel.settingsController.securityController?.finishGuidedAccessSettingsVisitIfStillUnlocked()
+            refreshSecurityPresentation()
         }
         .onChange(of: posModel.entryPointController.eligibilityState) { oldValue, newValue in
             guard case .eligible = newValue, oldValue != newValue else { return }
             loadItemsWhenEligible()
         }
+        .onChange(of: posModel.settingsController.securityController?.isVisible) { _, _ in
+            refreshSecurityPresentation()
+        }
         .onAppear {
+            refreshSecurityPresentation()
             trackTimeForInitialLoadingState()
             // The onboarding guide waits for eligibility, so POS can open straight to content
             // and no change to content would track it as loaded.
@@ -248,10 +203,85 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
+        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
+            POSDialog(title: Localization.pinSetupReminderTitle,
+                      message: Localization.pinSetupReminderMessage,
+                      primaryAction: .init(title: Localization.pinSetupReminderSetUp,
+                                           accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
+                showsPINSetupReminder = false
+                settingsDestination = .security
+            }),
+                      secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
+                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
+                showsPINSetupReminder = false
+            }))
+        }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
                 trackElapsedTimeForInitialLoadingState()
+                refreshSecurityPresentation()
             }
+        }
+        .onChange(of: coverManager.isPresented || modalManager.isPresented) { _, _ in
+            refreshSecurityPresentation()
+        }
+    }
+
+    private var dashboardRoot: some View {
+        Group {
+            switch viewState {
+            case .loading(let catalogSyncState):
+                PointOfSaleLoadingView(
+                    catalogSyncState: catalogSyncState,
+                    onExit: { requestExit(confirmingFirst: false) }
+                )
+                    .transition(.opacity)
+            case .ineligible(let reason):
+                POSIneligibleView(reason: reason, onRefresh: {
+                    try await posModel.entryPointController.refreshEligibility(reason: reason)
+                }, onExit: { requestExit(confirmingFirst: false) })
+                .frame(maxWidth: .infinity)
+            case .error(let error):
+                PointOfSaleItemListFullscreenErrorView(error: error, onAction: {
+                    if error.errorType == .initialCatalogSyncError {
+                        analytics.track(event: WooAnalyticsEvent.LocalCatalog.splashScreenRetryTapped())
+                    }
+
+                    Task {
+                        switch viewStateCoordinator.selectedItemListType {
+                        case .products(search: false):
+                            await posModel.purchasableItemsController.loadItems(base: .root)
+                        case .products(search: true):
+                            await posModel.purchasableItemsSearchController.loadItems(base: .root)
+                        case .coupons(search: false):
+                            await posModel.couponsSearchController.loadItems(base: .root)
+                        case .coupons(search: true):
+                            await posModel.couponsSearchController.loadItems(base: .root)
+                        }
+                    }
+                }, onExit: error.errorType == .initialCatalogSyncError ? { // TODO: WOOMOB-1692 remove specialisation of errors if possible
+                    requestExit(confirmingFirst: false)
+                } : nil)
+            case .content:
+                contentView
+                    .accessibilitySortPriority(2)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Anchor the controls to stable dashboard bounds. The product-list banner can briefly
+        // report its own ideal height while POS is being presented, which must not drive this position.
+        .overlay(alignment: .bottomLeading) {
+            POSFloatingControlView(onExitSelected: { requestExit() },
+                                   showSupport: $showSupport,
+                                   showDocumentation: $showDocumentation,
+                                   showSettings: Binding(get: { settingsDestination != nil },
+                                                         set: { settingsDestination = $0 ? .root : nil }),
+                                   onOrdersSelected: presentOrders)
+            .offset(x: metrics.padding.medium, y: -Constants.floatingControlVerticalOffset)
+            .padding(.bottom, metrics.padding.medium)
+            .trackSize(size: $floatingSize)
+            .accessibilitySortPriority(1)
+            .renderedIf(viewState.showsFloatingControl && !isPhoneLayout && !floatingControlSuppressed)
         }
     }
 
@@ -423,7 +453,7 @@ struct PointOfSaleDashboardView: View {
             }
             TotalsView()
         }
-        .background(Color.posSurface)
+        .background(Color.posSurface.ignoresSafeArea())
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -447,7 +477,7 @@ struct PointOfSaleDashboardView: View {
             }
             POSMenuButton {
                 analytics.track(.pointOfSaleSettingsMenuItemTapped)
-                showSettings = true
+                settingsDestination = .root
             } label: {
                 Label(Localization.phoneMenuSettings, systemImage: "gearshape")
             }
@@ -689,6 +719,39 @@ struct PointOfSaleDashboardView: View {
     private var backgroundAppearance: POSBackgroundAppearanceKey.Appearance {
         posModel.paymentState.card != .processingPayment ? .primary : .secondary
     }
+
+    private enum SettingsDestination: String, Identifiable {
+        case root, security
+        var id: Self { self }
+        var initialSelection: POSSettingsView.SidebarNavigation? { self == .security ? .security : nil }
+    }
+
+    private func refreshSecurityPresentation() {
+        let isPresentationBlocked = coverManager.isPresented || modalManager.isPresented
+        let securityController = posModel.settingsController.securityController
+        let canOpenSecurity = viewState == .content && !isPresentationBlocked && settingsDestination == nil
+        if securityController?.prepareGuidedAccessGuideResume(canPresent: canOpenSecurity) == true {
+            settingsDestination = .security
+            return
+        }
+        let action = PointOfSaleDashboardViewHelper.pinSetupReminderAction(
+            viewState: viewState, isLocked: session.isLocked, isPending: pinRecovery.isPINSetupReminderPending,
+            hasAdminPIN: session.isPINProtectionEnabled,
+            isSecurityVisible: securityController?.isVisible == true,
+            isPresentationBlocked: isPresentationBlocked
+        )
+        guard action != .none else { return }
+        pinRecovery.acknowledgePINSetupReminder()
+        if action == .show {
+            showsPINSetupReminder = true
+        }
+    }
+
+    private func trackPINSetupReminder() {
+        guard showsPINSetupReminder, !didTrackPINSetupReminder else { return }
+        didTrackPINSetupReminder = true
+        analytics.track(.pointOfSalePINRecoveryReminderShown)
+    }
 }
 
 private extension PointOfSaleDashboardView {
@@ -734,9 +797,9 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            let event = waitingTimeTracker.end(using: .milliseconds,
-                                               additionalProperties: ["sync_strategy": syncStrategy,
-                                                                      "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"])
+            var properties = ["sync_strategy": syncStrategy, "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"]
+            properties["access_control_mode"] = session.accessControlMode
+            let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil
         }
@@ -755,9 +818,14 @@ private extension PointOfSaleDashboardView {
         showOrders = true
     }
 
-    /// Every way out of POS needs confirmation and the exit capability, including startup errors.
-    func requestExit() {
-        exitFlow.request(session: session)
+    func requestExit(confirmingFirst: Bool = true) {
+        if confirmingFirst {
+            exitFlow.request(session: session)
+        } else {
+            exitFlow.requestWithoutConfirmation(session: session, reason: POSManagerOverrideHandler.exitReason) {
+                dismiss()
+            }
+        }
     }
 }
 
@@ -788,6 +856,23 @@ private extension PointOfSaleDashboardView {
     }
 
     enum Localization {
+        static let pinSetupReminderTitle = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.setUpPINsAgain.title", value: "Set up PINs again",
+            comment: "Title of the reminder after returning to POS following a Forgot PIN log out."
+        )
+        static let pinSetupReminderMessage = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.pinsRemoved.message",
+            value: "Logging out removed all PINs on this device. POS won't ask for a PIN until you set up an Admin PIN.",
+            comment: "Explains that POS PINs must be set up again after a Forgot PIN log out."
+        )
+        static let pinSetupReminderSetUp = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.setUpPINs", value: "Set up PINs",
+            comment: "Closes the PIN setup reminder and opens POS Settings, Security."
+        )
+        static let pinSetupReminderMaybeLater = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
+            comment: "Closes the PIN setup reminder without opening POS Settings."
+        )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",
             value: "Cancel",
@@ -812,12 +897,6 @@ private extension PointOfSaleDashboardView {
             "pointOfSaleDashboard.phone.menu.settings",
             value: "Settings",
             comment: "Phone-only overflow menu item to open Point of Sale settings."
-        )
-        static let exitOverrideDescription = NSLocalizedString(
-            "pointOfSaleDashboard.exit.overrideReason",
-            value: "Exiting Point of Sale requires approval",
-            comment: "Message shown in the manager-override PIN prompt when a staff member without the "
-                + "exit permission tries to leave Point of Sale."
         )
         static let phoneMenuOrders = NSLocalizedString(
             "pointOfSaleDashboard.phone.menu.orders",

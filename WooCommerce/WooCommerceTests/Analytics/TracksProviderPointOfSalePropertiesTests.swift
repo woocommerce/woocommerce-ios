@@ -38,6 +38,17 @@ struct TracksProviderPointOfSalePropertiesTests {
         #expect(result[entryPointKey] as? String == "auto_reopen")
     }
 
+    @Test func addPointOfSaleProperties_when_event_has_an_entry_point_then_preserves_it() {
+        // Given
+        let properties: [AnyHashable: Any] = [entryPointKey: "auto_reopen"]
+
+        // When
+        let result = sut.addPointOfSaleProperties(to: properties, deviceType: "phone", entryPoint: .posTab)
+
+        // Then
+        #expect(result[entryPointKey] as? String == "auto_reopen")
+    }
+
     @Test func deviceTypeForAnalytics_when_mapping_each_idiom_then_returns_its_own_value() {
         // Then
         #expect(UIUserInterfaceIdiom.phone.deviceTypeForAnalytics == "phone")

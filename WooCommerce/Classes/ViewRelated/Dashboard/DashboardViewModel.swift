@@ -138,12 +138,11 @@ final class DashboardViewModel: ObservableObject {
     }()
 
     var siteURLToShare: URL? {
-        if let site = stores.sessionManager.defaultSite,
-           !site.isWordPressComStore || (site.visibility == .publicSite), // only show share button if it's a .org site or a public .com site
-           let url = URL(string: site.url) {
-            return url
-        }
-        return nil
+        stores.sessionManager.defaultSite?.urlToShare
+    }
+
+    func trackShareStoreButtonTapped() {
+        analytics.track(.dashboardShareStoreButtonTapped)
     }
 
     private lazy var ordersResultsController: ResultsController<StorageOrder> = {

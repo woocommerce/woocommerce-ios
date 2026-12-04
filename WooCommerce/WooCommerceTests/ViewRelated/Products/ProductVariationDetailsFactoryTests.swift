@@ -1,6 +1,7 @@
 import XCTest
 import Yosemite
 import Fakes
+import SwiftUI
 import WooFoundation
 @testable import WooCommerce
 
@@ -46,6 +47,92 @@ final class ProductVariationDetailsFactoryTests: XCTestCase {
 
         // Then
         XCTAssertEqual(viewController.navigationItem.backButtonTitle, "Red")
+    }
+
+    func test_factory_selects_renderer_for_explicit_form_types() throws {
+        let featureFlagService = MockFeatureFlagService()
+        let formTypes: [ProductFormType] = [.edit, .readonly, .add]
+
+        for isFlagEnabled in [true, false] {
+            for formType in formTypes {
+                // Given
+                featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = isFlagEnabled
+
+                // When
+                let controller = try makeViewController(formType: formType, featureFlagService: featureFlagService)
+                controller.loadViewIfNeeded()
+
+                // Then
+                XCTAssertEqual(renderer(in: controller) != nil, isFlagEnabled && formType != .add,
+                               "Form type \(formType), flag enabled \(isFlagEnabled)")
+            }
+        }
+    }
+
+    func test_factory_selects_renderer_and_preserves_read_only_mode_for_contained_variations() throws {
+        let featureFlagService = MockFeatureFlagService()
+        let variation = ProductVariation.fake().copy(status: .published, regularPrice: "",
+                                                     minAllowedQuantity: "2", overrideProductQuantities: true)
+        let parent = Product.fake().copy(combineVariationQuantities: false)
+        let container = UIViewController()
+
+        for isFlagEnabled in [true, false] {
+            // Given
+            featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = isFlagEnabled
+
+            // When
+            let controller = waitFor { promise in
+                ProductVariationDetailsFactory.productVariationDetails(productVariation: variation,
+                                                                       parentProduct: parent,
+                                                                       presentationStyle: .contained(containerViewController: { container }),
+                                                                       forceReadOnly: true,
+                                                                       productImageUploader: MockProductImageUploader(),
+                                                                       featureFlagService: featureFlagService) { promise($0) }
+            }
+            controller.loadViewIfNeeded()
+
+            // Then
+            XCTAssertEqual(renderer(in: controller) != nil, isFlagEnabled)
+            XCTAssertFalse(container.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "save-product-button" } ?? false)
+            if isFlagEnabled {
+                let store = try XCTUnwrap(renderer(in: controller))
+                let status = try statusRow(in: store)
+                let quantityRules = try XCTUnwrap(store.settingsRows.first { $0.id == "quantity-rules" })
+                XCTAssertTrue(status.isSwitchOn)
+                XCTAssertFalse(status.isActionable)
+                XCTAssertFalse(quantityRules.isActionable)
+                XCTAssertFalse(try XCTUnwrap(store.settingsRows.first { $0.id == "no-price-warning" }).isActionable)
+                XCTAssertTrue(store.moreDetailsActions.isEmpty)
+            }
+        }
+    }
+
+    func test_toggling_unpriced_variation_rebuilds_warning_and_save_state() throws {
+        // Given
+        let featureFlagService = MockFeatureFlagService()
+        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = true
+        let variation = ProductVariation.fake().copy(status: .published, regularPrice: "")
+        let controller = try makeViewController(productVariation: variation, featureFlagService: featureFlagService)
+        controller.loadViewIfNeeded()
+        let store = try XCTUnwrap(renderer(in: controller))
+        XCTAssertTrue(try statusRow(in: store).isActionable)
+        XCTAssertTrue(store.settingsRows.contains { $0.id == "no-price-warning" })
+
+        // When
+        store.onInlineAction(.statusChanged(false))
+
+        // Then
+        XCTAssertFalse(try statusRow(in: store).isSwitchOn)
+        XCTAssertFalse(store.settingsRows.contains { $0.id == "no-price-warning" })
+        XCTAssertTrue(controller.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "save-product-button" } ?? false)
+
+        // When
+        store.onInlineAction(.statusChanged(true))
+
+        // Then
+        XCTAssertTrue(try statusRow(in: store).isSwitchOn)
+        XCTAssertTrue(store.settingsRows.contains { $0.id == "no-price-warning" })
+        XCTAssertFalse(controller.navigationItem.rightBarButtonItems?.contains { $0.accessibilityIdentifier == "save-product-button" } ?? false)
     }
 
     func test_factory_configures_requested_form_type_event_logger_and_injected_dependencies() throws {
@@ -100,12 +187,13 @@ final class ProductVariationDetailsFactoryTests: XCTestCase {
         XCTAssertEqual(deletedVariation?.productVariationID, productVariation.productVariationID)
     }
 
-    private func makeViewController(productVariation: ProductVariation,
+    private func makeViewController(productVariation: ProductVariation = .fake(),
                                     parentProduct: Product = .fake(),
                                     formType: ProductFormType = .edit,
                                     eventLogger: ProductFormEventLoggerProtocol = MockProductFormEventLogger(),
                                     currencySettings: CurrencySettings = .init(),
                                     productImageUploader: ProductImageUploaderProtocol = MockProductImageUploader(),
+                                    featureFlagService: MockFeatureFlagService = MockFeatureFlagService(),
                                     onVariationDeletion: @escaping (ProductVariation) -> Void = { _ in }) throws -> UIViewController {
         var result: UIViewController?
         ProductVariationDetailsFactory.productVariationDetails(productVariation: productVariation,
@@ -115,10 +203,23 @@ final class ProductVariationDetailsFactoryTests: XCTestCase {
                                                                 eventLogger: eventLogger,
                                                                 currencySettings: currencySettings,
                                                                 productImageUploader: productImageUploader,
+                                                                featureFlagService: featureFlagService,
                                                                 onVariationDeletion: onVariationDeletion) { viewController in
             result = viewController
         }
         return try XCTUnwrap(result)
+    }
+
+    private func renderer(in controller: UIViewController) -> StoreProductFormRendererStore? {
+        controller.children.compactMap { $0 as? UIHostingController<StoreProductFormScreen> }.first?.rootView.store
+    }
+
+    private func statusRow(in store: StoreProductFormRendererStore) throws -> ProductFormSection.SettingsRow.SwitchableViewModel {
+        let statusRows = store.settingsRows.compactMap { item -> ProductFormSection.SettingsRow.SwitchableViewModel? in
+            guard case .status(let model, _) = item.row else { return nil }
+            return model
+        }
+        return try XCTUnwrap(statusRows.first)
     }
 
     private func property<T>(named name: String, in object: Any) -> T? {

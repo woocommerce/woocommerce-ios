@@ -115,9 +115,7 @@ struct DashboardView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let url = viewModel.siteURLToShare {
-                    ShareLink(item: url) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
+                    ShareStoreButton(url: url, onTap: viewModel.trackShareStoreButtonTapped)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

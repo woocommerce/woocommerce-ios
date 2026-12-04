@@ -4,7 +4,15 @@
 26.3
 -----
 - [*] In-Person Payments: Show the updated order after a successful card payment. [https://github.com/woocommerce/woocommerce-ios/pull/18213]
-
+- [*] My store: Visitors and Conversion on the Performance card no longer show placeholders when the device's time zone is ahead of the store's. [https://github.com/woocommerce/woocommerce-ios/pull/18522]
+- [*] Notifications: After signing in with store credentials, order notifications from other stores are no longer synced or opened in the selected store, and they're removed from Notification Center. Requires WooCommerce 11.4 or later. [https://github.com/woocommerce/woocommerce-ios/pull/18434]
+- [*] Product images that a store serves over http:// now show in Products and order details instead of a placeholder. [https://github.com/woocommerce/woocommerce-ios/pull/18478]
+- [*] Login: When a store gives an unexpected response to site credentials, like a two-factor code page, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18492]
+- [*] Products and orders that fail to load, or products that were deleted, no longer keep a "Loading" title. [https://github.com/woocommerce/woocommerce-ios/pull/18499]
+- [*] More menu: View Store has a Share button to share your store's address. [https://github.com/woocommerce/woocommerce-ios/pull/18504]
+- [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
+- [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
+- [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
 
 26.2
 -----

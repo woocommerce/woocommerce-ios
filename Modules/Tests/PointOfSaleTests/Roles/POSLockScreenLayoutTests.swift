@@ -3,6 +3,41 @@ import Testing
 @testable import PointOfSale
 
 struct POSLockScreenLayoutTests {
+    @Test func test_layout_when_recovery_footer_added_to_limited_height_then_reserves_footer_and_spacing() {
+        // Given
+        let viewport = CGSize(width: 900, height: 669)
+        let metrics = POSMetrics.regular
+        let footerHeight: CGFloat = 44
+
+        // When
+        let layout = makeLayout(viewport)
+        let headerHeight: CGFloat = layout.showsIllustration ? 36 + 88 + metrics.spacing.xLarge : 36
+        let keypad = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: layout.keySize, metrics: metrics)
+        let totalHeight = headerHeight + layout.sectionSpacing * 2 + 48 + metrics.spacing.xLarge
+            + keypad.height + footerHeight + layout.verticalPadding * 2
+
+        // Then
+        #expect(totalHeight <= viewport.height)
+        #expect(layout.keySize >= 72)
+    }
+
+    @Test func test_layout_when_landscape_phone_has_footer_then_reduces_spacing_before_touch_targets() {
+        // Given
+        let metrics = POSMetrics.compact
+
+        // When
+        let layout = POSLockScreenLayout(viewportSize: CGSize(width: 874, height: 402), preferredKeySize: 72,
+                                         titleHeight: 26, illustrationHeight: 88, statusHeight: 24, footerHeight: 44,
+                                         isCompactHeight: true, metrics: metrics)
+        let keypad = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: layout.keySize, metrics: metrics)
+        let height = 26 + layout.sectionSpacing * 2 + 24 + metrics.spacing.xLarge + keypad.height + 44 + layout.verticalPadding * 2
+
+        // Then
+        #expect(!layout.showsIllustration)
+        #expect(layout.keySize >= 60)
+        #expect(height <= 402)
+    }
+
     @Test func test_layout_when_viewport_is_spacious_then_keeps_preferred_keys_and_padding() {
         // Given
         let viewport = CGSize(width: 834, height: 1190)
@@ -18,7 +53,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_reduced_padding_is_sufficient_then_keeps_preferred_keys() {
         // Given
-        let viewport = CGSize(width: 900, height: 700)
+        let viewport = CGSize(width: 900, height: 780)
 
         // When
         let layout = makeLayout(viewport)
@@ -31,7 +66,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_height_is_limited_then_reduces_keys_and_keeps_illustration() {
         // Given
-        let viewport = CGSize(width: 900, height: 669)
+        let viewport = CGSize(width: 900, height: 744)
 
         // When
         let layout = makeLayout(viewport)
@@ -44,7 +79,7 @@ struct POSLockScreenLayoutTests {
 
     @Test func test_layout_when_illustration_cannot_fit_then_hides_it_before_reducing_keys_further() {
         // Given
-        let viewport = CGSize(width: 900, height: 580)
+        let viewport = CGSize(width: 900, height: 669)
 
         // When
         let layout = makeLayout(viewport)
@@ -76,8 +111,8 @@ struct POSLockScreenLayoutTests {
         // Then
         #expect(!layout.showsIllustration)
         #expect(layout.keySize == 60)
-        #expect(layout.verticalPadding == POSMetrics.compact.padding.small)
-        #expect(layout.sectionSpacing == POSMetrics.compact.spacing.medium)
+        #expect(layout.verticalPadding == POSMetrics.compact.padding.xSmall)
+        #expect(layout.sectionSpacing == POSMetrics.compact.spacing.small)
     }
 
     @Test func test_layout_when_height_is_regular_then_keeps_regular_section_spacing() {
@@ -122,6 +157,6 @@ private extension POSLockScreenLayoutTests {
     func makeLayout(_ viewport: CGSize, preferredKeySize: CGFloat = 90, titleHeight: CGFloat = 36,
                     isCompactHeight: Bool = false, metrics: POSMetrics = .regular) -> POSLockScreenLayout {
         POSLockScreenLayout(viewportSize: viewport, preferredKeySize: preferredKeySize, titleHeight: titleHeight,
-                            illustrationHeight: 88, statusHeight: 48, isCompactHeight: isCompactHeight, metrics: metrics)
+                            illustrationHeight: 88, statusHeight: 48, footerHeight: 44, isCompactHeight: isCompactHeight, metrics: metrics)
     }
 }

@@ -34,6 +34,7 @@ struct NoticeBannerComponentView: View {
     @State private var showsDescription = true
     @State private var showsAction = false
     @State private var showsProminentAction = false
+    @State private var showsLongActionTitles = false
     @State private var showsDismiss = false
     @State private var accessibilityStatus = ""
 
@@ -48,6 +49,7 @@ struct NoticeBannerComponentView: View {
             Toggle("Description", isOn: $showsDescription)
             Toggle("Action", isOn: $showsAction)
             Toggle("Prominent action", isOn: $showsProminentAction)
+            Toggle("Long titles in a narrow column", isOn: $showsLongActionTitles)
             Toggle("Dismiss", isOn: $showsDismiss)
             TextField("Title", text: $title)
             TextField("Description", text: $description)
@@ -57,12 +59,14 @@ struct NoticeBannerComponentView: View {
                               description: showsDescription ? description : nil,
                               tone: tone.value,
                               icon: showsIcon ? StoreIcon.CircleInfo.regular : nil,
-                              actionTitle: showsAction ? "Learn more" : nil,
+                              actionTitle: showsAction ? (showsLongActionTitles ? "Learn more about payments" : "Learn more") : nil,
                               action: showsAction ? {} : nil,
-                              prominentActionTitle: showsProminentAction ? "Set up now" : nil,
+                              prominentActionTitle: showsProminentAction ? (showsLongActionTitles ? "Set up payments now" : "Set up now") : nil,
                               prominentAction: showsProminentAction ? {} : nil,
                               onDismiss: showsDismiss ? {} : nil,
                               accessibilityStatus: accessibilityStatus.isEmpty ? nil : accessibilityStatus)
+                // The iPad list column width, so long titles stack on any device.
+                .frame(maxWidth: showsLongActionTitles ? 320 : nil)
                 .padding()
         }
     }

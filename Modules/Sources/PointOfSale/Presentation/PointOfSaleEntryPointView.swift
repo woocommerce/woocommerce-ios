@@ -30,10 +30,10 @@ public struct PointOfSaleEntryPointView: View {
     @StateObject private var posCoverManager = POSFullScreenCoverManager()
     @State private var orderListModel: POSOrderListModel
     @State private var posEntryPointController: POSEntryPointController
-    @State private var accessSession: POSAccessSession = UnrestrictedPOSAccessSession()
-    @State private var lockSettings: POSLockSettings
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.posAccessSession) private var accessSession
+    @Environment(\.posLaunchLockSettings) private var lockSettings
+    @Environment(\.posLayoutScale) private var layoutScale
+    @Environment(\.posRequestExit) private var requestExit
     @State private var onboardingGuideModel: POSOnboardingGuideModel
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
@@ -166,7 +166,6 @@ public struct PointOfSaleEntryPointView: View {
         self.barcodeScanService = barcodeScanService
         self.receiptSender = receiptSender
         self.posEntryPointController = POSEntryPointController(eligibilityChecker: posEligibilityChecker)
-        self._lockSettings = State(initialValue: POSLockSettings(siteID: siteID))
         let ordersController = POSOrderListController(orderListFetchStrategyFactory: orderListFetchStrategyFactory,
                                                       refundsService: refundsService)
         self.orderListModel = POSOrderListModel(ordersController: ordersController,
@@ -198,38 +197,30 @@ public struct PointOfSaleEntryPointView: View {
         ))
     }
 
-    public var body: some View {
-        GeometryReader { geometry in
-            // Keep native compact windows compact; collapse regular windows that cannot fit two panes.
-            let isCompactLayout = horizontalSizeClass == .compact || geometry.size.width < Constants.minimumSplitWidth
-            content(isCompactLayout: isCompactLayout)
-                .environment(\.posHeaderTopPadding, geometry.safeAreaInsets.top > Constants.maximumTopClearance ? 0 : nil)
-                .environment(\.horizontalSizeClass, isCompactLayout ? .compact : .regular)
-        }
+    private var isCompactLayout: Bool {
+        layoutScale == .compact
     }
 
-    private func content(isCompactLayout: Bool) -> some View {
+    public var body: some View {
         Group {
-            if let posModel {
+            if let posModel, let lockSettings {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
                                          opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
-                    // Lock modifiers capture their session once; keep this branch gated on the model created after accessSession is set.
                     .posAutoLockActivityTracking(
                         session: accessSession,
                         paymentModel: posModel.paymentModel,
                         aggregateModel: posModel,
                         settings: lockSettings
                     )
-                    .posLockScreenOverlay()
             } else {
                 PointOfSaleLoadingView()
             }
         }
         .overlay {
             if onboardingGuideModel.visibility == .visible {
-                POSOnboardingGuideView(model: onboardingGuideModel, onExit: { dismiss() })
+                POSOnboardingGuideView(model: onboardingGuideModel, onExit: requestExit)
                     // VoiceOver stays in the guide while it covers POS.
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
@@ -245,20 +236,8 @@ public struct PointOfSaleEntryPointView: View {
             // Confusingly, init can be called more than once, but `task` matches the lifecycle.
             // See https://developer.apple.com/documentation/swiftui/state#Store-observable-objects for details.
             // Check for nil because returning from the full-screen Tap to Pay payment simulation can restart this task.
-            guard posModel == nil else { return }
-            // Session initialization persists lock state, so it must run once, before content is exposed.
-            let session: POSAccessSession
-            do {
-                session = try await POSAccessSessionFactory.make(siteID: siteID, featureFlags: services.featureFlags,
-                                                                 shouldCreate: { posModel == nil })
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, posModel == nil else {
-                session.endSession()
-                return
-            }
-            accessSession = session
+            guard posModel == nil, let lockSettings else { return }
+            let session = accessSession
             if services.featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) {
                 settingsController.configureSecurity(store: POSLocalPINStore(siteID: siteID), session: session, lockSettings: lockSettings)
             }
@@ -290,11 +269,7 @@ public struct PointOfSaleEntryPointView: View {
                 cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
                 isPOSLocked: { session.isLocked })
 
-            let cleanup = { [posModel, posModalManager, session, siteID, onPointOfSaleModeActiveStateChange] in
-                session.endSession()
-                if posModel?.paymentState.isSuccess == true {
-                    POSAccessSessionFactory.handleCompletedSaleExit(siteID: siteID)
-                }
+            let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in
                 onPointOfSaleModeActiveStateChange(false)
                 posModalManager.onDisappear()
                 posModel?.pointOfSaleClosed()
@@ -322,32 +297,18 @@ public struct PointOfSaleEntryPointView: View {
         .environment(orderListModel.refundSubmissionModel)
         .environment(\.siteTimezone, siteTimezone)
         .injectKeyboardObserver()
-        .environment(\.posLayoutScale, isCompactLayout ? .compact : .regular)
-        .environment(\.posAccessSession, accessSession)
         .onChange(of: isCompactLayout) { _, isCompactLayout in
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-            // Active app switch, not idle - lock even mid-payment.
-            guard lockSettings.preferences.locksInBackground,
-                  accessSession.isPINProtectionEnabled, accessSession.currentStaff != nil else { return }
-            accessSession.lock()
-            posModel?.paymentModel.cancelCardPaymentForLock()
+            Task { @MainActor in
+                posModel?.paymentModel.cancelCardPaymentForLock()
+            }
         }
         .onChange(of: accessSession.isLocked) { _, isLocked in
             guard !isLocked, let paymentModel = posModel?.paymentModel else { return }
             Task { await paymentModel.restartCardPaymentAfterUnlock() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            let session = accessSession
-            Task { await session.saveElapsedTime() }
-        }
-    }
-
-    private enum Constants {
-        static let minimumSplitWidth: CGFloat = 700
-        // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
-        static let maximumTopClearance: CGFloat = 64
     }
 }
 
@@ -380,6 +341,7 @@ public struct PointOfSaleEntryPointView: View {
         receiptSettingsAdminURL: "",
         services: POSPreviewServices()
     )
+    .environment(\.posLaunchLockSettings, POSLockSettings(siteID: 1))
 }
 
 #endif

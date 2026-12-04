@@ -22,11 +22,11 @@ struct DashboardAnalyticsSettingsUseCase {
                 continuation.resume(with: result)
             })
         }
-        removePerformanceTimestamps()
+        Self.removePerformanceTimestamps()
     }
 
     /// The server counts stats by order date type, so a type change makes every range's cache stale.
-    func removePerformanceTimestamps() {
+    static func removePerformanceTimestamps() {
         for range in DashboardTimestampStore.TimeRange.allCases {
             DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
         }

@@ -583,7 +583,7 @@ private extension StorePerformanceViewModel {
             orderType = dateType
             // Changed outside the app: drop old-type caches; refetch only if the shown range served one.
             let showsCachedStats = DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange)
-            analyticsSettings.removePerformanceTimestamps()
+            DashboardAnalyticsSettingsUseCase.removePerformanceTimestamps()
             if showsCachedStats {
                 await reloadDataIfNeeded()
             }

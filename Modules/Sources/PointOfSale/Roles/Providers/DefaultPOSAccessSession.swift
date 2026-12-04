@@ -8,6 +8,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
     private(set) var isLocked: Bool
     private(set) var isPINProtectionEnabled: Bool
     private(set) var accessControlMode: String?
+    @ObservationIgnored private(set) var isCashierPINConfigured: Bool?
     @ObservationIgnored private(set) var accessScope = POSPINSessionTokens.Token()
 
     @ObservationIgnored let rolesAnalytics: POSAnalyticsProviding
@@ -36,7 +37,8 @@ final class DefaultPOSAccessSession: POSAccessSession {
         self.rateLimiter = rateLimiter
         self.generation = rateLimiter.sessionTokens.invalidate()
         self.userDefaults = userDefaults
-        let hasCredentials = (try? credentialProvider.credentials()).map { !$0.isEmpty }
+        let credentials = try? credentialProvider.credentials()
+        let hasCredentials = credentials.map { !$0.isEmpty }
         self.hasKnownProtection = hasCredentials == true
         let isProtected = hasCredentials ?? true
         self.isPINProtectionEnabled = isProtected
@@ -44,12 +46,14 @@ final class DefaultPOSAccessSession: POSAccessSession {
         self.isLocked = isProtected
         self.hasPendingEntryLock = isProtected
         self.accessControlMode = hasCredentials.map { $0 ? "local" : "none" }
+        self.isCashierPINConfigured = credentials.map(Self.containsCashierPIN)
         if hasCredentials != nil { persistReopenRequirement(isProtected) }
     }
 
     func refreshPINProtection() throws(POSPINStoreError) {
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else {
             accessControlMode = nil
+            isCashierPINConfigured = nil
             accessScope = POSPINSessionTokens.Token()
             currentStaff = nil
             isPINProtectionEnabled = true
@@ -58,8 +62,10 @@ final class DefaultPOSAccessSession: POSAccessSession {
         }
         generation = request
         do {
-            let isProtected = try !credentialProvider.credentials().isEmpty
+            let credentials = try credentialProvider.credentials()
+            let isProtected = !credentials.isEmpty
             accessControlMode = isProtected ? "local" : "none"
+            isCashierPINConfigured = Self.containsCashierPIN(credentials)
             hasKnownProtection = isProtected
             if isProtected != isPINProtectionEnabled {
                 accessScope = POSPINSessionTokens.Token()
@@ -76,6 +82,7 @@ final class DefaultPOSAccessSession: POSAccessSession {
         } catch {
             let didLock = !isLocked
             accessControlMode = nil
+            isCashierPINConfigured = nil
             accessScope = POSPINSessionTokens.Token()
             isPINProtectionEnabled = true
             currentStaff = nil
@@ -169,6 +176,11 @@ final class DefaultPOSAccessSession: POSAccessSession {
 }
 
 private extension DefaultPOSAccessSession {
+    /// M1 credentials come from the local Admin and Cashier slots, each with its preset staff.
+    static func containsCashierPIN(_ credentials: [POSPINCredential]) -> Bool {
+        credentials.contains { $0.staff == POSLocalRole.cashier.staff }
+    }
+
     func persistReopenRequirement(_ isRequired: Bool) {
         userDefaults.set(isRequired, forKey: POSLockStateKey.key(for: siteID))
     }

@@ -11,7 +11,6 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
-    @Environment(\.posFeatureFlags) private var featureFlags
     @EnvironmentObject private var modalManager: POSModalManager
     @EnvironmentObject private var coverManager: POSFullScreenCoverManager
 
@@ -801,12 +800,11 @@ private extension PointOfSaleDashboardView {
     func trackElapsedTimeForInitialLoadingState() {
         if let waitingTimeTracker {
             let syncStrategy = posModel.isLocalCatalogEligible ? "local_catalog" : "remote"
-            let isDeviceSecurityActive = featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) ? UIAccessibility.isGuidedAccessEnabled : nil
             var properties: [String: WooAnalyticsEventPropertyType] = [
                 "sync_strategy": syncStrategy,
                 "after_onboarding_guide": opensAfterOnboardingGuide ? "true" : "false"
             ]
-            properties.merge(session.loadedAnalyticsProperties(isDeviceSecurityActive: isDeviceSecurityActive)) { $1 }
+            properties.merge(session.loadedAnalyticsProperties(isDeviceSecurityActive: UIAccessibility.isGuidedAccessEnabled)) { $1 }
             let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil

@@ -674,15 +674,16 @@ struct DefaultPOSAccessSessionTests {
         #expect(inactive["device_security_active"] as? Bool == false)
     }
 
-    @Test func test_loadedAnalyticsProperties_when_values_are_unknown_then_omits_them() throws {
+    @Test func test_loadedAnalyticsProperties_when_credentials_are_unreadable_then_omits_access_values() throws {
         // Given
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .failure(.storageFailure))
 
         // When
-        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
+        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: false)
 
         // Then
-        #expect(properties.isEmpty)
+        #expect(Set(properties.keys) == ["device_security_active"])
+        #expect(properties["device_security_active"] as? Bool == false)
     }
 
     @Test func test_loadedAnalyticsProperties_when_signed_in_after_unknown_read_then_keeps_Cashier_slot_unknown() async throws {
@@ -692,7 +693,7 @@ struct DefaultPOSAccessSessionTests {
 
         // When
         try await sut.session.signIn(withPIN: "1234")
-        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
+        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: false)
 
         // Then
         #expect(properties["access_control_mode"] as? String == "local")
@@ -771,6 +772,28 @@ struct DefaultPOSAccessSessionTests {
         #expect(failure.properties["reason"] as? String == "rate_limited")
         #expect(failure.properties["wait_seconds_remaining"] as? Int == 30)
         #expect(failure.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+    }
+
+    @Test func test_approval_when_PIN_session_retires_during_PIN_check_then_omits_approval_failure() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let authenticator = MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff))
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
+        try await sut.session.signIn(withPIN: "2222")
+        authenticator.authenticateResult = .failure(.invalidPIN)
+        authenticator.onAuthenticate = { _ = sut.limiter.sessionTokens.invalidate() }
+        let handler = POSManagerOverrideHandler(session: sut.session)
+        defer { handler.cancel() }
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+        let scope = sut.session.accessScope
+
+        // When
+        _ = await handler.submit(pin: "0000")
+
+        // Then
+        #expect(sut.session.accessScope == scope)
+        #expect(!sut.session.isCurrentPINSession)
+        #expect(analytics.events.map(\.eventName) == ["pos_unlock_success"])
     }
 
     @Test func test_approval_when_session_locks_during_PIN_check_then_omits_approval_failure() async throws {

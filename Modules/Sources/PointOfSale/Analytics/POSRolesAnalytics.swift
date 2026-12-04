@@ -82,8 +82,8 @@ extension POSAnalyticsProviding {
 
 @MainActor
 extension POSAccessSession {
-    /// Roles properties for `pos_loaded`; unknown values are omitted.
-    func loadedAnalyticsProperties(isDeviceSecurityActive: Bool?) -> [String: WooAnalyticsEventPropertyType] {
+    /// Roles properties for `pos_loaded`; unknown access values are omitted.
+    func loadedAnalyticsProperties(isDeviceSecurityActive: Bool) -> [String: WooAnalyticsEventPropertyType] {
         var properties: [String: WooAnalyticsEventPropertyType] = [:]
         properties["access_control_mode"] = accessControlMode
         properties["cashier_pin_configured"] = isCashierPINConfigured

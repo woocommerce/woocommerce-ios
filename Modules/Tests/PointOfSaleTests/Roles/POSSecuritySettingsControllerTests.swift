@@ -393,9 +393,21 @@ struct POSSecuritySettingsControllerTests {
         #expect(withCashier == true)
         #expect(session.isCashierPINConfigured == false)
         #expect(session.currentStaff == POSLocalRole.admin.staff)
+    }
+
+    @Test func test_loadedAnalyticsProperties_when_stored_PINs_become_unreadable_then_omits_access_values() async throws {
+        // Given
+        let (controller, session, _) = makeSUT()
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+        try #require(await save("2222", for: .cashier, using: controller))
+
+        // When
         storage.shouldFail = true
         controller.load()
-        #expect(session.loadedAnalyticsProperties(isDeviceSecurityActive: nil).isEmpty)
+
+        // Then
+        #expect(Set(session.loadedAnalyticsProperties(isDeviceSecurityActive: false).keys) == ["device_security_active"])
     }
 
     @Test func test_cashier_setup_when_admin_pin_changes_then_only_offered_after_admin_setup() async {

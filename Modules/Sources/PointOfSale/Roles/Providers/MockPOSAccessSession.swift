@@ -10,6 +10,7 @@ final class MockPOSAccessSession: POSAccessSession {
     var isPINProtectionEnabled: Bool
     var accessScope = POSPINSessionTokens.Token()
     @ObservationIgnored var rolesAnalytics: POSAnalyticsProviding = EmptyPOSAnalytics()
+    var isCurrentPINSession = true
     var signInResult: Result<POSStaff, POSAuthError>
     var managerApprovalResult: Result<Void, POSAuthError>
     var checkLockoutResult: Result<Void, POSAuthError>

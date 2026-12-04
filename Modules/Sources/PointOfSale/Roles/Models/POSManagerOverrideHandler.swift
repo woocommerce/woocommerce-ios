@@ -201,7 +201,7 @@ private extension POSManagerOverrideHandler {
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
                     let error = (error as? POSAuthError) ?? .unknown
                     // Failures after the PIN was accepted belong to the protected operation, not the approval.
-                    if !didAcceptPIN, let session = currentRequestingSession() {
+                    if !didAcceptPIN, let session = currentRequestingSession(), session.isCurrentPINSession {
                         session.rolesAnalytics.trackApprovalFailure(request, error: error)
                     }
                     pinEntryState = state(for: error)

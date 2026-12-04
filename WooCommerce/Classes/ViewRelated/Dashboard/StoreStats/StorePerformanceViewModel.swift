@@ -72,6 +72,7 @@ final class StorePerformanceViewModel: ObservableObject {
     private let currencySettings: CurrencySettings
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let analytics: Analytics
+    private let analyticsSettings: DashboardAnalyticsSettingsUseCase
 
     private var periodViewModel: StoreStatsPeriodViewModel?
     private(set) var chartViewModel: StoreStatsChartViewModel?
@@ -145,6 +146,7 @@ final class StorePerformanceViewModel: ObservableObject {
         self.currencySettings = currencySettings
         self.usageTracksEventEmitter = usageTracksEventEmitter
         self.analytics = analytics
+        self.analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
 
         // Seed from the locally cached SiteSetting (written by SettingStoreMethods on every
         // successful retrieve/update) to avoid showing the default `.paid` for the network
@@ -344,16 +346,10 @@ final class StorePerformanceViewModel: ObservableObject {
         orderTypeUpdateError = nil
         defer { updatingOrderType = nil }
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let action = SettingAction.updateAnalyticsOrderDateType(siteID: siteID, value: newOrderType) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            try await analyticsSettings.updateOrderDateType(newOrderType)
             orderType = newOrderType
             // Tracked only after a successful API update — matches Android, where the event fires on save success.
             analytics.track(event: .Dashboard.performanceCardOrderDateTypeSelected(newOrderType))
-            removePerformanceTimestamps()
             await reloadDataIfNeeded(forceRefresh: true)
         } catch {
             DDLogError("⛔️ Error updating analytics order date type: \(error)")
@@ -580,31 +576,19 @@ private extension StorePerformanceViewModel {
     @MainActor
     func loadOrderType() async {
         do {
-            let dateType: AnalyticsOrderDateType = try await withCheckedThrowingContinuation { continuation in
-                let action = SettingAction.retrieveAnalyticsOrderDateType(siteID: siteID) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            let dateType = try await analyticsSettings.loadOrderDateType()
             // If the merchant already changed the order type while the initial fetch was in flight,
             // honor their selection rather than overwriting it with the stale server value.
             guard !hasUserSelectedOrderType, dateType != orderType else { return }
             orderType = dateType
             // Changed outside the app: drop old-type caches; refetch only if the shown range served one.
             let showsCachedStats = DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange)
-            removePerformanceTimestamps()
+            DashboardAnalyticsSettingsUseCase.removePerformanceTimestamps()
             if showsCachedStats {
                 await reloadDataIfNeeded()
             }
         } catch {
             DDLogWarn("⚠️ Could not fetch analytics order date type, falling back to default: \(error)")
-        }
-    }
-
-    /// The server counts stats by order date type, so a type change makes every range's cache stale.
-    func removePerformanceTimestamps() {
-        for range in DashboardTimestampStore.TimeRange.allCases {
-            DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
         }
     }
 

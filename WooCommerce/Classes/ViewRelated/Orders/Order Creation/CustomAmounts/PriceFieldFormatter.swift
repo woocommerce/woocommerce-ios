@@ -24,13 +24,17 @@ class PriceFieldFormatter {
     ///
     var amountDecimal: Decimal {
         guard amount.isNotEmpty else { return .zero }
-        let storeDecimalSeparator = storeCurrencySettings.sanitizedDecimalSeparator
-        let normalizedAmount = amount.withASCIIDigits.replacingOccurrences(of: storeDecimalSeparator, with: ".")
-        guard let decimal = Decimal(string: normalizedAmount) else {
+        guard let decimal = Decimal(string: normalizedAmount(amount)) else {
             DDLogError("Failed to convert amount to Decimal: \(amount)")
             return .zero
         }
         return decimal
+    }
+
+    /// The amount with ASCII digits and "." as the decimal separator, the format WooCommerce reads.
+    ///
+    func normalizedAmount(_ amount: String) -> String {
+        amount.withASCIIDigits.replacingOccurrences(of: storeCurrencySettings.sanitizedDecimalSeparator, with: ".")
     }
 
     /// Duplicates input var for internal reference

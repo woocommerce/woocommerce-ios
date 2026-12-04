@@ -44,6 +44,11 @@ struct DefaultPOSAccessSessionTests {
         #expect(analytics.events.map(\.eventName) == ["pos_unlock_success", "pos_approval_requested", "pos_approval_granted"])
         let unlock = try #require(analytics.events.first)
         let approval = try #require(analytics.events.last)
+        let requested = analytics.events[1]
+        #expect(requested.properties.count == 3)
+        #expect(requested.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+        #expect(requested.properties["access_control_mode"] as? String == "local")
+        #expect(requested.properties["operator_pos_capabilities"] as? String == approval.properties["operator_pos_capabilities"] as? String)
         let encoded = try #require(approval.properties["operator_pos_capabilities"] as? String)
         let capabilities = try JSONDecoder().decode([String].self, from: Data(encoded.utf8))
         #expect(capabilities == ["woocommerce_pos_apply_coupons", "woocommerce_pos_process_sales", "woocommerce_pos_view_orders"])
@@ -630,6 +635,162 @@ struct DefaultPOSAccessSessionTests {
         // Then
         #expect(analytics.events.allSatisfy { $0.eventName != "pos_locked" })
     }
+
+    @Test func test_signIn_when_PIN_check_cannot_complete_then_tracks_verification_error() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .failure(.unknown)), analytics: analytics)
+
+        // When
+        _ = try? await sut.session.signIn(withPIN: "0000")
+
+        // Then
+        let failure = try #require(analytics.events.first { $0.eventName == "pos_unlock_failed" })
+        #expect(failure.properties.count == 1)
+        #expect(failure.properties["reason"] as? String == "verification_error")
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_approval_failed" })
+    }
+
+    @Test(arguments: [
+        (CredentialFixture.noPINs, false, "none"),
+        (.adminOnly, false, "local"),
+        (.adminAndCashier, true, "local"),
+    ])
+    func test_loadedAnalyticsProperties_when_credentials_are_read_then_reports_typed_Cashier_slot_and_device_security(
+        credentials: CredentialFixture, isCashierPINConfigured: Bool, mode: String
+    ) throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .success(credentials.credentials(admin: makeAdminCredential())))
+
+        // When
+        let active = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: true)
+        let inactive = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: false)
+
+        // Then
+        #expect(Set(active.keys) == ["access_control_mode", "cashier_pin_configured", "device_security_active"])
+        #expect(active["access_control_mode"] as? String == mode)
+        #expect(active["cashier_pin_configured"] as? Bool == isCashierPINConfigured)
+        #expect(active["device_security_active"] as? Bool == true)
+        #expect(inactive["device_security_active"] as? Bool == false)
+    }
+
+    @Test func test_loadedAnalyticsProperties_when_values_are_unknown_then_omits_them() throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .failure(.storageFailure))
+
+        // When
+        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
+
+        // Then
+        #expect(properties.isEmpty)
+    }
+
+    @Test func test_loadedAnalyticsProperties_when_signed_in_after_unknown_read_then_keeps_Cashier_slot_unknown() async throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff)),
+                          credentials: .failure(.storageFailure))
+
+        // When
+        try await sut.session.signIn(withPIN: "1234")
+        let properties = sut.session.loadedAnalyticsProperties(isDeviceSecurityActive: nil)
+
+        // Then
+        #expect(properties["access_control_mode"] as? String == "local")
+        #expect(properties["cashier_pin_configured"] == nil)
+    }
+
+    @Test func test_isCashierPINConfigured_when_credentials_reload_then_follows_the_last_successful_read() throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator())
+        #expect(sut.session.isCashierPINConfigured == false)
+
+        // When
+        sut.credentialProvider.credentialsResult = .success(CredentialFixture.adminAndCashier.credentials(admin: makeAdminCredential()))
+        try sut.session.refreshPINProtection()
+        let afterCashierSetup = sut.session.isCashierPINConfigured
+        sut.credentialProvider.credentialsResult = .failure(.storageFailure)
+        _ = try? sut.session.refreshPINProtection()
+
+        // Then
+        #expect(afterCashierSetup == true)
+        #expect(sut.session.isCashierPINConfigured == nil)
+        #expect(sut.session.accessControlMode == nil)
+    }
+
+    @Test(arguments: [ApprovalFailureFixture.wrongPIN, .pinWithoutCapability, .verificationError])
+    func test_approval_when_complete_PIN_is_rejected_then_tracks_one_failure_per_submission(fixture: ApprovalFailureFixture) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let authenticator = MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff))
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
+        try await sut.session.signIn(withPIN: "2222")
+        authenticator.authenticateResult = fixture.result
+        let handler = POSManagerOverrideHandler(session: sut.session)
+        defer { handler.cancel() }
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+        let request = try #require(handler.request)
+        handler.requestPresented(request.id)
+
+        // When
+        #expect(await handler.submit(pin: "0000") == false)
+        #expect(await handler.submit(pin: "0000") == false)
+
+        // Then
+        let failures = analytics.events.filter { $0.eventName == "pos_approval_failed" }
+        #expect(failures.count == 2)
+        for failure in failures {
+            #expect(failure.properties.count == 2)
+            #expect(failure.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+            #expect(failure.properties["reason"] as? String == fixture.reason)
+        }
+        #expect(analytics.events.allSatisfy { $0.eventName != "pos_unlock_failed" && $0.eventName != "pos_approval_granted" })
+    }
+
+    @Test func test_approval_when_failure_starts_a_wait_then_tracks_rate_limited_once_without_polling_events() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let authenticator = MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff))
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
+        try await sut.session.signIn(withPIN: "2222")
+        await seedFailures(4, sut: sut)
+        authenticator.authenticateResult = .failure(.invalidPIN)
+        let handler = POSManagerOverrideHandler(session: sut.session)
+        defer { handler.cancel() }
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+
+        // When
+        #expect(await handler.submit(pin: "0000") == false)
+        await handler.refreshWait()
+        await handler.refreshWait()
+
+        // Then
+        #expect(handler.pinEntryState == .waiting(remainingSeconds: 30))
+        let failures = analytics.events.filter { $0.eventName == "pos_approval_failed" }
+        #expect(failures.count == 1)
+        let failure = try #require(failures.first)
+        #expect(failure.properties["reason"] as? String == "rate_limited")
+        #expect(failure.properties["wait_seconds_remaining"] as? Int == 30)
+        #expect(failure.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+    }
+
+    @Test func test_approval_when_session_locks_during_PIN_check_then_omits_approval_failure() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let authenticator = MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff))
+        let sut = makeSUT(authenticator: authenticator, analytics: analytics)
+        try await sut.session.signIn(withPIN: "2222")
+        authenticator.authenticateResult = .failure(.invalidPIN)
+        authenticator.onAuthenticate = { sut.session.lock(reason: .manual) }
+        let handler = POSManagerOverrideHandler(session: sut.session)
+        defer { handler.cancel() }
+        handler.gate(.issueRefunds, reason: "Refund") { _ in }
+
+        // When
+        _ = await handler.submit(pin: "0000")
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_unlock_success", "pos_locked"])
+    }
 }
 
 extension DefaultPOSAccessSessionTests {
@@ -638,6 +799,38 @@ extension DefaultPOSAccessSessionTests {
         case lock
         case refresh
         case endThenRefresh
+    }
+
+    enum CredentialFixture {
+        case noPINs
+        case adminOnly
+        case adminAndCashier
+
+        func credentials(admin: POSPINCredential) -> [POSPINCredential] {
+            switch self {
+            case .noPINs: []
+            case .adminOnly: [admin]
+            case .adminAndCashier: [admin, POSPINCredential(staff: POSLocalRole.cashier.staff, pinHash: admin.pinHash)]
+            }
+        }
+    }
+
+    enum ApprovalFailureFixture {
+        case wrongPIN
+        case pinWithoutCapability
+        case verificationError
+
+        var result: Result<POSStaff, POSAuthError> {
+            switch self {
+            case .wrongPIN: .failure(.invalidPIN)
+            case .pinWithoutCapability: .success(POSLocalRole.cashier.staff)
+            case .verificationError: .failure(.unknown)
+            }
+        }
+
+        var reason: String {
+            self == .verificationError ? "verification_error" : "incorrect_pin"
+        }
     }
 }
 

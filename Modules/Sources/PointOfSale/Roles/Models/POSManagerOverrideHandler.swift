@@ -119,7 +119,7 @@ final class POSManagerOverrideHandler {
         guard let request, request.id == requestID, !didTrackPresentation, !Task.isCancelled,
               let session, !session.isLocked else { return }
         didTrackPresentation = true
-        session.rolesAnalytics.track(.pointOfSaleApprovalRequested, parameters: ["required_capability": request.capability.rawValue])
+        session.rolesAnalytics.trackApprovalRequested(request)
     }
 
     func refreshWait() async {
@@ -147,12 +147,13 @@ private extension POSManagerOverrideHandler {
                       operation: PINOperation? = nil,
                       onSuccess: (() -> Void)? = nil) -> RequestHandle {
         cancel()
-        let request = POSManagerOverrideRequest(capability: capability, reason: reason)
-        latestRequestID = request.id
-        self.request = request
         let requestingSession = session
         let scope = requestingSession?.accessScope
-        let requester = requestingSession?.currentStaff
+        let request = POSManagerOverrideRequest(capability: capability, reason: reason,
+                                                requester: requestingSession?.currentStaff,
+                                                accessControlMode: requestingSession?.accessControlMode)
+        latestRequestID = request.id
+        self.request = request
         pinEntryState = .checkingLockout
         let (pins, input) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingOldest(1))
         pinInput = input
@@ -173,16 +174,20 @@ private extension POSManagerOverrideHandler {
             }
             await refreshLockoutState(for: request.id)
             var didTrackGrant = false
+            let currentRequestingSession = { () -> POSAccessSession? in
+                guard self.request?.id == request.id, !Task.isCancelled, let requestingSession,
+                      self.session === requestingSession, let scope, requestingSession.isCurrent(scope) else { return nil }
+                return requestingSession
+            }
             for await pin in pins {
                 guard self.request?.id == request.id, !Task.isCancelled else { return ApprovalResult.cancelled }
+                var didAcceptPIN = false
                 do {
                     let succeeded = try await submitPIN(pin) {
-                        guard !didTrackGrant, self.request?.id == request.id, !Task.isCancelled,
-                              let requestingSession, self.session === requestingSession, let scope, requestingSession.isCurrent(scope) else { return }
+                        didAcceptPIN = true
+                        guard !didTrackGrant, let session = currentRequestingSession() else { return }
                         didTrackGrant = true
-                        requestingSession.rolesAnalytics.trackApprovalGranted(for: capability,
-                                                                                mode: requestingSession.accessControlMode,
-                                                                                requester: requester)
+                        session.rolesAnalytics.trackApprovalGranted(request)
                     }
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
                     if succeeded {
@@ -194,7 +199,12 @@ private extension POSManagerOverrideHandler {
                     pinEntryState = .error(kind: .generic)
                 } catch {
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
-                    pinEntryState = state(for: (error as? POSAuthError) ?? .unknown)
+                    let error = (error as? POSAuthError) ?? .unknown
+                    // Failures after the PIN was accepted belong to the protected operation, not the approval.
+                    if !didAcceptPIN, let session = currentRequestingSession() {
+                        session.rolesAnalytics.trackApprovalFailure(request, error: error)
+                    }
+                    pinEntryState = state(for: error)
                 }
                 resolveSubmission(false)
             }

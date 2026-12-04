@@ -299,6 +299,10 @@ public class AppSettingsStore: Store {
             setLastSelectedMostActiveCouponsTimeRange(siteID: siteID, timeRange: timeRange)
         case let .loadLastSelectedMostActiveCouponsTimeRange(siteID, onCompletion):
             loadLastSelectedMostActiveCouponsTimeRange(siteID: siteID, onCompletion: onCompletion)
+        case let .setLastSelectedAnalyticsTimeRange(siteID, timeRange):
+            setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: timeRange)
+        case let .loadLastSelectedAnalyticsTimeRange(siteID, onCompletion):
+            loadLastSelectedAnalyticsTimeRange(siteID: siteID, onCompletion: onCompletion)
         case let .setLastSelectedStockType(siteID, type):
             setLastSelectedStockType(siteID: siteID, type: type)
         case let .loadLastSelectedStockType(siteID, onCompletion):
@@ -1303,6 +1307,23 @@ private extension AppSettingsStore {
         let timeRangeRawValue = storeSettings.lastSelectedMostActiveCouponsTimeRange
         let timeRange = StatsTimeRangeV4(rawValue: timeRangeRawValue)
         onCompletion(timeRange)
+    }
+
+    func setLastSelectedAnalyticsTimeRange(siteID: Int64, timeRange: StatsTimeRangeV4) {
+        let storeSettings = getStoreSettings(for: siteID)
+        let updatedSettings = storeSettings.copy(lastSelectedAnalyticsTimeRange: timeRange.rawValue)
+        setStoreSettings(settings: updatedSettings, for: siteID)
+    }
+
+    func loadLastSelectedAnalyticsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        if let timeRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedAnalyticsTimeRange) {
+            return onCompletion(timeRange)
+        }
+        // Seeded and saved once, so later Performance card picks don't move the shared range.
+        let seededRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedPerformanceTimeRange) ?? .today
+        setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: seededRange)
+        onCompletion(seededRange)
     }
 
     func setLastSelectedStockType(siteID: Int64, type: String) {

@@ -128,6 +128,7 @@ extension Storage.GeneralStoreSettings {
         lastSelectedDashboardRevenueStatsType: CopiableProp<String> = .copy,
         lastSelectedTopPerformersTimeRange: CopiableProp<String> = .copy,
         lastSelectedMostActiveCouponsTimeRange: CopiableProp<String> = .copy,
+        lastSelectedAnalyticsTimeRange: CopiableProp<String> = .copy,
         lastSelectedStockType: NullableCopiableProp<String> = .copy,
         lastSelectedOrderStatus: NullableCopiableProp<String> = .copy,
         favoriteProductIDs: CopiableProp<[Int64]> = .copy,
@@ -157,6 +158,7 @@ extension Storage.GeneralStoreSettings {
         let lastSelectedDashboardRevenueStatsType = lastSelectedDashboardRevenueStatsType ?? self.lastSelectedDashboardRevenueStatsType
         let lastSelectedTopPerformersTimeRange = lastSelectedTopPerformersTimeRange ?? self.lastSelectedTopPerformersTimeRange
         let lastSelectedMostActiveCouponsTimeRange = lastSelectedMostActiveCouponsTimeRange ?? self.lastSelectedMostActiveCouponsTimeRange
+        let lastSelectedAnalyticsTimeRange = lastSelectedAnalyticsTimeRange ?? self.lastSelectedAnalyticsTimeRange
         let lastSelectedStockType = lastSelectedStockType ?? self.lastSelectedStockType
         let lastSelectedOrderStatus = lastSelectedOrderStatus ?? self.lastSelectedOrderStatus
         let favoriteProductIDs = favoriteProductIDs ?? self.favoriteProductIDs
@@ -187,6 +189,7 @@ extension Storage.GeneralStoreSettings {
             lastSelectedDashboardRevenueStatsType: lastSelectedDashboardRevenueStatsType,
             lastSelectedTopPerformersTimeRange: lastSelectedTopPerformersTimeRange,
             lastSelectedMostActiveCouponsTimeRange: lastSelectedMostActiveCouponsTimeRange,
+            lastSelectedAnalyticsTimeRange: lastSelectedAnalyticsTimeRange,
             lastSelectedStockType: lastSelectedStockType,
             lastSelectedOrderStatus: lastSelectedOrderStatus,
             favoriteProductIDs: favoriteProductIDs,

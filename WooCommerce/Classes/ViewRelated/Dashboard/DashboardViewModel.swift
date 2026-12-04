@@ -876,12 +876,7 @@ private extension DashboardViewModel {
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
         do {
-            let mode: AnalyticsImportUpdateMode = try await withCheckedThrowingContinuation { continuation in
-                let action = SettingAction.retrieveAnalyticsImportUpdateMode(siteID: siteID) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            let mode = try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadUpdateMode()
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")

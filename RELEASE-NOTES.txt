@@ -13,7 +13,6 @@
 - [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
 - [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
 - [**] POS: On iPad, a short guide now introduces POS until you start selling. Merchants who already use POS, on iPhone or iPad, no longer see it. [https://github.com/woocommerce/woocommerce-ios/pull/18535]
-
 - [*] Order creation: Shipping amounts and product discounts are no longer lost when the phone uses Eastern Arabic numerals. [https://github.com/woocommerce/woocommerce-ios/pull/18534]
 - [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
 

@@ -67,8 +67,9 @@ final class POSOnboardingGuideModel {
         visibility = .hidden
     }
 
-    /// POS counts as opened once its items load, so leaving from the guide, the ineligible screen
-    /// or a catalog sync error still shows the guide next time, like on Android.
+    /// POS counts as opened once its items load, so leaving from the guide or the ineligible screen
+    /// still shows the guide next time, like on Android. Start selling hides the guide for the store
+    /// on its own, even if POS then fails to load.
     func posLoaded() {
         preferences.markPOSOpened()
     }

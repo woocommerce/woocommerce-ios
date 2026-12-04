@@ -30,7 +30,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .ciabBookings:
             return false
         case .pointOfSaleRoles:
-            return false
+            return buildConfig == .localDeveloper || buildConfig == .alpha
         case .pointOfSaleCustomAmounts:
             return true
         case .pointOfSaleScanToPay:

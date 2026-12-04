@@ -462,39 +462,29 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertEqual(dataSource.additionalCheckoutField(at: IndexPath(row: 1, section: sectionIndex)), orderField)
     }
 
-    func test_reloadSections_when_order_has_only_billing_and_shipping_fields_then_additional_checkout_section_is_hidden() throws {
+    func test_reloadSections_when_order_has_no_contact_or_order_fields_then_additional_checkout_section_is_hidden() throws {
         // Given
-        let order = MockOrders().makeOrder().copy(additionalCheckoutFields: [
-            OrderAdditionalCheckoutField.fake().copy(group: .billing, label: "Floor", value: "First"),
-            OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground")
-        ])
-        let dataSource = OrderDetailsDataSource(
-            order: order, storageManager: storageManager,
-            cardPresentPaymentsConfiguration: Mocks.configuration,
-            receiptEligibilityUseCase: MockReceiptEligibilityUseCase()
-        )
+        let cases: [(label: String, fields: [OrderAdditionalCheckoutField])] = [
+            ("only billing and shipping fields", [
+                OrderAdditionalCheckoutField.fake().copy(group: .billing, label: "Floor", value: "First"),
+                OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground")
+            ]),
+            ("no additional checkout fields", [])
+        ]
 
-        // When
-        dataSource.reloadSections()
+        for testCase in cases {
+            let dataSource = OrderDetailsDataSource(
+                order: MockOrders().makeOrder().copy(additionalCheckoutFields: testCase.fields), storageManager: storageManager,
+                cardPresentPaymentsConfiguration: Mocks.configuration,
+                receiptEligibilityUseCase: MockReceiptEligibilityUseCase()
+            )
 
-        // Then
-        XCTAssertNil(section(withCategory: .additionalCheckoutFields, from: dataSource))
-    }
+            // When
+            dataSource.reloadSections()
 
-    func test_reloadSections_when_order_has_no_additional_checkout_fields_then_additional_checkout_section_is_hidden() throws {
-        // Given
-        let order = MockOrders().makeOrder().copy(additionalCheckoutFields: [])
-        let dataSource = OrderDetailsDataSource(
-            order: order, storageManager: storageManager,
-            cardPresentPaymentsConfiguration: Mocks.configuration,
-            receiptEligibilityUseCase: MockReceiptEligibilityUseCase()
-        )
-
-        // When
-        dataSource.reloadSections()
-
-        // Then
-        XCTAssertNil(section(withCategory: .additionalCheckoutFields, from: dataSource))
+            // Then
+            XCTAssertNil(section(withCategory: .additionalCheckoutFields, from: dataSource), testCase.label)
+        }
     }
 
     func test_subscriptions_section_is_visible_when_order_has_associated_subscriptions() throws {
@@ -1093,23 +1083,33 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertNotNil(cell.onEditTapped)
     }
 
-    func test_shipping_address_cell_when_address_is_empty_and_order_has_shipping_fields_then_shows_fields_and_add_button() throws {
+    func test_shipping_address_cell_when_address_is_empty_or_nil_and_order_has_shipping_fields_then_shows_fields_and_add_button() throws {
         // Given
         let fields = [
             OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground"),
             OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Gate code", value: "1234")
         ]
-        let (dataSource, tableView, indexPath) = try makeDataSourceWithShippingRow(shippingAddress: Address.empty,
-                                                                                   additionalCheckoutFields: fields)
+        let cases: [(label: String, shippingAddress: Address?)] = [
+            ("empty address", Address.empty),
+            ("nil address still shows the row", nil)
+        ]
 
-        // When
-        let cell = try XCTUnwrap(dataSource.tableView(tableView, cellForRowAt: indexPath) as? CustomerInfoTableViewCell)
+        for testCase in cases {
+            let (dataSource, tableView, indexPath) = try makeDataSourceWithShippingRow(shippingAddress: testCase.shippingAddress,
+                                                                                       additionalCheckoutFields: fields)
 
-        // Then
-        XCTAssertEqual(cell.title, Title.shippingAddress)
-        XCTAssertEqual(cell.address, "Floor: Ground\nGate code: 1234")
-        XCTAssertNotNil(cell.onAddTapped)
-        XCTAssertNil(cell.onEditTapped)
+            // When
+            let cell = try XCTUnwrap(dataSource.tableView(tableView, cellForRowAt: indexPath) as? CustomerInfoTableViewCell, testCase.label)
+
+            // Then
+            XCTAssertEqual(cell.title, Title.shippingAddress, testCase.label)
+            XCTAssertEqual(cell.address, "Floor: Ground\nGate code: 1234", testCase.label)
+            XCTAssertNotNil(cell.onAddTapped, testCase.label)
+            XCTAssertNil(cell.onEditTapped, testCase.label)
+            if testCase.shippingAddress == nil {
+                XCTAssertFalse(dataSource.checkIfCopyingIsAllowed(for: indexPath), testCase.label)
+            }
+        }
     }
 
     func test_shipping_address_cell_when_address_is_empty_and_order_has_no_shipping_fields_then_title_is_hidden() throws {
@@ -1127,43 +1127,26 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertNotNil(cell.onAddTapped)
     }
 
-    func test_reloadSections_when_shipping_address_is_nil_and_order_has_shipping_fields_then_shipping_row_is_shown() throws {
+    func test_reloadSections_when_shipping_address_is_nil_and_no_shipping_fields_apply_then_shipping_row_is_hidden() {
         // Given
-        let fields = [OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground")]
-        let (dataSource, tableView, indexPath) = try makeDataSourceWithShippingRow(shippingAddress: nil,
-                                                                                   additionalCheckoutFields: fields)
+        let cases: [(label: String, fields: [OrderAdditionalCheckoutField], productIsVirtual: Bool)] = [
+            ("no shipping fields", [OrderAdditionalCheckoutField.fake().copy(group: .billing, label: "Floor", value: "First")], false),
+            ("virtual-only order ignores shipping fields",
+             [OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground")], true)
+        ]
 
-        // When
-        let cell = try XCTUnwrap(dataSource.tableView(tableView, cellForRowAt: indexPath) as? CustomerInfoTableViewCell)
+        for testCase in cases {
+            // Each row inserts product 100, so a shared store would mix the virtual flags.
+            storageManager = MockStorageManager()
 
-        // Then
-        XCTAssertEqual(cell.title, Title.shippingAddress)
-        XCTAssertEqual(cell.address, "Floor: Ground")
-        XCTAssertNotNil(cell.onAddTapped)
-        XCTAssertNil(cell.onEditTapped)
-        XCTAssertFalse(dataSource.checkIfCopyingIsAllowed(for: indexPath))
-    }
+            // When
+            let dataSource = makeDataSource(shippingAddress: nil,
+                                            additionalCheckoutFields: testCase.fields,
+                                            productIsVirtual: testCase.productIsVirtual)
 
-    func test_reloadSections_when_shipping_address_is_nil_and_order_has_no_shipping_fields_then_shipping_row_is_hidden() {
-        // Given
-        let fields = [OrderAdditionalCheckoutField.fake().copy(group: .billing, label: "Floor", value: "First")]
-
-        // When
-        let dataSource = makeDataSource(shippingAddress: nil, additionalCheckoutFields: fields)
-
-        // Then
-        XCTAssertNil(shippingAddressIndexPath(in: dataSource))
-    }
-
-    func test_reloadSections_when_order_is_virtual_only_and_has_shipping_fields_then_shipping_row_is_hidden() {
-        // Given
-        let fields = [OrderAdditionalCheckoutField.fake().copy(group: .shipping, label: "Floor", value: "Ground")]
-
-        // When
-        let dataSource = makeDataSource(shippingAddress: nil, additionalCheckoutFields: fields, productIsVirtual: true)
-
-        // Then
-        XCTAssertNil(shippingAddressIndexPath(in: dataSource))
+            // Then
+            XCTAssertNil(shippingAddressIndexPath(in: dataSource), testCase.label)
+        }
     }
 
     func test_copyText_when_row_is_shipping_address_then_pasteboard_contains_phone() throws {

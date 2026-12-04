@@ -4,36 +4,21 @@ import Yosemite
 @testable import WooCommerce
 
 struct AdditionalCheckoutFieldsFormatterTests {
-    @Test func test_lines_when_fields_are_empty_then_returns_nil() {
-        // When
-        let lines = AdditionalCheckoutFieldsFormatter.lines(for: [])
-
-        // Then
-        #expect(lines == nil)
-    }
-
-    @Test func test_lines_when_there_is_one_field_then_returns_label_and_value() {
-        // Given
-        let field = OrderAdditionalCheckoutField.fake().copy(label: "Floor", value: "Ground")
-
-        // When
-        let lines = AdditionalCheckoutFieldsFormatter.lines(for: [field])
-
-        // Then
-        #expect(lines == "Floor: Ground")
-    }
-
-    @Test func test_lines_when_there_are_many_fields_then_joins_them_by_new_lines_in_order() {
-        // Given
-        let fields = [
+    @Test(arguments: [
+        ("no fields", [], nil),
+        ("one field", [OrderAdditionalCheckoutField.fake().copy(label: "Floor", value: "Ground")], "Floor: Ground"),
+        ("many fields joined by new lines in order", [
             OrderAdditionalCheckoutField.fake().copy(label: "Floor", value: "Ground"),
             OrderAdditionalCheckoutField.fake().copy(label: "Gate code", value: "1234")
-        ]
-
+        ], "Floor: Ground\nGate code: 1234")
+    ] as [(String, [OrderAdditionalCheckoutField], String?)])
+    func test_lines_when_fields_are_passed_then_returns_label_value_lines_or_nil(label: String,
+                                                                                 fields: [OrderAdditionalCheckoutField],
+                                                                                 expected: String?) {
         // When
         let lines = AdditionalCheckoutFieldsFormatter.lines(for: fields)
 
         // Then
-        #expect(lines == "Floor: Ground\nGate code: 1234")
+        #expect(lines == expected)
     }
 }

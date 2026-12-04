@@ -545,43 +545,33 @@ final class OrderMapperTests: XCTestCase {
         XCTAssertEqual(order.additionalCheckoutFields.map(\.value), ["B", "S"])
     }
 
-    func test_additionalCheckoutFields_when_a_group_is_a_keyed_object_then_fields_are_sorted_by_numeric_key_and_non_objects_dropped() throws {
+    func test_additionalCheckoutFields_when_a_group_is_a_keyed_object_then_fields_follow_key_order() throws {
         // Given
-        let json = """
-        {
-            "billing": {
+        let cases: [(label: String, json: String, expectedIDs: [String])] = [
+            ("sorted by numeric key, non-objects dropped", """
+            { "billing": {
                 "10": { "id": "a/ten", "label": "Ten", "type": "text", "value": "10" },
                 "x": 5,
                 "2": { "id": "a/two", "label": "Two", "type": "text", "value": "2" }
-            }
-        }
-        """
-
-        // When
-        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
-
-        // Then
-        XCTAssertEqual(order.additionalCheckoutFields.map(\.fieldID), ["a/two", "a/ten"])
-    }
-
-    func test_additionalCheckoutFields_when_keyed_object_mixes_numeric_and_text_keys_then_numeric_keys_come_first() throws {
-        // Given
-        let json = """
-        {
-            "billing": {
+            } }
+            """, ["a/two", "a/ten"]),
+            ("numeric keys before text keys", """
+            { "billing": {
                 "b": { "id": "a/b", "label": "B", "type": "text", "value": "b" },
                 "1a": { "id": "a/1a", "label": "1a", "type": "text", "value": "1a" },
                 "10": { "id": "a/ten", "label": "Ten", "type": "text", "value": "10" },
                 "2": { "id": "a/two", "label": "Two", "type": "text", "value": "2" }
-            }
+            } }
+            """, ["a/two", "a/ten", "a/1a", "a/b"])
+        ]
+
+        for testCase in cases {
+            // When
+            let order = try makeOrder(withAdditionalCheckoutFieldsJSON: testCase.json)
+
+            // Then
+            XCTAssertEqual(order.additionalCheckoutFields.map(\.fieldID), testCase.expectedIDs, testCase.label)
         }
-        """
-
-        // When
-        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
-
-        // Then
-        XCTAssertEqual(order.additionalCheckoutFields.map(\.fieldID), ["a/two", "a/ten", "a/1a", "a/b"])
     }
 
     func test_additionalCheckoutFields_when_items_have_blank_padded_or_non_text_values_then_they_are_cleaned_or_dropped() throws {
@@ -965,49 +955,18 @@ private extension OrderMapperTests {
 
     // MARK: - Helpers
 
-    /// Creates an Order by decoding inline JSON with the given raw `additional_checkout_fields` value.
-    private func makeOrder(withAdditionalCheckoutFieldsJSON additionalCheckoutFieldsJSON: String) throws -> Order {
-        let jsonString = """
-        {
-            "id": 99999,
-            "parent_id": 0,
-            "number": "99999",
-            "order_key": "wc_order_test",
-            "status": "processing",
-            "currency": "USD",
-            "currency_symbol": "$",
-            "date_created_gmt": "2024-01-01T00:00:00",
-            "date_modified_gmt": "2024-01-01T00:00:00",
-            "discount_total": "0.00",
-            "discount_tax": "0.00",
-            "shipping_total": "0.00",
-            "shipping_tax": "0.00",
-            "total": "10.00",
-            "total_tax": "0.00",
-            "customer_id": 0,
-            "customer_note": "",
-            "billing": {},
-            "shipping": {},
-            "payment_method": "",
-            "payment_method_title": "",
-            "line_items": [],
-            "tax_lines": [],
-            "shipping_lines": [],
-            "fee_lines": [],
-            "coupon_lines": [],
-            "refunds": [],
-            "additional_checkout_fields": \(additionalCheckoutFieldsJSON)
-        }
-        """
-        let data = try XCTUnwrap(jsonString.data(using: .utf8))
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .formatted(DateFormatter.Defaults.dateTimeFormatter)
-        decoder.userInfo = [.siteID: dummySiteID]
-        return try decoder.decode(Order.self, from: data)
+    private func makeOrder(withAdditionalCheckoutFieldsJSON json: String) throws -> Order {
+        try makeOrder(extraJSON: "\"additional_checkout_fields\": \(json)")
     }
 
     /// Creates an Order by decoding inline JSON with a specific `_fulfillment_status` meta value.
     private func makeOrder(withFulfillmentStatus status: String) throws -> Order {
+        try makeOrder(extraJSON: """
+        "meta_data": [{ "id": 12345, "key": "_fulfillment_status", "value": "\(status)" }]
+        """)
+    }
+
+    private func makeOrder(extraJSON: String) throws -> Order {
         let jsonString = """
         {
             "id": 99999,
@@ -1038,13 +997,7 @@ private extension OrderMapperTests {
             "fee_lines": [],
             "coupon_lines": [],
             "refunds": [],
-            "meta_data": [
-                {
-                    "id": 12345,
-                    "key": "_fulfillment_status",
-                    "value": "\(status)"
-                }
-            ]
+            \(extraJSON)
         }
         """
         let data = try XCTUnwrap(jsonString.data(using: .utf8))

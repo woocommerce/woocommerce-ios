@@ -94,10 +94,6 @@ let package = Package(
             targets: ["WooAIAssistant"]
         ),
         .library(
-            name: "ParcelFittingCheck",
-            targets: ["ParcelFittingCheck"]
-        ),
-        .library(
             name: "StoreDesignSystem",
             targets: ["StoreDesignSystem"]
         ),
@@ -295,13 +291,6 @@ let package = Package(
             swiftSettings: swift5
         ),
         .target(
-            name: "ParcelFittingCheck",
-            dependencies: [
-                "EventHorizonSDK",
-            ],
-            swiftSettings: swift6
-        ),
-        .target(
             name: "PointOfSale",
             dependencies: [
                 "Experiments",
@@ -434,14 +423,6 @@ let package = Package(
             swiftSettings: swift6
         ),
         .testTarget(
-            name: "ParcelFittingCheckTests",
-            dependencies: [
-                .target(name: "ParcelFittingCheck"),
-                "EventHorizonSDK",
-            ],
-            swiftSettings: swift6
-        ),
-        .testTarget(
             name: "StoreDesignSystemTests",
             dependencies: ["StoreDesignSystem"],
             swiftSettings: swift6
@@ -536,7 +517,6 @@ enum XcodeSupport {
                     "WordPressUI",
                     "WPMediaPicker",
                     "Yosemite",
-                    "ParcelFittingCheck",
                     "PointOfSale",
                     "WooAIAssistant",
                     .product(name: "Alamofire", package: "Alamofire"),

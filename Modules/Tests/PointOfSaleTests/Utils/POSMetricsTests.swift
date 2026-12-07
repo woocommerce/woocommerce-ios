@@ -41,11 +41,6 @@ struct POSMetricsTests {
         #expect(metrics.statusIllustrationSize == 60)
     }
 
-    @Test func test_compactStatusIconSize_is_96() {
-        // Then
-        #expect(POSMetrics.compactStatusIconSize == 96)
-    }
-
     @Test func test_statusIconSize_when_regular_then_is_160_full_screen_and_80_dialog() {
         // Given / When
         let metrics = POSMetrics.metrics(for: .regular)

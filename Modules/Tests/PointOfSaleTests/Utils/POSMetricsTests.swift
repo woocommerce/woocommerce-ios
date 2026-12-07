@@ -46,6 +46,24 @@ struct POSMetricsTests {
         #expect(POSMetrics.compactStatusIconSize == 96)
     }
 
+    @Test func test_statusIconSize_when_regular_then_is_160_full_screen_and_80_dialog() {
+        // Given / When
+        let metrics = POSMetrics.metrics(for: .regular)
+
+        // Then
+        #expect(metrics.statusIconSize.fullScreen == 160)
+        #expect(metrics.statusIconSize.dialog == 80)
+    }
+
+    @Test func test_statusIconSize_when_compact_then_is_120_full_screen_and_60_dialog() {
+        // Given / When
+        let metrics = POSMetrics.metrics(for: .compact)
+
+        // Then
+        #expect(metrics.statusIconSize.fullScreen == 120)
+        #expect(metrics.statusIconSize.dialog == 60)
+    }
+
     @Test func test_posMetrics_environment_value_follows_layout_scale() {
         // Given
         var environment = EnvironmentValues()
@@ -55,5 +73,6 @@ struct POSMetricsTests {
 
         // Then
         #expect(environment.posMetrics == .compact)
+        #expect(environment.posMetrics.statusIconSize == .compact)
     }
 }

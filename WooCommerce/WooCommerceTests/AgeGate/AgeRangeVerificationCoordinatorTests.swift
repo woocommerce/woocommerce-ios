@@ -100,33 +100,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         waitForExpectations(timeout: 1)
     }
 
-    func test_triggerAgeVerificationIfNeeded_when_featureUnavailable_then_allows() {
-        let window = UIWindow()
-        window.rootViewController = UIViewController()
-        let sut = AgeRangeVerificationCoordinator(
-            ageRangeVerificationService: FakeAgeRangeService(
-                result: .featureUnavailable,
-                delay: 0.01
-            ),
-            significantChangeConsentCoordinator: consentCoordinator,
-            ageRatingChangeDetector: ageRatingChangeDetector
-        )
-        let exp = expectation(description: "onResult")
-
-        sut.triggerAgeVerificationIfNeeded(hostingWindow: window, trigger: .sessionStart) { appAccessDecision, result in
-            XCTAssertEqual(appAccessDecision, .allow) // per current logic: featureUnavailable → allow
-            switch result {
-            case .featureUnavailable:
-                break
-            default:
-                XCTFail("Expected .featureUnavailable, got \(result)")
-            }
-            exp.fulfill()
-        }
-
-        waitForExpectations(timeout: 1)
-    }
-
     func test_triggerAgeVerificationIfNeeded_when_sdkError_then_allows() {
         let window = UIWindow()
         window.rootViewController = UIViewController()

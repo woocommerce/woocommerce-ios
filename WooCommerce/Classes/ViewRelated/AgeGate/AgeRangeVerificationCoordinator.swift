@@ -209,7 +209,6 @@ private extension AgeRangeVerificationCoordinator {
             case .ineligible:
                 finish(.denyAndLogout, result, nil)
             case .declinedSharing,
-                 .featureUnavailable,
                  .ineligibleForAgeFeatures,
                  .invalidUIState,
                  .sdkError,
@@ -257,7 +256,7 @@ private extension AgeRangeVerificationResult {
                 return false
             }
             return true
-        case .featureUnavailable, .ineligibleForAgeFeatures:
+        case .ineligibleForAgeFeatures:
             return false
         }
     }

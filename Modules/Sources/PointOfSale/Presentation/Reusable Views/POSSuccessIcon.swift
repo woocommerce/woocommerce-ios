@@ -33,8 +33,6 @@ struct POSSuccessIcon: View {
     }
 
     private var checkmarkSize: CGFloat {
-        // Phone keeps the SF-Symbol-sized 28pt; iPad restores the design's
-        // 52pt brand-asset width that #17092's drift had bumped to 64pt.
         layoutScale == .compact ? Constants.phoneCheckmarkSize : Constants.tabletCheckmarkSize
     }
 }
@@ -43,8 +41,8 @@ private extension POSSuccessIcon {
     enum Constants {
         static let tabletIconSize: CGFloat = 165
         static let tabletCheckmarkSize: CGFloat = 52
-        static let phoneIconSize: CGFloat = 72
-        static let phoneCheckmarkSize: CGFloat = 28
+        static let phoneIconSize: CGFloat = POSMetrics.compactStatusIconSize
+        static let phoneCheckmarkSize: CGFloat = 36
     }
 }
 

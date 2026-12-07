@@ -16,7 +16,7 @@ struct POSErrorXMark: View {
         PointOfSaleAssets.error.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(maxHeight: size.dimension(in: metrics))
+            .frame(idealHeight: size.dimension(in: metrics), maxHeight: size.dimension(in: metrics))
             .font(.system(size: size.dimension(in: metrics)))
             .foregroundStyle(color)
             .accessibilityHidden(true)

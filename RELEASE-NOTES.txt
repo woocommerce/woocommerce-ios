@@ -3,6 +3,7 @@
 
 26.3
 -----
+- [*] Widgets: The store stats widget now loads stores you haven't opened in the app. [https://github.com/woocommerce/woocommerce-ios/pull/18551]
 - [*] In-Person Payments: Show the updated order after a successful card payment. [https://github.com/woocommerce/woocommerce-ios/pull/18213]
 - [*] My store: Visitors and Conversion on the Performance card no longer show placeholders when the device's time zone is ahead of the store's. [https://github.com/woocommerce/woocommerce-ios/pull/18522]
 - [*] Notifications: After signing in with store credentials, order notifications from other stores are no longer synced or opened in the selected store, and they're removed from Notification Center. Requires WooCommerce 11.4 or later. [https://github.com/woocommerce/woocommerce-ios/pull/18434]

@@ -363,6 +363,15 @@ public enum AppSettingsAction: Action {
     ///
     case loadLastSelectedMostActiveCouponsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4?) -> Void)
 
+    /// Stores the time range shared by the redesigned analytics cards.
+    ///
+    case setLastSelectedAnalyticsTimeRange(siteID: Int64, timeRange: StatsTimeRangeV4)
+
+    /// Loads the time range shared by the redesigned analytics cards.
+    /// The first load copies the Performance card's last range, or `.today`, and saves it.
+    ///
+    case loadLastSelectedAnalyticsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4) -> Void)
+
     /// Stores the last selected stock type for the Stock dashboard card.
     ///
     case setLastSelectedStockType(siteID: Int64, type: String)

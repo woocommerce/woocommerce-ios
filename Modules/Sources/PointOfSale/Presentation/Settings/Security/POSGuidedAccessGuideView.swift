@@ -10,10 +10,12 @@ struct POSGuidedAccessGuideView: View {
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     private let guide: POSGuidedAccessGuide
     private let close: () -> Void
+    private let openSettings: () -> Void
 
-    init(guide: POSGuidedAccessGuide, close: @escaping () -> Void) {
+    init(guide: POSGuidedAccessGuide, close: @escaping () -> Void, openSettings: @escaping () -> Void) {
         self.guide = guide
         self.close = close
+        self.openSettings = openSettings
     }
 
     var body: some View {
@@ -236,14 +238,6 @@ private extension POSGuidedAccessGuideView {
         show(movesForward ? slide.next : slide.previous)
     }
 
-    func openSettings() {
-        // The public Settings URL requires manual navigation to Accessibility.
-        guard let url = URL(string: UIApplication.openSettingsURLString) else {
-            return
-        }
-        UIApplication.shared.open(url)
-    }
-
     static func caption(for slide: POSGuidedAccessGuideSlide) -> String {
         switch slide {
         case .openSettings: Localization.openSettingsCaption
@@ -302,16 +296,14 @@ extension POSGuidedAccessGuideView {
 
 #if DEBUG
 #Preview("Guide on iPad", traits: .landscapeLeft) {
-    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(), close: {
-    })
+    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(), close: {}, openSettings: {})
         .background(Color.posSurfaceBright)
         .posPreviewModalParentSize()
         .environmentObject(POSModalManager())
 }
 
 #Preview("Last slide on phone, dark") {
-    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(slide: .start), close: {
-    })
+    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(slide: .start), close: {}, openSettings: {})
         .posPreviewSmallestPhone()
         .background(Color.posSurfaceBright)
         .environmentObject(POSModalManager())

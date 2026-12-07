@@ -1,6 +1,8 @@
 import Foundation
+import Experiments
 import PointOfSale
 import Combine
+import SwiftUI
 import protocol Yosemite.StoresManager
 
 /// This is really a re-implementation of the CardPresentPaymentsOnboardingPresenter, as it needs to take the calls to `showOnboardingIfRequired` and
@@ -52,7 +54,7 @@ final class CardPresentPaymentsOnboardingPresenterAdaptor: CardPresentPaymentsOn
         onboardingScreenViewModelSubject.send(.showOnboarding(
             factory: .init(
                 configuration: onboardingViewModel,
-                view: CardPresentPaymentsOnboardingView(viewModel: onboardingViewModel)),
+                view: makeOnboardingView(viewModel: onboardingViewModel)),
             onCancel: { [weak self] in
                 self?.readinessSubscription = nil
             })
@@ -74,9 +76,35 @@ final class CardPresentPaymentsOnboardingPresenterAdaptor: CardPresentPaymentsOn
             })
     }
 
+    @ViewBuilder
+    private func makeOnboardingView(viewModel: CardPresentPaymentsOnboardingViewModel) -> some View {
+        if ServiceLocator.featureFlagService.isFeatureFlagEnabled(.pointOfSaleRoles) {
+            POSCardPresentPaymentsOnboardingView(viewModel: viewModel)
+        } else {
+            CardPresentPaymentsOnboardingView(viewModel: viewModel)
+        }
+    }
+
     func refresh() {
         onboardingUseCase.refreshIfNecessary()
     }
 }
 
 extension CardPresentPaymentsOnboardingViewModel: CardPresentPaymentsOnboardingViewConfiguration {}
+
+private struct POSCardPresentPaymentsOnboardingView: View {
+    @StateObject var viewModel: CardPresentPaymentsOnboardingViewModel
+    @State private var presentedAdminURL: URL?
+    @Environment(\.posExternalViews) private var externalViews
+
+    var body: some View {
+        CardPresentPaymentsOnboardingContent(viewModel: viewModel,
+                                             presentedAdminURL: $presentedAdminURL,
+                                             presentsOverdueSetupInAdminSheet: true)
+            .posSheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
+                externalViews.createAuthenticatedWebView(url: url, title: CardPresentPaymentsOnboardingContent.Localization.storeAdmin) {
+                    presentedAdminURL = nil
+                }
+            }
+    }
+}

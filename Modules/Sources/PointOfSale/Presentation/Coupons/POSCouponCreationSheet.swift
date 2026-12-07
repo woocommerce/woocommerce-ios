@@ -21,6 +21,7 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
     let onSuccess: (POSItem) -> Void
 
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posAccessSession) private var session
     @State private var selectedType: POSCouponDiscountType?
     @State private var showCouponSelectionSheet: Bool = false
     @State private var addedCouponItem: POSItem?
@@ -32,6 +33,7 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
                     discountType: posDiscountType.discountType,
                     showTypeSelection: $showCouponSelectionSheet,
                     onSuccess: { coupon in
+                        guard session.isCurrent(posDiscountType.accessScope) else { return }
                         let id = POSItemIdentifier(underlyingType: .coupon, itemID: coupon.couponID)
                         addedCouponItem = .coupon(.init(id: id,
                                                         code: coupon.code,
@@ -42,11 +44,10 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
                         selectedType = nil
                     },
                     onDisappear: {
-                        if let couponItem = addedCouponItem {
-                            selectedType = nil
-                            onSuccess(couponItem)
-                            addedCouponItem = nil
-                        }
+                        guard session.isCurrent(posDiscountType.accessScope), let couponItem = addedCouponItem else { return }
+                        addedCouponItem = nil
+                        selectedType = nil
+                        onSuccess(couponItem)
                     }
                 )
                 .posSheet(isPresented: $showCouponSelectionSheet) {
@@ -56,9 +57,12 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
                         cancelButtonTitle: Localization.selectCouponCancelButtonTitle
                     ) { type in
                         showCouponSelectionSheet = false
-                        selectedType = POSCouponDiscountType(discountType: type)
+                        selectedType = POSCouponDiscountType(discountType: type, accessScope: session.accessScope)
                     }
                 }
+            }
+            .onChange(of: session.accessScope) { _, _ in
+                addedCouponItem = nil
             }
             .posSheet(isPresented: $isPresented) {
                 externalViews.createDiscountTypeSelectionSheet(
@@ -66,7 +70,7 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
                     title: Localization.selectCouponTypeTitle,
                     cancelButtonTitle: Localization.selectCouponCancelButtonTitle
                 ) { type in
-                    selectedType = POSCouponDiscountType(discountType: type)
+                    selectedType = POSCouponDiscountType(discountType: type, accessScope: session.accessScope)
                 }
             }
     }
@@ -75,6 +79,7 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
 private struct POSCouponDiscountType: Identifiable, Equatable {
     var id: String { discountType.rawValue }
     let discountType: CouponDiscountType
+    let accessScope: POSPINSessionTokens.Token
 }
 
 private enum Localization {

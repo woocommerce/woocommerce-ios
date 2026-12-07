@@ -3,12 +3,16 @@ import SwiftUI
 struct POSSettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selection: SidebarNavigation?
+    @State private var securitySource: POSSecurityOpenSource
 
     let settingsController: POSSettingsControllerProtocol
 
-    init(settingsController: POSSettingsControllerProtocol, initialSelection: SidebarNavigation? = nil) {
+    init(settingsController: POSSettingsControllerProtocol,
+         initialSelection: SidebarNavigation? = nil,
+         initialSecuritySource: POSSecurityOpenSource = .settings) {
         self.settingsController = settingsController
         _selection = State(initialValue: initialSelection)
+        _securitySource = State(initialValue: initialSecuritySource)
     }
 
     var body: some View {
@@ -28,6 +32,9 @@ struct POSSettingsView: View {
         }
         .onChange(of: settingsController.securityController?.isVisible) { _, isVisible in
             if isVisible != true && selection == .security { selection = .store }
+        }
+        .onChange(of: selection) {
+            securitySource = .settings
         }
     }
 }
@@ -129,7 +136,7 @@ extension POSSettingsView {
             }
         case .security:
             if let controller = settingsController.securityController, controller.isVisible {
-                POSSecuritySettingsView(controller: controller)
+                POSSecuritySettingsView(controller: controller, source: securitySource)
             }
         case .help:
             POSSettingsHelpDetailView()

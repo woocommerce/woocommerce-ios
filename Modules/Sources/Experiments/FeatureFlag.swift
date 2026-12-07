@@ -45,11 +45,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// - Note: The app will ignore this if `performanceMonitoring` is `false`.
     case performanceMonitoringViewController
 
-
-    /// Enables the custom login UI when user enters an existing email address during account creation.
-    ///
-    case customLoginUIForAccountCreation
-
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
     case pointOfSale

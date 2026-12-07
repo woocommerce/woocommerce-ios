@@ -111,6 +111,9 @@ private struct POSOnboardingGuideStepView: View {
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
                 }
                 .multilineTextAlignment(.center)
+                // Without this, pages reached by swiping on iPad can squeeze the text into "…" at large text sizes
+                // instead of letting the page scroll.
+                .fixedSize(horizontal: false, vertical: true)
 
                 if let onLearnMore {
                     POSOnboardingGuideLearnMoreButton(action: onLearnMore)

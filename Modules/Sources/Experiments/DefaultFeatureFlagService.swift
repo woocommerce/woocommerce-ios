@@ -50,8 +50,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return !buildConfig.isProduction
         case .wooAIAssistant:
             return true
-        case .arParcelFitting:
-            return true
         case .smarterNotifications:
             return true
         case .storeDesignSystem:

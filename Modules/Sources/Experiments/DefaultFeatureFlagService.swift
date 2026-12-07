@@ -39,8 +39,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
-        case .wooAIAssistant:
-            return true
         case .smarterNotifications:
             return true
         case .storeDesignSystem:

@@ -93,10 +93,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case loggedOutFFPanel
 
-    /// Enables the WooAI Assistant.
-    ///
-    case wooAIAssistant
-
     /// Enables smarter (AI-powered) push notifications.
     ///
     case smarterNotifications

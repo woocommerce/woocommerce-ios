@@ -17,7 +17,10 @@ struct POSManagerOverrideView: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .task(id: request.id) { await handler.observeWait() }
+        .task(id: request.id) {
+            handler.requestPresented(request.id)
+            await handler.observeWait()
+        }
     }
 }
 

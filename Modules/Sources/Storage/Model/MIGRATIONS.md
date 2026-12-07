@@ -2,6 +2,12 @@
 
 This file documents changes in the WCiOS Storage data model. Please explain any changes to the data model as well as any custom migrations.
 
+## Model 140 (Release 26.3.0.0)
+- @AdamGrzybkowski 2026-12-02
+  - Added `OrderAdditionalCheckoutField` entity with attributes: `group`, `fieldID`, `label`, `type`, `value`.
+  - Added ordered `additionalCheckoutFields` to-many relationship to `Order` entity.
+  - Added `needsFullSync` attribute (default `YES`) to `Order` entity. Stored orders get one full fetch before order details serves them from storage.
+
 ## Model 139 (Release 25.2.0.0)
 - @adborbas 2026-07-03
   - Added optional `crashReportingOptOut` attribute to `AccountSettings` entity.

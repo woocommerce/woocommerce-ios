@@ -2792,6 +2792,51 @@ final class MigrationTests: XCTestCase {
 
         XCTAssertEqual(migratedSettings.value(forKey: "crashReportingOptOut") as? Bool, true)
     }
+
+    func test_migrating_from_139_to_140_adds_OrderAdditionalCheckoutField_entity_and_needsFullSync() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 139")
+        let sourceContext = sourceContainer.viewContext
+
+        let order = insertOrder(to: sourceContext)
+        try sourceContext.save()
+
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "OrderAdditionalCheckoutField", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(order.entity.relationshipsByName["additionalCheckoutFields"], "Precondition. Relationship does not exist.")
+        XCTAssertNil(order.entity.attributesByName["needsFullSync"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 140")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        XCTAssertEqual(try targetContext.count(entityName: "Order"), 1)
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 0)
+
+        let migratedOrder = try XCTUnwrap(targetContext.first(entityName: "Order"))
+        XCTAssertEqual(migratedOrder.mutableOrderedSetValue(forKey: "additionalCheckoutFields").count, 0)
+        XCTAssertEqual(migratedOrder.value(forKey: "needsFullSync") as? Bool, true)
+
+        // Verify fields can be inserted, saved and read back in order.
+        let contactField = insertOrderAdditionalCheckoutField(group: "contact", fieldID: "namespace/gift-wrap", to: targetContext)
+        let orderField = insertOrderAdditionalCheckoutField(group: "order", fieldID: "namespace/notes", to: targetContext)
+        migratedOrder.setValue(NSOrderedSet(array: [contactField, orderField]), forKey: "additionalCheckoutFields")
+        try targetContext.save()
+
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 2)
+        XCTAssertEqual(migratedOrder.value(forKey: "additionalCheckoutFields") as? NSOrderedSet, NSOrderedSet(array: [contactField, orderField]))
+        XCTAssertEqual(contactField.value(forKey: "order") as? NSManagedObject, migratedOrder)
+        XCTAssertEqual(contactField.value(forKey: "group") as? String, "contact")
+        XCTAssertEqual(contactField.value(forKey: "fieldID") as? String, "namespace/gift-wrap")
+        XCTAssertEqual(contactField.value(forKey: "label") as? String, "Label")
+        XCTAssertEqual(contactField.value(forKey: "type") as? String, "text")
+        XCTAssertEqual(contactField.value(forKey: "value") as? String, "Value")
+
+        // Verify deleting the order cascades to its fields.
+        targetContext.delete(migratedOrder)
+        try targetContext.save()
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 0)
+    }
 }
 
 // MARK: - Persistent Store Setup and Migrations
@@ -3456,6 +3501,17 @@ private extension MigrationTests {
             "giftCardID": 2,
             "code": "SU9F-MGB5-KS5V-EZFT",
             "amount": 20
+        ])
+    }
+
+    @discardableResult
+    func insertOrderAdditionalCheckoutField(group: String, fieldID: String, to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "OrderAdditionalCheckoutField", properties: [
+            "group": group,
+            "fieldID": fieldID,
+            "label": "Label",
+            "type": "text",
+            "value": "Value"
         ])
     }
 

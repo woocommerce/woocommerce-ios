@@ -491,6 +491,133 @@ final class OrderMapperTests: XCTestCase {
         ])
     }
 
+    // MARK: - Additional Checkout Fields
+
+    func test_additionalCheckoutFields_when_all_groups_are_sent_then_valid_fields_are_parsed_in_group_order() throws {
+        // When
+        let order = try XCTUnwrap(mapOrder(from: "order-with-additional-checkout-fields"))
+
+        // Then
+        XCTAssertEqual(order.additionalCheckoutFields, [
+            .init(group: .billing, fieldID: "my-plugin/floor", label: "Floor", type: "select", value: "First"),
+            .init(group: .shipping, fieldID: "my-plugin/floor", label: "Floor", type: "select", value: "Ground"),
+            .init(group: .shipping, fieldID: "my-plugin/door-code", label: "Door code", type: "text", value: "1234"),
+            .init(group: .contact, fieldID: "my-plugin/gift-wrap", label: "Gift wrap", type: "checkbox", value: "Yes"),
+            .init(group: .order, fieldID: "my-plugin/delivery-notes", label: "Delivery notes", type: "text", value: "Leave at door")
+        ])
+    }
+
+    func test_customFields_when_additional_checkout_fields_are_sent_then_internal_wc_keys_stay_hidden() throws {
+        // When
+        let order = try XCTUnwrap(mapOrder(from: "order-with-additional-checkout-fields"))
+
+        // Then
+        XCTAssertTrue(order.customFields.isEmpty)
+    }
+
+    func test_additionalCheckoutFields_in_groups_returns_fields_in_the_passed_group_order() throws {
+        // Given
+        let order = try XCTUnwrap(mapOrder(from: "order-with-additional-checkout-fields"))
+
+        // When
+        let fields = order.additionalCheckoutFields(in: [.order, .contact])
+
+        // Then
+        XCTAssertEqual(fields.map(\.fieldID), ["my-plugin/delivery-notes", "my-plugin/gift-wrap"])
+    }
+
+    func test_additionalCheckoutFields_when_a_group_is_invalid_or_missing_then_only_that_group_is_empty() throws {
+        // Given
+        let json = """
+        {
+            "billing": [{ "id": "a/billing", "label": "Billing", "type": "text", "value": "B" }],
+            "shipping": [{ "id": "a/shipping", "label": "Shipping", "type": "text", "value": "S" }],
+            "contact": "not a group",
+            "unknown": [{ "id": "a/unknown", "label": "Unknown", "type": "text", "value": "U" }]
+        }
+        """
+
+        // When
+        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
+
+        // Then
+        XCTAssertEqual(order.additionalCheckoutFields.map(\.group), [.billing, .shipping])
+        XCTAssertEqual(order.additionalCheckoutFields.map(\.value), ["B", "S"])
+    }
+
+    func test_additionalCheckoutFields_when_a_group_is_a_keyed_object_then_fields_follow_key_order() throws {
+        // Given
+        let cases: [(label: String, json: String, expectedIDs: [String])] = [
+            ("sorted by numeric key, non-objects dropped", """
+            { "billing": {
+                "10": { "id": "a/ten", "label": "Ten", "type": "text", "value": "10" },
+                "x": 5,
+                "2": { "id": "a/two", "label": "Two", "type": "text", "value": "2" }
+            } }
+            """, ["a/two", "a/ten"]),
+            ("numeric keys before text keys", """
+            { "billing": {
+                "b": { "id": "a/b", "label": "B", "type": "text", "value": "b" },
+                "1a": { "id": "a/1a", "label": "1a", "type": "text", "value": "1a" },
+                "10": { "id": "a/ten", "label": "Ten", "type": "text", "value": "10" },
+                "2": { "id": "a/two", "label": "Two", "type": "text", "value": "2" }
+            } }
+            """, ["a/two", "a/ten", "a/1a", "a/b"])
+        ]
+
+        for testCase in cases {
+            // When
+            let order = try makeOrder(withAdditionalCheckoutFieldsJSON: testCase.json)
+
+            // Then
+            XCTAssertEqual(order.additionalCheckoutFields.map(\.fieldID), testCase.expectedIDs, testCase.label)
+        }
+    }
+
+    func test_additionalCheckoutFields_when_items_have_blank_padded_or_non_text_values_then_they_are_cleaned_or_dropped() throws {
+        // Given
+        let json = """
+        {
+            "order": [
+                { "id": "a/blank-label", "label": "  ", "type": "text", "value": "Blank" },
+                { "id": "a/padded", "label": "  Padded  ", "type": "text", "value": "  Value \\n" },
+                { "id": "a/bool", "label": "Bool", "type": "checkbox", "value": true },
+                { "id": "a/number", "label": "Number", "type": "text", "value": 42 },
+                { "label": "No ID", "value": "Kept" }
+            ]
+        }
+        """
+
+        // When
+        let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
+
+        // Then
+        XCTAssertEqual(order.additionalCheckoutFields, [
+            .init(group: .order, fieldID: "a/padded", label: "Padded", type: "text", value: "Value"),
+            .init(group: .order, fieldID: "a/number", label: "Number", type: "text", value: "42"),
+            .init(group: .order, fieldID: "", label: "No ID", type: "", value: "Kept")
+        ])
+    }
+
+    func test_additionalCheckoutFields_when_key_is_not_an_object_then_order_decodes_with_no_fields() throws {
+        for json in ["[]", "null", "\"x\"", "42"] {
+            // When
+            let order = try makeOrder(withAdditionalCheckoutFieldsJSON: json)
+
+            // Then
+            XCTAssertEqual(order.orderID, 99999, "Order should decode when the key is \(json)")
+            XCTAssertTrue(order.additionalCheckoutFields.isEmpty, "Expected no fields when the key is \(json)")
+        }
+    }
+
+    func test_additionalCheckoutFields_when_key_is_missing_then_returns_empty() throws {
+        // When
+        let order = try XCTUnwrap(mapLoadOrderResponse())
+
+        // Then
+        XCTAssertTrue(order.additionalCheckoutFields.isEmpty)
+    }
+
     func test_order_attribution_info_is_parsed_correctly() throws {
         // Given
         let order = try XCTUnwrap(mapLoadOrderWithAttributionInfo())
@@ -828,8 +955,18 @@ private extension OrderMapperTests {
 
     // MARK: - Helpers
 
+    private func makeOrder(withAdditionalCheckoutFieldsJSON json: String) throws -> Order {
+        try makeOrder(extraJSON: "\"additional_checkout_fields\": \(json)")
+    }
+
     /// Creates an Order by decoding inline JSON with a specific `_fulfillment_status` meta value.
     private func makeOrder(withFulfillmentStatus status: String) throws -> Order {
+        try makeOrder(extraJSON: """
+        "meta_data": [{ "id": 12345, "key": "_fulfillment_status", "value": "\(status)" }]
+        """)
+    }
+
+    private func makeOrder(extraJSON: String) throws -> Order {
         let jsonString = """
         {
             "id": 99999,
@@ -860,13 +997,7 @@ private extension OrderMapperTests {
             "fee_lines": [],
             "coupon_lines": [],
             "refunds": [],
-            "meta_data": [
-                {
-                    "id": 12345,
-                    "key": "_fulfillment_status",
-                    "value": "\(status)"
-                }
-            ]
+            \(extraJSON)
         }
         """
         let data = try XCTUnwrap(jsonString.data(using: .utf8))

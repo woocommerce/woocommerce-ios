@@ -274,11 +274,11 @@ private extension OrderStoreRequestHandler {
     func retrieveOrder(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Order?, Error?) -> Void) {
         // Check first if the order exists in storage. If it doesn't, fetch it from remote.
         // The date-modified shortcut below is only valid when the stored order is complete: order list and
-        // search fetches omit `meta_data` (see `OrdersRemote.ParameterValues.listFieldValues`), so an order
-        // stored without any metadata-derived values must be synced in full before it can be served locally.
+        // search fetches omit detail-only fields (see `OrdersRemote.ParameterValues.listFieldValues`) and mark
+        // the order with `needsFullSync` when it is new or changed, so it must be fetched in full first.
         let storage = storageManager.viewStorage
         guard let storageOrder = storage.loadOrder(siteID: siteID, orderID: orderID),
-              storageOrder.containsMetadataDerivedValues else {
+              !storageOrder.needsFullSync else {
             return loadOrderFromRemote(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         }
         let storedOrder = storageOrder.toReadOnly()
@@ -495,8 +495,9 @@ private extension OrderStoreRequestHandler {
     /// Updates will be reverted in case of failure.
     ///
     func updateOrderOptimistically(siteID: Int64, order: Order, fields: [OrderUpdateField], onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
-        // Optimistically update the stored order.
-        let backupOrder = upsertStoredOrder(readOnlyOrder: order)
+        // Optimistically update the stored order. Local writes keep stored detail-only values and `needsFullSync`,
+        // since the given order may be a list copy without them.
+        let backupOrder = upsertStoredOrder(readOnlyOrder: order, includingMetadataDerivedFields: false)
 
         remote.updateOrder(from: siteID, order: order, giftCard: nil, fields: fields) { [weak self] result in
             guard case .failure = result else {
@@ -514,7 +515,7 @@ private extension OrderStoreRequestHandler {
                     onCompletion(result)
                 }
             } else {
-                self?.upsertStoredOrder(readOnlyOrder: backupOrder)
+                self?.upsertStoredOrder(readOnlyOrder: backupOrder, includingMetadataDerivedFields: false)
                 onCompletion(result)
             }
         }
@@ -556,7 +557,8 @@ private extension OrderStoreRequestHandler {
                 guard order.status != .autoDraft else {
                     return onCompletion(result)
                 }
-                self?.upsertStoredOrdersInBackground(readOnlyOrders: [order], onCompletion: {
+                // The given order may be a list copy, so the restored order is marked for a full sync.
+                self?.upsertStoredOrdersInBackground(readOnlyOrders: [order], includingMetadataDerivedFields: false, onCompletion: {
                     onCompletion(result)
                 })
             }
@@ -652,11 +654,11 @@ private extension OrderStoreRequestHandler {
     /// the order doesn't exist locally.
     ///
     @discardableResult
-    func upsertStoredOrder(readOnlyOrder: Networking.Order) -> Networking.Order {
+    func upsertStoredOrder(readOnlyOrder: Networking.Order, includingMetadataDerivedFields: Bool = true) -> Networking.Order {
         let storageOrder = storageManager.viewStorage.loadOrder(siteID: readOnlyOrder.siteID, orderID: readOnlyOrder.orderID)
         let oldReadOnlyOrder = storageOrder?.toReadOnly()
 
-        upsertStoredOrdersInBackground(readOnlyOrders: [readOnlyOrder])
+        upsertStoredOrdersInBackground(readOnlyOrders: [readOnlyOrder], includingMetadataDerivedFields: includingMetadataDerivedFields)
 
         if storageOrder == nil {
             DDLogWarn("⚠️ Unable to retrieve stored order with ID \(readOnlyOrder.orderID) to be updated - A new order has been stored as a workaround")
@@ -754,8 +756,9 @@ private extension OrderStoreRequestHandler {
     ///     - readOnlyOrders: Remote Orders to be persisted.
     ///     - insertingSearchResults: Indicates if the "Newly Inserted Entities" should be marked as "Search Results Only"
     ///     - includingMetadataDerivedFields: Pass `false` for orders fetched without the `meta_data` field
-    ///                                       (list and search fetches) so previously stored metadata-derived
+    ///                                       (list and search fetches) and for local writes, so previously stored metadata-derived
     ///                                       values are preserved instead of overwritten.
+    ///                                       `false` also marks the order for a full sync when its `dateModified` changed.
     ///     - storage: Where we should save all the things!
     ///
     func upsertStoredOrders(readOnlyOrders: [Networking.Order],
@@ -877,25 +880,5 @@ private extension OrderStore.GiftCardError {
                 comment: "Order gift card error notice message when the gift card is invalid."
             )
         }
-    }
-}
-
-private extension Storage.Order {
-    /// Whether this stored order carries any metadata-derived values, proving it was upserted from a
-    /// fetch that included the `meta_data` field. Order list and search fetches omit `meta_data`
-    /// (`OrdersRemote.ParameterValues.listFieldValues`), so an order stored only from those fetches has
-    /// none of these values and cannot be served from storage without a full sync first.
-    ///
-    /// `attributionInfo` alone identifies almost all fully-synced orders: `OrderAttributionInfo(metaData:)`
-    /// is non-failable, so the order decoder produces a non-nil value whenever the response contained at
-    /// least one metadata entry. Orders with zero metadata entries can never be certified as complete and
-    /// always take the full fetch — their payloads are the smallest, so the extra cost is minimal.
-    /// `fulfillmentStatusKey` is deliberately omitted: a non-unknown value implies a `_fulfillment_status`
-    /// metadata entry was present, which already makes `attributionInfo` non-nil.
-    var containsMetadataDerivedValues: Bool {
-        attributionInfo != nil
-            || customFields?.isEmpty == false
-            || chargeID != nil
-            || renewalSubscriptionID != nil
     }
 }

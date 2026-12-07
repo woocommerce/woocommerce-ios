@@ -360,6 +360,23 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertNil(defaults[UserDefaults.Key.wpcomSiteSuspended])
     }
 
+    func test_reset_when_application_password_belongs_to_another_store_then_removes_it() throws {
+        // Given
+        let keychainServiceName = "com.automattic.woocommerce.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let sut = SessionManager(defaults: defaults, keychainServiceName: keychainServiceName)
+        let storage = ApplicationPasswordStorage(keychain: Keychain(service: keychainServiceName))
+        let previousStore: ApplicationPasswordOwner = .wpcomSite(address: "https://previous-store.com")
+        storage.saveApplicationPassword(applicationPassword, for: previousStore)
+
+        // When
+        sut.reset()
+
+        // Then
+        XCTAssertNil(storage.applicationPassword(for: previousStore))
+        try Keychain(service: keychainServiceName).removeAll()
+    }
+
     /// Verifies that image cache is cleared upon reset
     ///
     func test_image_cache_is_cleared_upon_reset() throws {

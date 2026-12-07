@@ -59,6 +59,16 @@ struct ApplicationPasswordOwnershipTests {
         #expect(shopOwner != blogOwner)
     }
 
+    @Test func test_owner_when_subdirectories_differ_only_in_case_then_does_not_match() {
+        // When
+        let upperCaseOwner = ApplicationPasswordOwner.wpcomSite(address: "https://Example.com/Shop")
+        let lowerCaseOwner = ApplicationPasswordOwner.wpcomSite(address: "https://example.com/shop")
+
+        // Then
+        #expect(upperCaseOwner != lowerCaseOwner)
+        #expect(upperCaseOwner == .wpcomSite(address: "https://EXAMPLE.com/Shop/"))
+    }
+
     @Test func test_owner_when_wpcom_and_site_owner_share_domain_then_does_not_match() {
         // When
         let wpcomOwner = ApplicationPasswordOwner.wpcomSite(address: Constants.storeAAddress)

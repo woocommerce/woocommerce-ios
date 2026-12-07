@@ -44,10 +44,14 @@ public struct ApplicationPasswordOwner: Codable, Equatable, Sendable {
         self.username = username
     }
 
-    /// The address without its scheme or surrounding slashes, lowercased so that differently typed addresses match.
+    /// The address without its scheme or surrounding slashes. Only the host is lowercased, as paths are case-sensitive.
     private static func domain(of address: String) -> String {
         let withoutScheme = address.range(of: "://").map { String(address[$0.upperBound...]) } ?? address
-        return withoutScheme.trimSlashes().lowercased()
+        let trimmed = withoutScheme.trimSlashes()
+        guard let pathStart = trimmed.firstIndex(of: "/") else {
+            return trimmed.lowercased()
+        }
+        return trimmed[..<pathStart].lowercased() + trimmed[pathStart...]
     }
 }
 

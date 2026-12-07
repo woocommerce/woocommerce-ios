@@ -7,6 +7,7 @@ import protocol Networking.ApplicationPasswordUseCase
 import class Networking.OneTimeApplicationPasswordUseCase
 import class Networking.DefaultApplicationPasswordUseCase
 import struct Networking.ApplicationPasswordUseCaseFactory
+import struct Networking.ApplicationPasswordStorage
 import class Kingfisher.ImageCache
 import class Networking.AlamofireNetwork
 
@@ -284,6 +285,8 @@ final class SessionManager: SessionManagerProtocol {
         defaults[.hasOpenedDashboardAnalyticsUpdateModeInfo] = nil
         defaults[.debugMinWooVersionForSelfDrivenPushNotifications] = nil
         PendingAuthFlowStorage(userDefaults: defaults).clear()
+        // Removing by owner keeps passwords saved for other stores, which the next account mustn't inherit.
+        ApplicationPasswordStorage(keychain: keychain).removeApplicationPassword()
         resetTimestampsValues()
         imageCache.clearCache()
     }

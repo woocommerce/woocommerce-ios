@@ -129,10 +129,12 @@ private struct POSPrinterSetupContent: View {
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
             messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+                           iconSize: errorIconSize,
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
             messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+                           iconSize: errorIconSize,
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -149,12 +151,16 @@ private struct POSPrinterSetupContent: View {
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
+    private var errorIconSize: CGFloat {
+        metrics == .compact ? POSMetrics.compactStatusIconSize : Constants.iconSize
+    }
+
+    private func messageContent(icon: Image, iconSize: CGFloat = Constants.iconSize, title: String, message: String) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
+                .frame(width: iconSize, height: iconSize)
                 .foregroundStyle(Color.posOnSurface)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {

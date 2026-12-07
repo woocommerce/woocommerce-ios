@@ -218,7 +218,11 @@ private extension POSPINSetupFlowView {
         PointOfSaleAssets.checkCircle.decorativeImage
             .resizable()
             .scaledToFit()
-            .frame(width: Constants.checkSize, height: Constants.checkSize)
+            .frame(width: checkSize, height: checkSize)
+    }
+
+    var checkSize: CGFloat {
+        layoutScale == .compact ? POSMetrics.compactStatusIconSize : Constants.checkSize
     }
 
     var page: POSPINEntryPage {

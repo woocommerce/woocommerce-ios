@@ -10,9 +10,11 @@ struct POSStaffMenuRow: View {
             Text(staff.displayName)
         } icon: {
             Image(systemName: "person.circle")
+                .accessibilityHidden(true)
         }
-        .foregroundStyle(.secondary)
-        .disabled(true)
+        .font(.posCaptionBold)
+        .foregroundStyle(Color.posOnSurface)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pos-staff-menu-item")
     }
 }

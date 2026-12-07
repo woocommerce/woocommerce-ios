@@ -52,7 +52,10 @@ struct POSPINSetupFlowView: View {
     var body: some View {
         VStack(spacing: metrics.spacing.medium) {
             if !isFullScreenFlow && flow.step != .saving {
-                header
+                modalControls
+                if !showsContentTitle && !title.isEmpty {
+                    pinEntryTitle
+                }
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,30 +96,17 @@ private extension POSPINSetupFlowView {
         }
     }
 
-    var header: some View {
-        ZStack {
-            if !showsContentTitle && !title.isEmpty {
-                Text(title)
-                    .font(.posBodyXLargeBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, POSHeaderLayoutConstants.compactBackButtonSize)
+    var modalControls: some View {
+        HStack(spacing: metrics.spacing.none) {
+            if flow.canGoBack {
+                POSPageHeaderBackButton(configuration: .init(state: .enabled,
+                                                             action: { flow.goBack() },
+                                                             accessibilityLabel: Localization.back))
             }
-            HStack {
-                if flow.canGoBack {
-                    POSPageHeaderBackButton(configuration: .init(state: .enabled,
-                                                                 action: { flow.goBack() },
-                                                                 accessibilityLabel: Localization.back))
-                }
-                Spacer()
-                POSPageHeaderBackButton(configuration: .init(state: flow.canClose ? .enabled : .disabled,
-                                                             action: closeFlow,
-                                                             buttonIcon: "xmark",
-                                                             accessibilityIdentifier: "pos-pin-setup-close",
-                                                             accessibilityLabel: Localization.close))
-            }
+            POSModalCloseButton(accessibilityLabel: Localization.close,
+                                accessibilityIdentifier: "pos-pin-setup-close",
+                                closeAction: closeFlow)
+                .disabled(!flow.canClose)
         }
         .frame(minHeight: POSHeaderLayoutConstants.compactBackButtonSize)
     }
@@ -207,7 +197,7 @@ private extension POSPINSetupFlowView {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("pos-pin-setup-title")
         }
-        .font(.posBodyXLargeBold)
+        .font(.posHeadingBold)
         .foregroundStyle(Color.posOnSurface)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -240,7 +230,7 @@ private extension POSPINSetupFlowView {
             art
                 .padding(.bottom, metrics.padding.medium)
             Text(title)
-                .font(.posBodyXLargeBold)
+                .font(.posHeadingBold)
                 .foregroundStyle(Color.posOnSurface)
                 .accessibilityAddTraits(.isHeader)
             Text(message)

@@ -6,6 +6,7 @@ enum POSErrorAndAlertIconSize {
     case small
     case medium
     case large
+    case extraLarge
 
     func dimension(for layoutScale: POSLayoutScale) -> CGFloat {
         switch self {
@@ -15,6 +16,8 @@ enum POSErrorAndAlertIconSize {
             return 56.0
         case .large:
             return layoutScale == .compact ? POSMetrics.compactStatusIconSize : 80.0
+        case .extraLarge:
+            return layoutScale == .compact ? POSMetrics.compactStatusIconSize : 112.0
         }
     }
 }

@@ -13,7 +13,7 @@ struct POSErrorExclamationMark: View {
         PointOfSaleAssets.exclamationMark.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(maxHeight: size.dimension(for: layoutScale))
+            .frame(idealHeight: size.dimension(for: layoutScale), maxHeight: size.dimension(for: layoutScale))
             .layoutPriority(-1)
             .accessibilityHidden(true)
             .renderedIf(!dynamicTypeSize.isAccessibilitySize)

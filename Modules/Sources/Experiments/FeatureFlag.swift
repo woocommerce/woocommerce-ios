@@ -93,10 +93,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case loggedOutFFPanel
 
-    /// Enables smarter (AI-powered) push notifications.
-    ///
-    case smarterNotifications
-
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
 

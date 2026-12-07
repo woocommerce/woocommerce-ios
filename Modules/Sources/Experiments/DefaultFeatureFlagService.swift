@@ -39,8 +39,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
-        case .smarterNotifications:
-            return true
         case .storeDesignSystem:
             return buildConfig == .localDeveloper
         case .starReceiptPrinterSupport:

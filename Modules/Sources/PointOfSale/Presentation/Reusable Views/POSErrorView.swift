@@ -32,7 +32,7 @@ struct POSErrorMessageView: View {
                     .frame(width: metrics.statusIllustrationSize, height: metrics.statusIllustrationSize)
                     .foregroundColor(.posOnSurfaceVariantHighest)
             } else {
-                POSErrorXMark(size: metrics.statusErrorMarkSize)
+                POSErrorXMark()
             }
             Spacer().frame(height: metrics.spacing.medium)
 

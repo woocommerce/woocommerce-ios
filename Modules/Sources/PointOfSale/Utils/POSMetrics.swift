@@ -34,9 +34,7 @@ struct POSMetrics: Equatable {
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
 
-    var statusErrorMarkSize: POSErrorAndAlertIconSize {
-        self == .compact ? .largeCompact : .large
-    }
+    static let compactStatusIconSize: CGFloat = 96
 
     static let regular = POSMetrics(spacing: .regular, padding: .regular, productCardSize: 112, cartRowSize: 96, checkboxSize: 32)
     static let compact = POSMetrics(spacing: .compact, padding: .compact, productCardSize: 96, cartRowSize: 80, checkboxSize: 24)

@@ -165,6 +165,7 @@ private extension PointOfSaleBarcodeScannerTestBarcodeView {
 
 struct PointOfSaleBarcodeScannerSetupCompleteView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posLayoutScale) private var layoutScale
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             // Temporary image until finalised assets are available
@@ -186,15 +187,19 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
     }
 
     @ViewBuilder private var successIcon: some View {
-        ZStack {
-            Circle()
-                .frame(width: 88, height: 88)
-                .foregroundColor(.posSuccess)
-            PointOfSaleAssets.successCheck.image
-                .renderingMode(.template)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .foregroundColor(.posOnSuccess)
+        if layoutScale == .compact {
+            POSSuccessIcon()
+        } else {
+            ZStack {
+                Circle()
+                    .frame(width: 88, height: 88)
+                    .foregroundColor(.posSuccess)
+                PointOfSaleAssets.successCheck.image
+                    .renderingMode(.template)
+                    .resizable()
+                    .frame(width: 36, height: 36)
+                    .foregroundColor(.posOnSuccess)
+            }
         }
     }
 }

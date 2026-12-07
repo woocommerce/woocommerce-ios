@@ -15,6 +15,7 @@
 - [*] POS: On iPhone, the cart button shows the item count in a chip next to "Cart". [https://github.com/woocommerce/woocommerce-ios/pull/18532]
 - [*] Order creation: Shipping amounts and product discounts are no longer lost when the phone uses Eastern Arabic numerals. [https://github.com/woocommerce/woocommerce-ios/pull/18534]
 - [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
+- [*] POS: On iPhone, the payment success checkmark is bigger, and success and error icons on result screens share one size. [https://github.com/woocommerce/woocommerce-ios/pull/18555]
 
 26.2
 -----

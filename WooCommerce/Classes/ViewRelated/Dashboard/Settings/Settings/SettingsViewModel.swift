@@ -177,20 +177,9 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
     private func checkPushNotificationEligibility() {
         Task { @MainActor in
             isSelfDrivenPNEligible = await pushNotificationEligibilityChecker.checkEligibility()
-            isSmarterNotificationsEnabled = await checkSmarterNotificationsEligibility()
+            isSmarterNotificationsEnabled = featureFlagService.isFeatureFlagEnabled(.smarterNotifications)
             reloadSettings()
         }
-    }
-
-    /// Resolves whether smarter (AI-powered) push notifications are enabled, letting the remote
-    /// feature flag override the local default.
-    @MainActor
-    private func checkSmarterNotificationsEligibility() async -> Bool {
-        let localDefault = featureFlagService.isFeatureFlagEnabled(.smarterNotifications)
-        guard stores.isAuthenticated else {
-            return localDefault
-        }
-        return await RemoteFeatureFlagService(stores: stores).isEnabled(.smarterNotifications, defaultValue: localDefault)
     }
 
     /// Reloads the sites when store picker gets dismissed.

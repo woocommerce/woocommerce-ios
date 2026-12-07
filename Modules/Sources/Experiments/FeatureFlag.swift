@@ -113,10 +113,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case wooAIAssistant
 
-    /// Enables AR parcel fitting for shipping
-    ///
-    case arParcelFitting
-
     /// Enables smarter (AI-powered) push notifications.
     ///
     case smarterNotifications

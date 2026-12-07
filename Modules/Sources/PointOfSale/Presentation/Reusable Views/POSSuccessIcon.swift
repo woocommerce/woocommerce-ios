@@ -1,7 +1,18 @@
 import SwiftUI
 
 struct POSSuccessIcon: View {
+    enum Size {
+        case large
+        case medium
+    }
+
     @Environment(\.posLayoutScale) private var layoutScale
+
+    private let size: Size
+
+    init(size: Size = .large) {
+        self.size = size
+    }
 
     var body: some View {
         ZStack {
@@ -15,32 +26,51 @@ struct POSSuccessIcon: View {
             // the swap on `.phone` so this PR stays scoped to phone polish.
             if layoutScale == .compact {
                 Image(systemName: "checkmark")
-                    .font(.system(size: checkmarkSize, weight: .bold))
+                    .font(.system(size: Constants.phoneCheckmarkSize, weight: .bold))
                     .foregroundColor(.posOnSuccess)
                     .accessibilityHidden(true)
             } else {
-                PointOfSaleAssets.successCheck.image
-                    .renderingMode(.template)
-                    .foregroundColor(.posOnSuccess)
-                    .frame(width: checkmarkSize)
+                tabletCheckmark
                     .accessibilityHidden(true)
             }
         }
     }
 
-    private var iconSize: CGFloat {
-        layoutScale == .compact ? Constants.phoneIconSize : Constants.tabletIconSize
+    @ViewBuilder private var tabletCheckmark: some View {
+        let checkmark = PointOfSaleAssets.successCheck.image
+            .renderingMode(.template)
+        switch size {
+        case .large:
+            checkmark
+                .foregroundColor(.posOnSuccess)
+                .frame(width: Constants.tabletLargeCheckmarkSize)
+        case .medium:
+            checkmark
+                .resizable()
+                .frame(width: Constants.tabletMediumCheckmarkSize, height: Constants.tabletMediumCheckmarkSize)
+                .foregroundColor(.posOnSuccess)
+        }
     }
 
-    private var checkmarkSize: CGFloat {
-        layoutScale == .compact ? Constants.phoneCheckmarkSize : Constants.tabletCheckmarkSize
+    private var iconSize: CGFloat {
+        if layoutScale == .compact {
+            return Constants.phoneIconSize
+        }
+        switch size {
+        case .large:
+            return Constants.tabletLargeIconSize
+        case .medium:
+            return Constants.tabletMediumIconSize
+        }
     }
 }
 
 private extension POSSuccessIcon {
     enum Constants {
-        static let tabletIconSize: CGFloat = 165
-        static let tabletCheckmarkSize: CGFloat = 52
+        static let tabletLargeIconSize: CGFloat = 165
+        static let tabletLargeCheckmarkSize: CGFloat = 52
+        static let tabletMediumIconSize: CGFloat = 88
+        static let tabletMediumCheckmarkSize: CGFloat = 36
         static let phoneIconSize: CGFloat = POSMetrics.compactStatusIconSize
         static let phoneCheckmarkSize: CGFloat = 36
     }
@@ -48,6 +78,9 @@ private extension POSSuccessIcon {
 
 #if DEBUG
 #Preview {
-    POSSuccessIcon()
+    HStack {
+        POSSuccessIcon()
+        POSSuccessIcon(size: .medium)
+    }
 }
 #endif

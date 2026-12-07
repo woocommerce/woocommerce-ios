@@ -84,14 +84,28 @@ final class ApplicationPasswordStorageTests {
         // Given
         saveLegacyPassword(storeAPassword)
         let sut = ApplicationPasswordStorage(keychain: keychain)
+        let storeAUser: ApplicationPasswordOwner = .site(address: "https://store-a.com", username: storeAPassword.wpOrgUsername)
 
         // When
-        let claimedPassword = sut.claimApplicationPassword(for: storeA)
+        let claimedPassword = sut.claimApplicationPassword(for: storeAUser)
 
         // Then
         #expect(claimedPassword == storeAPassword)
-        #expect(sut.applicationPassword(for: storeA) == storeAPassword)
+        #expect(sut.applicationPassword(for: storeAUser) == storeAPassword)
         #expect(sut.claimApplicationPassword(for: storeB) == nil)
+    }
+
+    @Test func test_claimApplicationPassword_when_saved_before_owners_for_another_user_then_returns_nil_and_keeps_it_unclaimed() {
+        // Given
+        saveLegacyPassword(storeAPassword)
+        let sut = ApplicationPasswordStorage(keychain: keychain)
+
+        // When
+        let claimedPassword = sut.claimApplicationPassword(for: .site(address: "https://store-a.com", username: "another-user"))
+
+        // Then
+        #expect(claimedPassword == nil)
+        #expect(keychain["ApplicationPasswordOwner"] == nil)
     }
 
     @Test func test_claimApplicationPassword_when_saved_for_another_store_then_returns_nil() {

@@ -39,6 +39,11 @@ public struct ApplicationPasswordOwner: Codable, Equatable, Sendable {
         }
     }
 
+    /// Whether a password saved before owners were recorded can be claimed: it must belong to the owner's site user.
+    func canClaim(_ password: ApplicationPassword) -> Bool {
+        username == password.wpOrgUsername
+    }
+
     private init(domain: String, username: String?) {
         self.domain = domain
         self.username = username
@@ -61,7 +66,8 @@ public protocol ApplicationPasswordStorageType {
     /// A password saved before owners were recorded isn't returned: it may belong to a store the user switched away from.
     func applicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword?
 
-    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s.
+    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s
+    /// when it belongs to `owner`'s site user.
     ///
     /// Only for logins that can't create a new password. They're tied to one site, so the saved password is that site's.
     func claimApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword?
@@ -104,7 +110,8 @@ public struct ApplicationPasswordStorage: ApplicationPasswordStorageType {
         }
     }
 
-    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s.
+    /// Like `applicationPassword(for:)`, but a password saved before owners were recorded is recorded as `owner`'s
+    /// when it belongs to `owner`'s site user.
     ///
     /// Only for logins that can't create a new password. They're tied to one site, so the saved password is that site's.
     ///
@@ -118,6 +125,9 @@ public struct ApplicationPasswordStorage: ApplicationPasswordStorageType {
                     return nil
                 }
             } else {
+                guard owner.canClaim(password) else {
+                    return nil
+                }
                 keychain.owner = Self.encodeOwner(owner)
             }
             return password

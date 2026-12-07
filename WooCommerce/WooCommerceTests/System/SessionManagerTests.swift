@@ -733,6 +733,36 @@ final class SessionManagerTests: XCTestCase {
         XCTAssertEqual(capturedEndpoints, endpoints)
     }
 
+    func test_delete_application_password_locally_when_reset_right_after_then_deletes_saved_password_from_site() throws {
+        // Given
+        let keychainServiceName = "com.automattic.woocommerce.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let useCase = MockDeletionApplicationPasswordUseCase()
+        let sut = SessionManager(
+            defaults: defaults,
+            keychainServiceName: keychainServiceName,
+            applicationPasswordUseCaseFactory: .init(makeWordPressOrgUseCase: { _, _, _, _, _ in useCase })
+        )
+        let credentials: Credentials = .wporg(username: "merchant", password: "password", siteAddress: "https://example.com")
+        let storage = ApplicationPasswordStorage(keychain: Keychain(service: keychainServiceName))
+        storage.saveApplicationPassword(applicationPassword, for: .site(address: "https://example.com", username: "merchant"))
+        let deletion = expectation(description: "Password deleted from site")
+        var deletedUUID: String?
+        useCase.onDeletePassword = { uuid in
+            deletedUUID = uuid
+            deletion.fulfill()
+        }
+
+        // When
+        sut.deleteApplicationPassword(using: credentials, locally: true)
+        sut.reset()
+
+        // Then
+        wait(for: [deletion], timeout: Constants.expectationTimeout)
+        XCTAssertEqual(deletedUUID, applicationPassword.uuid)
+        try Keychain(service: keychainServiceName).removeAll()
+    }
+
     /// Verifies that WPCOM credentials are returned for already installed and logged in versions which don't have type stored in user defaults
     ///
     func test_already_installed_version_without_authentication_type_saved_returns_WPCOM_credentials() throws {
@@ -937,5 +967,11 @@ private final class MockDeletionApplicationPasswordUseCase: ApplicationPasswordU
         throw ApplicationPasswordUseCaseError.notSupported
     }
 
+    var onDeletePassword: ((String?) -> Void)?
+
     func deletePassword(locally: Bool) async throws { }
+
+    func deletePassword(uuid: String?) async throws {
+        onDeletePassword?(uuid)
+    }
 }

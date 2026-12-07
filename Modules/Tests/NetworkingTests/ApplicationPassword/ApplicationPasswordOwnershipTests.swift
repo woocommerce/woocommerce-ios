@@ -169,11 +169,47 @@ struct ApplicationPasswordOwnershipTests {
         storage.saveLegacyApplicationPassword(storeAPassword)
 
         // When
-        let sut = OneTimeApplicationPasswordUseCase(username: "admin", siteAddress: Constants.storeAAddress, injectedStorage: storage)
+        let sut = OneTimeApplicationPasswordUseCase(username: storeAPassword.wpOrgUsername,
+                                                    siteAddress: Constants.storeAAddress,
+                                                    injectedStorage: storage)
 
         // Then
         #expect(sut.applicationPassword == storeAPassword)
-        #expect(storage.owner == .site(address: Constants.storeAAddress, username: "admin"))
+        #expect(storage.owner == .site(address: Constants.storeAAddress, username: storeAPassword.wpOrgUsername))
+    }
+
+    @Test func test_oneTimeUseCase_when_password_saved_before_owners_belongs_to_another_user_then_does_not_claim_it() {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        storage.saveLegacyApplicationPassword(storeAPassword)
+
+        // When
+        let sut = OneTimeApplicationPasswordUseCase(username: "another-user", siteAddress: Constants.storeAAddress, injectedStorage: storage)
+
+        // Then
+        #expect(sut.applicationPassword == nil)
+        #expect(storage.owner == nil)
+    }
+
+    @Test func test_deletePassword_with_uuid_then_deletes_it_from_site_and_keeps_saved_password() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        let network = MockNetwork()
+        network.simulateResponse(requestUrlSuffix: "users/me/application-passwords/" + storeAPassword.uuid,
+                                 filename: "delete-application-password-success")
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 1, siteAddress: Constants.storeAAddress),
+                                                    network: network,
+                                                    storage: storage)
+        storage.saveApplicationPassword(storeBPassword, for: storeB)
+
+        // When
+        try await sut.deletePassword(uuid: storeAPassword.uuid)
+
+        // Then
+        let requestedPaths = network.requestsForResponseData.compactMap { ($0 as? JetpackRequest)?.path }
+        #expect(requestedPaths.count == 1)
+        #expect(requestedPaths.allSatisfy { $0.hasSuffix("users/me/application-passwords/" + storeAPassword.uuid) })
+        #expect(storage.applicationPassword(for: storeB) == storeBPassword)
     }
 
     @Test func test_oneTimeUseCase_when_slot_holds_another_sites_password_then_has_no_password() {

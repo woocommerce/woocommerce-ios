@@ -16,7 +16,7 @@ final class MockApplicationPasswordStorage: ApplicationPasswordStorageType {
     }
 
     func claimApplicationPassword(for owner: ApplicationPasswordOwner) -> ApplicationPassword? {
-        if self.owner == nil, applicationPassword != nil {
+        if self.owner == nil, let applicationPassword, owner.canClaim(applicationPassword) {
             self.owner = owner
         }
         return applicationPassword(for: owner)

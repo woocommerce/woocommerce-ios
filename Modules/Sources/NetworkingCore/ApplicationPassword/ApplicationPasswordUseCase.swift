@@ -53,10 +53,19 @@ public protocol ApplicationPasswordUseCase {
     /// or only sends an API request to delete it from the site.
     ///
     func deletePassword(locally: Bool) async throws
+
+    /// Deletes the password with `uuid` from the site, or this device's password found by name when `uuid` is `nil`.
+    /// The saved password is left as is.
+    ///
+    func deletePassword(uuid: String?) async throws
 }
 
 public extension ApplicationPasswordUseCase {
     var canValidateApplicationPassword: Bool { false }
+
+    func deletePassword(uuid: String?) async throws {
+        try await deletePassword(locally: false)
+    }
 
     func validateApplicationPassword() async throws -> ApplicationPasswordValidationResult {
         throw ApplicationPasswordUseCaseError.notSupported
@@ -206,11 +215,13 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     ///
     public func deletePassword(locally: Bool) async throws {
         // Removing returns the removed password, so its uuid is the one deleted from the site.
-        let uuidFromLocalPassword = locally ? storage.removeApplicationPassword(for: owner)?.uuid : nil
+        try await deletePassword(uuid: locally ? storage.removeApplicationPassword(for: owner)?.uuid : nil)
+    }
 
+    public func deletePassword(uuid: String?) async throws {
         let uuidToBeDeleted = try await {
-            if let uuidFromLocalPassword {
-                return uuidFromLocalPassword
+            if let uuid {
+                return uuid
             } else {
                 return try await self.fetchUUIDForApplicationPassword(applicationPasswordName)
             }

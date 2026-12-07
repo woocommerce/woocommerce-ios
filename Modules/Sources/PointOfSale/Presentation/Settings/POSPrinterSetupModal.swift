@@ -128,11 +128,11 @@ private struct POSPrinterSetupContent: View {
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
-            messageContent(icon: POSErrorExclamationMark(size: .extraLarge),
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: POSErrorExclamationMark(size: .extraLarge),
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }

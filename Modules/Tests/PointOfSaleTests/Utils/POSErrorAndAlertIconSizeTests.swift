@@ -2,42 +2,28 @@ import Testing
 @testable import PointOfSale
 
 struct POSErrorAndAlertIconSizeTests {
-    @Test func test_dimension_when_large_on_compact_then_uses_phone_status_icon_size() {
+    @Test(arguments: [POSMetrics.regular, .compact])
+    func test_dimension_when_fullScreen_then_uses_full_screen_status_icon_token(metrics: POSMetrics) {
         // When
-        let dimension = POSErrorAndAlertIconSize.large.dimension(for: .compact)
+        let dimension = POSErrorAndAlertIconSize.fullScreen.dimension(in: metrics)
 
         // Then
-        #expect(dimension == POSMetrics.compactStatusIconSize)
+        #expect(dimension == metrics.statusIconSize.fullScreen)
     }
 
-    @Test func test_dimension_when_large_on_regular_then_is_80() {
+    @Test(arguments: [POSMetrics.regular, .compact])
+    func test_dimension_when_dialog_then_uses_dialog_status_icon_token(metrics: POSMetrics) {
         // When
-        let dimension = POSErrorAndAlertIconSize.large.dimension(for: .regular)
+        let dimension = POSErrorAndAlertIconSize.dialog.dimension(in: metrics)
 
         // Then
-        #expect(dimension == 80)
+        #expect(dimension == metrics.statusIconSize.dialog)
     }
 
-    @Test func test_dimension_when_extraLarge_on_compact_then_uses_phone_status_icon_size() {
-        // When
-        let dimension = POSErrorAndAlertIconSize.extraLarge.dimension(for: .compact)
-
+    @Test(arguments: [POSMetrics.regular, .compact])
+    func test_dimension_when_inline_then_ignores_metrics(metrics: POSMetrics) {
         // Then
-        #expect(dimension == POSMetrics.compactStatusIconSize)
-    }
-
-    @Test func test_dimension_when_extraLarge_on_regular_then_is_112() {
-        // When
-        let dimension = POSErrorAndAlertIconSize.extraLarge.dimension(for: .regular)
-
-        // Then
-        #expect(dimension == 112)
-    }
-
-    @Test(arguments: [POSLayoutScale.regular, .compact])
-    func test_dimension_when_small_or_medium_then_ignores_layout_scale(layoutScale: POSLayoutScale) {
-        // Then
-        #expect(POSErrorAndAlertIconSize.small.dimension(for: layoutScale) == 40)
-        #expect(POSErrorAndAlertIconSize.medium.dimension(for: layoutScale) == 56)
+        #expect(POSErrorAndAlertIconSize.inline(.small).dimension(in: metrics) == 40)
+        #expect(POSErrorAndAlertIconSize.inline(.medium).dimension(in: metrics) == 56)
     }
 }

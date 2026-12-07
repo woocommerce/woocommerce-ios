@@ -1,23 +1,26 @@
 import CoreGraphics
 
-/// Various sizes of error and alert icons in POS.
 /// Design ref: 1qcjzXitBHU7xPnpCOWnNM-fi-1114_19201
-enum POSErrorAndAlertIconSize {
-    case small
-    case medium
-    case large
-    case extraLarge
+enum POSErrorAndAlertIconSize: Equatable {
+    enum Inline {
+        case small
+        case medium
+    }
 
-    func dimension(for layoutScale: POSLayoutScale) -> CGFloat {
+    case fullScreen
+    case dialog
+    case inline(Inline)
+
+    func dimension(in metrics: POSMetrics) -> CGFloat {
         switch self {
-        case .small:
-            return 40.0
-        case .medium:
-            return 56.0
-        case .large:
-            return layoutScale == .compact ? POSMetrics.compactStatusIconSize : 80.0
-        case .extraLarge:
-            return layoutScale == .compact ? POSMetrics.compactStatusIconSize : 112.0
+        case .fullScreen:
+            return metrics.statusIconSize.fullScreen
+        case .dialog:
+            return metrics.statusIconSize.dialog
+        case .inline(.small):
+            return 40
+        case .inline(.medium):
+            return 56
         }
     }
 }

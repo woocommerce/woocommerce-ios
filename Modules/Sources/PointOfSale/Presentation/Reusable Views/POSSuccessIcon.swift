@@ -40,7 +40,7 @@ struct POSSuccessIcon: View {
 private extension POSSuccessIcon {
     enum Constants {
         static let symbolCheckmarkRatio: CGFloat = 36 / 96
-        static let assetCheckmarkRatio: CGFloat = 52 / 165
+        static let assetCheckmarkRatio: CGFloat = 71 / 165
     }
 }
 

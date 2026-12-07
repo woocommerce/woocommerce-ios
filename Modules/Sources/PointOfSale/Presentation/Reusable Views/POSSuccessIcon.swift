@@ -1,86 +1,51 @@
 import SwiftUI
 
 struct POSSuccessIcon: View {
-    enum Size {
-        case large
-        case medium
-    }
-
     @Environment(\.posLayoutScale) private var layoutScale
-
-    private let size: Size
-
-    init(size: Size = .large) {
-        self.size = size
-    }
+    @Environment(\.posMetrics) private var metrics
 
     var body: some View {
         ZStack {
             Circle()
-                .frame(width: iconSize, height: iconSize)
+                .frame(width: circleSize, height: circleSize)
                 .foregroundColor(.posSuccess)
 
-            // Phone uses the SF Symbol checkmark to match the rest of the
-            // phone-prototype iconography. iPad keeps the brand asset (its
-            // glyph weight + proportions are what the design ships) — gating
-            // the swap on `.phone` so this PR stays scoped to phone polish.
             if layoutScale == .compact {
                 Image(systemName: "checkmark")
-                    .font(.system(size: Constants.phoneCheckmarkSize, weight: .bold))
+                    .font(.system(size: checkmarkSize, weight: .bold))
                     .foregroundColor(.posOnSuccess)
                     .accessibilityHidden(true)
             } else {
-                tabletCheckmark
+                PointOfSaleAssets.successCheck.image
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: checkmarkSize)
+                    .foregroundColor(.posOnSuccess)
                     .accessibilityHidden(true)
             }
         }
     }
 
-    @ViewBuilder private var tabletCheckmark: some View {
-        let checkmark = PointOfSaleAssets.successCheck.image
-            .renderingMode(.template)
-        switch size {
-        case .large:
-            checkmark
-                .foregroundColor(.posOnSuccess)
-                .frame(width: Constants.tabletLargeCheckmarkSize)
-        case .medium:
-            checkmark
-                .resizable()
-                .frame(width: Constants.tabletMediumCheckmarkSize, height: Constants.tabletMediumCheckmarkSize)
-                .foregroundColor(.posOnSuccess)
-        }
+    private var circleSize: CGFloat {
+        metrics.statusIconSize.fullScreen
     }
 
-    private var iconSize: CGFloat {
-        if layoutScale == .compact {
-            return Constants.phoneIconSize
-        }
-        switch size {
-        case .large:
-            return Constants.tabletLargeIconSize
-        case .medium:
-            return Constants.tabletMediumIconSize
-        }
+    private var checkmarkSize: CGFloat {
+        let ratio = layoutScale == .compact ? Constants.symbolCheckmarkRatio : Constants.assetCheckmarkRatio
+        return (circleSize * ratio).rounded()
     }
 }
 
 private extension POSSuccessIcon {
     enum Constants {
-        static let tabletLargeIconSize: CGFloat = 165
-        static let tabletLargeCheckmarkSize: CGFloat = 52
-        static let tabletMediumIconSize: CGFloat = 88
-        static let tabletMediumCheckmarkSize: CGFloat = 36
-        static let phoneIconSize: CGFloat = POSMetrics.compactStatusIconSize
-        static let phoneCheckmarkSize: CGFloat = 36
+        static let symbolCheckmarkRatio: CGFloat = 36 / 96
+        static let assetCheckmarkRatio: CGFloat = 52 / 165
     }
 }
 
 #if DEBUG
 #Preview {
-    HStack {
-        POSSuccessIcon()
-        POSSuccessIcon(size: .medium)
-    }
+    POSSuccessIcon()
 }
 #endif

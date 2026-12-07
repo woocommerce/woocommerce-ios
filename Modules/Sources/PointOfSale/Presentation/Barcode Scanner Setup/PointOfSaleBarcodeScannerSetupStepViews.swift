@@ -168,7 +168,7 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             // Temporary image until finalised assets are available
-            POSSuccessIcon(size: .medium)
+            POSSuccessIcon()
                 .accessibilityHidden(true)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {

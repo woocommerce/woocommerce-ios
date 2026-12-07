@@ -1,7 +1,5 @@
 import Combine
-import Experiments
 import Foundation
-import ParcelFittingCheck
 import SwiftUI
 import Yosemite
 import protocol Storage.StorageManagerType
@@ -12,13 +10,9 @@ final class WooShippingAddPackageViewModel: ObservableObject {
     private let stores: StoresManager
     private let storage: StorageManagerType
     private let analytics: Analytics
-    private let featureFlagService: FeatureFlagService
-    private let arParcelFittingEligibilityChecker: ARParcelFittingEligibilityChecking
-    private let shippingSettingsService: ShippingSettingsService
 
     private let starAnimation: Animation = .spring(duration: 0.2)
     private let starToggleService: PackageStarToggleService
-    private var starToggleSubscription: AnyCancellable?
 
     // Holds type of selected package, it can be `custom`, `carrier` or `saved`
     @Published var selectedPackageType: WooShippingAddPackageView.PackageProviderType
@@ -27,17 +21,11 @@ final class WooShippingAddPackageViewModel: ObservableObject {
          siteID: Int64 = ServiceLocator.stores.sessionManager.defaultStoreID ?? 0,
          stores: StoresManager = ServiceLocator.stores,
          storage: StorageManagerType = ServiceLocator.storageManager,
-         analytics: Analytics = ServiceLocator.analytics,
-         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
-         arParcelFittingEligibilityChecker: ARParcelFittingEligibilityChecking = ARParcelFittingEligibilityChecker(),
-         shippingSettingsService: ShippingSettingsService = ServiceLocator.shippingSettingsService) {
+         analytics: Analytics = ServiceLocator.analytics) {
         self.siteID = siteID
         self.stores = stores
         self.storage = storage
         self.analytics = analytics
-        self.featureFlagService = featureFlagService
-        self.arParcelFittingEligibilityChecker = arParcelFittingEligibilityChecker
-        self.shippingSettingsService = shippingSettingsService
         self.starToggleService = PackageStarToggleService(siteID: siteID, stores: stores, analytics: analytics)
 
         selectedPackageType = .custom
@@ -55,15 +43,7 @@ final class WooShippingAddPackageViewModel: ObservableObject {
         }
         configureResultsController()
         analytics.track(event: .WooShipping.packageSelectionStep(state: .started))
-        starToggleSubscription = starToggleService.$notice.assign(to: \.notice, on: self)
-        refreshARParcelFittingEligibility()
-    }
-
-    private func refreshARParcelFittingEligibility() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.isARParcelFittingAvailable = await self.arParcelFittingEligibilityChecker.isEligible()
-        }
+        starToggleService.$notice.assign(to: &$notice)
     }
 
     @Published private(set) var isLoadingPackages: Bool = false
@@ -136,42 +116,6 @@ final class WooShippingAddPackageViewModel: ObservableObject {
         return previousSelectedPackage.id == selectedCarriersPackageId
     }
 
-    // MARK: - AR Parcel Fitting
-
-    @Published private(set) var isARParcelFittingAvailable: Bool = false
-
-    var arDimensionUnit: UnitLength {
-        .fromStoreUnit(shippingSettingsService.dimensionUnit ?? "in")
-    }
-
-    var parcelPresetCarriers: [ParcelPresetCarrier] {
-        carrierPackages.map { carrier in
-            let packages: [ParcelPresetPackage] = carrier.packageGroups.flatMap { group in
-                group.packages.compactMap { package in
-                    guard let length = Float(package.length),
-                          let width = Float(package.width),
-                          let height = Float(package.height),
-                          length > 0, width > 0, height > 0 else {
-                        return nil
-                    }
-                    return ParcelPresetPackage(
-                        id: package.id,
-                        name: package.name,
-                        length: length,
-                        width: width,
-                        height: height
-                    )
-                }
-            }
-            return ParcelPresetCarrier(
-                id: carrier.carrier.rawValue,
-                name: carrier.carrier.name,
-                logo: carrier.carrier.logo,
-                packages: packages
-            )
-        }
-    }
-
     func selectCarrierPackage(withID packageID: String) {
         for (index, carrier) in carrierPackages.enumerated() {
             for group in carrier.packageGroups {
@@ -194,8 +138,8 @@ final class WooShippingAddPackageViewModel: ObservableObject {
     }()
 
     func configureResultsController() {
-        packagesResultsController.onDidChangeContent = transformLoadedPackages
-        packagesResultsController.onDidResetContent = transformLoadedPackages
+        packagesResultsController.onDidChangeContent = { [weak self] in self?.transformLoadedPackages() }
+        packagesResultsController.onDidResetContent = { [weak self] in self?.transformLoadedPackages() }
 
         do {
             try packagesResultsController.performFetch()

@@ -1,7 +1,7 @@
 import CoreGraphics
 
 /// Design ref: 1qcjzXitBHU7xPnpCOWnNM-fi-1114_19201
-enum POSErrorAndAlertIconSize: Equatable {
+enum POSErrorAndAlertIconSize {
     enum Inline {
         case small
         case medium

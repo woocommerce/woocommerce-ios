@@ -33,7 +33,7 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
         // Then
         XCTAssertEqual(featureFlags, [
-            .storeCreationCompleteNotification: false
+            .pointOfSale: false
         ])
     }
 

@@ -12,6 +12,7 @@
 - [*] More menu: View Store has a Share button to share your store's address. [https://github.com/woocommerce/woocommerce-ios/pull/18504]
 - [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
 - [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
+- [*] POS: On iPhone, the cart button shows the item count in a chip next to "Cart". [https://github.com/woocommerce/woocommerce-ios/pull/18532]
 - [*] Order creation: Shipping amounts and product discounts are no longer lost when the phone uses Eastern Arabic numerals. [https://github.com/woocommerce/woocommerce-ios/pull/18534]
 - [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
 

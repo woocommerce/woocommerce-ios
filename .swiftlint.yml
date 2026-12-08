@@ -225,6 +225,16 @@ custom_rules:
     included: Modules/Sources/PointOfSale/.*\.swift
     severity: error
 
+  pos_system_button_style:
+    name: "POS System Button Style"
+    regex: '\.buttonStyle\s*\(\s*\.(plain|borderless|bordered|borderedProminent|automatic|glass|glassProminent)\b|\b(Plain|Borderless|Bordered|BorderedProminent|Default|Glass|GlassProminent)ButtonStyle\b'
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "In POS, use a POS button style (`.posPlain`, `POSFilledButtonStyle`, `POSOutlinedButtonStyle`, `POSTonalButtonStyle`, `POSInfoCardButtonStyle`) instead of a SwiftUI system style."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    severity: error
+
   pos_modal_presentation:
     name: "POS Modal Presentation"
     # `.alert(` counts only as a modifier at the start of a line; enum cases such as `.alert(.foundReader(...))` are not presentations.

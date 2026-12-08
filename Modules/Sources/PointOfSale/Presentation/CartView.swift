@@ -285,6 +285,7 @@ private extension CartView {
                             .font(Constants.secondaryFont)
                             .foregroundColor(Color.posOnSurfaceVariantLowest)
                         Image(systemName: "barcode.viewfinder")
+                            .foregroundStyle(Color.posLink)
                     }
                 })
             Spacer()

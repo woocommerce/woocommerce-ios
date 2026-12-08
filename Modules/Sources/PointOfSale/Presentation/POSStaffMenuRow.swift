@@ -8,11 +8,11 @@ struct POSStaffMenuRow: View {
     var body: some View {
         Label {
             Text(staff.displayName)
+                .font(.posBodyMediumBold)
         } icon: {
             Image(systemName: "person.circle")
                 .accessibilityHidden(true)
         }
-        .font(.posCaptionBold)
         .foregroundStyle(Color.posOnSurface)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("pos-staff-menu-item")

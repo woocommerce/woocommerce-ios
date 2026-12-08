@@ -79,7 +79,7 @@ struct POSSecurityPINPresentationTests {
 
         // Then
         #expect(sut.destination == .guidedAccessGuide)
-        #expect(sut.destination?.compactStyle == .fullScreen(title: POSSecuritySettingsView.Localization.guidedAccess))
+        #expect(sut.destination?.compactStyle == .fullScreen(title: ""))
         sut.cancel()
         #expect(sut.destination == nil)
     }

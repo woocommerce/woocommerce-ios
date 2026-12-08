@@ -20,7 +20,7 @@ final class POSSecurityPINPresentation {
         var compactStyle: POSModalCompactStyle {
             switch self {
             case .approval, .editor: .pinEntry
-            case .guidedAccessGuide: .fullScreen(title: POSSecuritySettingsView.Localization.guidedAccess)
+            case .guidedAccessGuide: .fullScreen(title: "")
             }
         }
 

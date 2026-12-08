@@ -383,7 +383,7 @@ private extension ProductImagesViewController {
     }
 
     func showImageEditor(for productImage: ProductImage) {
-        ServiceLocator.analytics.track(.productImageEditorButtonTapped)
+        ServiceLocator.analytics.track(.productImageRemoveBackgroundButtonTapped)
 
         let viewModel = ProductImageEditorViewModel(productImage: productImage,
                                                     replacesExistingImage: allowsMultipleImages == false,

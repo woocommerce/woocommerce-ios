@@ -110,6 +110,7 @@ struct POSSettingsStoreDetailView: View {
                             .font(.posBodyLargeBold)
                             .foregroundStyle(Color.posOnSurface)
                     }
+                    .buttonStyle(.posPlain)
                     .disabled(isLoading)
                 }
             }

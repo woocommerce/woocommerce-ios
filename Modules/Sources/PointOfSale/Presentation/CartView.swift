@@ -288,6 +288,7 @@ private extension CartView {
                             .foregroundStyle(Color.posLink)
                     }
                 })
+                .buttonStyle(.posPlain)
             Spacer()
         }
         .background(backgroundColor.ignoresSafeArea(.all))

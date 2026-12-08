@@ -83,6 +83,7 @@ struct PointOfSaleBarcodeScannerPairingView: View {
                     .foregroundColor(.posPrimaryContainer)
                     .underline()
             }
+            .buttonStyle(.posPlain)
             .padding(.top, metrics.spacing.large)
         }
     }

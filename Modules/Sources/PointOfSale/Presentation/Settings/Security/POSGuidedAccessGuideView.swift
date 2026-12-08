@@ -215,6 +215,7 @@ private extension POSGuidedAccessGuideView {
                 .frame(width: Constants.arrowSize, height: Constants.arrowSize)
                 .contentShape(Rectangle())
         })
+        .buttonStyle(.posPlain)
         .accessibilityLabel(label)
         .opacity(target == nil ? 0 : 1)
         .disabled(target == nil)

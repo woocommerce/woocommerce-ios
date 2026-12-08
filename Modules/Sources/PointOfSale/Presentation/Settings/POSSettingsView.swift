@@ -77,9 +77,11 @@ extension POSSettingsView {
 
                             helpView
                         }
+                        .padding(.top, metrics.padding.xSmall)
                         .frame(minHeight: geometry.size.height)
                         .padding(.horizontal, metrics.padding.medium)
                     }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             }
             .background(Color.posSurfaceBright.ignoresSafeArea())

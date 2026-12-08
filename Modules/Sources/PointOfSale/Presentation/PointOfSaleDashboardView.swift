@@ -551,12 +551,14 @@ struct PointOfSaleDashboardView: View {
             phoneCartPresentationDetent = .medium
             phoneShowingCart = true
         } label: {
-            Text(String(format: Localization.phoneCart, phoneCartItemsCount))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                // Number flips smoothly between values instead of snapping.
-                .contentTransition(.numericText())
-                .animation(.snappy(duration: 0.25), value: phoneCartItemsCount)
+            HStack(spacing: metrics.spacing.small) {
+                Text(Localization.phoneCartTitle)
+                phoneCartCountChip
+                    .layoutPriority(1)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .animation(.snappy(duration: 0.25), value: phoneCartItemsCount)
         }
         .buttonStyle(POSFilledButtonStyle(size: .normal))
         .posBottomButtonPadding()
@@ -575,6 +577,21 @@ struct PointOfSaleDashboardView: View {
             }
         }
         .accessibilityIdentifier("pos-compact-cart-button")
+    }
+
+    private var phoneCartCountChip: some View {
+        POSCartCountChipLayout(verticalOverhang: metrics.padding.xSmall) {
+            Text(phoneCartItemsCount, format: .number)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(phoneCartItemsCount)))
+                .padding(.horizontal, metrics.padding.small)
+        }
+        .background {
+            // Drawn taller than the text without adding to the layout, so the button keeps its height.
+            Capsule()
+                .fill(.foreground.opacity(0.2))
+                .padding(.vertical, -metrics.padding.xSmall)
+        }
     }
 
     private var phoneCartSheetView: some View {
@@ -846,6 +863,23 @@ private extension PointOfSaleDashboardView {
     }
 }
 
+/// Keeps the chip at least as wide as its capsule is tall, so one digit renders as a circle.
+private struct POSCartCountChipLayout: Layout {
+    let verticalOverhang: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else {
+            return .zero
+        }
+        let size = content.sizeThatFits(proposal)
+        return CGSize(width: max(size.width, size.height + 2 * verticalOverhang), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
+    }
+}
+
 struct FloatingControlAreaSizeKey: EnvironmentKey {
     static let defaultValue = CGSize.zero
 }
@@ -895,10 +929,10 @@ private extension PointOfSaleDashboardView {
             value: "Cancel",
             comment: "Button to dismiss the support form from the POS dashboard."
         )
-        static let phoneCart = NSLocalizedString(
-            "pointOfSaleDashboard.phone.cart",
-            value: "Cart (%1$d)",
-            comment: "Phone-only floating button to open the cart from the items list. %1$d is the cart item count."
+        static let phoneCartTitle = NSLocalizedString(
+            "pointOfSaleDashboard.phone.cartTitle",
+            value: "Cart",
+            comment: "Phone-only floating button to open the cart from the items list. The cart item count is shown next to it."
         )
         static let phoneCheckoutTitle = NSLocalizedString(
             "pointOfSaleDashboard.phone.checkoutTitle",

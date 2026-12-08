@@ -65,7 +65,7 @@ struct ProductImageEditorViewModelTests {
         #expect(backgroundRemover.receivedImages.isEmpty)
         #expect(sut.isSaveEnabled == false)
 
-        let index = try #require(analyticsProvider.receivedEvents.firstIndex(of: "product_image_editor_error"))
+        let index = try #require(analyticsProvider.receivedEvents.firstIndex(of: "product_image_remove_background_error"))
         let properties = analyticsProvider.receivedProperties[index]
         #expect(properties["error_context"] as? String == "ProductImageEditorViewModel")
         #expect(properties["error_type"] as? String == "MockError")
@@ -83,7 +83,7 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(failureMessages == ["No clear subject detected. Try with a different image."])
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_error"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
     }
 
     @Test func removeBackground_when_processing_fails_then_it_completes_with_generic_message() async {
@@ -97,7 +97,7 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(failureMessages == ["Couldn't remove the background. Please try again."])
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_error"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
     }
 
     @Test func removeBackground_when_it_fails_after_the_screen_is_left_then_failure_is_not_reported() async {
@@ -112,7 +112,7 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(recorder.outcomes.count == 1)
         #expect(failureMessages.isEmpty)
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_discarded"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
     }
 
     // MARK: - saveTapped
@@ -134,7 +134,7 @@ struct ProductImageEditorViewModelTests {
             return
         }
         #expect(image === processedImage)
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_save_button_tapped"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_save_button_tapped"])
     }
 
     @Test func saveTapped_when_result_is_not_available_then_nothing_happens() {
@@ -161,7 +161,7 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(isDiscarded)
         #expect(sut.isDiscardConfirmationPresented == false)
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_discarded"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
     }
 
     @Test func cancelTapped_when_result_is_available_then_it_asks_for_confirmation() async {
@@ -192,7 +192,7 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(isDiscarded)
-        #expect(analyticsProvider.receivedEvents == ["product_image_editor_discarded"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
     }
 
     // MARK: - saveButtonTitle

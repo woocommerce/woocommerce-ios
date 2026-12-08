@@ -10,7 +10,7 @@ extension WooAnalyticsEvent {
 
         // The property keys match the Android event, so the generic `track(_:withError:)` keys are not used here.
         static func error(_ error: Error, context: String) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .productImageEditorError,
+            WooAnalyticsEvent(statName: .productImageRemoveBackgroundError,
                               properties: [
                                 Keys.errorContext: context,
                                 Keys.errorType: String(describing: type(of: error)),

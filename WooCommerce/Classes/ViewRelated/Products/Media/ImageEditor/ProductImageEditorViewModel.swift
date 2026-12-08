@@ -94,7 +94,7 @@ final class ProductImageEditorViewModel {
         guard let result else {
             return
         }
-        analytics.track(.productImageEditorSaveButtonTapped)
+        analytics.track(.productImageRemoveBackgroundSaveButtonTapped)
         complete(with: .saved(image: result))
     }
 
@@ -107,7 +107,7 @@ final class ProductImageEditorViewModel {
     }
 
     func discard() {
-        analytics.track(.productImageEditorDiscarded)
+        analytics.track(.productImageRemoveBackgroundDiscarded)
         complete(with: .discarded)
     }
 }

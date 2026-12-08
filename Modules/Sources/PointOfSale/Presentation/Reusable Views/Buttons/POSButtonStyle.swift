@@ -95,6 +95,36 @@ struct POSTonalButtonStyle: ButtonStyle {
     }
 }
 
+/// For buttons whose label draws its own look, such as tappable rows, cards, links and icon buttons.
+struct POSPlainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        POSPlainButtonStyleBody(configuration: configuration)
+    }
+}
+
+extension ButtonStyle where Self == POSPlainButtonStyle {
+    static var posPlain: POSPlainButtonStyle { POSPlainButtonStyle() }
+}
+
+private struct POSPlainButtonStyleBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        configuration.label
+            .opacity(opacity)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+
+    private var opacity: Double {
+        if !isEnabled {
+            return 0.5
+        }
+        return configuration.isPressed ? 0.7 : 1.0
+    }
+}
+
 /// The visual variant of the POS button.
 fileprivate enum POSButtonVariant {
     case filled

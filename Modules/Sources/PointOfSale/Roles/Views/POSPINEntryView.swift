@@ -244,7 +244,7 @@ private extension POSPINEntryView {
                     .background(Color.posSurface)
                     .cornerRadius(POSCornerRadiusStyle.medium.value)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.posPlain)
         }
     }
 }

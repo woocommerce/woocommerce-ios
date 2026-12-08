@@ -113,7 +113,7 @@ extension POSSettingsView {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.posPlain)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(SidebarNavigation.help.title)
         }

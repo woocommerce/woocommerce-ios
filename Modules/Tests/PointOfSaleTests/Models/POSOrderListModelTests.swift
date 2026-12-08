@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Combine
 @testable import PointOfSale
 import struct Yosemite.POSOrder
 import enum NetworkingCore.OrderStatusEnum
@@ -123,6 +124,7 @@ final class POSOrderListModelTests {
 
     @Test func processRefund_when_successful_then_refreshes_the_refunded_order() async throws {
         // Given
+        mockOrdersController.selectedOrder = makeTestOrder(id: 456, email: "customer@example.com")
         mockRefundController.stubRefundedOrderID = 456
 
         // When
@@ -137,6 +139,7 @@ final class POSOrderListModelTests {
 
     @Test func processRefund_when_order_refresh_fails_then_still_loads_the_refunds() async throws {
         // Given a successful refund whose post-refund order refresh fails
+        mockOrdersController.selectedOrder = makeTestOrder(id: 456, email: "customer@example.com")
         mockRefundController.stubRefundedOrderID = 456
         mockOrdersController.shouldThrowError = true
 
@@ -150,6 +153,7 @@ final class POSOrderListModelTests {
 
     @Test func processRefund_when_submission_fails_then_throws_without_refreshing_the_order() async throws {
         // Given
+        mockOrdersController.selectedOrder = makeTestOrder(id: 456, email: "customer@example.com")
         mockRefundController.processRefundErrorToThrow = MockPOSRefundController.TestError.processRefundFailed
 
         // When & Then
@@ -158,6 +162,100 @@ final class POSOrderListModelTests {
         }
         #expect(mockOrdersController.updateOrderCalled == false)
         #expect(mockOrdersController.loadOrderRefundsCalled == false)
+    }
+
+    @Test func processRefund_when_card_refund_is_interrupted_then_tracks_activity_until_completion_and_blocks_same_order_on_unknown_result() async {
+        // Given
+        let order = makeTestOrder(id: 456, email: "customer@example.com")
+        mockOrdersController.selectedOrder = order
+        mockRefundController.requiresCardPresentRefund = true
+        mockRefundController.processRefundErrorToThrow = MockPOSRefundController.TestError.processRefundFailed
+        var completions = 0
+        let observation = sut.cardPresentRefundCompletions.sink { completions += 1 }
+        defer { observation.cancel() }
+        mockRefundController.onProcessRefund = {
+            #expect(self.sut.isCardPresentRefundInProgress)
+            #expect(self.sut.interruptRefundForLock())
+            #expect(!self.sut.interruptRefundForLock())
+            #expect(completions == 0)
+            self.sut.selectOrder(nil)
+        }
+        defer { mockRefundController.onProcessRefund = nil }
+
+        // When
+        await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
+            try await sut.processRefund(reason: nil)
+        }
+
+        // Then
+        #expect(!sut.isCardPresentRefundInProgress)
+        #expect(completions == 1)
+        #expect(sut.takeRefundOrderAfterUnlock() == order)
+        #expect(mockOrdersController.spyUpdateOrderID == order.id)
+        #expect(!sut.canStartRefund(for: order.id))
+        #expect(sut.canStartRefund(for: 789))
+    }
+
+    @Test func processRefund_when_cash_refund_is_interrupted_then_restores_the_order_without_requesting_reader_cancellation() async throws {
+        // Given
+        let order = makeTestOrder(id: 456, email: "customer@example.com")
+        mockOrdersController.selectedOrder = order
+        mockRefundController.stubRefundedOrderID = order.id
+        mockRefundController.onProcessRefund = {
+            #expect(!self.sut.isCardPresentRefundInProgress)
+            #expect(!self.sut.interruptRefundForLock())
+        }
+        defer { mockRefundController.onProcessRefund = nil }
+
+        // When
+        try await sut.processRefund(reason: nil)
+
+        // Then
+        #expect(sut.takeRefundOrderAfterUnlock() == order)
+        #expect(mockOrdersController.spyUpdateOrderID == order.id)
+        #expect(sut.canStartRefund(for: order.id))
+    }
+
+    @Test func processRefund_when_the_reader_reports_an_error_then_locking_resumes_before_alert_dismissal() async {
+        // Given
+        let order = makeTestOrder(id: 456, email: "customer@example.com")
+        mockOrdersController.selectedOrder = order
+        mockRefundController.requiresCardPresentRefund = true
+        mockRefundController.processRefundErrorToThrow = MockPOSRefundController.TestError.processRefundFailed
+        mockRefundController.onProcessRefund = {
+            // When
+            self.sut.refundSubmissionModel.state = .cardPresentEvent(.paymentCaptureError(cancelPayment: {}))
+
+            // Then
+            #expect(!self.sut.isCardPresentRefundInProgress)
+            #expect(self.sut.isAwaitingCardPresentRefundErrorDismissal)
+            #expect(!self.sut.canStartRefund(for: order.id))
+            #expect(self.sut.interruptRefundForLock())
+        }
+        defer { mockRefundController.onProcessRefund = nil }
+        await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
+            try await sut.processRefund(reason: nil)
+        }
+    }
+
+    @Test func processRefund_when_scope_expires_before_the_lock_callback_then_requires_review() async {
+        // Given
+        let order = makeTestOrder(id: 456, email: "customer@example.com")
+        mockOrdersController.selectedOrder = order
+        mockRefundController.requiresCardPresentRefund = true
+        mockRefundController.processRefundErrorToThrow = MockPOSRefundController.TestError.processRefundFailed
+        var isAccessScopeCurrent = true
+        mockRefundController.onProcessRefund = { isAccessScopeCurrent = false }
+        defer { mockRefundController.onProcessRefund = nil }
+
+        // When
+        await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
+            try await sut.processRefund(reason: nil, isAccessScopeCurrent: { isAccessScopeCurrent })
+        }
+
+        // Then
+        #expect(sut.takeRefundOrderAfterUnlock() == order)
+        #expect(!sut.canStartRefund(for: order.id))
     }
 
     private func makeTestOrder(id: Int64, email: String) -> POSOrder {

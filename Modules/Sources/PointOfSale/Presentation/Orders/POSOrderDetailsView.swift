@@ -98,6 +98,11 @@ struct POSOrderDetailsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: metrics.spacing.medium) {
+                    if orderListModel.requiresRefundReview(for: order.id) {
+                        Text(POSRefundCardPresentPresentationError.unableToConfirmRefund.localizedDescription)
+                            .font(.posBodyMediumRegular())
+                            .foregroundStyle(Color.posOnSurface)
+                    }
                     switch itemsState {
                     case .loading(let rowCount):
                         ghostItemsSection(rowCount: rowCount)
@@ -565,6 +570,7 @@ private extension POSOrderDetailsView {
     /// immediately; otherwise the manager-override modal is presented and the flow starts once an
     /// authorized staff member approves.
     func requestRefundPermission() {
+        guard orderListModel.canStartRefund(for: order.id) else { return }
         refundOverrideHandler.gate(.issueRefunds, reason: Localization.refundOverrideDescription(order.number)) { _ in
             initiateRefundFlow()
         }
@@ -577,6 +583,7 @@ private extension POSOrderDetailsView {
         case .refunded:
             return .init(primary: email)
         case .completed:
+            guard orderListModel.canStartRefund(for: order.id) else { return .init(primary: email) }
             switch order.refundActionAvailability {
             case .available:
                 return .init(primary: pageAction(for: .issueRefund), secondary: [email])

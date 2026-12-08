@@ -77,6 +77,7 @@ struct POSRefundModalContentView: View {
     @Environment(POSPaymentModel.self) private var paymentModel
     @Environment(POSRefundSubmissionModel.self) private var refundSubmissionModel
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posAccessSession) private var session
 
     /// Dismisses legacy POS modals directly. The order details refund flow now presents as a
     /// full-screen cover and uses `onDismiss`; keep this fallback for previews or reused modal contexts.
@@ -404,16 +405,20 @@ struct POSRefundModalContentView: View {
     }
 
     @MainActor
-    private func processRefund(reviewData: POSRefundReviewData) async {
+    private func processRefund(reviewData: POSRefundReviewData, accessScope: POSPINSessionTokens.Token) async {
+        guard session.isCurrent(accessScope) else { return }
         analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingStarted(flow: reviewData.calculationFlow))
         do {
-            try await orderListModel.processRefund(reason: reviewData.refundReason)
+            try await orderListModel.processRefund(reason: reviewData.refundReason) {
+                session.isCurrent(accessScope)
+            }
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingSuccess(flow: reviewData.calculationFlow))
+            guard session.isCurrent(accessScope) else { return }
             refundSubmissionModel.reset()
             modalState = .success(reviewData)
             onRefundSuccess?()
         } catch POSRefundSubmissionError.canceledByUser {
-            guard !isDismissingAfterAmbiguousRefund else {
+            guard session.isCurrent(accessScope), !isDismissingAfterAmbiguousRefund else {
                 return
             }
             returnToRefundConfirmation(reviewData: reviewData)
@@ -424,6 +429,7 @@ struct POSRefundModalContentView: View {
             DDLogError("⛔️ Failed to process POS refund: \(error)")
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingFailed(error: error,
                                                                                        flow: reviewData.calculationFlow))
+            guard session.isCurrent(accessScope) else { return }
             onRefundFailure?(error)
             refundSubmissionModel.reset()
             let rejection = error as? RefundAPIError
@@ -455,10 +461,11 @@ struct POSRefundModalContentView: View {
 
     @MainActor
     private func startProcessingRefund(reviewData: POSRefundReviewData) {
+        let accessScope = session.accessScope
         refundRejection = nil
         modalState = .processing(reviewData)
         Task { @MainActor in
-            await processRefund(reviewData: reviewData)
+            await processRefund(reviewData: reviewData, accessScope: accessScope)
         }
     }
 

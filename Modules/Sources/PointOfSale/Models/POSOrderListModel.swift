@@ -1,7 +1,9 @@
+import Combine
 import Foundation
 import Observation
 import CocoaLumberjackSwift
 import struct Yosemite.POSOrder
+import enum Yosemite.CardReaderServiceError
 
 @MainActor
 @Observable final class POSOrderListModel {
@@ -10,6 +12,42 @@ import struct Yosemite.POSOrder
     let refundSubmissionModel: POSRefundSubmissionModel
     private let orderSelectionHandler: POSOrderSelectionHandling
     private let refundController: POSRefundControllerProtocol
+    private struct RefundAttempt {
+        let order: POSOrder
+        let isCardPresent: Bool
+        var wasInterrupted = false
+        var isSubmitting = true
+    }
+
+    private var activeRefund: RefundAttempt?
+    private var orderToRestoreAfterLock: POSOrder?
+    private var unconfirmedRefundOrderIDs: Set<Int64> = []
+    @ObservationIgnored private let cardPresentRefundFinished: PassthroughSubject<Void, Never>
+    let cardPresentRefundCompletions: AnyPublisher<Void, Never>
+
+    var isCardPresentRefundInProgress: Bool {
+        guard activeRefund?.isCardPresent == true, activeRefund?.isSubmitting == true else { return false }
+        switch refundSubmissionModel.state {
+        case .idle, .submittingCardPresent, .preparingReader, .waitingForCard, .processingReader, .displayingReaderMessage,
+                .cardPresentEvent(.preparingForPayment), .cardPresentEvent(.tapSwipeOrInsertCard), .cardPresentEvent(.cardInserted),
+                .cardPresentEvent(.processing), .cardPresentEvent(.displayReaderMessage):
+            return true
+        default:
+            return false
+        }
+    }
+
+    var isAwaitingCardPresentRefundErrorDismissal: Bool {
+        guard activeRefund?.isCardPresent == true else { return false }
+        switch refundSubmissionModel.state {
+        case .retryableError, .nonRetryableError,
+                .cardPresentEvent(.paymentError), .cardPresentEvent(.paymentCaptureError), .cardPresentEvent(.paymentIntentCreationError),
+                .cardPresentEvent(.scanningFailed), .cardPresentEvent(.connectingFailedNonRetryable):
+            return true
+        default:
+            return false
+        }
+    }
 
     init(ordersController: POSSearchingOrderListControllerProtocol & POSOrderSelectionHandling,
          refundController: POSRefundControllerProtocol,
@@ -20,6 +58,9 @@ import struct Yosemite.POSOrder
         self.refundController = refundController
         self.receiptSender = receiptSender
         self.refundSubmissionModel = refundSubmissionModel
+        let cardPresentRefundFinished = PassthroughSubject<Void, Never>()
+        self.cardPresentRefundFinished = cardPresentRefundFinished
+        self.cardPresentRefundCompletions = cardPresentRefundFinished.eraseToAnyPublisher()
     }
 
     func sendReceipt(order: POSOrder, email: String) async throws {
@@ -62,7 +103,7 @@ import struct Yosemite.POSOrder
     }
 
     func startRefundFlow() async -> StartRefundFlowResult {
-        guard let order = ordersController.selectedOrder else {
+        guard let order = ordersController.selectedOrder, canStartRefund(for: order.id) else {
             return .failed
         }
         return await refundController.startRefundFlow(for: order)
@@ -88,13 +129,88 @@ import struct Yosemite.POSOrder
         await refundController.prepareReview()
     }
 
-    func processRefund(reason: String?) async throws {
-        let result = try await refundController.processRefund(reason: reason)
+    func processRefund(reason: String?, isAccessScopeCurrent: () -> Bool = { true }) async throws {
+        guard activeRefund == nil else { throw POSRefundProcessingError.refundAlreadyInProgress }
+        guard let order = ordersController.selectedOrder else { throw POSRefundProcessingError.missingSelectedOrder }
+        guard !requiresRefundReview(for: order.id) else { throw POSRefundSubmissionError.outcomeUnconfirmed }
+        activeRefund = RefundAttempt(order: order, isCardPresent: refundController.requiresCardPresentRefund)
+        // The access scope expires before SwiftUI delivers the lock change.
+        func recordExpiredAccessScope() {
+            if activeRefund?.wasInterrupted == false, !isAccessScopeCurrent() {
+                _ = interruptRefundForLock()
+            }
+        }
+        defer {
+            recordExpiredAccessScope()
+            activeRefund = nil
+        }
+        let submission: Result<POSRefundSubmissionResult, Error>
         do {
-            try await ordersController.updateOrder(orderID: result.refundedOrderID)
+            submission = .success(try await refundController.processRefund(reason: reason))
         } catch {
-            DDLogError("⛔️ Failed to refresh order \(result.refundedOrderID) after refund: \(error)")
+            submission = .failure(error)
+        }
+        recordExpiredAccessScope()
+        activeRefund?.isSubmitting = false
+        if activeRefund?.isCardPresent == true {
+            cardPresentRefundFinished.send()
+        }
+        switch submission {
+        case .success(let result):
+            await refreshRefundedOrder(orderID: result.refundedOrderID)
+        case .failure(let error):
+            if let attempt = activeRefund, attempt.wasInterrupted {
+                if attempt.isCardPresent, Self.requiresReview(error) {
+                    unconfirmedRefundOrderIDs.insert(attempt.order.id)
+                }
+                await refreshRefundedOrder(orderID: attempt.order.id)
+            }
+            throw error
+        }
+    }
+
+    func interruptRefundForLock() -> Bool {
+        guard var attempt = activeRefund else { return false }
+        orderToRestoreAfterLock = attempt.order
+        guard !attempt.wasInterrupted else { return false }
+        attempt.wasInterrupted = true
+        activeRefund = attempt
+        return attempt.isCardPresent
+    }
+
+    func takeRefundOrderAfterUnlock() -> POSOrder? {
+        defer { orderToRestoreAfterLock = nil }
+        return orderToRestoreAfterLock
+    }
+
+    func canStartRefund(for orderID: Int64) -> Bool {
+        activeRefund == nil && !requiresRefundReview(for: orderID)
+    }
+
+    func requiresRefundReview(for orderID: Int64) -> Bool {
+        unconfirmedRefundOrderIDs.contains(orderID)
+    }
+
+    func restoreRefundOrder(_ order: POSOrder) async {
+        selectOrder(ordersController.ordersViewState.orders.first { $0.id == order.id } ?? order)
+        if activeRefund?.order.id != order.id {
+            await refreshRefundedOrder(orderID: order.id)
+        }
+    }
+
+    private func refreshRefundedOrder(orderID: Int64) async {
+        do {
+            try await ordersController.updateOrder(orderID: orderID)
+        } catch {
+            DDLogError("⛔️ Failed to refresh order \(orderID) after refund: \(error)")
         }
         await ordersController.loadOrderRefunds()
+    }
+
+    private static func requiresReview(_ error: Error) -> Bool {
+        if error as? POSRefundSubmissionError == .canceledByUser { return false }
+        if case .refundPayment(.commandCancelled, _) = error as? CardReaderServiceError { return false }
+        if case .refundPayment(.featureNotAvailableWithConnectedReader, _) = error as? CardReaderServiceError { return false }
+        return true
     }
 }

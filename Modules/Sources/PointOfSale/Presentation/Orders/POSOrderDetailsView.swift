@@ -206,8 +206,8 @@ struct POSOrderDetailsView: View {
             .posHeaderBackButtonIcon(systemName: "xmark")
         }
         .posManagerOverrideModal(handler: refundOverrideHandler)
-        .onChange(of: isRefundApprovalCurrent) { _, isCurrent in
-            if !isCurrent, refundApprovalScope != nil {
+        .onChange(of: refundApprovalScope != nil && !isRefundApprovalCurrent, initial: true) { _, approvalExpired in
+            if approvalExpired {
                 dismissRefundFlow()
             }
         }

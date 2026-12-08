@@ -20,6 +20,7 @@ final class ProductImagesCollectionViewController: UICollectionViewController {
     private let isDeletionEnabled: Bool
     private let productUIImageLoader: ProductUIImageLoader
     private let onDeletion: ProductImagesGalleryViewController.Deletion
+    private let onEditing: ProductImagesGalleryViewController.Editing?
     private let onReordering: ReorderingHandler
     private let onFailedUploadSelected: FailedUploadHandler
 
@@ -28,11 +29,13 @@ final class ProductImagesCollectionViewController: UICollectionViewController {
          productUIImageLoader: ProductUIImageLoader,
          onFailedUploadSelected: @escaping FailedUploadHandler,
          onDeletion: @escaping ProductImagesGalleryViewController.Deletion,
+         onEditing: ProductImagesGalleryViewController.Editing? = nil,
          onReordering: @escaping ReorderingHandler) {
         self.productImageStatuses = imageStatuses
         self.isDeletionEnabled = isDeletionEnabled
         self.productUIImageLoader = productUIImageLoader
         self.onDeletion = onDeletion
+        self.onEditing = onEditing
         self.onReordering = onReordering
         self.onFailedUploadSelected = onFailedUploadSelected
         let columnLayout = ColumnFlowLayout(
@@ -199,9 +202,10 @@ extension ProductImagesCollectionViewController {
         let productImagesGalleryViewController = ProductImagesGalleryViewController(images: productImageStatuses.images,
                                                                                     selectedIndex: selectedImageIndex,
                                                                                     isDeletionEnabled: isDeletionEnabled,
-                                                                                    productUIImageLoader: productUIImageLoader) { [weak self] productImage in
-                                                                                        self?.onDeletion(productImage)
-        }
+                                                                                    productUIImageLoader: productUIImageLoader,
+                                                                                    onDeletion: { [weak self] productImage in
+            self?.onDeletion(productImage)
+        }, onEditing: onEditing)
         navigationController?.show(productImagesGalleryViewController, sender: self)
     }
 }

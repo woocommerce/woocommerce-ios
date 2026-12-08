@@ -2,6 +2,7 @@ import Combine
 import Photos
 import UIKit
 import Yosemite
+import protocol Experiments.FeatureFlagService
 
 /// Displays Product images with edit functionality.
 ///
@@ -20,6 +21,7 @@ final class ProductImagesViewController: UIViewController {
 
     private let productImageActionHandler: ProductImageActionHandler
     private let productUIImageLoader: ProductUIImageLoader
+    private let featureFlagService: FeatureFlagService
 
     private let originalProductImages: [ProductImage]
     private var productImageStatuses: [ProductImageStatus] = []
@@ -54,6 +56,7 @@ final class ProductImagesViewController: UIViewController {
             onDeletion: { [weak self] productImage in
                 self?.onDeletion(productImage: productImage)
             },
+            onEditing: imageEditorHandler,
             onReordering: { [weak self] productImageStatuses in
                 self?.handleProductImageStatusesReordering(productImageStatuses)
             })
@@ -82,12 +85,14 @@ final class ProductImagesViewController: UIViewController {
     init(product: ProductFormDataModel,
          productImageActionHandler: ProductImageActionHandler,
          productUIImageLoader: ProductUIImageLoader,
+         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          completion: @escaping Completion) {
         self.product = product
         self.siteID = product.siteID
         self.productID = product.productID
         self.productImageActionHandler = productImageActionHandler
         self.productUIImageLoader = productUIImageLoader
+        self.featureFlagService = featureFlagService
         self.originalProductImages = product.images
         self.onCompletion = completion
         super.init(nibName: nil, bundle: nil)
@@ -361,6 +366,60 @@ private extension ProductImagesViewController {
 
         deleteExistingImageIfOnlyOneImageIsAllowed()
         productImageActionHandler.addSiteMediaLibraryImagesToProduct(mediaItems: mediaItems)
+        commitAndDismiss(true)
+    }
+}
+
+// MARK: - Image editor
+//
+private extension ProductImagesViewController {
+    var imageEditorHandler: ProductImagesGalleryViewController.Editing? {
+        guard featureFlagService.isFeatureFlagEnabled(.productImageEditor) else {
+            return nil
+        }
+        return { [weak self] productImage in
+            self?.showImageEditor(for: productImage)
+        }
+    }
+
+    func showImageEditor(for productImage: ProductImage) {
+        ServiceLocator.analytics.track(.productImageEditorButtonTapped)
+
+        let viewModel = ProductImageEditorViewModel(productImage: productImage,
+                                                    replacesExistingImage: allowsMultipleImages == false,
+                                                    imageLoader: productUIImageLoader) { [weak self] outcome in
+            self?.onImageEditorCompletion(outcome, for: productImage)
+        }
+        let imageEditorViewController = ProductImageEditorHostingController(viewModel: viewModel)
+        let navigationController = WooNavigationController(rootViewController: imageEditorViewController)
+        // Leaving goes through Cancel, which asks for confirmation before a result is discarded.
+        navigationController.isModalInPresentation = true
+        present(navigationController, animated: true)
+    }
+
+    func onImageEditorCompletion(_ outcome: ProductImageEditorViewModel.Outcome, for productImage: ProductImage) {
+        switch outcome {
+        case .saved(let image):
+            // The product form pops a single screen when the images are committed, so the image viewer has to go first.
+            navigationController?.popToViewController(self, animated: false)
+            dismiss(animated: true) { [weak self] in
+                self?.uploadEditedImage(image, from: productImage)
+            }
+        case .discarded:
+            dismiss(animated: true)
+        case .failed(let message):
+            dismiss(animated: true) {
+                ServiceLocator.noticePresenter.enqueue(notice: Notice(title: message, feedbackType: .error))
+            }
+        }
+    }
+
+    func uploadEditedImage(_ image: UIImage, from productImage: ProductImage) {
+        deleteExistingImageIfOnlyOneImageIsAllowed()
+        // The filename makes each upload a distinct asset, as two results from the same image are otherwise equal.
+        let filename = "edited-" + UUID().uuidString.prefix(8).lowercased() + ".jpg"
+        let asset = ProductImageAssetType.uiImage(image: image, filename: filename, altText: productImage.alt)
+        productImageActionHandler.uploadMediaAssetToSiteMediaLibrary(asset: asset, position: .last)
         commitAndDismiss(true)
     }
 }

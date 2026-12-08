@@ -73,6 +73,7 @@ private struct POSRefundCardPresentOnboardingItem: Identifiable, Equatable {
 struct POSRefundModalContentView: View {
     let state: RefundModalState
     @Binding var modalState: RefundModalState?
+    let approvalScope: POSPINSessionTokens.Token
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(POSPaymentModel.self) private var paymentModel
     @Environment(POSRefundSubmissionModel.self) private var refundSubmissionModel
@@ -405,20 +406,18 @@ struct POSRefundModalContentView: View {
     }
 
     @MainActor
-    private func processRefund(reviewData: POSRefundReviewData, accessScope: POSPINSessionTokens.Token) async {
-        guard session.isCurrent(accessScope) else { return }
-        analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingStarted(flow: reviewData.calculationFlow))
+    private func processRefund(reviewData: POSRefundReviewData) async {
         do {
             try await orderListModel.processRefund(reason: reviewData.refundReason) {
-                session.isCurrent(accessScope)
+                session.isCurrent(approvalScope)
             }
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingSuccess(flow: reviewData.calculationFlow))
-            guard session.isCurrent(accessScope) else { return }
+            guard session.isCurrent(approvalScope) else { return }
             refundSubmissionModel.reset()
             modalState = .success(reviewData)
             onRefundSuccess?()
         } catch POSRefundSubmissionError.canceledByUser {
-            guard session.isCurrent(accessScope), !isDismissingAfterAmbiguousRefund else {
+            guard session.isCurrent(approvalScope), !isDismissingAfterAmbiguousRefund else {
                 return
             }
             returnToRefundConfirmation(reviewData: reviewData)
@@ -429,7 +428,7 @@ struct POSRefundModalContentView: View {
             DDLogError("⛔️ Failed to process POS refund: \(error)")
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingFailed(error: error,
                                                                                        flow: reviewData.calculationFlow))
-            guard session.isCurrent(accessScope) else { return }
+            guard session.isCurrent(approvalScope) else { return }
             onRefundFailure?(error)
             refundSubmissionModel.reset()
             let rejection = error as? RefundAPIError
@@ -461,11 +460,12 @@ struct POSRefundModalContentView: View {
 
     @MainActor
     private func startProcessingRefund(reviewData: POSRefundReviewData) {
-        let accessScope = session.accessScope
+        guard session.isCurrent(approvalScope) else { return }
         refundRejection = nil
         modalState = .processing(reviewData)
+        analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingStarted(flow: reviewData.calculationFlow))
         Task { @MainActor in
-            await processRefund(reviewData: reviewData, accessScope: accessScope)
+            await processRefund(reviewData: reviewData)
         }
     }
 

@@ -13,14 +13,13 @@ import enum Yosemite.CardReaderServiceError
     private let orderSelectionHandler: POSOrderSelectionHandling
     private let refundController: POSRefundControllerProtocol
     private struct RefundAttempt {
-        let order: POSOrder
+        let orderID: Int64
         let isCardPresent: Bool
         var wasInterrupted = false
         var isSubmitting = true
     }
 
     private var activeRefund: RefundAttempt?
-    private var orderToRestoreAfterLock: POSOrder?
     private var unconfirmedRefundOrderIDs: Set<Int64> = []
     @ObservationIgnored private let cardPresentRefundFinished: PassthroughSubject<Void, Never>
     let cardPresentRefundCompletions: AnyPublisher<Void, Never>
@@ -129,11 +128,12 @@ import enum Yosemite.CardReaderServiceError
         await refundController.prepareReview()
     }
 
-    func processRefund(reason: String?, isAccessScopeCurrent: () -> Bool = { true }) async throws {
+    func processRefund(reason: String?, isAccessScopeCurrent: () -> Bool) async throws {
+        guard isAccessScopeCurrent() else { throw POSRefundSubmissionError.canceledByUser }
         guard activeRefund == nil else { throw POSRefundProcessingError.refundAlreadyInProgress }
         guard let order = ordersController.selectedOrder else { throw POSRefundProcessingError.missingSelectedOrder }
         guard !requiresRefundReview(for: order.id) else { throw POSRefundSubmissionError.outcomeUnconfirmed }
-        activeRefund = RefundAttempt(order: order, isCardPresent: refundController.requiresCardPresentRefund)
+        activeRefund = RefundAttempt(orderID: order.id, isCardPresent: refundController.requiresCardPresentRefund)
         // The access scope expires before SwiftUI delivers the lock change.
         func recordExpiredAccessScope() {
             if activeRefund?.wasInterrupted == false, !isAccessScopeCurrent() {
@@ -161,26 +161,19 @@ import enum Yosemite.CardReaderServiceError
         case .failure(let error):
             if let attempt = activeRefund, attempt.wasInterrupted {
                 if attempt.isCardPresent, Self.requiresReview(error) {
-                    unconfirmedRefundOrderIDs.insert(attempt.order.id)
+                    unconfirmedRefundOrderIDs.insert(attempt.orderID)
                 }
-                await refreshRefundedOrder(orderID: attempt.order.id)
+                await refreshRefundedOrder(orderID: attempt.orderID)
             }
             throw error
         }
     }
 
     func interruptRefundForLock() -> Bool {
-        guard var attempt = activeRefund else { return false }
-        orderToRestoreAfterLock = attempt.order
-        guard !attempt.wasInterrupted else { return false }
+        guard var attempt = activeRefund, !attempt.wasInterrupted else { return false }
         attempt.wasInterrupted = true
         activeRefund = attempt
         return attempt.isCardPresent
-    }
-
-    func takeRefundOrderAfterUnlock() -> POSOrder? {
-        defer { orderToRestoreAfterLock = nil }
-        return orderToRestoreAfterLock
     }
 
     func canStartRefund(for orderID: Int64) -> Bool {
@@ -189,13 +182,6 @@ import enum Yosemite.CardReaderServiceError
 
     func requiresRefundReview(for orderID: Int64) -> Bool {
         unconfirmedRefundOrderIDs.contains(orderID)
-    }
-
-    func restoreRefundOrder(_ order: POSOrder) async {
-        selectOrder(ordersController.ordersViewState.orders.first { $0.id == order.id } ?? order)
-        if activeRefund?.order.id != order.id {
-            await refreshRefundedOrder(orderID: order.id)
-        }
     }
 
     private func refreshRefundedOrder(orderID: Int64) async {

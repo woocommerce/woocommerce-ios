@@ -5,32 +5,19 @@ import struct Yosemite.POSOrder
 
 struct POSOrdersView: View {
     @Binding var isPresented: Bool
-    @Binding var restoredRefundOrder: POSOrder?
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @State private var isSearching: Bool = false
     @State private var searchTerm: String = ""
     @State private var activeRefundSelectionOrderID: Int64?
-    @State private var restoredSelectionID: Int64?
     @State private var pendingOrderSelection: POSOrder?
     @State private var isCancelRefundConfirmationPresented = false
-
-    init(isPresented: Binding<Bool>, restoredRefundOrder: Binding<POSOrder?> = .constant(nil)) {
-        _isPresented = isPresented
-        _restoredRefundOrder = restoredRefundOrder
-    }
 
     var body: some View {
         contentView
             .task {
                 await orderListModel.ordersController.loadOrders()
-                guard let restoredRefundOrder, !Task.isCancelled else { return }
-                self.restoredRefundOrder = nil
-                if orderListModel.ordersController.selectedOrder == nil {
-                    restoredSelectionID = restoredRefundOrder.id
-                    await orderListModel.restoreRefundOrder(restoredRefundOrder)
-                }
             }
     }
 
@@ -72,22 +59,20 @@ struct POSOrdersView: View {
                     POSOrderDetailsEmptyView()
                 }
             } setDefaultValue: {
-                if restoredRefundOrder == nil,
-                   orderListModel.ordersController.selectedOrder == nil,
+                if orderListModel.ordersController.selectedOrder == nil,
                    let firstOrder = orderListModel.ordersController.ordersViewState.orders.first {
                     selectOrder(firstOrder)
                 }
             }
             .onChange(of: orderListModel.ordersController.ordersViewState.orders) { _, newOrders in
-                guard horizontalSizeClass == .regular, restoredRefundOrder == nil else { return }
+                guard horizontalSizeClass == .regular else { return }
 
                 guard let firstOrder = newOrders.first else {
                     selectOrder(nil)
                     return
                 }
 
-                if let selectedOrder = orderListModel.ordersController.selectedOrder,
-                   selectedOrder.id == restoredSelectionID || newOrders.contains(where: { $0.id == selectedOrder.id }) {
+                if let selectedOrder = orderListModel.ordersController.selectedOrder, newOrders.map(\.id).contains(selectedOrder.id) {
                     return
                 }
 
@@ -197,9 +182,6 @@ private extension POSOrdersView {
     }
 
     func selectOrder(_ order: POSOrder?) {
-        if order?.id != restoredSelectionID {
-            restoredSelectionID = nil
-        }
         if orderListModel.ordersController.selectedOrder?.id != order?.id {
             activeRefundSelectionOrderID = nil
             pendingOrderSelection = nil

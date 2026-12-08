@@ -128,7 +128,7 @@ final class POSOrderListModelTests {
         mockRefundController.stubRefundedOrderID = 456
 
         // When
-        try await sut.processRefund(reason: "Damaged")
+        try await sut.processRefund(reason: "Damaged") { true }
 
         // Then
         #expect(mockRefundController.processRefundCalled == true)
@@ -144,7 +144,7 @@ final class POSOrderListModelTests {
         mockOrdersController.shouldThrowError = true
 
         // When
-        try await sut.processRefund(reason: nil)
+        try await sut.processRefund(reason: nil) { true }
 
         // Then
         #expect(mockOrdersController.updateOrderCalled == true)
@@ -158,7 +158,7 @@ final class POSOrderListModelTests {
 
         // When & Then
         await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
-            try await sut.processRefund(reason: nil)
+            try await sut.processRefund(reason: nil) { true }
         }
         #expect(mockOrdersController.updateOrderCalled == false)
         #expect(mockOrdersController.loadOrderRefundsCalled == false)
@@ -184,19 +184,18 @@ final class POSOrderListModelTests {
 
         // When
         await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
-            try await sut.processRefund(reason: nil)
+            try await sut.processRefund(reason: nil) { true }
         }
 
         // Then
         #expect(!sut.isCardPresentRefundInProgress)
         #expect(completions == 1)
-        #expect(sut.takeRefundOrderAfterUnlock() == order)
         #expect(mockOrdersController.spyUpdateOrderID == order.id)
         #expect(!sut.canStartRefund(for: order.id))
         #expect(sut.canStartRefund(for: 789))
     }
 
-    @Test func processRefund_when_cash_refund_is_interrupted_then_restores_the_order_without_requesting_reader_cancellation() async throws {
+    @Test func processRefund_when_cash_refund_is_interrupted_then_refreshes_the_selected_order_without_reader_cancellation() async throws {
         // Given
         let order = makeTestOrder(id: 456, email: "customer@example.com")
         mockOrdersController.selectedOrder = order
@@ -208,10 +207,10 @@ final class POSOrderListModelTests {
         defer { mockRefundController.onProcessRefund = nil }
 
         // When
-        try await sut.processRefund(reason: nil)
+        try await sut.processRefund(reason: nil) { true }
 
         // Then
-        #expect(sut.takeRefundOrderAfterUnlock() == order)
+        #expect(mockOrdersController.selectedOrder == order)
         #expect(mockOrdersController.spyUpdateOrderID == order.id)
         #expect(sut.canStartRefund(for: order.id))
     }
@@ -234,8 +233,25 @@ final class POSOrderListModelTests {
         }
         defer { mockRefundController.onProcessRefund = nil }
         await #expect(throws: MockPOSRefundController.TestError.processRefundFailed) {
-            try await sut.processRefund(reason: nil)
+            try await sut.processRefund(reason: nil) { true }
         }
+    }
+
+    @Test func processRefund_when_cashier_unlocks_then_rejects_the_previous_operators_approval() async throws {
+        // Given
+        mockOrdersController.selectedOrder = makeTestOrder(id: 456, email: "customer@example.com")
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff, signInResult: .success(POSLocalRole.cashier.staff))
+        let approvalScope = session.accessScope
+        session.lock()
+        try await session.signIn(withPIN: "2222")
+
+        // When
+        await #expect(throws: POSRefundSubmissionError.canceledByUser) {
+            try await sut.processRefund(reason: nil) { session.isCurrent(approvalScope) }
+        }
+
+        // Then
+        #expect(!mockRefundController.processRefundCalled)
     }
 
     @Test func processRefund_when_scope_expires_before_the_lock_callback_then_requires_review() async {
@@ -254,7 +270,7 @@ final class POSOrderListModelTests {
         }
 
         // Then
-        #expect(sut.takeRefundOrderAfterUnlock() == order)
+        #expect(mockOrdersController.spyUpdateOrderID == order.id)
         #expect(!sut.canStartRefund(for: order.id))
     }
 

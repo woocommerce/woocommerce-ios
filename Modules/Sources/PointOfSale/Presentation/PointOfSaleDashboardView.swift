@@ -1,6 +1,5 @@
 import SwiftUI
 import WooFoundation
-import struct Yosemite.POSOrder
 
 struct PointOfSaleDashboardView: View {
     @Environment(\.posMetrics) private var metrics
@@ -169,8 +168,8 @@ struct PointOfSaleDashboardView: View {
                             initialSelection: destination.initialSelection,
                             initialSecuritySource: destination.securitySource)
         }
-        .posFullScreenCover(isPresented: $showOrders) {
-            POSOrdersView(isPresented: $showOrders, restoredRefundOrder: $restoredRefundOrder)
+        .posFullScreenCover(isPresented: $showOrders, dismissOnLock: false) {
+            POSOrdersView(isPresented: $showOrders)
         }
         .onChange(of: posModel.customAmountFlow) { _, flow in
             // Editing starts from the phone cart sheet, which would otherwise stay over the form.
@@ -187,10 +186,6 @@ struct PointOfSaleDashboardView: View {
         .onChange(of: session.isLocked) { _, isLocked in
             guard isLocked else {
                 refreshSecurityPresentation()
-                if let order = orderListModel.takeRefundOrderAfterUnlock() {
-                    restoredRefundOrder = order
-                    showOrders = true
-                }
                 return
             }
             exitFlow.cancel()
@@ -479,7 +474,6 @@ struct PointOfSaleDashboardView: View {
     }
 
     @State private var showOrders: Bool = false
-    @State private var restoredRefundOrder: POSOrder?
     @State private var phoneShowingBarcodeScannerSetup: Bool = false
     @State private var phoneCartButtonPulse: Bool = false
 
@@ -862,7 +856,6 @@ private extension PointOfSaleDashboardView {
 
     func presentOrders() {
         posModel.leaveCheckout()
-        restoredRefundOrder = nil
         showOrders = true
     }
 

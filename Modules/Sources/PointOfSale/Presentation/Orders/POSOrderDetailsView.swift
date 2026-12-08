@@ -20,13 +20,13 @@ struct POSOrderDetailsView: View {
     let onBack: () -> Void
     @Binding private var detailNavigationPath: NavigationPath
     @Binding private var activeRefundSelectionOrderID: Int64?
-    @State var autoStartNextRefundFlow: Bool = false
     var onRefundSuccess: (() -> Void)? = nil
     var onRefundFailure: ((Error) -> Void)? = nil
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posHeaderBackButtonPadding) private var backButtonPadding
     @Environment(\.siteTimezone) private var siteTimezone
+    @Environment(\.posAccessSession) private var session
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posCurrencyProvider) private var currencyProvider
@@ -34,6 +34,7 @@ struct POSOrderDetailsView: View {
     @State private var refundSelectionState: RefundSelectionState?
     @State private var refundModalState: RefundModalState?
     @State private var refundFlowPreparationID: UUID?
+    @State private var refundApprovalScope: POSPINSessionTokens.Token?
     @State private var currentRefundReason: String?
     @State private var selectedRefundForDetail: POSOrderRefund?
     @State private var refundOverrideHandler = POSManagerOverrideHandler()
@@ -58,12 +59,15 @@ struct POSOrderDetailsView: View {
         DateFormatter.posDateAndTimeFormatter(timeZone: siteTimezone)
     }
 
+    private var isRefundApprovalCurrent: Bool {
+        refundApprovalScope.map { session.isCurrent($0) } ?? false
+    }
+
     init(
         order: POSOrder,
         detailNavigationPath: Binding<NavigationPath> = .constant(NavigationPath()),
         activeRefundSelectionOrderID: Binding<Int64?> = .constant(nil),
         onBack: @escaping () -> Void,
-        autoStartNextRefundFlow: Bool = false,
         onRefundSuccess: (() -> Void)? = nil,
         onRefundFailure: ((Error) -> Void)? = nil
     ) {
@@ -71,7 +75,6 @@ struct POSOrderDetailsView: View {
         self.onBack = onBack
         self._detailNavigationPath = detailNavigationPath
         self._activeRefundSelectionOrderID = activeRefundSelectionOrderID
-        self._autoStartNextRefundFlow = State(initialValue: autoStartNextRefundFlow)
         self.onRefundSuccess = onRefundSuccess
         self.onRefundFailure = onRefundFailure
     }
@@ -174,10 +177,11 @@ struct POSOrderDetailsView: View {
             }
         }
         .posFullScreenCover(isPresented: isRefundModalPresented) {
-            if let state = refundModalState {
+            if let state = refundModalState, let refundApprovalScope {
                 POSRefundModalContentView(
                     state: state,
                     modalState: $refundModalState,
+                    approvalScope: refundApprovalScope,
                     order: order,
                     onDismiss: { dismissRefundFlow() },
                     onReturnToSelection: { returnToRefundSelection() },
@@ -202,6 +206,11 @@ struct POSOrderDetailsView: View {
             .posHeaderBackButtonIcon(systemName: "xmark")
         }
         .posManagerOverrideModal(handler: refundOverrideHandler)
+        .onChange(of: isRefundApprovalCurrent) { _, isCurrent in
+            if !isCurrent, refundApprovalScope != nil {
+                dismissRefundFlow()
+            }
+        }
         .onChange(of: orderListModel.ordersController.orderDetailsItemsState, initial: true) { _, newValue in
             guard orderListModel.ordersController.selectedOrder != nil else { return }
             lastItemsState = newValue
@@ -217,10 +226,6 @@ struct POSOrderDetailsView: View {
             await orderListModel.preloadRefund()
         }
         .onAppear {
-            if autoStartNextRefundFlow {
-                autoStartNextRefundFlow = false
-                initiateRefundFlow()
-            }
             analytics.track(event: WooAnalyticsEvent.PointOfSale.orderDetailsLoaded(
                 orderID: order.id,
                 orderStatus: order.status.rawValue,
@@ -571,7 +576,10 @@ private extension POSOrderDetailsView {
     /// authorized staff member approves.
     func requestRefundPermission() {
         guard orderListModel.canStartRefund(for: order.id) else { return }
+        let scope = session.accessScope
         refundOverrideHandler.gate(.issueRefunds, reason: Localization.refundOverrideDescription(order.number)) { _ in
+            guard session.isCurrent(scope) else { return }
+            refundApprovalScope = scope
             initiateRefundFlow()
         }
     }
@@ -629,6 +637,7 @@ private extension POSOrderDetailsView {
     }
 
     func initiateRefundFlow() {
+        guard isRefundApprovalCurrent else { return }
         analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowStarted())
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
@@ -655,8 +664,11 @@ private extension POSOrderDetailsView {
     }
 
     func navigateToRefundReview() {
+        guard let approvalScope = refundApprovalScope, session.isCurrent(approvalScope) else { return }
         Task { @MainActor in
-            switch await orderListModel.prepareRefundReview() {
+            let result = await orderListModel.prepareRefundReview()
+            guard approvalScope == refundApprovalScope, session.isCurrent(approvalScope) else { return }
+            switch result {
             case .ready(var reviewData):
                 reviewData.refundReason = currentRefundReason
                 refundModalState = .review(reviewData)
@@ -681,6 +693,7 @@ private extension POSOrderDetailsView {
     /// quantities. The flow is already running, so unlike `initiateRefundFlow()` this does not
     /// report a refund flow start.
     func refreshRefundSelection() {
+        guard isRefundApprovalCurrent else { return }
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
         refundModalState = nil
@@ -717,6 +730,7 @@ private extension POSOrderDetailsView {
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowAborted(step: step))
         }
         refundFlowPreparationID = nil
+        refundApprovalScope = nil
         refundSelectionState = nil
         refundModalState = nil
         currentRefundReason = nil

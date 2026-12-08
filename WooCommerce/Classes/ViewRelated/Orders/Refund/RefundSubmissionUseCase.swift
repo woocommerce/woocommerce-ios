@@ -68,7 +68,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
 
     /// In-person refund orchestrator.
     private lazy var cardPresentRefundOrchestrator = CardPresentRefundOrchestrator(stores: stores)
-    private var refundLockAction: (() -> Void)?
+    private var refundLockAction: (@MainActor () -> Void)?
     private let preservesRefundResultOnCancel: Bool
     private var isPreparingCardPresentRefund = false
     private var didRequestReaderSearch = false
@@ -367,7 +367,7 @@ private extension RefundSubmissionUseCase {
         isPreparingCardPresentRefund = false
         hasRequestedReaderCancellation = false
         var awaitsReaderResult = true
-        let cancelCollection = { [weak self] in
+        let cancelCollection: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, awaitsReaderResult, !self.hasRequestedReaderCancellation else { return }
             self.hasRequestedReaderCancellation = true
             self.cardPresentRefundOrchestrator.cancelRefund(preserveResult: true) { [weak self] result in
@@ -379,7 +379,7 @@ private extension RefundSubmissionUseCase {
         }
         refundLockAction = cancelCollection
         // Shows reader ready alert.
-        let onCancel = { [weak self] in
+        let onCancel: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, !self.wasInterruptedByPOSLock else { return }
             if self.preservesRefundResultOnCancel, awaitsReaderResult {
                 cancelCollection()

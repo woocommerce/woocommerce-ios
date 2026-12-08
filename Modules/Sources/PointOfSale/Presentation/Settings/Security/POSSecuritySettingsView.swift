@@ -6,7 +6,6 @@ struct POSSecuritySettingsView: View {
     private static let rolesDocumentationURL: URL? = nil
 
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
@@ -20,16 +19,13 @@ struct POSSecuritySettingsView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
+            POSPageHeaderView(title: Localization.title)
             if controller.roles?.isEmpty == true {
-                if horizontalSizeClass == .compact {
-                    POSPageHeaderView(title: "")
-                }
                 POSAccessControlSetupView {
                     controller.load()
                     presentation.present(.editor(controller.makePINSetupFlow(for: .admin)))
                 }
             } else {
-                POSPageHeaderView(title: Localization.title)
                 ScrollView {
                     VStack(alignment: .leading, spacing: metrics.spacing.medium) {
                         if controller.roles != nil {
@@ -202,9 +198,7 @@ struct POSSecuritySettingsView: View {
             Divider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
             Divider()
-            POSSecuritySettingRow(title: Localization.lockAfterInactivity) { _ in
-                inactivityMenu(selected: preferences.inactivityTimeout)
-            }
+            inactivityMenu(selected: preferences.inactivityTimeout)
         }
     }
 
@@ -297,10 +291,12 @@ struct POSSecuritySettingsView: View {
                 .accessibilityAddTraits(timeout == selected ? .isSelected : [])
             }
         } label: {
-            Label(Self.title(for: selected), systemImage: "chevron.up.chevron.down")
-                .labelStyle(POSTrailingIconLabelStyle())
-                .font(.posBodyMediumBold)
-                .foregroundStyle(Color.posOnSurface)
+            POSSecuritySettingRow(title: Localization.lockAfterInactivity) { _ in
+                Label(Self.title(for: selected), systemImage: "chevron.up.chevron.down")
+                    .labelStyle(POSTrailingIconLabelStyle())
+                    .font(.posBodyMediumBold)
+                    .foregroundStyle(Color.posOnSurface)
+            }
         }
         .accessibilityLabel(Localization.lockAfterInactivity)
         .accessibilityValue(Self.title(for: selected))

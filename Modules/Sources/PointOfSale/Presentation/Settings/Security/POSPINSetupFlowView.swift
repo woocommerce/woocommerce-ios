@@ -147,6 +147,7 @@ private extension POSPINSetupFlowView {
             let keySize = keySize(fitting: geometry.size)
             let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
             let verticalInset = min(metrics.padding.xLarge, max(0, (geometry.size.height - keypadHeight - pinContentHeightAboveKeypad) / 2))
+            let feedbackHeadroom = showsContentTitle || dynamicTypeSize.isAccessibilitySize ? 0 : POSPINEntryView.setupFeedbackRise
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: pinTitleSpacing) {
@@ -156,10 +157,12 @@ private extension POSPINSetupFlowView {
                         POSPINEntryView(state: flow.pinEntryState,
                                         style: .setup(keySize: keySize, page: page,
                                                       feedback: flow.feedback.map(message(for:)),
-                                                      feedbackMessages: feedbackMessages),
+                                                      feedbackMessages: feedbackMessages,
+                                                      feedbackHeadroom: feedbackHeadroom),
                                         onComplete: { pin in await flow.submit(pin) })
                     }
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, feedbackHeadroom)
                         .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.height - keypadHeight) }) {
                             pinContentHeightAboveKeypad = $0
                         }

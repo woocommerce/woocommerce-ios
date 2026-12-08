@@ -62,14 +62,16 @@ private extension POSGuidedAccessGuideView {
 
     func page(reservingHeight: Bool) -> some View {
         VStack(spacing: metrics.spacing.medium) {
-            Text(Localization.title)
-                .font(.posHeadingBold)
-                .foregroundStyle(Color.posOnSurface)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            slideContent(reservingCaptionHeight: reservingHeight)
-                .frame(maxHeight: reservingHeight ? .infinity : nil)
+            VStack(spacing: isCompact ? metrics.spacing.xxLarge : metrics.spacing.medium) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                slideContent(reservingCaptionHeight: reservingHeight)
+                    .frame(maxHeight: reservingHeight ? .infinity : nil)
+            }
             actionButton(reservingHeight: reservingHeight)
         }
     }
@@ -77,25 +79,27 @@ private extension POSGuidedAccessGuideView {
     /// One illustration follows the slides, so swipes change the slide instead of paging separate views.
     func slideContent(reservingCaptionHeight: Bool) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            // Phones have no room beside the illustration, so their arrows sit next to the page indicator.
-            HStack(spacing: metrics.spacing.none) {
-                if !isCompact {
-                    arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
-                    Spacer(minLength: metrics.spacing.none)
+            // In compact width the arrow tap targets add space above the dots.
+            VStack(spacing: isCompact ? metrics.spacing.small : metrics.spacing.xLarge) {
+                HStack(spacing: metrics.spacing.none) {
+                    if !isCompact {
+                        arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
+                        Spacer(minLength: metrics.spacing.none)
+                    }
+                    illustration
+                    if !isCompact {
+                        Spacer(minLength: metrics.spacing.none)
+                        arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                    }
                 }
-                illustration
-                if !isCompact {
-                    Spacer(minLength: metrics.spacing.none)
-                    arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
-                }
-            }
-            HStack(spacing: metrics.spacing.medium) {
-                if isCompact {
-                    arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
-                }
-                pageIndicator
-                if isCompact {
-                    arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                HStack(spacing: metrics.spacing.medium) {
+                    if isCompact {
+                        arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
+                    }
+                    pageIndicator
+                    if isCompact {
+                        arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                    }
                 }
             }
             caption(reservingHeight: reservingCaptionHeight)

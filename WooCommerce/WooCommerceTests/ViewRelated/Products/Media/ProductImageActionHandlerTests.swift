@@ -181,6 +181,52 @@ final class ProductImageActionHandlerTests: XCTestCase {
                                           productID: productID)])
     }
 
+    func test_uploading_media_when_position_is_last_then_uploading_status_is_added_after_existing_images() {
+        // Given
+        let mockStoresManager = MockStoresManager(sessionManager: .testingInstance)
+        let existingImage = ProductImage.fake().copy(imageID: 1)
+        let model = EditableProductModel(product: Product.fake().copy(siteID: siteID, productID: productID.id, images: [existingImage]))
+        let productImageActionHandler = ProductImageActionHandler(siteID: siteID,
+                                                                  product: model,
+                                                                  stores: mockStoresManager)
+        let asset = ProductImageAssetType.uiImage(image: UIImage(), filename: "woocommerce.jpg", altText: nil)
+
+        // When
+        let statuses: [ProductImageStatus] = waitFor { promise in
+            productImageActionHandler.uploadMediaAssetToSiteMediaLibrary(asset: asset, position: .last)
+            self.productImageStatusesSubscription = productImageActionHandler.addUpdateObserver(self) { productImageStatuses in
+                promise(productImageStatuses)
+            }
+        }
+
+        // Then
+        assertEqual(statuses, [.remote(image: existingImage, siteID: siteID, productID: productID),
+                               .uploading(asset: asset, siteID: siteID, productID: productID)])
+    }
+
+    func test_uploading_media_when_position_is_last_for_a_variation_then_uploading_status_replaces_existing_image() {
+        // Given
+        let mockStoresManager = MockStoresManager(sessionManager: .testingInstance)
+        let variationID = ProductOrVariationID.variation(productID: 5678, variationID: 91)
+        let existingStatus = ProductImageStatus.remote(image: ProductImage.fake().copy(imageID: 1), siteID: siteID, productID: variationID)
+        let productImageActionHandler = ProductImageActionHandler(siteID: siteID,
+                                                                  productID: variationID,
+                                                                  imageStatuses: [existingStatus],
+                                                                  stores: mockStoresManager)
+        let asset = ProductImageAssetType.uiImage(image: UIImage(), filename: "woocommerce.jpg", altText: nil)
+
+        // When
+        let statuses: [ProductImageStatus] = waitFor { promise in
+            productImageActionHandler.uploadMediaAssetToSiteMediaLibrary(asset: asset, position: .last)
+            self.productImageStatusesSubscription = productImageActionHandler.addUpdateObserver(self) { productImageStatuses in
+                promise(productImageStatuses)
+            }
+        }
+
+        // Then
+        assertEqual(statuses, [.uploading(asset: asset, siteID: siteID, productID: variationID)])
+    }
+
     func test_deleting_product_image() {
         let mockProductImages = [
             ProductImage(imageID: 1, dateCreated: Date(), dateModified: Date(), src: "", name: "", alt: ""),

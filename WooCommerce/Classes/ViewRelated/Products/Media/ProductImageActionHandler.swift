@@ -40,6 +40,11 @@ final class ProductImageActionHandler: ProductImageActionHandlerProtocol {
     typealias OnAllStatusesUpdate = ([ProductImageStatus]) -> Void
     typealias OnAssetUpload = (ProductImageAssetType, Result<ProductImage, Error>) -> Void
 
+    enum UploadPosition {
+        case first
+        case last
+    }
+
     private let siteID: Int64
     private var productOrVariationID: ProductOrVariationID
 
@@ -172,18 +177,26 @@ final class ProductImageActionHandler: ProductImageActionHandlerProtocol {
     }
 
     func uploadMediaAssetToSiteMediaLibrary(asset: ProductImageAssetType) {
+        uploadMediaAssetToSiteMediaLibrary(asset: asset, position: .first)
+    }
+
+    /// - Parameter position: where the new image goes in the list. A variation has one image, so it is replaced either way.
+    func uploadMediaAssetToSiteMediaLibrary(asset: ProductImageAssetType, position: UploadPosition) {
         DispatchQueue.main.async { [weak self] in
             guard let self else {
                 return
             }
             let uploadingStatus = ProductImageStatus.uploading(asset: asset, siteID: self.siteID, productID: self.productOrVariationID)
 
-            // If the product is a variation, substitute the existing status with the new uploading status.
-            // Otherwise, if a standard product, append a new status.
             if case .variation = self.productOrVariationID {
                 self.productImageStatuses = [uploadingStatus]
             } else {
-                self.productImageStatuses = [uploadingStatus] + self.productImageStatuses
+                switch position {
+                case .first:
+                    self.productImageStatuses = [uploadingStatus] + self.productImageStatuses
+                case .last:
+                    self.productImageStatuses = self.productImageStatuses + [uploadingStatus]
+                }
             }
 
             self.uploadMediaAssetToSiteMediaLibrary(asset: asset) { [weak self] result in

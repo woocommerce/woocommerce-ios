@@ -4,7 +4,7 @@ struct POSPINEntryView: View {
     enum Style: Equatable {
         case approval(keySize: CGFloat, spacing: CGFloat)
         case lockScreen(keySize: CGFloat)
-        case setup(keySize: CGFloat, page: POSPINEntryPage, feedback: String?, feedbackMessages: [String])
+        case setup(keySize: CGFloat, page: POSPINEntryPage, feedback: String?, feedbackMessages: [String], feedbackHeadroom: CGFloat)
     }
 
     @Environment(\.posMetrics) private var metrics
@@ -79,7 +79,7 @@ private extension POSPINEntryView {
 
     var keySize: CGFloat {
         switch style {
-        case .approval(let keySize, _), .lockScreen(let keySize), .setup(let keySize, _, _, _):
+        case .approval(let keySize, _), .lockScreen(let keySize), .setup(let keySize, _, _, _, _):
             keySize
         }
     }
@@ -89,14 +89,14 @@ private extension POSPINEntryView {
     }
 
     static func page(for style: Style) -> POSPINEntryPage? {
-        guard case .setup(_, let page, _, _) = style else {
+        guard case .setup(_, let page, _, _, _) = style else {
             return nil
         }
         return page
     }
 
     var setupFeedback: String? {
-        guard case .setup(_, _, let feedback, _) = style, enteredPIN.isEmpty else {
+        guard case .setup(_, _, let feedback, _, _) = style, enteredPIN.isEmpty else {
             return nil
         }
         return feedback
@@ -108,7 +108,7 @@ private extension POSPINEntryView {
     }
 
     var setupFeedbackMessages: [String] {
-        guard case .setup(_, _, _, let messages) = style else { return [] }
+        guard case .setup(_, _, _, let messages, _) = style else { return [] }
         return messages
     }
 
@@ -118,8 +118,8 @@ private extension POSPINEntryView {
             spacing
         case .lockScreen:
             metrics.spacing.xLarge
-        case .setup:
-            metrics.spacing.xxLarge + metrics.spacing.large
+        case .setup(_, _, _, _, let feedbackHeadroom):
+            metrics.spacing.xxLarge + metrics.spacing.large - feedbackHeadroom
         }
     }
 
@@ -302,7 +302,7 @@ private extension POSPINEntryView {
                 }
             } else {
                 setupPageDots(setupPage)
-                    .offset(y: setupFeedback == nil ? 0 : -LockScreenConstants.feedbackRise)
+                    .offset(y: setupFeedback == nil ? 0 : -Self.setupFeedbackRise)
                     .overlay(alignment: .top) {
                         if let setupFeedback {
                             setupFeedbackMessage(setupFeedback)
@@ -517,7 +517,6 @@ private extension POSPINEntryView {
         // Four dots plus room for the shake.
         static let pageTrackWidth: CGFloat = 136
         static let setupFeedbackAnimation: Animation = .easeInOut(duration: 0.3)
-        static let feedbackRise: CGFloat = 18
         static let feedbackDrop: CGFloat = 8
         static let feedbackGap: CGFloat = 4
     }
@@ -576,6 +575,7 @@ private extension POSPINEntryView {
 
 extension POSPINEntryView {
     static let contentWidth: CGFloat = 420
+    static let setupFeedbackRise: CGFloat = 18
 
     static var lockScreenStatusRowHeight: CGFloat { LockScreenConstants.statusRowHeight }
 }

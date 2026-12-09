@@ -4,6 +4,7 @@ import WooFoundation
 struct PointOfSaleDashboardView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
@@ -162,12 +163,12 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(item: $settingsDestination) { destination in
+        .posFullScreenCover(item: $settingsDestination, dismissOnLock: false) { destination in
             POSSettingsView(settingsController: posModel.settingsController,
                             initialSelection: destination.initialSelection,
                             initialSecuritySource: destination.securitySource)
         }
-        .posFullScreenCover(isPresented: $showOrders) {
+        .posFullScreenCover(isPresented: $showOrders, dismissOnLock: false) {
             POSOrdersView(isPresented: $showOrders)
         }
         .onChange(of: posModel.customAmountFlow) { _, flow in
@@ -220,13 +221,15 @@ struct PointOfSaleDashboardView: View {
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
                                            accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
-                showsPINSetupReminder = false
+                dismissPINSetupReminder()
                 settingsDestination = .recoveryReminder
             }),
                       secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
-                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
-                showsPINSetupReminder = false
-            }))
+                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
+                                             action: dismissPINSetupReminder),
+                      closeAction: .init(accessibilityLabel: Localization.pinSetupReminderClose,
+                                         accessibilityIdentifier: "pos-pin-recovery-reminder-close",
+                                         action: dismissPINSetupReminder))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
@@ -503,12 +506,12 @@ struct PointOfSaleDashboardView: View {
             if session.isPINProtectionEnabled {
                 POSMenuButton {
                     // The menu can stay open while a payment starts.
-                    guard !paymentModel.paymentState.isAutoLockSuppressing else { return }
+                    guard !paymentModel.paymentState.isAutoLockSuppressing, !orderListModel.isCardPresentRefundInProgress else { return }
                     session.lock()
                 } label: {
                     Label(POSFloatingControlView.lockPOSTitle, systemImage: "lock")
                 }
-                .disabled(paymentModel.paymentState.isAutoLockSuppressing)
+                .disabled(paymentModel.paymentState.isAutoLockSuppressing || orderListModel.isCardPresentRefundInProgress)
                 .accessibilityIdentifier("pos-lock-menu-item")
             }
             POSMenuButton {
@@ -551,12 +554,14 @@ struct PointOfSaleDashboardView: View {
             phoneCartPresentationDetent = .medium
             phoneShowingCart = true
         } label: {
-            Text(String(format: Localization.phoneCart, phoneCartItemsCount))
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                // Number flips smoothly between values instead of snapping.
-                .contentTransition(.numericText())
-                .animation(.snappy(duration: 0.25), value: phoneCartItemsCount)
+            HStack(spacing: metrics.spacing.small) {
+                Text(Localization.phoneCartTitle)
+                phoneCartCountChip
+                    .layoutPriority(1)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .animation(.snappy(duration: 0.25), value: phoneCartItemsCount)
         }
         .buttonStyle(POSFilledButtonStyle(size: .normal))
         .posBottomButtonPadding()
@@ -575,6 +580,21 @@ struct PointOfSaleDashboardView: View {
             }
         }
         .accessibilityIdentifier("pos-compact-cart-button")
+    }
+
+    private var phoneCartCountChip: some View {
+        POSCartCountChipLayout(verticalOverhang: metrics.padding.xSmall) {
+            Text(phoneCartItemsCount, format: .number)
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(phoneCartItemsCount)))
+                .padding(.horizontal, metrics.padding.small)
+        }
+        .background {
+            // Drawn taller than the text without adding to the layout, so the button keeps its height.
+            Capsule()
+                .fill(.foreground.opacity(0.2))
+                .padding(.vertical, -metrics.padding.xSmall)
+        }
     }
 
     private var phoneCartSheetView: some View {
@@ -760,6 +780,10 @@ struct PointOfSaleDashboardView: View {
         }
     }
 
+    private func dismissPINSetupReminder() {
+        showsPINSetupReminder = false
+    }
+
     private func trackPINSetupReminder() {
         guard showsPINSetupReminder, !didTrackPINSetupReminder else { return }
         didTrackPINSetupReminder = true
@@ -846,6 +870,23 @@ private extension PointOfSaleDashboardView {
     }
 }
 
+/// Keeps the chip at least as wide as its capsule is tall, so one digit renders as a circle.
+private struct POSCartCountChipLayout: Layout {
+    let verticalOverhang: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else {
+            return .zero
+        }
+        let size = content.sizeThatFits(proposal)
+        return CGSize(width: max(size.width, size.height + 2 * verticalOverhang), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: proposal)
+    }
+}
+
 struct FloatingControlAreaSizeKey: EnvironmentKey {
     static let defaultValue = CGSize.zero
 }
@@ -890,15 +931,19 @@ private extension PointOfSaleDashboardView {
             "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
             comment: "Closes the PIN setup reminder without opening POS Settings."
         )
+        static let pinSetupReminderClose = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.close", value: "Close",
+            comment: "Accessibility label for dismissing the PIN setup reminder without opening POS Settings."
+        )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",
             value: "Cancel",
             comment: "Button to dismiss the support form from the POS dashboard."
         )
-        static let phoneCart = NSLocalizedString(
-            "pointOfSaleDashboard.phone.cart",
-            value: "Cart (%1$d)",
-            comment: "Phone-only floating button to open the cart from the items list. %1$d is the cart item count."
+        static let phoneCartTitle = NSLocalizedString(
+            "pointOfSaleDashboard.phone.cartTitle",
+            value: "Cart",
+            comment: "Phone-only floating button to open the cart from the items list. The cart item count is shown next to it."
         )
         static let phoneCheckoutTitle = NSLocalizedString(
             "pointOfSaleDashboard.phone.checkoutTitle",
@@ -946,6 +991,7 @@ private extension PointOfSaleDashboardView {
     return NavigationStack {
         PointOfSaleDashboardView()
             .environment(POSPreviewHelpers.makePreviewAggregateModel())
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
     }
 }
@@ -957,6 +1003,7 @@ private extension PointOfSaleDashboardView {
     return NavigationStack {
         PointOfSaleDashboardView()
             .environment(posModel)
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
     }
 }

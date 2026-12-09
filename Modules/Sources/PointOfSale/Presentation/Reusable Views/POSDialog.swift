@@ -82,9 +82,9 @@ struct POSDialogView: View {
 
             switch dialog.icon {
             case .exclamationMark:
-                POSErrorExclamationMark(size: .large)
+                POSErrorExclamationMark(size: .dialog)
             case .errorXMark:
-                POSErrorXMark(size: .large)
+                POSErrorXMark(size: .dialog)
             case nil:
                 EmptyView()
             }

@@ -163,7 +163,7 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(item: $settingsDestination) { destination in
+        .posFullScreenCover(item: $settingsDestination, dismissOnLock: false) { destination in
             POSSettingsView(settingsController: posModel.settingsController,
                             initialSelection: destination.initialSelection,
                             initialSecuritySource: destination.securitySource)

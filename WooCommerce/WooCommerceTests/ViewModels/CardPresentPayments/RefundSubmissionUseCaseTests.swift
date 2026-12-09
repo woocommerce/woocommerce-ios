@@ -775,6 +775,42 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
     }
 
     @MainActor
+    func test_submitRefund_when_POS_Cancel_follows_reader_success_then_waits_for_the_site_result() throws {
+        // Given
+        let useCase = createUseCase(details: interacRefundDetails(), preservesRefundResultOnCancel: true)
+        var completeReaderRefund: ((Result<Void, Error>) -> Void)?
+        var completeSiteRefund: ((Refund?, Error?) -> Void)?
+        var results: [Result<Void, Error>] = []
+        mockCardPresentPaymentActions(cancelRefundResult: .failure(RefundSubmissionUseCaseSubmissionError.cardReaderDisconnected),
+                                      onRefundRequested: { completeReaderRefund = $0 })
+        stores.whenReceivingAction(ofType: RefundAction.self) { action in
+            if case let .createRefund(_, _, _, completion) = action {
+                completeSiteRefund = completion
+            }
+        }
+
+        // When
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { results.append($0) }
+        let queuedCancel = try XCTUnwrap(alerts.cancelPreparingReaderAlert)
+        let finishReader = try XCTUnwrap(completeReaderRefund)
+        finishReader(.success(()))
+        let finishSite = try XCTUnwrap(completeSiteRefund)
+        queuedCancel()
+
+        // Then
+        XCTAssertTrue(results.isEmpty)
+        XCTAssertFalse(stores.receivedActions.contains { action in
+            guard let action = action as? CardPresentPaymentAction, case .cancelRefund = action else { return false }
+            return true
+        })
+        XCTAssertEqual(stores.receivedActions.filter { $0 is RefundAction }.count, 1)
+
+        finishSite(.fake(), nil)
+        XCTAssertEqual(results.count, 1)
+        XCTAssertTrue(try XCTUnwrap(results.first).isSuccess)
+    }
+
+    @MainActor
     func test_submitRefund_when_POS_onboarding_is_cancelled_then_finishes_without_requesting_a_refund() {
         // Given
         let useCase = createUseCase(details: interacRefundDetails())

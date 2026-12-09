@@ -381,7 +381,7 @@ private extension RefundSubmissionUseCase {
         // Shows reader ready alert.
         let onCancel: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self, !self.wasInterruptedByPOSLock else { return }
-            if self.preservesRefundResultOnCancel, awaitsReaderResult {
+            if self.preservesRefundResultOnCancel {
                 cancelCollection()
             } else {
                 self.cancelRefund(charge: charge, paymentGatewayAccount: paymentGatewayAccount, onCompletion: onCompletion)

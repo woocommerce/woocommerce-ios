@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Networking
 @testable import Yosemite
@@ -6,6 +7,7 @@ import Testing
 @Suite(.timeLimit(.minutes(5)))
 struct RemoteConfigServiceTests {
     private let remote = MockRemoteConfigRemote()
+    private let clock = TestClock()
     private let userDefaults: UserDefaults
     private let overrideStore: RemoteConfigOverrideStore
 
@@ -183,7 +185,7 @@ struct RemoteConfigServiceTests {
         remote.whenLoadingConfig(thenReturn: .failure(NetworkError.unacceptableStatusCode(statusCode: 500)))
 
         // When
-        await sut.refresh()
+        await sut.refresh(force: true)
 
         // Then
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
@@ -198,7 +200,7 @@ struct RemoteConfigServiceTests {
         remote.whenLoadingConfig(thenReturn: .success([:]))
 
         // When
-        await sut.refresh()
+        await sut.refresh(force: true)
 
         // Then
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
@@ -222,6 +224,62 @@ struct RemoteConfigServiceTests {
         // Then
         #expect(remote.invocations.count == 1)
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
+    }
+
+    @Test func test_refresh_when_last_success_is_under_five_minutes_old_then_skips_the_remote_so_foregrounds_do_not_spam_it() async {
+        // Given
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        clock.advance(by: 5 * 60 - 1)
+        let failureWithinInterval = await sut.refresh()
+        let invocationsWithinInterval = remote.invocations.count
+        clock.advance(by: 1)
+        await sut.refresh()
+
+        // Then
+        #expect(failureWithinInterval == nil)
+        #expect(invocationsWithinInterval == 1)
+        #expect(remote.invocations.count == 2)
+    }
+
+    @Test func test_refresh_when_last_fetch_failed_then_calls_the_remote_again_so_a_failure_is_retried_on_next_foreground() async {
+        // Given
+        let sut = makeSUT()
+        remote.whenLoadingConfig(thenReturn: .failure(NetworkError.unacceptableStatusCode(statusCode: 500)))
+        await sut.refresh()
+
+        // When
+        await sut.refresh()
+
+        // Then
+        #expect(remote.invocations.count == 2)
+    }
+
+    @Test func test_refresh_when_forced_within_five_minutes_of_a_success_then_calls_the_remote_so_the_debug_panel_can_fetch_now() async {
+        // Given
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        await sut.refresh(force: true)
+
+        // Then
+        #expect(remote.invocations.count == 2)
+    }
+
+    @Test func test_refresh_when_clock_is_set_back_before_the_last_success_then_calls_the_remote_so_fetches_never_stall() async {
+        // Given
+        let sut = makeSUT()
+        await sut.refresh()
+
+        // When
+        clock.advance(by: -60)
+        await sut.refresh()
+
+        // Then
+        #expect(remote.invocations.count == 2)
     }
 
     @Test(arguments: [
@@ -290,7 +348,20 @@ private extension RemoteConfigServiceTests {
         RemoteConfigService(remote: remote ?? self.remote,
                             identifier: Constants.identifier,
                             fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion, userDefaults: userDefaults),
-                            overrideStore: hasOverrideStore ? overrideStore : nil)
+                            overrideStore: hasOverrideStore ? overrideStore : nil,
+                            currentDate: { [clock] in clock.now })
+    }
+}
+
+private final class TestClock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 0))
+
+    var now: Date {
+        date.withLock { $0 }
+    }
+
+    func advance(by interval: TimeInterval) {
+        date.withLock { $0 += interval }
     }
 }
 

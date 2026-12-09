@@ -22,22 +22,26 @@ public final class RemoteConfigService: RemoteConfigProviding {
         var fetched: RemoteConfigValues?
         var overrides: RemoteConfigValues
         var isFetching = false
+        var lastSuccessfulFetch: Date?
     }
 
     private let remote: RemoteConfigRemoteProtocol
     private let identifier: String
     private let fetchedStore: FetchedConfigStore
     private let overrideStore: RemoteConfigOverrideStore?
+    private let currentDate: @Sendable () -> Date
     private let state: Mutex<State>
 
     public init(remote: RemoteConfigRemoteProtocol,
                 identifier: String,
                 fetchedStore: FetchedConfigStore,
-                overrideStore: RemoteConfigOverrideStore? = nil) {
+                overrideStore: RemoteConfigOverrideStore? = nil,
+                currentDate: @escaping @Sendable () -> Date = { Date() }) {
         self.remote = remote
         self.identifier = identifier
         self.fetchedStore = fetchedStore
         self.overrideStore = overrideStore
+        self.currentDate = currentDate
         state = Mutex(State(fetched: fetchedStore.config, overrides: overrideStore?.overrides ?? [:]))
     }
 
@@ -93,12 +97,19 @@ public final class RemoteConfigService: RemoteConfigProviding {
     }
 
     /// Fetches and applies the latest config. Any failure keeps the last values.
-    /// - Returns: the failure, or `nil` on success or when a fetch is already running.
+    /// - Returns: the failure, or `nil` on success or a skip (throttled unless `force`, or already fetching).
     @discardableResult
-    public func refresh() async -> RemoteConfigFetchFailure? {
+    public func refresh(force: Bool = false) async -> RemoteConfigFetchFailure? {
+        let now = currentDate()
         let canStart = state.withLock { state in
             guard !state.isFetching else {
                 return false
+            }
+            if !force, let last = state.lastSuccessfulFetch {
+                let elapsed = now.timeIntervalSince(last)
+                guard elapsed < 0 || elapsed >= Self.minimumFetchInterval else {
+                    return false
+                }
             }
             state.isFetching = true
             return true
@@ -116,12 +127,17 @@ public final class RemoteConfigService: RemoteConfigProviding {
         }
 
         fetchedStore.save(config)
-        state.withLock { $0.fetched = config }
+        state.withLock { state in
+            state.fetched = config
+            state.lastSuccessfulFetch = now
+        }
         return nil
     }
 }
 
 private extension RemoteConfigService {
+    // A constant, not a remote key, so a bad server value can never stop fetches.
+    static let minimumFetchInterval: TimeInterval = 5 * 60
     static let unknownIdentifierCode = "unknown_identifier"
 
     static func failure(for error: Error) -> RemoteConfigFetchFailure {

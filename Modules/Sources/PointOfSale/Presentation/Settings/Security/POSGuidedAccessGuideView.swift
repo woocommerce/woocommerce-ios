@@ -161,34 +161,23 @@ private extension POSGuidedAccessGuideView {
 
     func actionButton(reservingHeight: Bool) -> some View {
         let showsSettingsAction = slide.action == .openSettings
-        return VStack(spacing: metrics.spacing.small) {
+        // Fixed layouts reserve both actions so Done cannot resize the illustration above them.
+        return ZStack {
             if reservingHeight || showsSettingsAction {
-                Text(Localization.settingsDestination)
-                    .font(.posCaptionRegular)
-                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button(Localization.openSettings, action: openSettings)
+                    .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+                    .accessibilityIdentifier("pos-guided-access-open-settings")
                     .opacity(showsSettingsAction ? 1 : 0)
+                    .allowsHitTesting(showsSettingsAction)
                     .accessibilityHidden(!showsSettingsAction)
             }
-            // Fixed layouts reserve both actions so Done cannot resize the illustration above them.
-            ZStack {
-                if reservingHeight || showsSettingsAction {
-                    Button(Localization.openSettings, action: openSettings)
-                        .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-                        .accessibilityIdentifier("pos-guided-access-open-settings")
-                        .opacity(showsSettingsAction ? 1 : 0)
-                        .allowsHitTesting(showsSettingsAction)
-                        .accessibilityHidden(!showsSettingsAction)
-                }
-                if reservingHeight || !showsSettingsAction {
-                    Button(Localization.done, action: close)
-                        .buttonStyle(POSFilledButtonStyle(size: .normal))
-                        .accessibilityIdentifier("pos-guided-access-done")
-                        .opacity(showsSettingsAction ? 0 : 1)
-                        .allowsHitTesting(!showsSettingsAction)
-                        .accessibilityHidden(showsSettingsAction)
-                }
+            if reservingHeight || !showsSettingsAction {
+                Button(Localization.done, action: close)
+                    .buttonStyle(POSFilledButtonStyle(size: .normal))
+                    .accessibilityIdentifier("pos-guided-access-done")
+                    .opacity(showsSettingsAction ? 0 : 1)
+                    .allowsHitTesting(!showsSettingsAction)
+                    .accessibilityHidden(showsSettingsAction)
             }
         }
     }
@@ -270,9 +259,6 @@ extension POSGuidedAccessGuideView {
                                                     comment: "Last step of the Guided Access guide.")
         static let openSettings = NSLocalizedString("pos.guidedAccessGuide.openSettings", value: "Open Settings",
                                                     comment: "Button in the Guided Access guide that opens the iOS Settings app.")
-        static let settingsDestination = NSLocalizedString("pos.guidedAccessGuide.returnToMainSettingsHint",
-                                                            value: "If Settings opens to Woo, go back to the main iOS Settings screen.",
-                                                            comment: "Explains that Settings may open this app's page, requiring Back navigation first.")
         static let done = NSLocalizedString("pos.guidedAccessGuide.done", value: "Done", comment: "Button that closes the Guided Access guide.")
         static let close = NSLocalizedString("pos.guidedAccessGuide.close", value: "Close",
                                              comment: "Accessibility label of the button that closes the Guided Access guide.")

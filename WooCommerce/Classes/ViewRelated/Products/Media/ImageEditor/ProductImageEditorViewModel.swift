@@ -4,53 +4,41 @@ import Yosemite
 import protocol WooFoundation.Analytics
 
 enum ProductImageEditorTool: CaseIterable {
+    case background
     case enhance
     case exposure
     case contrast
     case saturation
     case shadow
 
-    var amount: WritableKeyPath<ProductImageEdits, Double> {
+    /// The amount the tool's slider sets. A tool without one has its own controls.
+    var adjustment: ProductImageEditorAdjustment? {
         switch self {
+        case .background:
+            nil
         case .enhance:
-            \.enhanceAmount
+            ProductImageEditorAdjustment(amount: \.enhanceAmount, range: 0...2, defaultAmount: 1)
         case .exposure:
-            \.exposure
+            ProductImageEditorAdjustment(amount: \.exposure, range: -1...1, defaultAmount: 0)
         case .contrast:
-            \.contrast
+            ProductImageEditorAdjustment(amount: \.contrast, range: -1...1, defaultAmount: 0)
         case .saturation:
-            \.saturation
+            ProductImageEditorAdjustment(amount: \.saturation, range: -1...1, defaultAmount: 0)
         case .shadow:
-            \.shadowOpacity
+            ProductImageEditorAdjustment(amount: \.shadowOpacity, range: 0...0.8, defaultAmount: 0.35)
         }
     }
+}
 
+struct ProductImageEditorAdjustment {
+    let amount: WritableKeyPath<ProductImageEdits, Double>
     /// The tool is off at 0. A range that starts below it is for a tool that goes both ways.
-    var amountRange: ClosedRange<Double> {
-        switch self {
-        case .enhance:
-            0...2
-        case .exposure, .contrast, .saturation:
-            -1...1
-        case .shadow:
-            0...0.8
-        }
-    }
-
+    let range: ClosedRange<Double>
     /// The amount the tool is turned on at when it is tapped. A tool that goes both ways stays off, as neither way is the expected one.
-    var defaultAmount: Double {
-        switch self {
-        case .enhance:
-            1
-        case .exposure, .contrast, .saturation:
-            0
-        case .shadow:
-            0.35
-        }
-    }
+    let defaultAmount: Double
 
     var goesBothWays: Bool {
-        amountRange.lowerBound < 0
+        range.lowerBound < 0
     }
 }
 
@@ -71,14 +59,20 @@ final class ProductImageEditorViewModel {
 
     private(set) var state: State = .loadingImage
     var isDiscardConfirmationPresented = false
+    var isBackgroundPhotoErrorPresented = false
 
     var edits = ProductImageEdits() {
         didSet {
             applyEdits()
         }
     }
-    /// The tool whose slider is shown.
+    /// The tool whose controls are shown.
     private(set) var selectedTool: ProductImageEditorTool?
+
+    /// The photos picked on this screen, latest first, then the presets.
+    private(set) var backgrounds = ProductImageBackground.presets
+    private(set) var backgroundThumbnails: [ProductImageBackground: UIImage] = [:]
+    private(set) var isLoadingBackgroundPhoto = false
 
     let saveButtonTitle: String
 
@@ -167,36 +161,71 @@ final class ProductImageEditorViewModel {
     }
 
     func isOn(_ tool: ProductImageEditorTool) -> Bool {
-        edits[keyPath: tool.amount] != 0
+        guard let adjustment = tool.adjustment else {
+            return edits.background != .white
+        }
+        return edits[keyPath: adjustment.amount] != 0
     }
 
-    /// Shows the tool's slider. A tool that is off is turned on when it has an amount to turn on at, so that tapping it has a visible effect.
+    /// Shows the tool's controls. A tool with a slider that is off is turned on when it has an amount to turn on at,
+    /// so that tapping it has a visible effect.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
-        if isOn(tool) == false, tool.defaultAmount != 0 {
-            edits[keyPath: tool.amount] = tool.defaultAmount
+        if let adjustment = tool.adjustment, isOn(tool) == false, adjustment.defaultAmount != 0 {
+            edits[keyPath: adjustment.amount] = adjustment.defaultAmount
         }
     }
 
     /// Sets the amount of the tool from its slider. A slider that goes both ways is hard to bring back to exactly 0,
     /// where the tool is off, so the amount snaps to it when it is close.
     func setAmount(_ amount: Double, of tool: ProductImageEditorTool) {
-        let snapsToZero = tool.goesBothWays && abs(amount) < Constants.snapDistance
-        edits[keyPath: tool.amount] = snapsToZero ? 0 : amount
+        guard let adjustment = tool.adjustment else {
+            return
+        }
+        let snapsToZero = adjustment.goesBothWays && abs(amount) < Constants.snapDistance
+        edits[keyPath: adjustment.amount] = snapsToZero ? 0 : amount
     }
 
     /// The amount of a tool that goes both ways as a signed percentage, such as "+20", which tells where 0 is.
     func amountText(of tool: ProductImageEditorTool) -> String? {
-        guard tool.goesBothWays else {
+        guard let adjustment = tool.adjustment, adjustment.goesBothWays else {
             return nil
         }
-        let percentage = Int((edits[keyPath: tool.amount] * 100).rounded())
+        let percentage = Int((edits[keyPath: adjustment.amount] * 100).rounded())
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         if percentage > 0 {
             formatter.positivePrefix = formatter.plusSign
         }
         return formatter.string(from: NSNumber(value: percentage))
+    }
+
+    func loadBackgroundThumbnails() async {
+        for background in backgrounds where backgroundThumbnails[background] == nil {
+            await loadThumbnail(of: background)
+        }
+    }
+
+    /// Uses the photo as the background, and keeps it among the backgrounds to choose from.
+    /// - Parameter loadData: loads the data of the photo that was picked.
+    func backgroundPhotoPicked(loadData: @Sendable () async throws -> Data?) async {
+        isLoadingBackgroundPhoto = true
+        defer {
+            isLoadingBackgroundPhoto = false
+        }
+        do {
+            guard let data = try await loadData(), let image = UIImage(data: data) else {
+                throw ProductImageBackgroundRemoverError.processingFailed
+            }
+            let background = ProductImageBackground.photo(try await backgroundRemover.prepareBackground(image))
+            backgrounds.insert(background, at: 0)
+            edits.background = background
+            await loadThumbnail(of: background)
+        } catch {
+            DDLogError("⛔️ Product image editing failed to use a photo as the background: \(error)")
+            analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+            isBackgroundPhotoErrorPresented = true
+        }
     }
 
     func cancelTapped() {
@@ -219,6 +248,15 @@ private extension ProductImageEditorViewModel {
             return nil
         }
         return result
+    }
+
+    func loadThumbnail(of background: ProductImageBackground) async {
+        do {
+            backgroundThumbnails[background] = try await backgroundRemover.thumbnail(of: background)
+        } catch {
+            // The background can still be chosen from a swatch without its image.
+            DDLogError("⛔️ Product image editing failed to render the thumbnail of \(background): \(error)")
+        }
     }
 
     func applyEdits() {

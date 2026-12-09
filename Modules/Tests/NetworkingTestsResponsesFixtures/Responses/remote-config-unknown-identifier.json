@@ -1,0 +1,7 @@
+{
+  "code": "unknown_identifier",
+  "message": "Unknown app identifier.",
+  "data": {
+    "status": 400
+  }
+}

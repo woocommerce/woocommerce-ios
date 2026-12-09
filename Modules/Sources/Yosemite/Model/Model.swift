@@ -152,6 +152,7 @@ public typealias Receipt = Networking.Receipt
 public typealias Refund = Networking.Refund
 public typealias RefundPreview = Networking.RefundPreview
 public typealias RefundPreviewLineItem = Networking.RefundPreviewLineItem
+public typealias RemoteConfigRemote = Networking.RemoteConfigRemote
 public typealias RemoteFeatureFlag = Networking.RemoteFeatureFlag
 public typealias RemoteFeatureFlagOverrideStore = Networking.RemoteFeatureFlagOverrideStore
 public typealias RemoteConfigValue = Networking.RemoteConfigValue

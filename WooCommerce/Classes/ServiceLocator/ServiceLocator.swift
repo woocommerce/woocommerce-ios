@@ -7,6 +7,7 @@ import Hardware
 import WooFoundation
 import WordPressShared
 import protocol Networking.RemoteFeatureFlagOverrideStore
+import class Networking.AlamofireNetwork
 
 /// Provides global dependencies.
 ///
@@ -50,6 +51,22 @@ final class ServiceLocator {
                 overrides: _featureFlagOverrideStore
             )
         }
+    }()
+
+    private static let _remoteConfigOverrideStore = RemoteConfigOverrideStore()
+
+    private static let _remoteConfig: RemoteConfigService = {
+        // Unauthenticated, so config is fetched before login too.
+        let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
+        let remote = RemoteConfigRemote(network: network)
+        let identifier = Bundle.main.bundleIdentifier ?? ""
+        let marketingVersion = Bundle.main.marketingVersion
+        guard BuildConfiguration.current != .appStore else {
+            return RemoteConfigService(remote: remote, identifier: identifier, marketingVersion: marketingVersion)
+        }
+        let overrideStore = _remoteConfigOverrideStore
+        return RemoteConfigService(remote: remote, identifier: identifier, marketingVersion: marketingVersion,
+                                   overrides: { overrideStore.overrides })
     }()
 
     /// ImageService
@@ -196,6 +213,14 @@ final class ServiceLocator {
     /// - Returns: An implementation of the FeatureFlagService protocol. It defaults to OverridableFeatureFlagService
     static var featureFlagService: FeatureFlagService {
         return _featureFlagService
+    }
+
+    static var remoteConfig: RemoteConfigService {
+        _remoteConfig
+    }
+
+    static var remoteConfigOverrideStore: RemoteConfigOverrideStore {
+        _remoteConfigOverrideStore
     }
 
     /// Provides the access point to the image service.

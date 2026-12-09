@@ -1025,6 +1025,7 @@ public enum WooAnalyticsStat: String {
     //
     case jetpackTunnelTimeout = "jetpack_tunnel_timeout"
     case apiJSONParsingError = "api_json_parsing_error"
+    case remoteConfigFetchFailed = "remote_config_fetch_failed"
 
     // MARK: In-app Feedback and Survey Events
     //

@@ -211,7 +211,7 @@ private extension POSPINSetupFlowView {
         PointOfSaleAssets.checkCircle.decorativeImage
             .resizable()
             .scaledToFit()
-            .frame(width: Constants.checkSize, height: Constants.checkSize)
+            .frame(width: metrics.statusIconSize.fullScreen, height: metrics.statusIconSize.fullScreen)
     }
 
     var page: POSPINEntryPage {
@@ -283,7 +283,6 @@ private extension POSPINSetupFlowView {
         static let pinEntryTopID = "pin-entry-top"
         static let regularKeySize: CGFloat = 90
         static let compactKeySize: CGFloat = 72
-        static let checkSize: CGFloat = 80
         static let messageMaxWidth: CGFloat = 470
         static let offerFadeDuration: TimeInterval = 0.3
         static let offerFade: Animation = .easeInOut(duration: offerFadeDuration)

@@ -31,7 +31,11 @@ struct POSSettingsView: View {
             }
         }
         .onChange(of: settingsController.securityController?.isVisible) { _, isVisible in
-            if isVisible != true && selection == .security { selection = .store }
+            if isVisible == true, settingsController.securityController?.prepareGuidedAccessGuideResume(canPresent: true) == true {
+                selection = .security
+            } else if isVisible != true && selection == .security {
+                selection = horizontalSizeClass == .regular ? .store : nil
+            }
         }
         .onChange(of: selection) {
             securitySource = .settings

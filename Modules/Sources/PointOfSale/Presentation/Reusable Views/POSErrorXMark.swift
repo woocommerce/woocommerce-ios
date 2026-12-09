@@ -2,11 +2,12 @@ import SwiftUI
 
 struct POSErrorXMark: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.posMetrics) private var metrics
 
     private let size: POSErrorAndAlertIconSize
     private let color: Color
 
-    init(size: POSErrorAndAlertIconSize = .large, color: Color = .posAlert) {
+    init(size: POSErrorAndAlertIconSize = .fullScreen, color: Color = .posAlert) {
         self.size = size
         self.color = color
     }
@@ -15,8 +16,8 @@ struct POSErrorXMark: View {
         PointOfSaleAssets.error.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(maxHeight: size.dimension)
-            .font(.system(size: size.dimension))
+            .frame(idealHeight: size.dimension(in: metrics), maxHeight: size.dimension(in: metrics))
+            .font(.system(size: size.dimension(in: metrics)))
             .foregroundStyle(color)
             .accessibilityHidden(true)
             .renderedIf(!dynamicTypeSize.isAccessibilitySize)
@@ -25,8 +26,9 @@ struct POSErrorXMark: View {
 
 #Preview {
     HStack {
-        POSErrorXMark(size: .small)
-        POSErrorXMark(size: .medium)
-        POSErrorXMark(size: .large)
+        POSErrorXMark(size: .inline(.small))
+        POSErrorXMark(size: .inline(.medium))
+        POSErrorXMark(size: .dialog)
+        POSErrorXMark()
     }
 }

@@ -61,7 +61,7 @@ final class ServiceLocator {
         let remote = RemoteConfigRemote(network: network)
         let identifier = Bundle.main.bundleIdentifier ?? ""
         let marketingVersion = Bundle.main.marketingVersion
-        guard BuildConfiguration.current != .appStore else {
+        guard !BuildConfiguration.current.isProduction else {
             return RemoteConfigService(remote: remote, identifier: identifier, marketingVersion: marketingVersion)
         }
         let overrideStore = _remoteConfigOverrideStore

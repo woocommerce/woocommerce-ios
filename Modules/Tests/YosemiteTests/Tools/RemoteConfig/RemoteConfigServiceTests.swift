@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import Networking
+@testable import Networking
 @testable import Yosemite
 
 @Suite(.timeLimit(.minutes(5)))
@@ -14,89 +14,56 @@ struct RemoteConfigServiceTests {
 
     // MARK: - Values
 
-    @Test func test_defaults_when_encoded_and_decoded_then_round_trip_so_wire_names_stay_consistent() throws {
-        // Given
-        let defaults = RemoteConfigValues()
-
-        // When
-        let decoded = try JSONDecoder().decode(RemoteConfigValues.self, from: JSONEncoder().encode(defaults))
-
-        // Then
-        #expect(decoded == defaults)
-    }
-
-    @Test func test_values_when_nothing_fetched_or_saved_then_returns_defaults_so_reads_never_wait_for_network() {
+    @Test func test_value_when_nothing_fetched_or_saved_then_returns_the_default_so_reads_never_wait_for_network() {
         // When
         let sut = makeSUT()
 
         // Then
-        #expect(sut.values == RemoteConfigValues())
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
         #expect(remote.invocations.isEmpty)
     }
 
-    // MARK: - Merge
-
-    @Test func test_merge_when_given_shared_test_response_then_accepts_only_values_that_fit_the_contract_type_rules() throws {
-        // Given
-        let fetched = try sharedTestResponseConfig()
-
+    @Test func test_all_when_listing_keys_then_wire_names_are_unique_so_no_key_hides_another() {
         // When
-        let merged = RemoteConfigService.merge(defaults: ContractValues(), fetched: fetched, overrides: nil)
+        let wireNames = AnyRemoteConfigKey.all.map(\.wireName)
 
         // Then
-        var expected = ContractValues()
-        expected.knownString = "11.0"
-        expected.knownInt = 5
-        expected.knownDouble = 1
-        expected.knownBool = true
-        expected.intGivenWholeFloat = 5
-        #expect(merged == expected)
+        #expect(Set(wireNames).count == wireNames.count)
     }
 
-    @Test func test_merge_when_one_value_has_the_wrong_type_then_other_keys_keep_their_fetched_values() {
+    @Test func test_value_when_given_the_shared_test_response_then_uses_only_values_that_fit_the_contract_type_rules() async {
         // Given
-        let fetched = Data(#"{"known_string": "fetched", "known_int": "not an int"}"#.utf8)
+        let network = MockNetwork()
+        network.simulateResponse(requestUrlSuffix: "mobile/config", filename: "remote-config-shared-test-response")
+        let sut = makeSUT(remote: RemoteConfigRemote(network: network))
 
         // When
-        let merged = RemoteConfigService.merge(defaults: ContractValues(), fetched: fetched, overrides: nil)
+        let failure = await sut.refresh()
 
         // Then
-        #expect(merged.knownString == "fetched")
-        #expect(merged.knownInt == ContractValues().knownInt)
-    }
-
-    @Test func test_merge_when_override_fetched_and_default_exist_then_override_beats_fetched_beats_default() {
-        // Given
-        let fetched = Data(#"{"known_string": "fetched", "known_int": 5}"#.utf8)
-        let overrides = Data(#"{"known_string": "override"}"#.utf8)
-
-        // When
-        let merged = RemoteConfigService.merge(defaults: ContractValues(), fetched: fetched, overrides: overrides)
-
-        // Then
-        #expect(merged.knownString == "override")
-        #expect(merged.knownInt == 5)
-        #expect(merged.knownBool == ContractValues().knownBool)
-    }
-
-    @Test func test_merge_when_override_has_the_wrong_type_then_it_is_ignored_and_the_fetched_value_stays() {
-        // Given
-        let fetched = Data(#"{"known_int": 5}"#.utf8)
-        let overrides = Data(#"{"known_int": "7"}"#.utf8)
-
-        // When
-        let merged = RemoteConfigService.merge(defaults: ContractValues(), fetched: fetched, overrides: overrides)
-
-        // Then
-        #expect(merged.knownInt == 5)
-    }
-
-    @Test func test_init_when_override_is_set_then_values_use_it_so_the_debug_panel_can_take_effect() {
-        // When
-        let sut = makeSUT(overrides: { Data(#"{"push_notifications_min_woo_version": "12.0"}"#.utf8) })
-
-        // Then
-        #expect(sut.values.pushNotificationsMinWooVersion == "12.0")
+        #expect(failure == nil)
+        let expected: [(AnyRemoteConfigKey, RemoteConfigValue)] = [
+            (ContractKeys.knownString, .string("11.0")),
+            (ContractKeys.knownInt, .int(5)),
+            (ContractKeys.knownDouble, .double(1)),
+            (ContractKeys.knownBool, .bool(true)),
+            (ContractKeys.intGivenFraction, .int(-1)),
+            (ContractKeys.stringGivenNumber, .string("default")),
+            (ContractKeys.stringGivenBool, .string("default")),
+            (ContractKeys.boolGivenString, .bool(false)),
+            (ContractKeys.boolGivenNumber, .bool(false)),
+            (ContractKeys.intGivenBool, .int(-1)),
+            (ContractKeys.intGivenString, .int(-1)),
+            (ContractKeys.intGivenWholeFloat, .int(5)),
+            (ContractKeys.intOutOfRange, .int(-1)),
+            (ContractKeys.doubleGivenString, .double(-1)),
+            (ContractKeys.nullValue, .string("default")),
+            (ContractKeys.futureArray, .string("default")),
+            (ContractKeys.futureObject, .string("default"))
+        ]
+        for (key, value) in expected {
+            #expect(sut.value(for: key) == value, "\(key.wireName)")
+        }
     }
 
     // MARK: - Refresh
@@ -123,7 +90,7 @@ struct RemoteConfigServiceTests {
 
         // Then
         #expect(failure == nil)
-        #expect(sut.values.pushNotificationsMinWooVersion == "11.0")
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
     }
 
     @Test func test_refresh_when_fetch_fails_then_keeps_last_values_so_a_bad_network_never_resets_config() async {
@@ -137,7 +104,7 @@ struct RemoteConfigServiceTests {
         await sut.refresh()
 
         // Then
-        #expect(sut.values.pushNotificationsMinWooVersion == "11.0")
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
     }
 
     @Test func test_refresh_when_success_omits_a_key_then_that_key_goes_back_to_its_default_so_the_server_can_retract_values() async {
@@ -151,7 +118,7 @@ struct RemoteConfigServiceTests {
         await sut.refresh()
 
         // Then
-        #expect(sut.values == RemoteConfigValues())
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
     }
 
     @Test func test_refresh_when_called_during_a_fetch_then_is_ignored_so_only_one_request_runs() async {
@@ -171,11 +138,11 @@ struct RemoteConfigServiceTests {
 
         // Then
         #expect(remote.invocations.count == 1)
-        #expect(sut.values.pushNotificationsMinWooVersion == "11.0")
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
     }
 
     @Test(arguments: [
-        (Result<[String: RemoteConfigValue], Error>.failure(WordPressApiError.unknown(code: "unknown_identifier", message: "Unknown app identifier.")),
+        (Result<RemoteConfigValues, Error>.failure(WordPressApiError.unknown(code: "unknown_identifier", message: "Unknown app identifier.")),
          RemoteConfigFetchFailure.unknownIdentifier),
         (.failure(WordPressApiError.unknown(code: "rest_no_route", message: "No route.")), .apiError(code: "rest_no_route")),
         (.failure(NetworkError.unacceptableStatusCode(statusCode: 500)), .httpStatus(500)),
@@ -184,7 +151,7 @@ struct RemoteConfigServiceTests {
         (.failure(URLError(.notConnectedToInternet)), .other)
     ])
     func test_refresh_when_fetch_fails_then_returns_reason_so_failures_can_be_tracked(
-        result: Result<[String: RemoteConfigValue], Error>,
+        result: Result<RemoteConfigValues, Error>,
         expectedFailure: RemoteConfigFetchFailure
     ) async {
         // Given
@@ -196,7 +163,7 @@ struct RemoteConfigServiceTests {
 
         // Then
         #expect(failure == expectedFailure)
-        #expect(sut.values == RemoteConfigValues())
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
     }
 
     // MARK: - Saved copy
@@ -210,7 +177,7 @@ struct RemoteConfigServiceTests {
         let sut = makeSUT()
 
         // Then
-        #expect(sut.values.pushNotificationsMinWooVersion == "11.0")
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
     }
 
     @Test func test_init_when_saved_copy_is_from_another_version_then_discards_it_so_values_never_leak_across_app_versions() async {
@@ -222,7 +189,43 @@ struct RemoteConfigServiceTests {
         let sut = makeSUT(marketingVersion: "99.9")
 
         // Then
-        #expect(sut.values == RemoteConfigValues())
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
+    }
+
+    // MARK: - Fetched config
+
+    @Test func test_fetchedConfig_when_nothing_fetched_then_returns_nil() {
+        // When
+        let sut = makeSUT()
+
+        // Then
+        #expect(sut.fetchedConfig == nil)
+    }
+
+    @Test func test_fetchedConfig_when_a_later_fetch_fails_then_keeps_the_last_fetched_values() async {
+        // Given
+        let sut = makeSUT()
+        remote.whenLoadingConfig(thenReturn: .success(Constants.fetchedConfig))
+        await sut.refresh()
+        remote.whenLoadingConfig(thenReturn: .failure(NetworkError.unacceptableStatusCode(statusCode: 500)))
+
+        // When
+        await sut.refresh()
+
+        // Then
+        #expect(sut.fetchedConfig == Constants.fetchedConfig)
+    }
+
+    @Test func test_fetchedConfig_when_fetched_by_another_version_then_returns_nil() async {
+        // Given
+        remote.whenLoadingConfig(thenReturn: .success(Constants.fetchedConfig))
+        await makeSUT().refresh()
+
+        // When
+        let sut = makeSUT(marketingVersion: "99.9")
+
+        // Then
+        #expect(sut.fetchedConfig == nil)
     }
 }
 
@@ -230,63 +233,33 @@ private extension RemoteConfigServiceTests {
     enum Constants {
         static let identifier = "com.automattic.woocommerce"
         static let marketingVersion = "26.2"
-        static let fetchedConfig: [String: RemoteConfigValue] = ["push_notifications_min_woo_version": .string("11.0")]
+        static let fetchedConfig: RemoteConfigValues = ["push_notifications_min_woo_version": .string("11.0")]
     }
 
-    func makeSUT(marketingVersion: String = Constants.marketingVersion,
-                 overrides: @escaping @Sendable () -> Data? = { nil }) -> RemoteConfigService {
-        RemoteConfigService(remote: remote,
+    func makeSUT(remote: RemoteConfigRemoteProtocol? = nil, marketingVersion: String = Constants.marketingVersion) -> RemoteConfigService {
+        RemoteConfigService(remote: remote ?? self.remote,
                             identifier: Constants.identifier,
-                            marketingVersion: marketingVersion,
-                            userDefaults: userDefaults,
-                            overrides: overrides)
-    }
-
-    func sharedTestResponseConfig() throws -> Data {
-        let url = try #require(Bundle.module.url(forResource: "remote-config-shared-test-response", withExtension: "json"))
-        let envelope = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
-        let config = try #require(envelope?["config"] as? [String: Any])
-        return try JSONSerialization.data(withJSONObject: config)
+                            fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion, userDefaults: userDefaults))
     }
 }
 
 /// One key per row of the shared test response, typed as its name says.
-private struct ContractValues: Codable, Equatable {
-    var knownString = "default"
-    var knownInt = -1
-    var knownDouble = -1.0
-    var knownBool = false
-    var intGivenFraction = -1
-    var stringGivenNumber = "default"
-    var stringGivenBool = "default"
-    var boolGivenString = false
-    var boolGivenNumber = false
-    var intGivenBool = -1
-    var intGivenString = -1
-    var intGivenWholeFloat = -1
-    var intOutOfRange = -1
-    var doubleGivenString = -1.0
-    var nullValue = "default"
-    var futureArray = "default"
-    var futureObject = "default"
-
-    enum CodingKeys: String, CodingKey {
-        case knownString = "known_string"
-        case knownInt = "known_int"
-        case knownDouble = "known_double"
-        case knownBool = "known_bool"
-        case intGivenFraction = "int_given_fraction"
-        case stringGivenNumber = "string_given_number"
-        case stringGivenBool = "string_given_bool"
-        case boolGivenString = "bool_given_string"
-        case boolGivenNumber = "bool_given_number"
-        case intGivenBool = "int_given_bool"
-        case intGivenString = "int_given_string"
-        case intGivenWholeFloat = "int_given_whole_float"
-        case intOutOfRange = "int_out_of_range"
-        case doubleGivenString = "double_given_string"
-        case nullValue = "null_value"
-        case futureArray = "future_array"
-        case futureObject = "future_object"
-    }
+private enum ContractKeys {
+    static let knownString = AnyRemoteConfigKey(RemoteConfigKey(wireName: "known_string", defaultValue: "default"))
+    static let knownInt = AnyRemoteConfigKey(RemoteConfigKey(wireName: "known_int", defaultValue: Int32(-1)))
+    static let knownDouble = AnyRemoteConfigKey(RemoteConfigKey(wireName: "known_double", defaultValue: -1.0))
+    static let knownBool = AnyRemoteConfigKey(RemoteConfigKey(wireName: "known_bool", defaultValue: false))
+    static let intGivenFraction = AnyRemoteConfigKey(RemoteConfigKey(wireName: "int_given_fraction", defaultValue: Int32(-1)))
+    static let stringGivenNumber = AnyRemoteConfigKey(RemoteConfigKey(wireName: "string_given_number", defaultValue: "default"))
+    static let stringGivenBool = AnyRemoteConfigKey(RemoteConfigKey(wireName: "string_given_bool", defaultValue: "default"))
+    static let boolGivenString = AnyRemoteConfigKey(RemoteConfigKey(wireName: "bool_given_string", defaultValue: false))
+    static let boolGivenNumber = AnyRemoteConfigKey(RemoteConfigKey(wireName: "bool_given_number", defaultValue: false))
+    static let intGivenBool = AnyRemoteConfigKey(RemoteConfigKey(wireName: "int_given_bool", defaultValue: Int32(-1)))
+    static let intGivenString = AnyRemoteConfigKey(RemoteConfigKey(wireName: "int_given_string", defaultValue: Int32(-1)))
+    static let intGivenWholeFloat = AnyRemoteConfigKey(RemoteConfigKey(wireName: "int_given_whole_float", defaultValue: Int32(-1)))
+    static let intOutOfRange = AnyRemoteConfigKey(RemoteConfigKey(wireName: "int_out_of_range", defaultValue: Int32(-1)))
+    static let doubleGivenString = AnyRemoteConfigKey(RemoteConfigKey(wireName: "double_given_string", defaultValue: -1.0))
+    static let nullValue = AnyRemoteConfigKey(RemoteConfigKey(wireName: "null_value", defaultValue: "default"))
+    static let futureArray = AnyRemoteConfigKey(RemoteConfigKey(wireName: "future_array", defaultValue: "default"))
+    static let futureObject = AnyRemoteConfigKey(RemoteConfigKey(wireName: "future_object", defaultValue: "default"))
 }

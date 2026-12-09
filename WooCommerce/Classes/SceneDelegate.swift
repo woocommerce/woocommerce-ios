@@ -103,7 +103,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func refreshRemoteConfig() async {
-        guard let failure = await ServiceLocator.remoteConfig.refresh() else {
+        guard let failure = await ServiceLocator.remoteConfigService.refresh() else {
             return
         }
         DDLogInfo("Remote config fetch failed: \(failure)")

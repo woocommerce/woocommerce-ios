@@ -209,7 +209,11 @@ final class ServiceLocator {
         return _featureFlagService
     }
 
-    static var remoteConfig: RemoteConfigService {
+    static var remoteConfig: RemoteConfigProviding {
+        _remoteConfig
+    }
+
+    static var remoteConfigService: RemoteConfigService {
         _remoteConfig
     }
 

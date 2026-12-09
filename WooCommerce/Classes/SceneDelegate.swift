@@ -103,8 +103,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     private func refreshRemoteConfig() async {
-        guard let failure = await ServiceLocator.remoteConfig.refresh(),
-              let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure) else {
+        guard let failure = await ServiceLocator.remoteConfig.refresh() else {
+            return
+        }
+        DDLogInfo("Remote config fetch failed: \(failure)")
+        guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure) else {
             return
         }
         ServiceLocator.analytics.track(event: event)

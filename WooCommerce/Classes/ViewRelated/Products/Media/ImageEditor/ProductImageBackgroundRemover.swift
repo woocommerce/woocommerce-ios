@@ -96,7 +96,8 @@ extension ProductImageBackgroundRemover {
             return mix.outputImage ?? enhanced
         }
         // `enhanced + (enhanced - source) * (amount - 1)`, with the channels that get brighter and the ones that get
-        // darker handled apart. Every step then stays within 0...1: not every renderer keeps values outside of it.
+        // darker handled apart. Every step then stays within 0...1, so the result does not rely on the renderer
+        // keeping values outside of it.
         let excess = amount - 1
         let sum = CIFilter.additionCompositing()
         sum.inputImage = scalingColors(of: subtracting(source, from: enhanced), by: excess)

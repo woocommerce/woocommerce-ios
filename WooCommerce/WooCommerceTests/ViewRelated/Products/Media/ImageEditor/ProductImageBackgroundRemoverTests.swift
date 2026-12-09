@@ -156,6 +156,7 @@ struct ProductImageBackgroundRemoverTests {
     }
 
     /// The grays are mixed in linear light, so the expected values are not the plain sums of the ones below.
+    /// They are ranges because renderers round differently: half of 255 comes out as 127 or 128.
     @Test func compose_when_enhance_is_above_1_and_the_enhanced_source_is_brighter_then_the_subject_is_brighter_still() throws {
         // Given
         let cutout = makeCutout(sourceGray: 0.4, enhancedGray: 0.5)
@@ -165,7 +166,7 @@ struct ProductImageBackgroundRemoverTests {
         let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
 
         // Then
-        #expect(try pixel(of: enhanced, at: Points.insideSubject).red == 128)
+        #expect((126...130).contains(try pixel(of: enhanced, at: Points.insideSubject).red))
         #expect((146...150).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
     }
 
@@ -178,7 +179,7 @@ struct ProductImageBackgroundRemoverTests {
         let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
 
         // Then
-        #expect(try pixel(of: enhanced, at: Points.insideSubject).red == 102)
+        #expect((100...104).contains(try pixel(of: enhanced, at: Points.insideSubject).red))
         #expect((62...66).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
     }
 
@@ -190,7 +191,7 @@ struct ProductImageBackgroundRemoverTests {
         let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
 
         // Then
-        #expect(try pixel(of: exaggerated, at: Points.insideSubject).red == 77)
+        #expect((75...79).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
     }
 }
 

@@ -26,13 +26,20 @@ public final class FetchedConfigStore: Sendable {
               let data = saved?[Keys.config] as? Data else {
             return nil
         }
-        return try? JSONDecoder().decode(RemoteConfigValues.self, from: data)
+        do {
+            return try JSONDecoder().decode(RemoteConfigValues.self, from: data)
+        } catch {
+            DDLogError("⛔️ Could not decode the saved remote config: \(error)")
+            return nil
+        }
     }
 
     public func save(_ config: RemoteConfigValues) {
-        guard let data = try? JSONEncoder().encode(config) else {
-            return
+        do {
+            let data = try JSONEncoder().encode(config)
+            userDefaults.set([Keys.marketingVersion: marketingVersion, Keys.config: data], forKey: Keys.saved)
+        } catch {
+            DDLogError("⛔️ Could not encode the fetched remote config: \(error)")
         }
-        userDefaults.set([Keys.marketingVersion: marketingVersion, Keys.config: data], forKey: Keys.saved)
     }
 }

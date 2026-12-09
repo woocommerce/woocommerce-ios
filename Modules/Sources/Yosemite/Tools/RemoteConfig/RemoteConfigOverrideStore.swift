@@ -17,7 +17,12 @@ public final class RemoteConfigOverrideStore: Sendable {
         guard let data = userDefaults.data(forKey: Self.key) else {
             return [:]
         }
-        return (try? JSONDecoder().decode(RemoteConfigValues.self, from: data)) ?? [:]
+        do {
+            return try JSONDecoder().decode(RemoteConfigValues.self, from: data)
+        } catch {
+            DDLogError("⛔️ Could not decode the remote config overrides: \(error)")
+            return [:]
+        }
     }
 
     /// `nil` removes the key's override.
@@ -28,10 +33,12 @@ public final class RemoteConfigOverrideStore: Sendable {
             return removeAll()
         }
         // Encoding fails only for a non-finite double; keep the existing overrides then.
-        guard let data = try? JSONEncoder().encode(overrides) else {
-            return
+        do {
+            let data = try JSONEncoder().encode(overrides)
+            userDefaults.set(data, forKey: Self.key)
+        } catch {
+            DDLogError("⛔️ Could not encode the remote config overrides: \(error)")
         }
-        userDefaults.set(data, forKey: Self.key)
     }
 
     public func removeAll() {

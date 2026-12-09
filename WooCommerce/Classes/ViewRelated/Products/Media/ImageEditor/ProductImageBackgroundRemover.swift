@@ -63,7 +63,8 @@ private extension ProductImageBackgroundRemover {
             return nil
         }
         let ratio = min(1, Constants.maxDimension / longestSide)
-        let targetSize = CGSize(width: (pixelSize.width * ratio).rounded(), height: (pixelSize.height * ratio).rounded())
+        let targetSize = CGSize(width: max(1, (pixelSize.width * ratio).rounded()),
+                                height: max(1, (pixelSize.height * ratio).rounded()))
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1

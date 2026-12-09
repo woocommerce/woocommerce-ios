@@ -5,6 +5,9 @@ import UIKit
 
 struct ProductImageBackgroundRemoverTests {
     private let context = CIContext(options: [.workingFormat: CIFormat.RGBAh])
+    private let extent = CGRect(x: 0, y: 0, width: 200, height: 200)
+    /// Not centered vertically, so that a flipped y axis shows.
+    private let subject = CGRect(x: 50, y: 20, width: 100, height: 100)
 
     // MARK: - trimmingEdge
 
@@ -58,10 +61,121 @@ struct ProductImageBackgroundRemoverTests {
         // Then
         #expect(try pixel(of: cleaned, at: Strip.onThinDetail).isClose(to: .red))
     }
+
+    // MARK: - subjectBounds
+
+    @Test func subjectBounds_when_the_mask_has_a_white_area_then_it_returns_the_area_in_Core_Image_coordinates() {
+        // Given
+        let mask = makeMask()
+
+        // When
+        let bounds = ProductImageBackgroundRemover.subjectBounds(of: mask, context: context)
+
+        // Then
+        #expect(bounds == subject)
+    }
+
+    @Test func subjectBounds_when_the_mask_has_no_white_area_then_it_is_empty() {
+        // Given
+        let mask = CIImage(color: .black).cropped(to: extent)
+
+        // When
+        let bounds = ProductImageBackgroundRemover.subjectBounds(of: mask, context: context)
+
+        // Then
+        #expect(bounds.isEmpty)
+    }
+
+    // MARK: - compose
+
+    @Test func compose_when_no_edit_is_on_then_the_subject_is_kept_over_a_white_background() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits())
+
+        // Then
+        #expect(output.extent == extent)
+        #expect(try pixel(of: output, at: Points.insideSubject) == Pixel(red: 255, green: 0, blue: 0))
+        #expect(try pixel(of: output, at: Points.belowSubject) == Pixel.white)
+        #expect(try pixel(of: output, at: Points.farFromSubject) == Pixel.white)
+    }
+
+    @Test func compose_when_shadow_is_on_then_the_background_is_darker_below_the_subject_only() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(shadowOpacity: 0.8))
+
+        // Then
+        let shadow = try pixel(of: output, at: Points.belowSubject)
+        #expect(shadow.red < 240)
+        #expect(shadow.red == shadow.green && shadow.green == shadow.blue)
+        #expect(try pixel(of: output, at: Points.insideSubject) == Pixel(red: 255, green: 0, blue: 0))
+        #expect(try pixel(of: output, at: Points.farFromSubject) == Pixel.white)
+    }
+
+    @Test func compose_when_shadow_opacity_is_higher_then_the_shadow_is_darker() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let light = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(shadowOpacity: 0.2))
+        let dark = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(shadowOpacity: 0.8))
+
+        // Then
+        #expect(try pixel(of: dark, at: Points.belowSubject).red < pixel(of: light, at: Points.belowSubject).red)
+    }
+
+    @Test func compose_when_enhance_is_at_1_then_the_subject_comes_from_the_enhanced_source() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1))
+
+        // Then
+        #expect(try pixel(of: output, at: Points.insideSubject) == Pixel(red: 0, green: 0, blue: 255))
+        #expect(try pixel(of: output, at: Points.farFromSubject) == Pixel.white)
+    }
+
+    @Test func compose_when_enhance_is_between_0_and_1_then_the_subject_is_between_the_source_and_the_enhanced_source() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 0.5))
+
+        // Then
+        let subject = try pixel(of: output, at: Points.insideSubject)
+        #expect(subject.red > 0 && subject.red < 255)
+        #expect(subject.blue > 0 && subject.blue < 255)
+        #expect(subject.green == 0)
+    }
+
+    @Test func compose_when_enhance_is_above_1_then_the_change_from_the_source_is_exaggerated() throws {
+        // Given
+        let source = CIImage(color: CIColor(red: 0.4, green: 0.4, blue: 0.4)).cropped(to: extent)
+        let enhancedSource = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: extent)
+        let cutout = ProductImageCutout(source: source, enhancedSource: enhancedSource, mask: makeMask(), subjectBounds: subject)
+
+        // When
+        let enhanced = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1))
+        let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
+
+        // Then
+        // Mixing happens in linear light: twice the enhanced gray minus the source gray. Clamping the negative
+        // part away would give 175 instead.
+        #expect(try pixel(of: enhanced, at: Points.insideSubject).red == 128)
+        #expect((146...150).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
+    }
 }
 
 private extension ProductImageBackgroundRemoverTests {
     struct Pixel: Equatable {
+        static let white = Pixel(red: 255, green: 255, blue: 255)
         static let red = Pixel(red: 255, green: 0, blue: 0)
         static let green = Pixel(red: 0, green: 255, blue: 0)
         static let blue = Pixel(red: 0, green: 0, blue: 255)
@@ -74,6 +188,28 @@ private extension ProductImageBackgroundRemoverTests {
         func isClose(to other: Pixel) -> Bool {
             zip([red, green, blue], [other.red, other.green, other.blue]).allSatisfy { abs(Int($0) - Int($1)) <= 3 }
         }
+    }
+
+    /// In Core Image coordinates, where y points up.
+    enum Points {
+        static let insideSubject = CGPoint(x: 100, y: 70)
+        /// Within the few points under the subject that its shadow covers.
+        static let belowSubject = CGPoint(x: 100, y: 18)
+        static let farFromSubject = CGPoint(x: 10, y: 190)
+    }
+
+    struct PixelError: Error {}
+
+    func makeMask() -> CIImage {
+        CIImage(color: .white).cropped(to: subject).composited(over: CIImage(color: .black).cropped(to: extent))
+    }
+
+    /// A red source whose enhanced version is blue, to tell which one an output pixel comes from.
+    func makeCutout() -> ProductImageCutout {
+        ProductImageCutout(source: CIImage(color: .red).cropped(to: extent),
+                           enhancedSource: CIImage(color: .blue).cropped(to: extent),
+                           mask: makeMask(),
+                           subjectBounds: subject)
     }
 
     /// A strip as wide as the largest image, where the sizes the edge is cleaned with are whole pixels.
@@ -102,8 +238,6 @@ private extension ProductImageBackgroundRemoverTests {
         }
     }
 
-    struct PixelError: Error {}
-
     /// A mask whose columns have the given coverage from 0 to 1. Like the mask from Vision, it is read without color management.
     func makeMask(columns: [Double]) -> CIImage {
         let row = columns.map { UInt8(($0 * 255).rounded()) }
@@ -124,6 +258,18 @@ private extension ProductImageBackgroundRemoverTests {
             .composited(over: CIImage(color: .green).cropped(to: extent))
     }
 
+    /// The value of a mask from 0 to 255, as it is without color management.
+    func coverage(of mask: CIImage, at point: CGPoint) -> UInt8 {
+        var bytes = [UInt8](repeating: 0, count: 1)
+        context.render(mask,
+                       toBitmap: &bytes,
+                       rowBytes: 1,
+                       bounds: CGRect(x: point.x, y: point.y, width: 1, height: 1),
+                       format: .R8,
+                       colorSpace: nil)
+        return bytes[0]
+    }
+
     func pixel(of image: CIImage, at point: CGPoint) throws -> Pixel {
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
             throw PixelError()
@@ -136,17 +282,5 @@ private extension ProductImageBackgroundRemoverTests {
                        format: .RGBA8,
                        colorSpace: colorSpace)
         return Pixel(red: bytes[0], green: bytes[1], blue: bytes[2])
-    }
-
-    /// The value of a mask from 0 to 255, as it is without color management.
-    func coverage(of mask: CIImage, at point: CGPoint) -> UInt8 {
-        var bytes = [UInt8](repeating: 0, count: 1)
-        context.render(mask,
-                       toBitmap: &bytes,
-                       rowBytes: 1,
-                       bounds: CGRect(x: point.x, y: point.y, width: 1, height: 1),
-                       format: .R8,
-                       colorSpace: nil)
-        return bytes[0]
     }
 }

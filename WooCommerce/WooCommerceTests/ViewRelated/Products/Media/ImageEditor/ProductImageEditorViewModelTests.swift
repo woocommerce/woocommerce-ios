@@ -4,6 +4,7 @@ import Yosemite
 @testable import WooCommerce
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct ProductImageEditorViewModelTests {
     private final class OutcomeRecorder {
         var outcomes: [ProductImageEditorViewModel.Outcome] = []
@@ -16,6 +17,7 @@ struct ProductImageEditorViewModelTests {
     private let productImage: ProductImage = .fake().copy(imageID: 6)
     private let originalImage = UIImage()
     private let processedImage = UIImage()
+    private let editedImage = UIImage()
 
     // MARK: - removeBackground
 
@@ -32,8 +34,10 @@ struct ProductImageEditorViewModelTests {
         #expect(imageLoader.imageRequestedForProductImage == productImage)
         #expect(backgroundRemover.receivedImages.count == 1)
         #expect(backgroundRemover.receivedImages.first === originalImage)
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits()])
         #expect(sut.image === processedImage)
         #expect(sut.isSaveEnabled)
+        #expect(sut.areEditsEnabled)
         #expect(sut.isInProgress == false)
         #expect(recorder.outcomes.isEmpty)
     }
@@ -115,6 +119,132 @@ struct ProductImageEditorViewModelTests {
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
     }
 
+    // MARK: - toolTapped
+
+    @Test(arguments: ProductImageEditorTool.allCases)
+    func toolTapped_when_the_tool_is_off_then_it_is_selected_and_turned_on_at_its_default_amount(tool: ProductImageEditorTool) {
+        // Given
+        let sut = makeSUT()
+        #expect(sut.selectedTool == nil)
+        #expect(sut.isOn(tool) == false)
+
+        // When
+        sut.toolTapped(tool)
+
+        // Then
+        #expect(sut.selectedTool == tool)
+        #expect(sut.isOn(tool))
+        #expect(sut.edits[keyPath: tool.amount] == tool.defaultAmount)
+    }
+
+    @Test func toolTapped_when_the_tool_is_on_then_its_amount_is_kept() {
+        // Given
+        let sut = makeSUT()
+        sut.edits.shadowOpacity = 0.6
+        sut.toolTapped(.enhance)
+
+        // When
+        sut.toolTapped(.shadow)
+
+        // Then
+        #expect(sut.selectedTool == .shadow)
+        #expect(sut.edits == ProductImageEdits(enhanceAmount: 1, shadowOpacity: 0.6))
+    }
+
+    @Test func isOn_when_the_amount_of_a_tool_is_set_to_zero_then_the_tool_is_off_and_stays_selected() {
+        // Given
+        let sut = makeSUT()
+        sut.toolTapped(.shadow)
+
+        // When
+        sut.edits.shadowOpacity = 0
+
+        // Then
+        #expect(sut.isOn(.shadow) == false)
+        #expect(sut.selectedTool == .shadow)
+    }
+
+    // MARK: - edits
+
+    @Test func edits_when_changed_before_the_background_is_removed_then_the_first_render_uses_them() async {
+        // Given
+        imageLoader.requestImageStubbedResponse = originalImage
+        backgroundRemover.result = .success(processedImage)
+        let sut = makeSUT()
+        #expect(sut.areEditsEnabled == false)
+
+        // When
+        sut.toolTapped(.shadow)
+        await sut.removeBackground()
+
+        // Then
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits(shadowOpacity: 0.35)])
+    }
+
+    @Test func edits_when_changed_after_the_background_is_removed_then_the_image_is_rendered_again_without_finding_the_subject_again() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.result = .success(editedImage)
+
+        // When
+        sut.toolTapped(.enhance)
+
+        // Then
+        #expect(sut.isSaveEnabled == false)
+        await waitUntilEditsAreApplied(on: sut)
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits(), ProductImageEdits(enhanceAmount: 1)])
+        #expect(backgroundRemover.receivedImages.count == 1)
+        #expect(sut.image === editedImage)
+    }
+
+    @Test func edits_when_changed_several_times_before_a_render_starts_then_only_the_latest_are_rendered() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+
+        // When
+        sut.edits.enhanceAmount = 0.5
+        sut.edits.enhanceAmount = 1.5
+        sut.edits.shadowOpacity = 0.2
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits(), ProductImageEdits(enhanceAmount: 1.5, shadowOpacity: 0.2)])
+    }
+
+    @Test func edits_when_changed_while_a_render_is_running_then_the_image_is_rendered_again_with_the_latest() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.onRender = { [backgroundRemover] in
+            backgroundRemover.onRender = nil
+            sut.edits.shadowOpacity = 0.5
+        }
+
+        // When
+        sut.edits.enhanceAmount = 1
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits(),
+                                                    ProductImageEdits(enhanceAmount: 1),
+                                                    ProductImageEdits(enhanceAmount: 1, shadowOpacity: 0.5)])
+    }
+
+    @Test func edits_when_rendering_them_fails_then_the_last_image_is_kept_and_the_error_is_tracked() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.result = .failure(MockError.anyError)
+
+        // When
+        sut.toolTapped(.shadow)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(sut.image === processedImage)
+        #expect(sut.isSaveEnabled)
+        #expect(recorder.outcomes.isEmpty)
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
+    }
+
     // MARK: - saveTapped
 
     @Test func saveTapped_when_result_is_available_then_it_completes_with_the_result_and_tracks_event() async {
@@ -135,6 +265,24 @@ struct ProductImageEditorViewModelTests {
         }
         #expect(image === processedImage)
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_save_button_tapped"])
+    }
+
+    @Test func saveTapped_when_edits_were_applied_then_it_completes_with_the_edited_image() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.result = .success(editedImage)
+        sut.toolTapped(.shadow)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // When
+        sut.saveTapped()
+
+        // Then
+        guard case .saved(let image) = recorder.outcomes.first else {
+            Issue.record("Unexpected outcome: \(String(describing: recorder.outcomes.first))")
+            return
+        }
+        #expect(image === editedImage)
     }
 
     @Test func saveTapped_when_result_is_not_available_then_nothing_happens() {
@@ -222,6 +370,27 @@ private extension ProductImageEditorViewModelTests {
                                                backgroundRemover: backgroundRemover,
                                                analytics: WooAnalytics(analyticsProvider: analyticsProvider)) { [recorder] outcome in
             recorder.outcomes.append(outcome)
+        }
+    }
+
+    func makeSUTWithBackgroundRemoved() async -> ProductImageEditorViewModel {
+        imageLoader.requestImageStubbedResponse = originalImage
+        backgroundRemover.result = .success(processedImage)
+        let sut = makeSUT()
+        await sut.removeBackground()
+        return sut
+    }
+
+    /// Saving is disabled for as long as edits are being rendered.
+    func waitUntilEditsAreApplied(on sut: ProductImageEditorViewModel) async {
+        while sut.isSaveEnabled == false {
+            await withCheckedContinuation { continuation in
+                withObservationTracking {
+                    _ = sut.isSaveEnabled
+                } onChange: {
+                    continuation.resume()
+                }
+            }
         }
     }
 

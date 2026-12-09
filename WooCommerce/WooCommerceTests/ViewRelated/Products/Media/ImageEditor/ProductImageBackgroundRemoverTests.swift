@@ -155,21 +155,42 @@ struct ProductImageBackgroundRemoverTests {
         #expect(subject.green == 0)
     }
 
-    @Test func compose_when_enhance_is_above_1_then_the_change_from_the_source_is_exaggerated() throws {
+    /// The grays are mixed in linear light, so the expected values are not the plain sums of the ones below.
+    @Test func compose_when_enhance_is_above_1_and_the_enhanced_source_is_brighter_then_the_subject_is_brighter_still() throws {
         // Given
-        let source = CIImage(color: CIColor(red: 0.4, green: 0.4, blue: 0.4)).cropped(to: extent)
-        let enhancedSource = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: extent)
-        let cutout = ProductImageCutout(source: source, enhancedSource: enhancedSource, mask: makeMask(), subjectBounds: subject)
+        let cutout = makeCutout(sourceGray: 0.4, enhancedGray: 0.5)
 
         // When
         let enhanced = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1))
         let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
 
         // Then
-        // Mixing happens in linear light: twice the enhanced gray minus the source gray. Clamping the negative
-        // part away would give 175 instead.
         #expect(try pixel(of: enhanced, at: Points.insideSubject).red == 128)
         #expect((146...150).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
+    }
+
+    @Test func compose_when_enhance_is_above_1_and_the_enhanced_source_is_darker_then_the_subject_is_darker_still() throws {
+        // Given
+        let cutout = makeCutout(sourceGray: 0.5, enhancedGray: 0.4)
+
+        // When
+        let enhanced = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1))
+        let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
+
+        // Then
+        #expect(try pixel(of: enhanced, at: Points.insideSubject).red == 102)
+        #expect((62...66).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
+    }
+
+    @Test func compose_when_enhance_is_above_1_and_the_enhanced_source_is_the_same_then_the_subject_does_not_change() throws {
+        // Given
+        let cutout = makeCutout(sourceGray: 0.3, enhancedGray: 0.3)
+
+        // When
+        let exaggerated = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 2))
+
+        // Then
+        #expect(try pixel(of: exaggerated, at: Points.insideSubject).red == 77)
     }
 }
 
@@ -208,6 +229,13 @@ private extension ProductImageBackgroundRemoverTests {
     func makeCutout() -> ProductImageCutout {
         ProductImageCutout(source: CIImage(color: .red).cropped(to: extent),
                            enhancedSource: CIImage(color: .blue).cropped(to: extent),
+                           mask: makeMask(),
+                           subjectBounds: subject)
+    }
+
+    func makeCutout(sourceGray: CGFloat, enhancedGray: CGFloat) -> ProductImageCutout {
+        ProductImageCutout(source: CIImage(color: CIColor(red: sourceGray, green: sourceGray, blue: sourceGray)).cropped(to: extent),
+                           enhancedSource: CIImage(color: CIColor(red: enhancedGray, green: enhancedGray, blue: enhancedGray)).cropped(to: extent),
                            mask: makeMask(),
                            subjectBounds: subject)
     }

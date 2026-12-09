@@ -37,7 +37,7 @@ enum ProductImageBackgroundRemoverError: Error {
 
 /// Removes the background of an image on device with Vision's foreground instance mask.
 final class ProductImageBackgroundRemover: ProductImageBackgroundRemoverProtocol {
-    /// Exaggerating the enhancement goes through values outside of 0...1, which need a floating point format to survive.
+    /// The enhancement is mixed in several steps, which a floating point format keeps from rounding at each one.
     private let context = CIContext(options: [.workingFormat: CIFormat.RGBAh])
 
     func prepare(_ image: UIImage) async throws -> ProductImageCutout {
@@ -81,19 +81,37 @@ extension ProductImageBackgroundRemover {
         return (subject.outputImage ?? background).cropped(to: extent)
     }
 
-    /// `source * (1 - amount) + enhancedSource * amount`. `CIFilter.mix()` does the same but stops at 1.
+    /// Moves the source towards its auto-adjusted version by `amount`, and past it above 1.
     static func enhancedSource(of cutout: ProductImageCutout, amount: Double) -> CIImage {
+        let source = cutout.source
+        let enhanced = cutout.enhancedSource
         guard amount > 0 else {
-            return cutout.source
+            return source
         }
-        guard amount != 1 else {
-            return cutout.enhancedSource
+        guard amount > 1 else {
+            let mix = CIFilter.mix()
+            mix.inputImage = enhanced
+            mix.backgroundImage = source
+            mix.amount = Float(amount)
+            return mix.outputImage ?? enhanced
         }
+        // `enhanced + (enhanced - source) * (amount - 1)`, with the channels that get brighter and the ones that get
+        // darker handled apart. Every step then stays within 0...1: not every renderer keeps values outside of it.
+        let excess = amount - 1
         let sum = CIFilter.additionCompositing()
-        sum.inputImage = scalingColors(of: cutout.enhancedSource, by: amount)
-        sum.backgroundImage = scalingColors(of: cutout.source, by: 1 - amount)
+        sum.inputImage = scalingColors(of: subtracting(source, from: enhanced), by: excess)
+        sum.backgroundImage = enhanced
         // Both images are opaque, so their alphas add up to 2.
-        return sum.outputImage?.settingAlphaOne(in: cutout.source.extent) ?? cutout.enhancedSource
+        let brightened = (sum.outputImage ?? enhanced).settingAlphaOne(in: source.extent).applyingFilter("CIColorClamp")
+        return subtracting(scalingColors(of: subtracting(enhanced, from: source), by: excess), from: brightened)
+    }
+
+    /// `image - other` for each channel, and 0 where that is negative.
+    static func subtracting(_ other: CIImage, from image: CIImage) -> CIImage {
+        let difference = CIFilter.subtractBlendMode()
+        difference.inputImage = other
+        difference.backgroundImage = image
+        return (difference.outputImage ?? image).applyingFilter("CIColorClamp")
     }
 
     static func scalingColors(of image: CIImage, by factor: Double) -> CIImage {

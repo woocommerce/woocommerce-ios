@@ -37,6 +37,10 @@ struct DebugPanelView: View {
                 Text("Override Feature Flags")
             }
 
+            NavigationLink(destination: RemoteConfigDebugView()) {
+                Text("Remote Config")
+            }
+
             #if DEBUG || ALPHA
             NavigationLink("Design System") {
                 DesignSystemDemoView()

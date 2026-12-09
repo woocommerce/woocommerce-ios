@@ -3,6 +3,39 @@ import UIKit
 import Yosemite
 import protocol WooFoundation.Analytics
 
+enum ProductImageEditorTool: CaseIterable {
+    case enhance
+    case shadow
+
+    var amount: WritableKeyPath<ProductImageEdits, Double> {
+        switch self {
+        case .enhance:
+            \.enhanceAmount
+        case .shadow:
+            \.shadowOpacity
+        }
+    }
+
+    /// Starts at 0, where the tool is off.
+    var amountRange: ClosedRange<Double> {
+        switch self {
+        case .enhance:
+            0...2
+        case .shadow:
+            0...0.8
+        }
+    }
+
+    var defaultAmount: Double {
+        switch self {
+        case .enhance:
+            1
+        case .shadow:
+            0.35
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class ProductImageEditorViewModel {
@@ -20,6 +53,14 @@ final class ProductImageEditorViewModel {
 
     private(set) var state: State = .loadingImage
     var isDiscardConfirmationPresented = false
+
+    var edits = ProductImageEdits() {
+        didSet {
+            applyEdits()
+        }
+    }
+    /// The tool whose slider is shown.
+    private(set) var selectedTool: ProductImageEditorTool?
 
     let saveButtonTitle: String
 
@@ -39,7 +80,11 @@ final class ProductImageEditorViewModel {
     }
 
     var isSaveEnabled: Bool {
-        result != nil
+        result != nil && isApplyingEdits == false
+    }
+
+    var areEditsEnabled: Bool {
+        cutout != nil
     }
 
     private let productImage: ProductImage
@@ -50,6 +95,9 @@ final class ProductImageEditorViewModel {
 
     private var hasStarted = false
     private var hasCompleted = false
+
+    private var cutout: ProductImageCutout?
+    private var isApplyingEdits = false
 
     /// - Parameter replacesExistingImage: whether saving replaces the product's image instead of adding a copy, as for a variation.
     init(productImage: ProductImage,
@@ -81,7 +129,9 @@ final class ProductImageEditorViewModel {
         state = .removingBackground(original: original)
 
         do {
-            let result = try await backgroundRemover.removeBackground(from: original)
+            let cutout = try await backgroundRemover.prepare(original)
+            let result = try await backgroundRemover.render(cutout, edits: edits)
+            self.cutout = cutout
             state = .finished(result: result)
         } catch ProductImageBackgroundRemoverError.noSubjectDetected {
             fail(with: ProductImageBackgroundRemoverError.noSubjectDetected, message: Localization.noSubjectDetected)
@@ -96,6 +146,18 @@ final class ProductImageEditorViewModel {
         }
         analytics.track(.productImageRemoveBackgroundSaveButtonTapped)
         complete(with: .saved(image: result))
+    }
+
+    func isOn(_ tool: ProductImageEditorTool) -> Bool {
+        edits[keyPath: tool.amount] > 0
+    }
+
+    /// Shows the tool's slider. A tool that is off is turned on, so that tapping it has a visible effect.
+    func toolTapped(_ tool: ProductImageEditorTool) {
+        selectedTool = tool
+        if isOn(tool) == false {
+            edits[keyPath: tool.amount] = tool.defaultAmount
+        }
     }
 
     func cancelTapped() {
@@ -118,6 +180,39 @@ private extension ProductImageEditorViewModel {
             return nil
         }
         return result
+    }
+
+    func applyEdits() {
+        // A render that is already running picks up the latest edits when it finishes, so that dragging
+        // the slider keeps one render going at a time.
+        guard cutout != nil, isApplyingEdits == false else {
+            return
+        }
+        isApplyingEdits = true
+        Task { [weak self] in
+            await self?.renderUntilUpToDate()
+        }
+    }
+
+    func renderUntilUpToDate() async {
+        defer {
+            isApplyingEdits = false
+        }
+        guard let cutout else {
+            return
+        }
+        var renderedEdits: ProductImageEdits?
+        while renderedEdits != edits {
+            let edits = edits
+            do {
+                state = .finished(result: try await backgroundRemover.render(cutout, edits: edits))
+            } catch {
+                // The last image that rendered stays on screen, so the editor remains usable.
+                DDLogError("⛔️ Product image editing failed to apply \(edits): \(error)")
+                analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+            }
+            renderedEdits = edits
+        }
     }
 
     func fail(with error: Error, message: String) {

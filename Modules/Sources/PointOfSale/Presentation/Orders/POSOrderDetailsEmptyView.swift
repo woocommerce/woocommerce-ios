@@ -2,6 +2,7 @@ import SwiftUI
 
 struct POSOrderDetailsEmptyView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     var body: some View {
         ZStack {
             VStack {
@@ -31,7 +32,7 @@ struct POSOrderDetailsEmptyView: View {
                 Spacer()
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
     }
 }

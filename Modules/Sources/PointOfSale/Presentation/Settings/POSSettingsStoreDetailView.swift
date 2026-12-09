@@ -8,12 +8,9 @@ struct POSSettingsStoreDetailView: View {
     @Environment(\.posExternalViews) private var externalViews
     @Environment(\.posAccessSession) private var session
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let viewModel: POSSettingsStoreViewModel
-
-    private var backgroundColor: Color {
-        Color.posSurface
-    }
 
     private var cardBackgroundColor: Color {
         Color.posSurfaceContainerLowest

@@ -100,6 +100,7 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
                     .posIgnoresHiddenKeyboardSafeArea()
                     .ignoresSafeArea(.container, edges: ignoresBottomContainerInset ? .bottom : [])
                 }
+                .environment(\.posDetailPaneBackgroundColor, .posSurface)
                 // The stack has no backdrop of its own, so without this any moment where the
                 // detail is not yet drawn shows the host's background instead. It has to reach into
                 // the safe areas too, because the sidebar passes behind this pane rather than
@@ -148,4 +149,8 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
 
 private enum Constants {
     static let sidebarWidthFraction: CGFloat = 0.35
+}
+
+extension EnvironmentValues {
+    @Entry var posDetailPaneBackgroundColor: Color = .posSurface
 }

@@ -14,6 +14,7 @@ private enum POSOrderDetailsNavigationDestination: Hashable {
 
 struct POSOrderDetailsView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let order: POSOrder
     let onBack: () -> Void
@@ -132,7 +133,7 @@ struct POSOrderDetailsView: View {
                 .padding(.bottom, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
         .posModal(item: $selectedRefundForDetail,
                   compactStyle: .fullScreen(title: refundTitle(for: selectedRefundForDetail, in: order))) { refund in

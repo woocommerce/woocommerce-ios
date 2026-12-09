@@ -1,8 +1,8 @@
 import Foundation
 
 public protocol RemoteConfigRemoteProtocol: Sendable {
-    /// Returns the JSON bytes of the response's `config` object.
-    func loadConfig(identifier: String, marketingVersion: String) async throws -> Data
+    /// Returns the response's `config` values by wire name, without values of unsupported types.
+    func loadConfig(identifier: String, marketingVersion: String) async throws -> RemoteConfigValues
 }
 
 public enum RemoteConfigRemoteError: Error, Equatable {
@@ -10,7 +10,7 @@ public enum RemoteConfigRemoteError: Error, Equatable {
 }
 
 public final class RemoteConfigRemote: Remote, RemoteConfigRemoteProtocol, @unchecked Sendable {
-    public func loadConfig(identifier: String, marketingVersion: String) async throws -> Data {
+    public func loadConfig(identifier: String, marketingVersion: String) async throws -> RemoteConfigValues {
         let parameters: [String: String] = [
             ParameterKeys.identifier: identifier,
             ParameterKeys.platform: "ios",
@@ -22,14 +22,26 @@ public final class RemoteConfigRemote: Remote, RemoteConfigRemoteProtocol, @unch
     }
 }
 
-/// JSONSerialization keeps JSON booleans apart from numbers, so callers can type-check each value.
 private struct ConfigMapper: Mapper {
-    func map(response: Data) throws -> Data {
-        let envelope = try JSONSerialization.jsonObject(with: response) as? [String: Any]
-        guard let config = envelope?["config"] as? [String: Any] else {
+    func map(response: Data) throws -> RemoteConfigValues {
+        do {
+            return try JSONDecoder().decode(Envelope.self, from: response).config.compactMapValues(\.value)
+        } catch is DecodingError {
             throw RemoteConfigRemoteError.missingConfig
         }
-        return try JSONSerialization.data(withJSONObject: config)
+    }
+
+    private struct Envelope: Decodable {
+        let config: [String: LossyValue]
+    }
+
+    /// A null, array or object drops alone instead of failing the whole config.
+    private struct LossyValue: Decodable {
+        let value: RemoteConfigValue?
+
+        init(from decoder: Decoder) throws {
+            value = try? RemoteConfigValue(from: decoder)
+        }
     }
 }
 

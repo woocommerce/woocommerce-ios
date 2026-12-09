@@ -145,7 +145,7 @@ struct RemoteConfigServiceTests {
         let sut = makeSUT()
         remote.whenLoadingConfig(thenReturn: .success(Constants.fetchedConfig))
         await sut.refresh()
-        remote.whenLoadingConfig(thenReturn: .success(Data("{}".utf8)))
+        remote.whenLoadingConfig(thenReturn: .success([:]))
 
         // When
         await sut.refresh()
@@ -175,18 +175,16 @@ struct RemoteConfigServiceTests {
     }
 
     @Test(arguments: [
-        (Result<Data, Error>.failure(WordPressApiError.unknown(code: "unknown_identifier", message: "Unknown app identifier.")),
+        (Result<[String: RemoteConfigValue], Error>.failure(WordPressApiError.unknown(code: "unknown_identifier", message: "Unknown app identifier.")),
          RemoteConfigFetchFailure.unknownIdentifier),
         (.failure(WordPressApiError.unknown(code: "rest_no_route", message: "No route.")), .apiError(code: "rest_no_route")),
         (.failure(NetworkError.unacceptableStatusCode(statusCode: 500)), .httpStatus(500)),
         (.failure(NetworkError.notFound()), .httpStatus(404)),
         (.failure(RemoteConfigRemoteError.missingConfig), .decoding),
-        (.failure(CocoaError(.propertyListReadCorrupt)), .decoding),
-        (.success(Data("[1, 2]".utf8)), .decoding),
         (.failure(URLError(.notConnectedToInternet)), .other)
     ])
     func test_refresh_when_fetch_fails_then_returns_reason_so_failures_can_be_tracked(
-        result: Result<Data, Error>,
+        result: Result<[String: RemoteConfigValue], Error>,
         expectedFailure: RemoteConfigFetchFailure
     ) async {
         // Given
@@ -232,7 +230,7 @@ private extension RemoteConfigServiceTests {
     enum Constants {
         static let identifier = "com.automattic.woocommerce"
         static let marketingVersion = "26.2"
-        static let fetchedConfig = Data(#"{"push_notifications_min_woo_version": "11.0"}"#.utf8)
+        static let fetchedConfig: [String: RemoteConfigValue] = ["push_notifications_min_woo_version": .string("11.0")]
     }
 
     func makeSUT(marketingVersion: String = Constants.marketingVersion,

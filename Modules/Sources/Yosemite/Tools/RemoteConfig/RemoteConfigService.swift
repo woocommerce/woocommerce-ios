@@ -68,12 +68,9 @@ public final class RemoteConfigService: RemoteConfigProviding {
 
         let config: Data
         do {
-            config = try await remote.loadConfig(identifier: identifier, marketingVersion: marketingVersion)
+            config = try JSONEncoder().encode(try await remote.loadConfig(identifier: identifier, marketingVersion: marketingVersion))
         } catch {
             return Self.failure(for: error)
-        }
-        guard Self.jsonObject(config) != nil else {
-            return .decoding
         }
 
         userDefaults.set([SavedConfig.marketingVersion: marketingVersion, SavedConfig.config: config], forKey: SavedConfig.key)
@@ -131,7 +128,7 @@ private extension RemoteConfigService {
             return .apiError(code: code)
         case let networkError as NetworkError:
             return networkError.responseCode.map { .httpStatus($0) } ?? .other
-        case is RemoteConfigRemoteError, is CocoaError:
+        case is RemoteConfigRemoteError:
             return .decoding
         default:
             return .other

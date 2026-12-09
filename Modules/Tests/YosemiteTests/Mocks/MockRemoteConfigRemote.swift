@@ -4,7 +4,7 @@ import Synchronization
 
 final class MockRemoteConfigRemote: RemoteConfigRemoteProtocol, @unchecked Sendable {
     private struct State {
-        var result: Result<Data, Error> = .success(Data("{}".utf8))
+        var result: Result<RemoteConfigValues, Error> = .success([:])
         var invocations: [(identifier: String, marketingVersion: String)] = []
     }
 
@@ -17,11 +17,11 @@ final class MockRemoteConfigRemote: RemoteConfigRemoteProtocol, @unchecked Senda
         state.withLock { $0.invocations }
     }
 
-    func whenLoadingConfig(thenReturn result: Result<Data, Error>) {
+    func whenLoadingConfig(thenReturn result: Result<RemoteConfigValues, Error>) {
         state.withLock { $0.result = result }
     }
 
-    func loadConfig(identifier: String, marketingVersion: String) async throws -> Data {
+    func loadConfig(identifier: String, marketingVersion: String) async throws -> RemoteConfigValues {
         state.withLock { $0.invocations.append((identifier, marketingVersion)) }
         await onLoadConfig?()
         return try state.withLock { $0.result }.get()

@@ -26,33 +26,50 @@ struct RemoteConfigRemoteTests {
         #expect(parameters["marketing_version"] as? String == "26.2")
     }
 
-    @Test func test_loadConfig_when_config_has_mixed_types_then_returns_config_bytes_with_types_preserved() async throws {
+    @Test func test_loadConfig_when_config_has_mixed_types_then_keeps_supported_types_and_drops_the_rest_alone() async throws {
         // Given
         let remote = RemoteConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-success")
 
         // When
-        let data = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
+        let config = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
 
         // Then
-        let values = try JSONDecoder().decode(KnownValues.self, from: data)
-        #expect(values == KnownValues(known_string: "10.9.2", known_int: 5, known_double: 1.5, known_bool: true))
-        let config = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-        #expect(Set(config.keys) == ["known_string", "known_int", "known_double", "known_bool", "null_value", "future_array", "future_object"])
-        #expect(config["null_value"] is NSNull)
+        #expect(config == [
+            "known_string": .string("10.9.2"),
+            "known_int": .int(5),
+            "known_double": .double(1.5),
+            "known_bool": .bool(true),
+        ])
     }
 
-    @Test func test_loadConfig_when_config_is_empty_then_returns_empty_object_bytes() async throws {
+    @Test func test_loadConfig_when_config_is_empty_then_returns_no_values() async throws {
         // Given
         let remote = RemoteConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-empty")
 
         // When
-        let data = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
+        let config = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
 
         // Then
-        let config = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(config.isEmpty)
+    }
+
+    /// The service type-checks keys by these cases, so a bool must never pass as a number.
+    @Test(arguments: [
+        ("true", RemoteConfigValue.bool(true)),
+        ("1", .int(1)),
+        ("5.0", .int(5)),
+        ("5.5", .double(5.5)),
+        ("3000000000", .int(3_000_000_000)),
+        (#""5""#, .string("5")),
+    ])
+    func test_RemoteConfigValue_when_decoded_then_keeps_the_JSON_type(json: String, expected: RemoteConfigValue) throws {
+        // When
+        let value = try JSONDecoder().decode(RemoteConfigValue.self, from: Data(json.utf8))
+
+        // Then
+        #expect(value == expected)
     }
 
     @Test func test_loadConfig_when_config_is_missing_then_throws_missingConfig() async throws {
@@ -76,12 +93,4 @@ struct RemoteConfigRemoteTests {
             _ = try await remote.loadConfig(identifier: "org.wordpress", marketingVersion: "26.2")
         }
     }
-}
-
-/// Typed fields fail to decode if a bool came back as a number or vice versa; Yosemite relies on that.
-private struct KnownValues: Decodable, Equatable {
-    let known_string: String
-    let known_int: Int
-    let known_double: Double
-    let known_bool: Bool
 }

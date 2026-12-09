@@ -13,7 +13,7 @@ struct ProductImageEditorViewModelTests {
     private let backgroundRemover = MockProductImageBackgroundRemover()
     private let analyticsProvider = MockAnalyticsProvider()
     private let recorder = OutcomeRecorder()
-    private let productImage = ProductImage.fake().copy(imageID: 6)
+    private let productImage: ProductImage = .fake().copy(imageID: 6)
     private let originalImage = UIImage()
     private let processedImage = UIImage()
 

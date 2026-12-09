@@ -53,8 +53,6 @@ final class ServiceLocator {
         }
     }()
 
-    private static let _remoteConfigOverrideStore = RemoteConfigOverrideStore()
-
     private static let _remoteConfig: RemoteConfigService = {
         // Unauthenticated, so config is fetched before login too.
         let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
@@ -62,7 +60,7 @@ final class ServiceLocator {
         return RemoteConfigService(remote: remote,
                                    identifier: Bundle.main.bundleIdentifier ?? "",
                                    fetchedStore: FetchedConfigStore(marketingVersion: Bundle.main.marketingVersion),
-                                   overrideStore: BuildConfiguration.current.isProduction ? nil : _remoteConfigOverrideStore)
+                                   overrideStore: BuildConfiguration.current.isProduction ? nil : RemoteConfigOverrideStore())
     }()
 
     /// ImageService
@@ -213,10 +211,6 @@ final class ServiceLocator {
 
     static var remoteConfig: RemoteConfigService {
         _remoteConfig
-    }
-
-    static var remoteConfigOverrideStore: RemoteConfigOverrideStore {
-        _remoteConfigOverrideStore
     }
 
     /// Provides the access point to the image service.

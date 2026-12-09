@@ -71,8 +71,8 @@ struct RemoteConfigServiceTests {
     @Test func test_value_when_override_fetched_and_default_exist_then_override_beats_fetched_beats_default() async {
         // Given
         remote.whenLoadingConfig(thenReturn: .success(["known_string": .string("fetched"), "known_int": .int(5)]))
-        overrideStore.setOverride(.string("override"), forKey: "known_string")
         let sut = makeSUT()
+        sut.setOverride(.string("override"), forKey: "known_string")
 
         // When
         await sut.refresh()
@@ -86,14 +86,15 @@ struct RemoteConfigServiceTests {
     @Test func test_value_when_override_has_the_wrong_type_then_it_is_ignored_and_the_fetched_value_stays() async {
         // Given
         remote.whenLoadingConfig(thenReturn: .success(["known_int": .int(5)]))
-        overrideStore.setOverride(.string("7"), forKey: "known_int")
         let sut = makeSUT()
+        sut.setOverride(.string("7"), forKey: "known_int")
 
         // When
         await sut.refresh()
 
         // Then
         #expect(sut.value(for: ContractKeys.knownInt) == .int(5))
+        #expect(sut.overrides == ["known_int": .string("7")])
     }
 
     @Test func test_init_when_override_is_set_then_value_uses_it_so_the_debug_panel_can_take_effect() {
@@ -107,17 +108,44 @@ struct RemoteConfigServiceTests {
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "12.0")
     }
 
-    @Test func test_reloadOverrides_when_override_changed_then_value_uses_it_without_a_fetch() {
+    @Test func test_setOverride_when_called_then_value_uses_it_without_a_fetch_and_it_survives_a_relaunch() {
         // Given
         let sut = makeSUT()
-        overrideStore.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
 
         // When
-        sut.reloadOverrides()
+        sut.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
 
         // Then
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "12.0")
+        #expect(makeSUT().value(for: .pushNotificationsMinWooVersion) == "12.0")
         #expect(remote.invocations.isEmpty)
+    }
+
+    @Test func test_removeAllOverrides_when_overrides_are_set_then_values_go_back_to_their_defaults_after_a_relaunch_too() {
+        // Given
+        let sut = makeSUT()
+        sut.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
+
+        // When
+        sut.removeAllOverrides()
+
+        // Then
+        #expect(sut.overrides.isEmpty)
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
+        #expect(makeSUT().overrides.isEmpty)
+    }
+
+    @Test func test_setOverride_when_there_is_no_override_store_then_does_nothing_so_App_Store_builds_ignore_overrides() {
+        // Given
+        let sut = makeSUT(hasOverrideStore: false)
+
+        // When
+        sut.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
+
+        // Then
+        #expect(sut.overrides.isEmpty)
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
+        #expect(overrideStore.overrides.isEmpty)
     }
 
     // MARK: - Refresh
@@ -290,11 +318,13 @@ private extension RemoteConfigServiceTests {
         static let fetchedConfig: RemoteConfigValues = ["push_notifications_min_woo_version": .string("11.0")]
     }
 
-    func makeSUT(remote: RemoteConfigRemoteProtocol? = nil, marketingVersion: String = Constants.marketingVersion) -> RemoteConfigService {
+    func makeSUT(remote: RemoteConfigRemoteProtocol? = nil,
+                 marketingVersion: String = Constants.marketingVersion,
+                 hasOverrideStore: Bool = true) -> RemoteConfigService {
         RemoteConfigService(remote: remote ?? self.remote,
                             identifier: Constants.identifier,
                             fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion, userDefaults: userDefaults),
-                            overrideStore: overrideStore)
+                            overrideStore: hasOverrideStore ? overrideStore : nil)
     }
 }
 

@@ -65,10 +65,31 @@ public final class RemoteConfigService: RemoteConfigProviding {
         state.withLock { $0.fetched }
     }
 
-    /// Reads the overrides again, without a fetch.
-    public func reloadOverrides() {
-        let overrides = overrideStore?.overrides ?? [:]
-        state.withLock { $0.overrides = overrides }
+    /// The stored overrides, including values of the wrong type.
+    public var overrides: RemoteConfigValues {
+        state.withLock { $0.overrides }
+    }
+
+    /// `nil` removes the key's override. Does nothing without an override store.
+    public func setOverride(_ value: RemoteConfigValue?, forKey wireName: String) {
+        guard let overrideStore else {
+            return
+        }
+        state.withLock { state in
+            overrideStore.setOverride(value, forKey: wireName)
+            state.overrides = overrideStore.overrides
+        }
+    }
+
+    /// Does nothing without an override store.
+    public func removeAllOverrides() {
+        guard let overrideStore else {
+            return
+        }
+        state.withLock { state in
+            overrideStore.removeAll()
+            state.overrides = [:]
+        }
     }
 
     /// Fetches and applies the latest config. Any failure keeps the last values.

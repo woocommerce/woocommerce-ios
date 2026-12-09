@@ -90,12 +90,14 @@ extension RemoteConfigService {
             return defaults
         }
         var accepted = base
-        for layer in [fetched, overrides] {
+        for (source, layer) in [("fetched", fetched), ("override", overrides)] {
             for (key, value) in jsonObject(layer) ?? [:] where base[key] != nil {
                 var candidate = base
                 candidate[key] = value
                 if decode(Values.self, from: candidate) != nil {
                     accepted[key] = value
+                } else {
+                    DDLogWarn("⚠️ Remote config ignored \(source) value of the wrong type for \(key)")
                 }
             }
         }

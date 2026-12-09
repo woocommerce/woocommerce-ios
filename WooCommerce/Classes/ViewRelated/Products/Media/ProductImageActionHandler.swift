@@ -199,7 +199,24 @@ final class ProductImageActionHandler: ProductImageActionHandlerProtocol {
                 }
             }
 
-            self.uploadMediaAssetToSiteMediaLibrary(asset: asset) { [weak self] result in
+            self.startUpload(of: asset)
+        }
+    }
+
+    /// Uploads an asset again after its upload failed, keeping its place in the list.
+    func retryUpload(asset: ProductImageAssetType) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let index = index(of: asset), case .uploadFailure = productImageStatuses[index] else {
+                DDLogWarn("⚠️ Could not find failed upload for asset to retry!")
+                return
+            }
+            productImageStatuses[index] = .uploading(asset: asset, siteID: siteID, productID: productOrVariationID)
+            startUpload(of: asset)
+        }
+    }
+
+    private func startUpload(of asset: ProductImageAssetType) {
+        uploadMediaAssetToSiteMediaLibrary(asset: asset) { [weak self] result in
                                                 DispatchQueue.main.async { [weak self] in
                                                     guard let self else {
                                                         return
@@ -223,7 +240,6 @@ final class ProductImageActionHandler: ProductImageActionHandlerProtocol {
                                                         self.updateProductImageStatus(at: index, error: error)
                                                     }
                                                 }
-            }
         }
     }
 

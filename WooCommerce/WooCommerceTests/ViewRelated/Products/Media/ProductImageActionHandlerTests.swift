@@ -450,6 +450,44 @@ final class ProductImageActionHandlerTests: XCTestCase {
         }
     }
 
+    // MARK: - retryUpload
+
+    func test_retryUpload_when_the_failed_upload_is_last_then_it_uploads_again_in_the_same_position() {
+        // Given
+        let mockStoresManager = MockStoresManager(sessionManager: .testingInstance)
+        var uploadResults: [Result<Media, Error>] = [.failure(MediaActionError.unknown), .success(.fake().copy(mediaID: 606))]
+        mockStoresManager.whenReceivingAction(ofType: MediaAction.self) { action in
+            guard case let .uploadMedia(_, _, _, _, _, completion) = action else {
+                return XCTFail("Unexpected media action: \(action)")
+            }
+            completion(uploadResults.removeFirst())
+        }
+        let existingImage = ProductImage.fake().copy(imageID: 1)
+        let existingStatus = ProductImageStatus.remote(image: existingImage, siteID: siteID, productID: productID)
+        let model = EditableProductModel(product: Product.fake().copy(siteID: siteID, productID: productID.id, images: [existingImage]))
+        let productImageActionHandler = ProductImageActionHandler(siteID: siteID,
+                                                                  product: model,
+                                                                  stores: mockStoresManager)
+        let asset = ProductImageAssetType.uiImage(image: UIImage(), filename: "woocommerce.jpg", altText: nil)
+        productImageActionHandler.uploadMediaAssetToSiteMediaLibrary(asset: asset, position: .last)
+        waitUntil {
+            productImageActionHandler.productImageStatuses == [existingStatus,
+                                                               .uploadFailure(asset: asset,
+                                                                              error: MediaActionError.unknown,
+                                                                              siteID: self.siteID,
+                                                                              productID: self.productID)]
+        }
+
+        // When
+        productImageActionHandler.retryUpload(asset: asset)
+
+        // Then
+        waitUntil {
+            productImageActionHandler.productImageStatuses.count == 2 && productImageActionHandler.productImageStatuses.images.count == 2
+        }
+        XCTAssertEqual(productImageActionHandler.productImageStatuses.images.map(\.imageID), [1, 606])
+    }
+
     func test_updateProductID_propagates_to_existing_upload_statuses() {
         // Given
         let localProductID = ProductOrVariationID.product(id: 0)

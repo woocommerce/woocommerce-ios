@@ -104,6 +104,7 @@ private extension ProductImageEditorView {
         } label: {
             VStack(spacing: StoreSpacing.s2) {
                 icon(for: tool, isOn: isOn)
+                    .accessibilityHidden(true)
                     .frame(width: StoreSize.tabRowHeight, height: StoreSize.minimumTapTarget)
                     .background(isSelected ? Color.storePrimaryContainer : Color.clear, in: Capsule())
                 Text(title(for: tool))

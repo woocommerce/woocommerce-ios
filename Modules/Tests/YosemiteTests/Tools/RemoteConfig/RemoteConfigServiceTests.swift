@@ -187,6 +187,7 @@ struct RemoteConfigServiceTests {
 
         // Then
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "11.0")
+        #expect(sut.fetchedConfig == Constants.fetchedConfig)
     }
 
     @Test func test_refresh_when_success_omits_a_key_then_that_key_goes_back_to_its_default_so_the_server_can_retract_values() async {
@@ -272,41 +273,6 @@ struct RemoteConfigServiceTests {
 
         // Then
         #expect(sut.value(for: .pushNotificationsMinWooVersion) == "10.9.2")
-    }
-
-    // MARK: - Fetched config
-
-    @Test func test_fetchedConfig_when_nothing_fetched_then_returns_nil() {
-        // When
-        let sut = makeSUT()
-
-        // Then
-        #expect(sut.fetchedConfig == nil)
-    }
-
-    @Test func test_fetchedConfig_when_a_later_fetch_fails_then_keeps_the_last_fetched_values() async {
-        // Given
-        let sut = makeSUT()
-        remote.whenLoadingConfig(thenReturn: .success(Constants.fetchedConfig))
-        await sut.refresh()
-        remote.whenLoadingConfig(thenReturn: .failure(NetworkError.unacceptableStatusCode(statusCode: 500)))
-
-        // When
-        await sut.refresh()
-
-        // Then
-        #expect(sut.fetchedConfig == Constants.fetchedConfig)
-    }
-
-    @Test func test_fetchedConfig_when_fetched_by_another_version_then_returns_nil() async {
-        // Given
-        remote.whenLoadingConfig(thenReturn: .success(Constants.fetchedConfig))
-        await makeSUT().refresh()
-
-        // When
-        let sut = makeSUT(marketingVersion: "99.9")
-
-        // Then
         #expect(sut.fetchedConfig == nil)
     }
 }

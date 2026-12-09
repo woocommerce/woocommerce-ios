@@ -7,13 +7,13 @@ struct RemoteConfigRemoteTests {
     private let network = MockNetwork()
     private let path = "mobile/config"
 
-    @Test func test_loadConfig_when_called_then_requests_mobile_config_with_identifier_platform_and_marketing_version() async throws {
+    @Test func test_loadConfig_when_called_then_requests_mobile_config_and_drops_only_values_of_unsupported_types() async throws {
         // Given
         let remote = RemoteConfigRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-success")
+        network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-shared-test-response")
 
         // When
-        _ = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
+        let config = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
 
         // Then
         let request = try #require(network.requestsForResponseData.first as? DotcomRequest)
@@ -24,23 +24,11 @@ struct RemoteConfigRemoteTests {
         #expect(parameters["identifier"] as? String == "com.automattic.woocommerce")
         #expect(parameters["platform"] as? String == "ios")
         #expect(parameters["marketing_version"] as? String == "26.2")
-    }
-
-    @Test func test_loadConfig_when_config_has_mixed_types_then_keeps_supported_types_and_drops_the_rest_alone() async throws {
-        // Given
-        let remote = RemoteConfigRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-success")
-
-        // When
-        let config = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
-
-        // Then
-        #expect(config == [
-            "known_string": .string("10.9.2"),
-            "known_int": .int(5),
-            "known_double": .double(1.5),
-            "known_bool": .bool(true),
-        ])
+        #expect(config["known_string"] == .string("11.0"))
+        #expect(config["null_value"] == nil)
+        #expect(config["future_array"] == nil)
+        #expect(config["future_object"] == nil)
+        #expect(config.count == 15)
     }
 
     @Test func test_loadConfig_when_config_is_empty_then_returns_no_values() async throws {

@@ -46,7 +46,6 @@ public class FeatureFlagRemote: Remote, FeatureFlagRemoteProtocol, @unchecked Se
 
 public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
     case pointOfSale
-    case appPasswordsForJetpackSites
     case posLocalCatalogM1
     case wooPosTabletPromoBanner
     case selfDrivenPushNotificationsM1
@@ -58,8 +57,6 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
         switch rawValue {
         case "woo_pos":
             self = .pointOfSale
-        case "woo_app_passwords_for_jetpack_sites":
-            self = .appPasswordsForJetpackSites
         case "woo_pos_local_catalog_m1":
             self = .posLocalCatalogM1
         case "woo_pos_tablet_promo_banner":

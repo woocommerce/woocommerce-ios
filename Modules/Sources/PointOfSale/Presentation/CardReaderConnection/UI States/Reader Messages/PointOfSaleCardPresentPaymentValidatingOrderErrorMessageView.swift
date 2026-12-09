@@ -9,7 +9,7 @@ struct PointOfSaleCardPresentPaymentValidatingOrderErrorMessageView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
-            POSErrorExclamationMark(size: .large)
+            POSErrorExclamationMark()
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
             Spacer()

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct POSSettingsPaymentsDetailView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     private let viewModel: POSSettingsPaymentsViewModel
 
     init(viewModel: POSSettingsPaymentsViewModel) {
@@ -27,7 +28,7 @@ struct POSSettingsPaymentsDetailView: View {
                 .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
     }
 
     private var paymentSuccessSoundBinding: Binding<Bool> {

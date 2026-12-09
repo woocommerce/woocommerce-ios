@@ -6,6 +6,7 @@ struct POSSecuritySettingsView: View {
     private static let rolesDocumentationURL: URL? = nil
 
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @EnvironmentObject private var modalManager: POSModalManager
@@ -50,7 +51,7 @@ struct POSSecuritySettingsView: View {
                 }
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .foregroundStyle(Color.posOnSurface)
         .disabled(controller.isSaving || presentation.isTransitioning)
         .onAppear {

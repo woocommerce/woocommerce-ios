@@ -9,6 +9,8 @@ public protocol RemoteConfigProviding: Sendable {
 public enum RemoteConfigFetchFailure: Equatable, Sendable {
     case httpStatus(Int)
     case unknownIdentifier
+    /// A wpcom error with a JSON body, which loses its HTTP status on the way.
+    case apiError(code: String)
     case decoding
     /// Connectivity and any other error that is not worth reporting.
     case other
@@ -123,6 +125,8 @@ private extension RemoteConfigService {
         switch error {
         case WordPressApiError.unknown(let code, _) where code == unknownIdentifierCode:
             return .unknownIdentifier
+        case WordPressApiError.unknown(let code, _):
+            return .apiError(code: code)
         case let networkError as NetworkError:
             return networkError.responseCode.map { .httpStatus($0) } ?? .other
         case is RemoteConfigRemoteError, is CocoaError:

@@ -177,6 +177,7 @@ struct RemoteConfigServiceTests {
     @Test(arguments: [
         (Result<Data, Error>.failure(WordPressApiError.unknown(code: "unknown_identifier", message: "Unknown app identifier.")),
          RemoteConfigFetchFailure.unknownIdentifier),
+        (.failure(WordPressApiError.unknown(code: "rest_no_route", message: "No route.")), .apiError(code: "rest_no_route")),
         (.failure(NetworkError.unacceptableStatusCode(statusCode: 500)), .httpStatus(500)),
         (.failure(NetworkError.notFound()), .httpStatus(404)),
         (.failure(RemoteConfigRemoteError.missingConfig), .decoding),

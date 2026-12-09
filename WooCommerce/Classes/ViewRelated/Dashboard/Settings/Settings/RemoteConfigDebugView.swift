@@ -4,6 +4,8 @@ import Yosemite
 struct RemoteConfigDebugView: View {
     @State private var rows: [RemoteConfigDebugRow] = []
     @State private var searchText = ""
+    @State private var isFetching = false
+    @State private var fetchFailure: RemoteConfigFetchFailure?
 
     private var filteredRows: [RemoteConfigDebugRow] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -12,6 +14,10 @@ struct RemoteConfigDebugView: View {
 
     var body: some View {
         List {
+            if let fetchFailure {
+                Text("Fetch failed: \(String(describing: fetchFailure))")
+                    .foregroundStyle(.secondary)
+            }
             ForEach(filteredRows) { row in
                 NavigationLink(destination: RemoteConfigDebugDetailView(wireName: row.wireName)) {
                     VStack(alignment: .leading) {
@@ -27,8 +33,13 @@ struct RemoteConfigDebugView: View {
         }
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search remote config")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Reset All") {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("Fetch now", systemImage: "arrow.clockwise") {
+                    isFetching = true
+                    Task { await fetchNow() }
+                }
+                .disabled(isFetching)
+                Button("Reset All", systemImage: "eraser") {
                     ServiceLocator.remoteConfigService.removeAllOverrides()
                     rows = RemoteConfigDebugRow.current()
                 }
@@ -36,6 +47,12 @@ struct RemoteConfigDebugView: View {
         }
         .navigationTitle("Remote Config")
         .onAppear { rows = RemoteConfigDebugRow.current() }
+    }
+
+    private func fetchNow() async {
+        fetchFailure = await ServiceLocator.remoteConfigService.refresh(force: true)
+        rows = RemoteConfigDebugRow.current()
+        isFetching = false
     }
 }
 

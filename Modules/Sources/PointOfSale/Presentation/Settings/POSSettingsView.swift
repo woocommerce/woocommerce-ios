@@ -61,21 +61,28 @@ extension POSSettingsView {
                 .posHeaderBackButtonIcon(systemName: "xmark")
                 .foregroundColor(.posSurface)
 
-                VStack(spacing: metrics.spacing.small) {
-                    categoryCard(.store)
-                    categoryCard(.hardware)
-                    categoryCard(.payments)
-                    if settingsController.isLocalCatalogEligible {
-                        categoryCard(.localCatalog)
-                    }
-                    if settingsController.securityController?.isVisible == true {
-                        categoryCard(.security)
-                    }
-                    Spacer()
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(spacing: metrics.spacing.small) {
+                            categoryCard(.store)
+                            categoryCard(.hardware)
+                            categoryCard(.payments)
+                            if settingsController.isLocalCatalogEligible {
+                                categoryCard(.localCatalog)
+                            }
+                            if settingsController.securityController?.isVisible == true {
+                                categoryCard(.security)
+                            }
+                            Spacer(minLength: metrics.spacing.none)
 
-                    helpView
+                            helpView
+                        }
+                        .padding(.top, metrics.padding.xSmall)
+                        .frame(minHeight: geometry.size.height)
+                        .padding(.horizontal, metrics.padding.medium)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(.horizontal, metrics.padding.medium)
             }
             .background(Color.posSurfaceBright.ignoresSafeArea())
             .accessibilityElement(children: .contain)

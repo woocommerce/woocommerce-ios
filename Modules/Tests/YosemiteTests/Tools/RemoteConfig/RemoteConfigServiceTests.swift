@@ -7,9 +7,11 @@ import Testing
 struct RemoteConfigServiceTests {
     private let remote = MockRemoteConfigRemote()
     private let userDefaults: UserDefaults
+    private let overrideStore: RemoteConfigOverrideStore
 
     init() throws {
         userDefaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        overrideStore = RemoteConfigOverrideStore(userDefaults: userDefaults)
     }
 
     // MARK: - Values
@@ -64,6 +66,58 @@ struct RemoteConfigServiceTests {
         for (key, value) in expected {
             #expect(sut.value(for: key) == value, "\(key.wireName)")
         }
+    }
+
+    @Test func test_value_when_override_fetched_and_default_exist_then_override_beats_fetched_beats_default() async {
+        // Given
+        remote.whenLoadingConfig(thenReturn: .success(["known_string": .string("fetched"), "known_int": .int(5)]))
+        overrideStore.setOverride(.string("override"), forKey: "known_string")
+        let sut = makeSUT()
+
+        // When
+        await sut.refresh()
+
+        // Then
+        #expect(sut.value(for: ContractKeys.knownString) == .string("override"))
+        #expect(sut.value(for: ContractKeys.knownInt) == .int(5))
+        #expect(sut.value(for: ContractKeys.knownBool) == .bool(false))
+    }
+
+    @Test func test_value_when_override_has_the_wrong_type_then_it_is_ignored_and_the_fetched_value_stays() async {
+        // Given
+        remote.whenLoadingConfig(thenReturn: .success(["known_int": .int(5)]))
+        overrideStore.setOverride(.string("7"), forKey: "known_int")
+        let sut = makeSUT()
+
+        // When
+        await sut.refresh()
+
+        // Then
+        #expect(sut.value(for: ContractKeys.knownInt) == .int(5))
+    }
+
+    @Test func test_init_when_override_is_set_then_value_uses_it_so_the_debug_panel_can_take_effect() {
+        // Given
+        overrideStore.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
+
+        // When
+        let sut = makeSUT()
+
+        // Then
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "12.0")
+    }
+
+    @Test func test_reloadOverrides_when_override_changed_then_value_uses_it_without_a_fetch() {
+        // Given
+        let sut = makeSUT()
+        overrideStore.setOverride(.string("12.0"), forKey: "push_notifications_min_woo_version")
+
+        // When
+        sut.reloadOverrides()
+
+        // Then
+        #expect(sut.value(for: .pushNotificationsMinWooVersion) == "12.0")
+        #expect(remote.invocations.isEmpty)
     }
 
     // MARK: - Refresh
@@ -239,7 +293,8 @@ private extension RemoteConfigServiceTests {
     func makeSUT(remote: RemoteConfigRemoteProtocol? = nil, marketingVersion: String = Constants.marketingVersion) -> RemoteConfigService {
         RemoteConfigService(remote: remote ?? self.remote,
                             identifier: Constants.identifier,
-                            fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion, userDefaults: userDefaults))
+                            fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion, userDefaults: userDefaults),
+                            overrideStore: overrideStore)
     }
 }
 

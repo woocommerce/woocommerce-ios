@@ -16,46 +16,59 @@ public enum RemoteConfigFetchFailure: Equatable, Sendable {
     case other
 }
 
-/// Holds remote config values, resolved per key as last fetched value, then default.
+/// Holds remote config values, resolved per key as override, then last fetched value, then default.
 public final class RemoteConfigService: RemoteConfigProviding {
     private struct State {
         var fetched: RemoteConfigValues?
+        var overrides: RemoteConfigValues
         var isFetching = false
     }
 
     private let remote: RemoteConfigRemoteProtocol
     private let identifier: String
     private let fetchedStore: FetchedConfigStore
+    private let overrideStore: RemoteConfigOverrideStore?
     private let state: Mutex<State>
 
     public init(remote: RemoteConfigRemoteProtocol,
                 identifier: String,
-                fetchedStore: FetchedConfigStore) {
+                fetchedStore: FetchedConfigStore,
+                overrideStore: RemoteConfigOverrideStore? = nil) {
         self.remote = remote
         self.identifier = identifier
         self.fetchedStore = fetchedStore
-        state = Mutex(State(fetched: fetchedStore.config))
+        self.overrideStore = overrideStore
+        state = Mutex(State(fetched: fetchedStore.config, overrides: overrideStore?.overrides ?? [:]))
     }
 
     public func value<Value>(for key: RemoteConfigKey<Value>) -> Value {
         Value(remoteConfigValue: value(for: AnyRemoteConfigKey(key))) ?? key.defaultValue
     }
 
-    /// The fetched value, then the default, skipping a fetched value of the wrong type.
+    /// The override, then the fetched value, then the default, skipping values of the wrong type.
     public func value(for key: AnyRemoteConfigKey) -> RemoteConfigValue {
-        guard let value = state.withLock({ $0.fetched?[key.wireName] }) else {
-            return key.defaultValue
+        let (overrides, fetched) = state.withLock { ($0.overrides, $0.fetched) }
+        for (layer, values) in [("override", overrides), ("fetched", fetched ?? [:])] {
+            guard let value = values[key.wireName] else {
+                continue
+            }
+            if let value = key.convert(value) {
+                return value
+            }
+            DDLogWarn("⚠️ Remote config ignored \(layer) value of the wrong type for \(key.wireName)")
         }
-        if let value = key.convert(value) {
-            return value
-        }
-        DDLogWarn("⚠️ Remote config ignored fetched value of the wrong type for \(key.wireName)")
         return key.defaultValue
     }
 
     /// The values last fetched for this marketing version.
     public var fetchedConfig: RemoteConfigValues? {
         state.withLock { $0.fetched }
+    }
+
+    /// Reads the overrides again, without a fetch.
+    public func reloadOverrides() {
+        let overrides = overrideStore?.overrides ?? [:]
+        state.withLock { $0.overrides = overrides }
     }
 
     /// Fetches and applies the latest config. Any failure keeps the last values.

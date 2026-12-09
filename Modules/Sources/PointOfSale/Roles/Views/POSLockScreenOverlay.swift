@@ -13,7 +13,7 @@ struct POSLockScreenOverlay<Content: View>: View {
     }
 
     var body: some View {
-        content
+        ZStack { content }
             .disabled(session.isLocked)
             .accessibilityHidden(session.isLocked)
             // Keep POS mounted; hide its covered rendering without animating the lock-state change.

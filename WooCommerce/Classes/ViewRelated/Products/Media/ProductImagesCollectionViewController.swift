@@ -193,12 +193,7 @@ extension ProductImagesCollectionViewController {
             return
         }
 
-        let selectedImageIndex: Int = {
-            // In case of any pending and failed images, deduct the number of pending images from the index.
-            let imageStatusIndex = indexPath.row
-            let numberOfPendingOrFailedImages = productImageStatuses.count - productImageStatuses.images.count
-            return imageStatusIndex - numberOfPendingOrFailedImages
-        }()
+        let selectedImageIndex = productImageStatuses.imageIndex(ofStatusAt: indexPath.row)
         let productImagesGalleryViewController = ProductImagesGalleryViewController(images: productImageStatuses.images,
                                                                                     selectedIndex: selectedImageIndex,
                                                                                     isDeletionEnabled: isDeletionEnabled,

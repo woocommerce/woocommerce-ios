@@ -21,6 +21,15 @@ struct POSErrorAndAlertIconSizeTests {
     }
 
     @Test(arguments: [POSMetrics.regular, .compact])
+    func test_dimension_when_list_then_matches_empty_state_illustrations(metrics: POSMetrics) {
+        // When
+        let dimension = POSErrorAndAlertIconSize.list.dimension(in: metrics)
+
+        // Then
+        #expect(dimension == metrics.statusIllustrationSize)
+    }
+
+    @Test(arguments: [POSMetrics.regular, .compact])
     func test_dimension_when_inline_then_ignores_metrics(metrics: POSMetrics) {
         // Then
         #expect(POSErrorAndAlertIconSize.inline(.small).dimension(in: metrics) == 40)

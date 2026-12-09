@@ -9,6 +9,7 @@ enum POSErrorAndAlertIconSize {
 
     case fullScreen
     case dialog
+    case list
     case inline(Inline)
 
     func dimension(in metrics: POSMetrics) -> CGFloat {
@@ -17,6 +18,8 @@ enum POSErrorAndAlertIconSize {
             return metrics.statusIconSize.fullScreen
         case .dialog:
             return metrics.statusIconSize.dialog
+        case .list:
+            return metrics.statusIllustrationSize
         case .inline(.small):
             return 40
         case .inline(.medium):

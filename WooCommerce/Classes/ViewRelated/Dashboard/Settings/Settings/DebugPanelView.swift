@@ -7,8 +7,6 @@ struct DebugPanelView: View {
     @State private var announcementToPresent: Announcement?
     @State private var announcementError: String?
 
-    @State private var minimumWooVersionOverride: String = UserDefaults.standard[.debugMinWooVersionForSelfDrivenPushNotifications] ?? ""
-
     @State private var manualSignificantChangeID: String = UserDefaults.standard[.debugManualSignificantChangeID] ?? ""
 
     var body: some View {
@@ -86,19 +84,6 @@ struct DebugPanelView: View {
                     Text(error)
                         .foregroundStyle(.red)
                 }
-            }
-
-            VStack(alignment: .leading) {
-                Text("Minimum Woo Version for self-driven push notifications")
-                    .frame(maxWidth: .infinity)
-                TextField("e.g. 10.5.3", text: $minimumWooVersionOverride)
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .onChange(of: minimumWooVersionOverride) { _, newValue in
-                        let trimmed = newValue.trimmingCharacters(in: .whitespaces)
-                        UserDefaults.standard[.debugMinWooVersionForSelfDrivenPushNotifications] = trimmed.isEmpty ? nil : trimmed
-                    }
             }
 
             if let site = ServiceLocator.stores.sessionManager.defaultSite {

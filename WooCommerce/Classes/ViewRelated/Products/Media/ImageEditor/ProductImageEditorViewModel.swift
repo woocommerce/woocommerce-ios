@@ -91,8 +91,9 @@ final class ProductImageEditorViewModel {
         result == nil
     }
 
+    /// A photo that is still loading is not in the result yet, so saving waits for it like it does for edits being rendered.
     var isSaveEnabled: Bool {
-        result != nil && isApplyingEdits == false
+        result != nil && isApplyingEdits == false && isLoadingBackgroundPhoto == false
     }
 
     var areEditsEnabled: Bool {

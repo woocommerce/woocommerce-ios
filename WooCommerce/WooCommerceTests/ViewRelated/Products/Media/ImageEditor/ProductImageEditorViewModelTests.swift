@@ -416,6 +416,59 @@ struct ProductImageEditorViewModelTests {
         #expect(sut.backgrounds == ProductImageBackground.presets)
     }
 
+    @Test func isSaveEnabled_when_a_background_photo_is_loading_then_saving_is_disabled_until_the_photo_is_applied() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        let photo = ProductImageBackgroundPhoto(image: .empty())
+        backgroundRemover.backgroundPhotoResult = .success(photo)
+        let data = try #require(makeImageData())
+        var wasSaveEnabledWhileLoading: Bool?
+        backgroundRemover.onPrepareBackground = {
+            wasSaveEnabledWhileLoading = sut.isSaveEnabled
+        }
+        #expect(sut.isSaveEnabled)
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(wasSaveEnabledWhileLoading == false)
+        #expect(sut.isSaveEnabled)
+        #expect(backgroundRemover.receivedEdits.last == ProductImageEdits(background: .photo(photo)))
+    }
+
+    @Test func isSaveEnabled_when_a_background_photo_fails_to_load_then_saving_is_enabled_again() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.backgroundPhotoResult = .failure(MockError.anyError)
+        let data = try #require(makeImageData())
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(sut.isSaveEnabled)
+        #expect(sut.image === processedImage)
+    }
+
+    @Test func saveTapped_when_a_background_photo_is_loading_then_nothing_happens() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.backgroundPhotoResult = .success(ProductImageBackgroundPhoto(image: .empty()))
+        let data = try #require(makeImageData())
+        backgroundRemover.onPrepareBackground = {
+            sut.saveTapped()
+        }
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(recorder.outcomes.isEmpty)
+        #expect(analyticsProvider.receivedEvents.isEmpty)
+    }
+
     // MARK: - edits
 
     @Test func edits_when_changed_before_the_background_is_removed_then_the_first_render_uses_them() async {

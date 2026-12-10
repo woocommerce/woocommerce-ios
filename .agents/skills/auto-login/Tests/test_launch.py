@@ -25,7 +25,8 @@ import json, os, plistlib, sys
 with open(os.environ['TEST_CALLS'], 'a') as output:
     output.write(json.dumps({'args': sys.argv[1:], 'credentials': {
         key: value for key, value in os.environ.items()
-        if key.startswith('SIMCTL_CHILD_DEBUG_LOGIN_')}}) + '\\n')
+        if key.startswith('SIMCTL_CHILD_DEBUG_LOGIN_')},
+        'plain': {key: os.environ[key] for key in ('SECRET', 'USERNAME') if key in os.environ}}) + '\\n')
 container = os.environ.get('TEST_CONTAINER')
 if sys.argv[2:3] == ['get_app_container']:
     print(container or 'Mock simulator process')
@@ -99,6 +100,19 @@ print('Mock simulator process')
         self.assertEqual(calls[1]["credentials"]["SIMCTL_CHILD_DEBUG_LOGIN_SECRET"], self.secret)
         self.assertNotIn("SIMCTL_CHILD_DEBUG_LOGIN_STORE_ID", calls[1]["credentials"])
         self.assertEqual(calls[-1]["credentials"], {})
+
+    def test_launch_when_caller_exports_SECRET_and_USERNAME_then_no_command_inherits_credentials(self):
+        # Given
+        self.environment["SECRET"] = "caller-secret"
+        self.environment["USERNAME"] = "caller-user"
+        self.write_profile()
+        for arguments in [self.file_arguments(), ["--profile", "fixture-udid"]]:
+            with self.subTest(arguments=arguments[0]):
+                # When
+                self.run_launch(arguments)
+                # Then: every simctl call, the container lookup included.
+                calls = [json.loads(line) for line in self.log.read_text().splitlines()]
+                self.assertEqual([call["plain"] for call in calls], [{}] * len(calls))
 
     def test_file_launch_when_site_or_permissions_are_wrong_then_rejects_before_launch(self):
         # Given / When / Then

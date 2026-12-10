@@ -1,6 +1,8 @@
 #!/bin/bash
 set +x
 set -euo pipefail
+# A caller's exported SECRET or USERNAME would export the credentials to every command below.
+unset SECRET USERNAME
 
 # Launches the already-installed WooCommerce app on a simulator, pre-authenticated into a store.
 # Usage: launch.sh <udid> <site-address> <username> <secret> [auth-type] [store-id]

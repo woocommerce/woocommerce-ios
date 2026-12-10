@@ -2,9 +2,9 @@ import SwiftUI
 
 struct POSPINEntryView: View {
     enum Style: Equatable {
-        case approval
+        case approval(keySize: CGFloat, spacing: CGFloat)
         case lockScreen(keySize: CGFloat)
-        case setup(keySize: CGFloat, page: POSPINEntryPage, feedback: String?, feedbackMessages: [String])
+        case setup(keySize: CGFloat, page: POSPINEntryPage, feedback: String?, feedbackMessages: [String], feedbackHeadroom: CGFloat)
     }
 
     @Environment(\.posMetrics) private var metrics
@@ -73,14 +73,13 @@ private extension POSPINEntryView {
     }
 
     var isApproval: Bool {
-        style == .approval
+        if case .approval = style { return true }
+        return false
     }
 
-    var keySizeOverride: CGFloat? {
+    var keySize: CGFloat {
         switch style {
-        case .approval:
-            nil
-        case .lockScreen(let keySize), .setup(let keySize, _, _, _):
+        case .approval(let keySize, _), .lockScreen(let keySize), .setup(let keySize, _, _, _, _):
             keySize
         }
     }
@@ -90,14 +89,14 @@ private extension POSPINEntryView {
     }
 
     static func page(for style: Style) -> POSPINEntryPage? {
-        guard case .setup(_, let page, _, _) = style else {
+        guard case .setup(_, let page, _, _, _) = style else {
             return nil
         }
         return page
     }
 
     var setupFeedback: String? {
-        guard case .setup(_, _, let feedback, _) = style, enteredPIN.isEmpty else {
+        guard case .setup(_, _, let feedback, _, _) = style, enteredPIN.isEmpty else {
             return nil
         }
         return feedback
@@ -109,18 +108,18 @@ private extension POSPINEntryView {
     }
 
     var setupFeedbackMessages: [String] {
-        guard case .setup(_, _, _, let messages) = style else { return [] }
+        guard case .setup(_, _, _, let messages, _) = style else { return [] }
         return messages
     }
 
     var contentSpacing: CGFloat {
         switch style {
-        case .approval:
-            Self.contentSpacing
+        case .approval(_, let spacing):
+            spacing
         case .lockScreen:
             metrics.spacing.xLarge
-        case .setup:
-            metrics.spacing.xxLarge + metrics.spacing.large
+        case .setup(_, _, _, _, let feedbackHeadroom):
+            metrics.spacing.xxLarge + metrics.spacing.large - feedbackHeadroom
         }
     }
 
@@ -135,7 +134,7 @@ private extension POSPINEntryView {
     }
 
     var dotsRow: some View {
-        HStack(spacing: dotSpacing) {
+        HStack(spacing: LockScreenConstants.dotSpacing) {
             ForEach(0..<pinLength, id: \.self) { index in
                 dot(filled: isLoading || index < enteredPIN.count)
             }
@@ -144,12 +143,12 @@ private extension POSPINEntryView {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Localization.dotsAccessibilityLabel)
         .accessibilityValue(Localization.dotsAccessibilityValue(entered: enteredPIN.count, total: pinLength))
-        .frame(height: statusRowHeight)
+        .frame(height: LockScreenConstants.statusRowHeight)
     }
 
     func dot(filled: Bool) -> some View {
         Circle()
-            .strokeBorder(Color.posOutline, lineWidth: isApproval ? Constants.dotBorderWidth : LockScreenConstants.dotBorderWidth)
+            .strokeBorder(Color.posOutline, lineWidth: LockScreenConstants.dotBorderWidth)
             .overlay {
                 if filled {
                     Circle()
@@ -165,19 +164,7 @@ private extension POSPINEntryView {
                     transaction.animation = nil
                 }
             }
-            .frame(width: dotSize, height: dotSize)
-    }
-
-    var dotSize: CGFloat {
-        isApproval ? Constants.dotSize : LockScreenConstants.dotSize
-    }
-
-    var dotSpacing: CGFloat {
-        isApproval ? metrics.spacing.medium : LockScreenConstants.dotSpacing
-    }
-
-    var statusRowHeight: CGFloat {
-        isApproval ? Constants.statusRowHeight : LockScreenConstants.statusRowHeight
+            .frame(width: LockScreenConstants.dotSize, height: LockScreenConstants.dotSize)
     }
 
     func statusMessage(_ text: String) -> some View {
@@ -186,11 +173,11 @@ private extension POSPINEntryView {
             .foregroundColor(.posError)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: Constants.statusRowHeight)
     }
 
     var numpad: some View {
-        VStack(spacing: keySpacing) {
+        let keySpacing = POSPINEntryViewHelper.lockScreenKeySpacing(metrics)
+        return VStack(spacing: keySpacing) {
             ForEach(POSPINEntryViewHelper.keypadRows, id: \.self) { row in
                 HStack(spacing: keySpacing) {
                     ForEach(row, id: \.self) { key in
@@ -199,53 +186,35 @@ private extension POSPINEntryView {
                 }
             }
         }
-        .opacity(!isApproval || isInputEnabled ? 1 : Constants.disabledOpacity)
         .animation(.default, value: isInputEnabled)
-    }
-
-    var keySpacing: CGFloat {
-        isApproval ? Constants.keySpacing : POSPINEntryViewHelper.lockScreenKeySpacing(metrics)
     }
 
     @ViewBuilder
     func keyButton(for key: String) -> some View {
         switch key {
         case Constants.emptyKey:
-            let size = keySizeOverride ?? Constants.keySize
-            Color.clear.frame(width: size, height: size)
+            Color.clear.frame(width: keySize, height: keySize)
         case Constants.deleteKey:
             keyContainer(action: handleDelete) {
-                Label(Localization.deleteAccessibilityLabel,
-                      systemImage: isApproval ? "delete.backward" : "delete.left")
+                Label(Localization.deleteAccessibilityLabel, systemImage: "delete.left")
                     .labelStyle(.iconOnly)
-                    .font(.posHeadingBold)
+                    .font(.posBodyLargeBold)
             }
             .disabled(!isInputEnabled || attempt.pin.isEmpty)
         default:
             keyContainer(action: { handleDigit(key) }) {
                 Text(key)
                     .font(.posHeadingBold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(Constants.keyLabelMinimumScaleFactor)
             }
             .disabled(!isInputEnabled)
         }
     }
 
-    @ViewBuilder
     func keyContainer<Label: View>(action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
-        if let keySizeOverride {
-            Button(action: action, label: label)
-                .buttonStyle(LockScreenKeyButtonStyle(size: keySizeOverride,
-                                                      showsDisabledAppearance: helper.showsDisabledKeys(for: state)))
-        } else {
-            Button(action: action) {
-                label()
-                    .foregroundColor(.posOnSurface)
-                    .frame(width: Constants.keySize, height: Constants.keySize)
-                    .background(Color.posSurface)
-                    .cornerRadius(POSCornerRadiusStyle.medium.value)
-            }
-            .buttonStyle(.plain)
-        }
+        Button(action: action, label: label)
+            .buttonStyle(PINKeyButtonStyle(size: keySize, showsDisabledAppearance: helper.showsDisabledKeys(for: state)))
     }
 }
 
@@ -297,11 +266,10 @@ private extension POSPINEntryView {
     }
 
     var statusMinHeight: CGFloat {
-        if isApproval {
-            // The fixed entry height keeps this slot stationary; multiline feedback uses the surrounding spacing.
-            return Constants.statusRowHeight
+        if case .lockScreen = style, dynamicTypeSize.isAccessibilitySize {
+            return lockScreenStatusLineHeight * 2
         }
-        return setupPage == nil && dynamicTypeSize.isAccessibilitySize ? lockScreenStatusLineHeight * 2 : LockScreenConstants.statusRowHeight
+        return LockScreenConstants.statusRowHeight
     }
 
     var entryCountText: String {
@@ -334,7 +302,7 @@ private extension POSPINEntryView {
                 }
             } else {
                 setupPageDots(setupPage)
-                    .offset(y: setupFeedback == nil ? 0 : -LockScreenConstants.feedbackRise)
+                    .offset(y: setupFeedback == nil ? 0 : -Self.setupFeedbackRise)
                     .overlay(alignment: .top) {
                         if let setupFeedback {
                             setupFeedbackMessage(setupFeedback)
@@ -481,9 +449,9 @@ private extension POSPINEntryView {
     }
 }
 
-// MARK: - Lock screen keys
+// MARK: - PIN keypad keys
 
-private struct LockScreenKeyButtonStyle: ButtonStyle {
+private struct PINKeyButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
     let size: CGFloat
     let showsDisabledAppearance: Bool
@@ -528,14 +496,7 @@ private struct ShakeEffect: GeometryEffect {
 
 private extension POSPINEntryView {
     enum Constants {
-        static let dotSize: CGFloat = 22
-        static let statusRowHeight = dotSize
-        static let dotBorderWidth: CGFloat = 2
-        static let keySize: CGFloat = 72
-        static let keySpacing: CGFloat = POSMetrics.Scale.regular.medium
-        static let keypadHeight = keySize * CGFloat(POSPINEntryViewHelper.keypadRows.count)
-            + keySpacing * CGFloat(POSPINEntryViewHelper.keypadRows.count - 1)
-        static let disabledOpacity: Double = 0.4
+        static let keyLabelMinimumScaleFactor: CGFloat = 0.75
         static let shakeDuration: TimeInterval = 0.4
         static let emptyKey = ""
         static let deleteKey = "delete"
@@ -556,7 +517,6 @@ private extension POSPINEntryView {
         // Four dots plus room for the shake.
         static let pageTrackWidth: CGFloat = 136
         static let setupFeedbackAnimation: Animation = .easeInOut(duration: 0.3)
-        static let feedbackRise: CGFloat = 18
         static let feedbackDrop: CGFloat = 8
         static let feedbackGap: CGFloat = 4
     }
@@ -615,13 +575,9 @@ private extension POSPINEntryView {
 
 extension POSPINEntryView {
     static let contentWidth: CGFloat = 420
-    static let contentSpacing: CGFloat = POSMetrics.Scale.regular.xLarge
+    static let setupFeedbackRise: CGFloat = 18
 
     static var lockScreenStatusRowHeight: CGFloat { LockScreenConstants.statusRowHeight }
-
-    static var preferredHeight: CGFloat {
-        Constants.statusRowHeight + contentSpacing + Constants.keypadHeight
-    }
 }
 
 extension POSModalCompactStyle {
@@ -641,33 +597,39 @@ extension POSPINEntryView {
     }
 }
 
+private extension POSPINEntryView.Style {
+    static var previewApproval: Self {
+        .approval(keySize: 72, spacing: POSMetrics.regular.spacing.large)
+    }
+}
+
 #Preview("Idle") {
-    POSPINEntryView(state: .idle, style: .approval, onComplete: { _ in true })
+    POSPINEntryView(state: .idle, style: .previewApproval, onComplete: { _ in true })
         .posPadding(\.medium)
         .background(Color.posSurfaceContainerLow)
 }
 
 #Preview("Error") {
-    POSPINEntryView(state: .error(kind: .invalidPIN), style: .approval, onComplete: { _ in false })
+    POSPINEntryView(state: .error(kind: .invalidPIN), style: .previewApproval, onComplete: { _ in false })
         .posPadding(\.medium)
         .background(Color.posSurfaceContainerLow)
 }
 
 #Preview("Waiting") {
-    POSPINEntryView(state: .waiting(remainingSeconds: 30), style: .approval, onComplete: { _ in true })
+    POSPINEntryView(state: .waiting(remainingSeconds: 30), style: .previewApproval, onComplete: { _ in true })
         .posPadding(\.medium)
         .background(Color.posSurfaceContainerLow)
 }
 
 #Preview("Loading") {
-    POSPINEntryView(state: .loading, style: .approval, onComplete: { _ in true })
+    POSPINEntryView(state: .loading, style: .previewApproval, onComplete: { _ in true })
         .posPadding(\.medium)
         .background(Color.posSurfaceContainerLow)
 }
 
 #Preview("Interactive (wrong PIN)") {
     @Previewable @State var state: POSPINEntryState = .idle
-    POSPINEntryView(state: state, style: .approval, onComplete: { _ in
+    POSPINEntryView(state: state, style: .previewApproval, onComplete: { _ in
         state = .loading
         return await withCheckedContinuation { continuation in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {

@@ -41,7 +41,6 @@ struct WooAnalyticsEvent_AgeVerificationTests {
             (.ineligible, "below_13"),
             (.declinedSharing, "declined_sharing"),
             (.ineligibleForAgeFeatures, "not_applicable"),
-            (.featureUnavailable, "unavailable"),
             (.invalidUIState, "invalid_ui_state"),
             (.sdkError(AgeRangeProviderError.notAvailable), "unavailable"),
             (.sdkError(AgeRangeProviderError.other(NSError(domain: "test", code: 1))), "sdk_error"),

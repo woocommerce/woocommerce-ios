@@ -146,7 +146,7 @@ print('Mock simulator process')
         self.run_launch(self.file_arguments(), success=False)
 
     def write_profile(self, name="default", **overrides):
-        profile_directory = self.directory / "config/woocommerce-android/auto-login/profiles"
+        profile_directory = self.directory / "config/woocommerce-ios/auto-login/profiles"
         profile_directory.mkdir(parents=True, exist_ok=True)
         profile = dict(connection="WP_API", site_url=self.site + "/", username="demo", password=self.secret)
         profile.update(overrides)

@@ -39,20 +39,34 @@ This flow uses mocked authentication, simulated 2FA, and fixture data.
 
 ## Live Site
 
-### Android Auto-Login Profile
+### Auto-Login Profile
 
-When no site is specified, first try the WooCommerce Android agent auto-login profile. Its format and location
-are in the Android repository's `.agents/skills/verify-on-device/references/agent-auto-login.md`. Only `WP_API`
-profiles work on iOS; they hold an application password. Check the profile with an authenticated GET to
-`/wp-json/wp/v2/users/me`; expect JSON, because an expired site can answer 200 with an HTML page.
+When no site is specified, first try the local auto-login profile:
+`$XDG_CONFIG_HOME/woocommerce-ios/auto-login/profiles/<name>.json`, or `~/.config/...` when `XDG_CONFIG_HOME`
+is unset. The name defaults to `default`. The format matches the Android agent auto-login profile; only
+`WP_API` is supported:
+
+```json
+{
+  "connection": "WP_API",
+  "site_url": "https://example.invalid",
+  "username": "<WordPress login>",
+  "password": "<dedicated application password>"
+}
+```
+
+The user creates it once with mode `600`, in a `700` directory, using a local editor so the password stays out
+of shell history and chat. Use an application password made only for this profile, not one shared with the
+Android profile. Check it with an authenticated GET to `/wp-json/wp/v2/users/me` and expect JSON: an expired
+site can answer 200 with an HTML page.
 
 ```bash
 bash .agents/skills/auto-login/Scripts/launch.sh --profile <UDID> [profile-name]
 ```
 
-The name defaults to `default`. Logging out of the app (including `logout-at-launch`) deletes the application
-password on the site, so the profile stops working on both platforms. Start from a logged-out simulator
-(a clean install or another simulator), not by logging out. If the profile fails, continue with the steps below.
+Logging out of the app (including `logout-at-launch`) deletes the application password on the site, and the
+profile stops working. Start from a logged-out simulator (a clean install or another simulator), not by
+logging out. If there is no profile or it fails, continue with the steps below.
 
 ### Select a Site
 

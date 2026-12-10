@@ -70,8 +70,8 @@ except ValueError as error:
 PY
 }
 
-# Reads a WooCommerce Android agent auto-login profile, so both apps log in with the same file.
-read_android_profile() {
+# Reads an iOS agent auto-login profile. It uses the same JSON format as the Android one.
+read_profile() {
   python3 - "$@" <<'PY'
 import json
 import os
@@ -85,7 +85,7 @@ try:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
         raise ValueError("Invalid profile name")
     config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    profile_path = os.path.join(config_home, "woocommerce-android", "auto-login", "profiles", name + ".json")
+    profile_path = os.path.join(config_home, "woocommerce-ios", "auto-login", "profiles", name + ".json")
     resolved_repository = os.path.realpath(repository_path)
     if os.path.commonpath([os.path.realpath(profile_path), resolved_repository]) == resolved_repository:
         raise ValueError("Profile must be outside the repository")
@@ -103,7 +103,7 @@ try:
     if not isinstance(profile, dict):
         raise ValueError("Invalid profile")
     if profile.get("connection") != "WP_API":
-        raise ValueError("Only WP_API profiles are supported on iOS")
+        raise ValueError("Only WP_API profiles are supported")
     values = [profile.get(key) for key in ("site_url", "username", "password")]
     if not all(isinstance(value, str) and value and "\0" not in value for value in values):
         raise ValueError("Profile needs site_url, username and password")
@@ -130,7 +130,7 @@ if [ "${1:-}" = "--profile" ]; then
   PROFILE_VALUES=()
   while IFS= read -r -d '' profile_value; do
     PROFILE_VALUES+=("$profile_value")
-  done < <(read_android_profile "${3:-default}" "$SCRIPT_DIRECTORY/../../../..")
+  done < <(read_profile "${3:-default}" "$SCRIPT_DIRECTORY/../../../..")
   [ "${#PROFILE_VALUES[@]}" -eq 3 ] || exit 1
   SITE_ADDRESS="${PROFILE_VALUES[0]}"
   USERNAME="${PROFILE_VALUES[1]}"

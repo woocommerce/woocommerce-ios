@@ -185,6 +185,21 @@ unset SIMCTL_CHILD_DEBUG_LOGIN_SITE_ADDRESS SIMCTL_CHILD_DEBUG_LOGIN_USERNAME \
 # silently ignore these env vars and keep whatever session was already active.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 
+# The DEBUG login saves the store ID last, so the seeding launch is done once it appears. A cold launch
+# can take longer than a fixed wait, and killing it early leaves the app logged out.
+has_saved_store() {
+  [ -n "$PREFERENCES" ] && /usr/libexec/PlistBuddy -c "Print :defaultStoreID" "$PREFERENCES" >/dev/null 2>&1
+}
+CONTAINER="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>/dev/null)" || CONTAINER=""
+PREFERENCES=""
+if [ -n "$CONTAINER" ] && [ -d "$CONTAINER" ]; then
+  PREFERENCES="$CONTAINER/Library/Preferences/$BUNDLE_ID.plist"
+fi
+# With a store already saved there is nothing new to wait for.
+if has_saved_store; then
+  PREFERENCES=""
+fi
+
 # Seeding launch: this is the one that reads the temporary env vars and persists
 # credentials + store ID to Keychain/UserDefaults.
 (
@@ -206,6 +221,14 @@ unset SECRET USERNAME
 # Now that credentials are persisted, relaunch once more WITHOUT the debug env vars:
 # this second launch boots already-authenticated from its very first line, exercising
 # the exact same cold-start path a real login would, so those steps run normally.
-sleep 3
+if [ -n "$PREFERENCES" ]; then
+  for _ in $(seq 1 40); do
+    has_saved_store && break
+    sleep 0.5
+  done
+  has_saved_store || echo "The seeding launch did not save a store within 20 seconds" >&2
+else
+  sleep 3
+fi
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl launch "$UDID" "$BUNDLE_ID"

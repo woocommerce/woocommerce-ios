@@ -92,6 +92,88 @@ struct ExternalKeyboardHintEventObserverTests {
         #expect(model.isButtonVisible)
     }
 
+    @Test func test_keyboard_frame_when_it_has_zero_size_then_hides_button() {
+        // Given
+        startEditing()
+
+        // When
+        postKeyboardFrame(.zero)
+
+        // Then
+        #expect(!model.isButtonVisible)
+    }
+
+    @Test func test_keyboard_frame_when_narrower_than_the_screen_then_hides_button() {
+        // Given
+        startEditing()
+
+        // When
+        postKeyboardFrame(CGRect(x: 0, y: 852 - 55, width: 200, height: 55))
+
+        // Then
+        #expect(!model.isButtonVisible)
+    }
+
+    @Test func test_keyboard_frame_when_short_but_away_from_the_screen_bottom_then_hides_button() {
+        // Given
+        startEditing()
+
+        // When
+        postKeyboardFrame(CGRect(x: 0, y: 400, width: 393, height: 55))
+
+        // Then
+        #expect(!model.isButtonVisible)
+    }
+
+    @Test func test_keyboard_frame_when_a_landscape_keyboard_is_docked_then_hides_button() {
+        // Given
+        let landscapeObserver = makeObserver(screenBounds: CGRect(x: 0, y: 0, width: 852, height: 393))
+        startEditing(with: landscapeObserver)
+
+        // When
+        postKeyboardFrame(CGRect(x: 0, y: 393 - 162, width: 852, height: 162))
+
+        // Then
+        #expect(!model.isButtonVisible)
+        withExtendedLifetime(landscapeObserver) {}
+    }
+
+    @Test func test_keyboard_frame_when_in_the_previous_orientation_coordinates_then_hides_button() {
+        // Given
+        let landscapeObserver = makeObserver(screenBounds: CGRect(x: 0, y: 0, width: 852, height: 393))
+        startEditing(with: landscapeObserver)
+
+        // When
+        postKeyboardFrame(CGRect(x: 0, y: 852, width: 393, height: 336))
+
+        // Then
+        #expect(!model.isButtonVisible)
+        withExtendedLifetime(landscapeObserver) {}
+    }
+
+    @Test func test_keyboard_will_hide_when_its_frame_is_off_screen_then_shows_button() {
+        // Given
+        startEditing()
+        postKeyboardFrame(CGRect(x: 0, y: 852 - 336, width: 393, height: 336))
+
+        // When
+        postKeyboardWillHide(frame: CGRect(x: 0, y: 852, width: 393, height: 336))
+
+        // Then
+        #expect(model.isButtonVisible)
+    }
+
+    @Test func test_keyboard_will_hide_when_its_frame_has_zero_size_then_hides_button() {
+        // Given
+        startEditing()
+
+        // When
+        postKeyboardWillHide(frame: .zero)
+
+        // Then
+        #expect(!model.isButtonVisible)
+    }
+
     @Test func test_keyboard_will_hide_when_software_keyboard_was_visible_then_shows_button() {
         // Given
         startEditing()
@@ -160,6 +242,23 @@ struct ExternalKeyboardHintEventObserverTests {
         withExtendedLifetime(tabBarObserver) {}
     }
 
+    @Test func test_deinit_when_observer_is_released_without_stop_then_removes_its_observations() {
+        // Given
+        let spyNotificationCenter = RemovalCountingNotificationCenter()
+        var releasedObserver: ExternalKeyboardHintEventObserver? = ExternalKeyboardHintEventObserver(model: model,
+                                                                                                    notificationCenter: spyNotificationCenter,
+                                                                                                    isExternalKeyboardConnected: { true },
+                                                                                                    screenBounds: { [screenBounds] in screenBounds })
+        releasedObserver?.start()
+
+        // When
+        releasedObserver = nil
+
+        // Then
+        #expect(releasedObserver == nil)
+        #expect(spyNotificationCenter.removedObserverCount > 0)
+    }
+
     @Test func test_stop_when_called_then_ignores_later_notifications() {
         // Given
         observer.start()
@@ -174,13 +273,31 @@ struct ExternalKeyboardHintEventObserverTests {
 }
 
 private extension ExternalKeyboardHintEventObserverTests {
+    func makeObserver(screenBounds: CGRect) -> ExternalKeyboardHintEventObserver {
+        ExternalKeyboardHintEventObserver(model: model,
+                                          notificationCenter: notificationCenter,
+                                          isExternalKeyboardConnected: { [keyboard] in keyboard.isConnected },
+                                          now: { [clock] in clock.time },
+                                          screenBounds: { screenBounds })
+    }
+
     func startEditing() {
+        startEditing(with: observer)
+    }
+
+    func startEditing(with observer: ExternalKeyboardHintEventObserver) {
         observer.start()
         notificationCenter.post(name: UITextField.textDidBeginEditingNotification, object: textField)
     }
 
     func postKeyboardFrame(_ frame: CGRect) {
         notificationCenter.post(name: UIResponder.keyboardWillChangeFrameNotification,
+                                object: nil,
+                                userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame)])
+    }
+
+    func postKeyboardWillHide(frame: CGRect) {
+        notificationCenter.post(name: UIResponder.keyboardWillHideNotification,
                                 object: nil,
                                 userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame)])
     }
@@ -259,4 +376,13 @@ private final class KeyboardConnectionStub {
 
 private final class ClockStub {
     var time: TimeInterval = 0
+}
+
+private final class RemovalCountingNotificationCenter: NotificationCenter, @unchecked Sendable {
+    private(set) var removedObserverCount = 0
+
+    override func removeObserver(_ observer: Any) {
+        removedObserverCount += 1
+        super.removeObserver(observer)
+    }
 }

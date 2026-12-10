@@ -11,7 +11,8 @@ final class ExternalKeyboardHintEventObserver {
     private let now: () -> TimeInterval
     private let screenBounds: () -> CGRect
     private let bottomObstructionHeight: (UIView) -> CGFloat
-    private var observations: [NSObjectProtocol] = []
+    // Read from the nonisolated deinit, which runs once nothing else can reach the observer; every other access is main-actor isolated.
+    nonisolated(unsafe) private var observations: [NSObjectProtocol] = []
 
     init(model: ExternalKeyboardHintModel,
          notificationCenter: NotificationCenter = .default,
@@ -38,6 +39,10 @@ final class ExternalKeyboardHintEventObserver {
     func stop() {
         observations.forEach { notificationCenter.removeObserver($0) }
         observations = []
+    }
+
+    deinit {
+        observations.forEach { notificationCenter.removeObserver($0) }
     }
 
     /// How far the tab bar of the screen holding `view` reaches above the window's bottom safe area,
@@ -91,17 +96,34 @@ private extension ExternalKeyboardHintEventObserver {
     }
 
     func observeSoftwareKeyboard() {
-        // With a hardware keyboard, iOS still reports a keyboard frame, but it's off screen or only a short bar.
         observe(UIResponder.keyboardWillChangeFrameNotification) { observer, notification in
-            guard let frame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else {
-                return
-            }
-            let visibleHeight = frame.intersection(observer.screenBounds()).height
-            observer.model.softwareKeyboardVisibilityDidChange(isVisible: visibleHeight >= Constants.minimumSoftwareKeyboardHeight)
+            guard let frame = notification.keyboardFrameEnd else { return }
+            observer.model.softwareKeyboardVisibilityDidChange(isVisible: observer.isSoftwareKeyboardVisible(frame: frame))
         }
-        observe(UIResponder.keyboardWillHideNotification) { observer, _ in
-            observer.model.softwareKeyboardVisibilityDidChange(isVisible: false)
+        observe(UIResponder.keyboardWillHideNotification) { observer, notification in
+            let isVisible = notification.keyboardFrameEnd.map(observer.isSoftwareKeyboardVisible(frame:)) ?? false
+            observer.model.softwareKeyboardVisibilityDidChange(isVisible: isVisible)
         }
+    }
+
+    /// Only a frame that clearly belongs to a hardware keyboard counts as hidden: full width, and either below the screen
+    /// or a short bar on its bottom edge. Any other frame counts as visible, so a keyboard we can't read never gets the button.
+    /// That covers a zero-size frame (iPad's floating keyboard), a frame narrower than the screen or away from its bottom
+    /// (iPhone Duo's split keyboard, open in landscape), and a frame still in the old orientation's coordinates, which iOS
+    /// posts during a rotation. In the last case the button stays away until the next keyboard notification.
+    func isSoftwareKeyboardVisible(frame: CGRect) -> Bool {
+        let bounds = screenBounds()
+        let tolerance = Constants.frameTolerance
+        guard abs(frame.width - bounds.width) <= tolerance else {
+            return true
+        }
+        if frame.minY >= bounds.maxY - tolerance {
+            return false
+        }
+        guard abs(frame.maxY - bounds.maxY) <= tolerance else {
+            return true
+        }
+        return frame.intersection(bounds).height >= Constants.minimumSoftwareKeyboardHeight
     }
 
     func observe(_ name: Notification.Name,
@@ -117,8 +139,17 @@ private extension ExternalKeyboardHintEventObserver {
     }
 
     enum Constants {
-        /// The shortest iPhone keyboard is over 200 pt tall, while the bars iOS can show with a hardware keyboard are far shorter.
+        /// Below the shortest software keyboard, an iPhone landscape keyboard of about 160 pt, and above the bars iOS shows
+        /// with a hardware keyboard, such as the iOS 27 form bar. The iPhone Duo outer display's keyboard height isn't known yet.
         static let minimumSoftwareKeyboardHeight: CGFloat = 150
+        /// Allows for rounding in reported keyboard frames.
+        static let frameTolerance: CGFloat = 1
+    }
+}
+
+private extension Notification {
+    var keyboardFrameEnd: CGRect? {
+        (userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
     }
 }
 

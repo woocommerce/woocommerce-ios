@@ -303,11 +303,13 @@ private extension AuthenticatedState {
         let resetProductsSettings = AppSettingsAction.resetProductsSettings
         let resetGeneralStoreSettings = AppSettingsAction.resetGeneralStoreSettings
         let resetBookingFilters = AppSettingsAction.resetBookingFilters
+        let resetHasPOSBeenOpened = AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce
         ServiceLocator.stores.dispatch([resetStoredProviders,
                                         resetOrdersSettings,
                                         resetProductsSettings,
                                         resetGeneralStoreSettings,
-                                        resetBookingFilters])
+                                        resetBookingFilters,
+                                        resetHasPOSBeenOpened])
     }
 }
 

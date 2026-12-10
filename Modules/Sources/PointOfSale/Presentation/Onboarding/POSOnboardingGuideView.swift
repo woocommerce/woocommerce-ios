@@ -1,13 +1,15 @@
 import SwiftUI
 import WooFoundation
 
-/// Full-screen guide shown on iPhone when POS opens, until the merchant taps Start selling in person.
+/// Full-screen guide shown when POS opens, until the merchant first gets into POS on this device.
 /// It has no close button: the merchant either enters or exits POS.
 struct POSOnboardingGuideView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posLayoutScale) private var layoutScale
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State var currentPage = 0
     @State private var isShowingVideo = false
-    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo.asURL())
+    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo(isPhone: Self.isPhone).asURL())
 
     let model: POSOnboardingGuideModel
     let onExit: () -> Void
@@ -31,12 +33,26 @@ struct POSOnboardingGuideView: View {
                 .posPadding(.top, \.medium)
                 .posPadding(.bottom, \.xLarge)
 
-            POSFlowButtonsView(configuration: buttonConfiguration)
-                .posStatusButtonsWidth(addsHorizontalPadding: false)
-                .posBottomButtonPadding()
+            // Stacked on every device, as in the design.
+            VStack(spacing: metrics.spacing.medium) {
+                Button(Localization.startSelling) {
+                    model.startSellingTapped(on: currentStep)
+                }
+                .buttonStyle(POSFilledButtonStyle(size: .normal))
+                .accessibilityIdentifier("pos-onboarding-guide-start-selling-button")
+
+                Button(Localization.exit) {
+                    model.exitTapped(on: currentStep)
+                    onExit()
+                }
+                .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+                .accessibilityIdentifier("pos-onboarding-guide-exit-button")
+            }
+            .posStatusButtonsWidth(addsHorizontalPadding: false)
+            .posBottomButtonPadding()
         }
-        // The guide only shows on iPhone, so it keeps the phone scale in landscape too.
-        .environment(\.posLayoutScale, .compact)
+        // A landscape phone is wide enough for POS's regular scale, which is too large for its short screen.
+        .environment(\.posLayoutScale, verticalSizeClass == .compact ? .compact : layoutScale)
         .background(Color.posSurfaceBright.ignoresSafeArea())
         .interactiveDismissDisabled()
         .posFullScreenCover(isPresented: $isShowingVideo) {
@@ -54,25 +70,15 @@ struct POSOnboardingGuideView: View {
         }
     }
 
-    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all }
+    private static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+
+    private let steps = POSOnboardingGuideStep.all(isPhone: isPhone)
 
     private var currentStep: POSOnboardingGuideStep { steps[currentPage] }
 
     private func learnMore() {
         model.videoTapped(on: currentStep)
         isShowingVideo = true
-    }
-
-    private var buttonConfiguration: PointOfSaleFlowButtonConfiguration {
-        .init(primaryButton: .init(title: Localization.startSelling,
-                                   accessibilityIdentifier: "pos-onboarding-guide-start-selling-button",
-                                   action: { model.startSellingTapped(on: currentStep) }),
-              secondaryButton: .init(title: Localization.exit,
-                                     accessibilityIdentifier: "pos-onboarding-guide-exit-button",
-                                     action: {
-                                         model.exitTapped(on: currentStep)
-                                         onExit()
-                                     }))
     }
 }
 
@@ -84,8 +90,7 @@ private struct POSOnboardingGuideStepView: View {
     let onLearnMore: (() -> Void)?
 
     private var illustrationHeight: CGFloat {
-        // Smaller in landscape, where there's little height.
-        POSMetrics.onboardingGuideIllustrationHeight(isVerticallyCompact: verticalSizeClass == .compact)
+        metrics.onboardingGuideIllustrationHeight(isVerticallyCompact: verticalSizeClass == .compact)
     }
     @ScaledMetric private var textMinHeight: CGFloat = POSMetrics.onboardingGuideTextMinHeight
 
@@ -108,6 +113,9 @@ private struct POSOnboardingGuideStepView: View {
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
                 }
                 .multilineTextAlignment(.center)
+                // Without this, pages reached by swiping on iPad can squeeze the text into "…" at large text sizes
+                // instead of letting the page scroll.
+                .fixedSize(horizontal: false, vertical: true)
 
                 if let onLearnMore {
                     POSOnboardingGuideLearnMoreButton(action: onLearnMore)
@@ -116,9 +124,21 @@ private struct POSOnboardingGuideStepView: View {
             .frame(minHeight: textMinHeight, alignment: .top)
             .posPadding(.horizontal, \.xxLarge)
         }
-        // Same column as the buttons, so the content is centred on their axis.
-        .posStatusButtonsWidth()
+        .onboardingGuideContentWidth(isRegularScale: metrics == .regular)
         .posPadding(.vertical, \.medium)
+    }
+}
+
+private extension View {
+    /// On tablets the text uses the full width, as in the design, so short copy stays on one line.
+    /// On phones it shares the buttons' column, so it's centred on their axis.
+    @ViewBuilder
+    func onboardingGuideContentWidth(isRegularScale: Bool) -> some View {
+        if isRegularScale {
+            frame(maxWidth: .infinity)
+        } else {
+            posStatusButtonsWidth()
+        }
     }
 }
 

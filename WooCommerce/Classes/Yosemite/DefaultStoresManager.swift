@@ -11,6 +11,7 @@ import Experiments
 import WordPressAuthenticator
 import enum NetworkingCore.RequestAuthenticationMode
 import enum PointOfSale.POSRolesPersistence
+import class PointOfSale.POSRolesStartupCleanup
 import enum PointOfSale.POSCustomAmountTaxPersistence
 import enum PointOfSale.POSOnboardingGuidePersistence
 
@@ -31,7 +32,7 @@ class DefaultStoresManager: StoresManager {
     private var _sessionManager: SessionManagerProtocol
 
     private let defaults: UserDefaults
-    private let clearPOSRolesState: (UserDefaults) throws -> Void
+    private let startupPOSCleanup: POSRolesStartupCleanup
 
     /// Shared app-group defaults used by the notification service extension.
     private let pushNotificationDefaults: UserDefaults
@@ -179,7 +180,7 @@ class DefaultStoresManager: StoresManager {
     init(sessionManager: SessionManagerProtocol,
          notificationCenter: NotificationCenter = .default,
          defaults: UserDefaults = .standard,
-         clearPOSRolesState: @escaping (UserDefaults) throws -> Void = { try POSRolesPersistence.clearAll(userDefaults: $0) },
+         startupPOSCleanup: POSRolesStartupCleanup = POSRolesStartupCleanup(),
          pushNotificationDefaults: UserDefaults = .group ?? .standard,
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
@@ -191,7 +192,7 @@ class DefaultStoresManager: StoresManager {
         self.state = stateFactory(sessionManager)
         self.notificationCenter = notificationCenter
         self.defaults = defaults
-        self.clearPOSRolesState = clearPOSRolesState
+        self.startupPOSCleanup = startupPOSCleanup
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
@@ -210,7 +211,7 @@ class DefaultStoresManager: StoresManager {
     /// This should only be invoked after all the ServiceLocator dependencies in this function are initialized to avoid circular reference.
     func initializeAfterDependenciesAreInitialized() {
         if !isAuthenticated && needsDefaultStore {
-            clearPOSRoles()
+            startupPOSCleanup.start(userDefaults: defaults) { ServiceLocator.crashLogging.logError($0) }
         }
         fullyDeauthenticateIfNeeded()
         restoreSessionAccountIfPossible()
@@ -266,6 +267,7 @@ class DefaultStoresManager: StoresManager {
     @discardableResult
     func authenticate(credentials: Credentials,
                       cookieNonceAuthenticationEndpoints: CookieNonceAuthenticationEndpoints?) -> StoresManager {
+        startupPOSCleanup.cancel()
         let currentWPComToken = wpcomAuthToken(for: sessionManager.defaultCredentials)
         if currentWPComToken == nil || currentWPComToken != wpcomAuthToken(for: credentials) {
             PushNotificationRegistrationState(defaults: pushNotificationDefaults).clearConnectedSiteIDs()
@@ -467,14 +469,6 @@ class DefaultStoresManager: StoresManager {
         deauthenticate()
     }
 
-    private func clearPOSRoles() {
-        do {
-            try clearPOSRolesState(defaults)
-        } catch {
-            ServiceLocator.crashLogging.logError(error)
-        }
-    }
-
     /// Switches the state to a Deauthenticated one.
     ///
     @discardableResult
@@ -520,7 +514,11 @@ class DefaultStoresManager: StoresManager {
 
         // Purge the local POS PINs and lock flags for every site visited this session, so a different
         // user signing in on this device can't inherit the PINs or land on a previous store's lock screen.
-        clearPOSRoles()
+        do {
+            try POSRolesPersistence.clearAll()
+        } catch {
+            ServiceLocator.crashLogging.logError(error)
+        }
 
         POSCustomAmountTaxPersistence.clearAll(userDefaults: defaults)
         POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)

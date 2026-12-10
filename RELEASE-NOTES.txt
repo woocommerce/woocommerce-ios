@@ -3,7 +3,7 @@
 
 26.3
 -----
-- [**] Added PIN protection to Point of Sale, with Admin and Cashier roles to control access to protected settings and actions, such as refunds. [PR_URL]
+- [**] Added PIN protection to Point of Sale, with Admin and Cashier roles to control access to protected settings and actions, such as refunds. [https://github.com/woocommerce/woocommerce-ios/pull/18578]
 - [*] Widgets: The store stats widget now loads stores you haven't opened in the app. [https://github.com/woocommerce/woocommerce-ios/pull/18551]
 - [*] In-Person Payments: Show the updated order after a successful card payment. [https://github.com/woocommerce/woocommerce-ios/pull/18213]
 - [*] My store: Visitors and Conversion on the Performance card no longer show placeholders when the device's time zone is ahead of the store's. [https://github.com/woocommerce/woocommerce-ios/pull/18522]

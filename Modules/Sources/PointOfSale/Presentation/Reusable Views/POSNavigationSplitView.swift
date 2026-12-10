@@ -47,8 +47,14 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
         return false
     }
 
+    // Side by side, the detail sets itself apart from the brighter sidebar. One pane at a time, it matches the
+    // sidebar so the background does not change color on push and pop.
+    private var detailBackgroundColor: Color {
+        isRegular ? .posSurface : .posSurfaceBright
+    }
+
     private var visibleDetailBackgroundColor: Color {
-        detailNavigationPath.isEmpty ? .posSurface : pushedDetailBackgroundColor
+        isRegular && !detailNavigationPath.isEmpty ? pushedDetailBackgroundColor : detailBackgroundColor
     }
 
     private var sidebarSelection: Binding<SelectionValue?> {
@@ -100,6 +106,7 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
                     .posIgnoresHiddenKeyboardSafeArea()
                     .ignoresSafeArea(.container, edges: ignoresBottomContainerInset ? .bottom : [])
                 }
+                .environment(\.posDetailPaneBackgroundColor, detailBackgroundColor)
                 // The stack has no backdrop of its own, so without this any moment where the
                 // detail is not yet drawn shows the host's background instead. It has to reach into
                 // the safe areas too, because the sidebar passes behind this pane rather than
@@ -117,7 +124,7 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
                     }
                     .background(Color.posSurface)
                 } else {
-                    (selection == nil ? Color.posSurfaceBright : visibleDetailBackgroundColor)
+                    Color.posSurfaceBright
                         .ignoresSafeArea()
                 }
             }
@@ -148,4 +155,8 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
 
 private enum Constants {
     static let sidebarWidthFraction: CGFloat = 0.35
+}
+
+extension EnvironmentValues {
+    @Entry var posDetailPaneBackgroundColor: Color = .posSurface
 }

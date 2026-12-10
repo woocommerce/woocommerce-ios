@@ -6,6 +6,7 @@ import Yosemite
 @MainActor
 struct POSPINRecoveryServiceTests {
     private let owner = POSPINRecoveryService.Identity(account: "owner", store: "store")
+    private let analytics = TestAnalytics()
 
     @Test func test_sign_out_when_confirmed_then_records_reminder_before_logout() throws {
         // Given
@@ -13,9 +14,10 @@ struct POSPINRecoveryServiceTests {
         var current: POSPINRecoveryService.Identity? = owner
         var signOutCount = 0
         let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { current }, performSignOut: {
+            #expect(analytics.lastReceivedEventName == "pos_forgot_pin_sign_out_tapped")
             signOutCount += 1
             current = nil
-        })
+        }, analytics: analytics)
 
         // When
         service.signOut()
@@ -29,11 +31,11 @@ struct POSPINRecoveryServiceTests {
     @Test func test_reminder_when_service_recreated_then_survives_for_same_account_and_store() throws {
         // Given
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let first = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {})
+        let first = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {}, analytics: analytics)
         first.signOut()
 
         // When
-        let relaunched = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {})
+        let relaunched = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {}, analytics: analytics)
 
         // Then
         #expect(relaunched.isPINSetupReminderPending)
@@ -43,7 +45,7 @@ struct POSPINRecoveryServiceTests {
         // Given
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         var current = owner
-        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { current }, performSignOut: {})
+        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { current }, performSignOut: {}, analytics: analytics)
         service.signOut()
 
         // When
@@ -64,12 +66,12 @@ struct POSPINRecoveryServiceTests {
     @Test func test_acknowledge_when_original_account_returns_then_reminder_is_removed_durably() throws {
         // Given
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {})
+        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {}, analytics: analytics)
         service.signOut()
 
         // When
         service.acknowledgePINSetupReminder()
-        let relaunched = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {})
+        let relaunched = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {}, analytics: analytics)
 
         // Then
         #expect(!relaunched.isPINSetupReminderPending)
@@ -80,7 +82,7 @@ struct POSPINRecoveryServiceTests {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
 
         // When
-        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {})
+        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { owner }, performSignOut: {}, analytics: analytics)
 
         // Then
         #expect(!service.isPINSetupReminderPending)
@@ -90,7 +92,8 @@ struct POSPINRecoveryServiceTests {
         // Given
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         var didSignOut = false
-        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { nil }, performSignOut: { didSignOut = true })
+        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { nil },
+                                            performSignOut: { didSignOut = true }, analytics: analytics)
 
         // When
         service.signOut()
@@ -142,7 +145,7 @@ struct POSPINRecoveryServiceTests {
         // Given
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         var current = owner
-        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { current }, performSignOut: {})
+        let service = POSPINRecoveryService(userDefaults: defaults, currentIdentity: { current }, performSignOut: {}, analytics: analytics)
         service.signOut()
         current = .init(account: "other", store: owner.store)
         service.signOut()

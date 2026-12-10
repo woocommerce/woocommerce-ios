@@ -6,6 +6,7 @@ final class POSAutoLockActivityController {
 
     private let session: any POSAccessSession
     private let paymentStateProvider: () -> PointOfSalePaymentState
+    private let isCardPresentRefundActive: () -> Bool
     private var timeout: TimeInterval?
     private let now: () -> Date
 
@@ -14,10 +15,12 @@ final class POSAutoLockActivityController {
 
     init(session: any POSAccessSession,
          paymentStateProvider: @escaping () -> PointOfSalePaymentState,
+         isCardPresentRefundActive: @escaping () -> Bool = { false },
          timeout: TimeInterval?,
          now: @escaping () -> Date = Date.init) {
         self.session = session
         self.paymentStateProvider = paymentStateProvider
+        self.isCardPresentRefundActive = isCardPresentRefundActive
         self.timeout = timeout
         self.now = now
         self.lastActivityAt = now()
@@ -52,7 +55,7 @@ final class POSAutoLockActivityController {
         guard !newState.isAutoLockSuppressing else { return }
         let leftCompletedSale = oldState.isSuccess && !newState.isSuccess
         if locksAfterSale, leftCompletedSale, hasUnlockedStaff {
-            session.lock()
+            session.lock(reason: .afterSale)
         } else {
             noteActivity()
         }
@@ -63,7 +66,7 @@ final class POSAutoLockActivityController {
             stop()
             return
         }
-        if paymentStateProvider().isAutoLockSuppressing {
+        if paymentStateProvider().isAutoLockSuppressing || isCardPresentRefundActive() {
             restartTimer()
             return
         }
@@ -72,7 +75,7 @@ final class POSAutoLockActivityController {
             restartTimer()
             return
         }
-        session.lock()
+        session.lock(reason: .inactivity)
     }
 }
 

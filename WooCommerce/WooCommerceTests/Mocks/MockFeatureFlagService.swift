@@ -8,18 +8,15 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
     var backgroundProductImageUpload: Bool
     var isFeatureFlagEnabledReturnValue: [FeatureFlag: Bool] = [:]
     var selfDrivenPushToken: Bool
-    var smarterNotifications: Bool
 
     init(isUpdateOrderOptimisticallyOn: Bool = false,
          isPointOfSaleEnabled: Bool = false,
          backgroundProductImageUpload: Bool = false,
-         selfDrivenPushToken: Bool = false,
-         smarterNotifications: Bool = false) {
+         selfDrivenPushToken: Bool = false) {
         self.isUpdateOrderOptimisticallyOn = isUpdateOrderOptimisticallyOn
         self.isPointOfSaleEnabled = isPointOfSaleEnabled
         self.backgroundProductImageUpload = backgroundProductImageUpload
         self.selfDrivenPushToken = selfDrivenPushToken
-        self.smarterNotifications = smarterNotifications
     }
 
     func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool {
@@ -42,8 +39,6 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
             return false
         case .selfDrivenPushToken:
             return selfDrivenPushToken
-        case .smarterNotifications:
-            return smarterNotifications
         default:
             return false
         }

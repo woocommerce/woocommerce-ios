@@ -233,7 +233,10 @@ if [ -n "$PREFERENCES" ]; then
     has_saved_store && break
     sleep 0.5
   done
-  has_saved_store || echo "The seeding launch did not save a store within 20 seconds" >&2
+  if ! has_saved_store; then
+    echo "The seeding launch did not save a store within 20 seconds; it is left running for inspection" >&2
+    exit 1
+  fi
 else
   sleep 3
 fi

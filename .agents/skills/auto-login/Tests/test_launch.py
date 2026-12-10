@@ -32,7 +32,7 @@ if sys.argv[2:3] == ['get_app_container']:
     print(container or 'Mock simulator process')
     sys.exit(0)
 if container and sys.argv[2:3] == ['launch'] and 'SIMCTL_CHILD_DEBUG_LOGIN_SECRET' in os.environ \\
-        and 'TEST_NO_SAVE' not in os.environ:
+        and 'TEST_NO_SAVE' not in os.environ and 'TEST_SAVE_AFTER_SLEEPS' not in os.environ:
     with open(os.path.join(container, 'Library/Preferences/com.automattic.woocommerce.plist'), 'wb') as prefs:
         plistlib.dump({'defaultStoreID': -1}, prefs)
 print('Mock simulator process')
@@ -40,10 +40,20 @@ print('Mock simulator process')
         xcrun.chmod(0o700)
         self.sleeps = self.directory / "sleeps.log"
         sleep = binary_directory / "sleep"
-        sleep.write_text("#!/bin/bash\necho \"$1\" >> '{}'\nexit 0\n".format(self.sleeps))
+        sleep.write_text("""#!/usr/bin/env python3
+import json, os, plistlib, sys
+with open(os.environ['TEST_SLEEPS'], 'a') as output:
+    output.write(sys.argv[1] + '\\n')
+container, after = os.environ.get('TEST_CONTAINER'), os.environ.get('TEST_SAVE_AFTER_SLEEPS')
+if container and after and len(open(os.environ['TEST_SLEEPS']).read().split()) == int(after):
+    with open(os.environ['TEST_CALLS'], 'a') as output:
+        output.write(json.dumps({'args': ['simctl', 'store-saved'], 'credentials': {}, 'plain': {}}) + '\\n')
+    with open(os.path.join(container, 'Library/Preferences/com.automattic.woocommerce.plist'), 'wb') as prefs:
+        plistlib.dump({'defaultStoreID': -1}, prefs)
+""")
         sleep.chmod(0o700)
         self.environment = dict(os.environ, PATH=str(binary_directory) + os.pathsep + os.environ["PATH"],
-                                TEST_CALLS=str(self.log))
+                                TEST_CALLS=str(self.log), TEST_SLEEPS=str(self.sleeps))
         for key in list(self.environment):
             if key.startswith("SIMCTL_CHILD_DEBUG_LOGIN_"):
                 del self.environment[key]
@@ -55,7 +65,7 @@ print('Mock simulator process')
         self.file.write_text(self.data)
         self.file.chmod(0o600)
 
-    def run_launch(self, arguments, success=True, shell="/bin/bash"):
+    def run_launch(self, arguments, success=True, shell="/bin/bash", rejected_before_launch=True):
         for path in (self.log, self.sleeps):
             if path.exists():
                 path.unlink()
@@ -67,7 +77,7 @@ print('Mock simulator process')
         self.assertNotIn("user:secret@", result.stdout + result.stderr)
         calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
         calls = [call for call in calls if call["args"][1] != "get_app_container"]
-        if not success:
+        if not success and rejected_before_launch:
             self.assertEqual(calls, [], "Rejected input reached simctl")
         return calls
 
@@ -217,24 +227,25 @@ print('Mock simulator process')
     def sleep_calls(self):
         return self.sleeps.read_text().split() if self.sleeps.exists() else []
 
-    def test_launch_when_seeding_saves_store_then_relaunches_without_fixed_wait(self):
+    def test_launch_when_seeding_saves_store_then_relaunches_only_after_it_is_saved(self):
         # Given
         self.make_container()
+        self.environment["TEST_SAVE_AFTER_SLEEPS"] = "3"
         # When
         calls = self.run_launch(self.file_arguments())
         # Then
-        self.assertEqual([call["args"][1] for call in calls], ["terminate", "launch", "terminate", "launch"])
-        self.assertNotIn("3", self.sleep_calls())
+        self.assertEqual([call["args"][1] for call in calls], ["terminate", "launch", "store-saved", "terminate", "launch"])
+        self.assertEqual(self.sleep_calls(), ["0.5"] * 3)
 
-    def test_launch_when_seeding_never_saves_store_then_gives_up_after_twenty_seconds(self):
+    def test_launch_when_seeding_never_saves_store_then_fails_and_leaves_it_running(self):
         # Given
         self.make_container()
         self.environment["TEST_NO_SAVE"] = "1"
         # When
-        calls = self.run_launch(self.file_arguments())
+        calls = self.run_launch(self.file_arguments(), success=False, rejected_before_launch=False)
         # Then
         self.assertEqual(self.sleep_calls(), ["0.5"] * 40)
-        self.assertEqual(calls[-1]["args"][1], "launch")
+        self.assertEqual([call["args"][1] for call in calls], ["terminate", "launch"])
 
     def test_launch_when_container_is_unknown_or_store_already_saved_then_uses_fixed_wait(self):
         # Given / When / Then

@@ -242,6 +242,23 @@ struct ExternalKeyboardHintEventObserverTests {
         withExtendedLifetime(tabBarObserver) {}
     }
 
+    @Test func test_deinit_when_observer_is_released_without_stop_then_removes_its_observations() {
+        // Given
+        let spyNotificationCenter = RemovalCountingNotificationCenter()
+        var releasedObserver: ExternalKeyboardHintEventObserver? = ExternalKeyboardHintEventObserver(model: model,
+                                                                                                    notificationCenter: spyNotificationCenter,
+                                                                                                    isExternalKeyboardConnected: { true },
+                                                                                                    screenBounds: { [screenBounds] in screenBounds })
+        releasedObserver?.start()
+
+        // When
+        releasedObserver = nil
+
+        // Then
+        #expect(releasedObserver == nil)
+        #expect(spyNotificationCenter.removedObserverCount > 0)
+    }
+
     @Test func test_stop_when_called_then_ignores_later_notifications() {
         // Given
         observer.start()
@@ -359,4 +376,13 @@ private final class KeyboardConnectionStub {
 
 private final class ClockStub {
     var time: TimeInterval = 0
+}
+
+private final class RemovalCountingNotificationCenter: NotificationCenter, @unchecked Sendable {
+    private(set) var removedObserverCount = 0
+
+    override func removeObserver(_ observer: Any) {
+        removedObserverCount += 1
+        super.removeObserver(observer)
+    }
 }

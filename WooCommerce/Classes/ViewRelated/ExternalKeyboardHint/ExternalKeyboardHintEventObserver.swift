@@ -11,7 +11,8 @@ final class ExternalKeyboardHintEventObserver {
     private let now: () -> TimeInterval
     private let screenBounds: () -> CGRect
     private let bottomObstructionHeight: (UIView) -> CGFloat
-    private var observations: [NSObjectProtocol] = []
+    // Read from the nonisolated deinit, which runs once nothing else can reach the observer; every other access is main-actor isolated.
+    nonisolated(unsafe) private var observations: [NSObjectProtocol] = []
 
     init(model: ExternalKeyboardHintModel,
          notificationCenter: NotificationCenter = .default,
@@ -38,6 +39,10 @@ final class ExternalKeyboardHintEventObserver {
     func stop() {
         observations.forEach { notificationCenter.removeObserver($0) }
         observations = []
+    }
+
+    deinit {
+        observations.forEach { notificationCenter.removeObserver($0) }
     }
 
     /// How far the tab bar of the screen holding `view` reaches above the window's bottom safe area,

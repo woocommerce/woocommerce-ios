@@ -9,6 +9,7 @@ final class InMemoryPOSSecureStorage: POSSecureStorage, Sendable {
         var shouldFailWrites = false
         var reads = 0
         var writes = 0
+        var beforeDeleting: (@Sendable () -> Void)?
     }
 
     private final class Shared: Sendable {
@@ -37,6 +38,11 @@ final class InMemoryPOSSecureStorage: POSSecureStorage, Sendable {
 
     var readCount: Int { shared.state.withLock { $0.reads } }
     var writeCount: Int { shared.state.withLock { $0.writes } }
+
+    var beforeDeleting: (@Sendable () -> Void)? {
+        get { shared.state.withLock { $0.beforeDeleting } }
+        set { shared.state.withLock { $0.beforeDeleting = newValue } }
+    }
 
     var values: [String: Data] {
         shared.state.withLock { $0.values }
@@ -72,7 +78,13 @@ final class InMemoryPOSSecureStorage: POSSecureStorage, Sendable {
     }
 
     func removeAll() throws {
-        try POSSecureStorageFence.clear(service) {
+        try removeAll(if: { true })
+    }
+
+    func removeAll(if shouldClear: @Sendable () -> Bool) throws {
+        let beforeDeleting = self.beforeDeleting
+        try POSSecureStorageFence.clear(service, if: shouldClear) {
+            beforeDeleting?()
             try shared.state.withLock { state in
                 try Self.failIfNeeded(state)
                 state.values = [:]

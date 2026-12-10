@@ -28,8 +28,9 @@ enum POSSecureStorageFence {
         }
     }
 
-    static func clear(_ service: String, operation: () throws -> Void) throws {
+    static func clear(_ service: String, if shouldClear: () -> Bool = { true }, operation: () throws -> Void) throws {
         try generations.withLock { generations in
+            guard shouldClear() else { return }
             generations[service] = UUID()
             try operation()
         }

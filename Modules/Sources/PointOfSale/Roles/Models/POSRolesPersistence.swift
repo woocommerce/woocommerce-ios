@@ -22,9 +22,13 @@ public enum POSRolesPersistence {
 
     static func clearAll(pinStorage: POSSecureStorage, userDefaults: UserDefaults) throws {
         defer {
-            POSLockStateKey.clearAll(in: userDefaults)
-            POSLockSettings.clearAll(in: userDefaults)
+            clearLockStateAndSettings(userDefaults: userDefaults)
         }
         try POSLocalPINStore.removeAll(storage: pinStorage)
+    }
+
+    static func clearLockStateAndSettings(userDefaults: UserDefaults) {
+        POSLockStateKey.clearAll(in: userDefaults)
+        POSLockSettings.clearAll(in: userDefaults)
     }
 }

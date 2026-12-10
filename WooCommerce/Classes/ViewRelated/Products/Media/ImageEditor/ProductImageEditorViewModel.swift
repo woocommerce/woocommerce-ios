@@ -159,7 +159,7 @@ final class ProductImageEditorViewModel {
     }
 
     func saveTapped() {
-        guard let result else {
+        guard isSaveEnabled, let result else {
             return
         }
         analytics.track(.productImageRemoveBackgroundSaveButtonTapped)

@@ -374,6 +374,22 @@ struct ProductImageEditorViewModelTests {
         #expect(image === editedImage)
     }
 
+    @Test func test_saveTapped_when_edits_are_rendering_then_nothing_happens() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.onRender = { [weak sut] in
+            sut?.saveTapped()
+        }
+
+        // When
+        sut.toolTapped(.enhance)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(recorder.outcomes.isEmpty)
+        #expect(analyticsProvider.receivedEvents.isEmpty)
+    }
+
     @Test func saveTapped_when_result_is_not_available_then_nothing_happens() {
         // Given
         let sut = makeSUT()

@@ -39,6 +39,21 @@ This flow uses mocked authentication, simulated 2FA, and fixture data.
 
 ## Live Site
 
+### Android Auto-Login Profile
+
+When no site is specified, first try the WooCommerce Android agent auto-login profile. Its format and location
+are in the Android repository's `.agents/skills/verify-on-device/references/agent-auto-login.md`. Only `WP_API`
+profiles work on iOS; they hold an application password. Check the profile with an authenticated GET to
+`/wp-json/wp/v2/users/me`; expect JSON, because an expired site can answer 200 with an HTML page.
+
+```bash
+bash .agents/skills/auto-login/Scripts/launch.sh --profile <UDID> [profile-name]
+```
+
+The name defaults to `default`. Logging out of the app (including `logout-at-launch`) deletes the application
+password on the site, so the profile stops working on both platforms. Start from a logged-out simulator
+(a clean install or another simulator), not by logging out. If the profile fails, continue with the steps below.
+
 ### Select a Site
 
 For `my site`, use the site identified in the task context. Ask for its URL or authorized access
@@ -117,8 +132,7 @@ The existing positional interface remains supported:
 launch.sh <UDID> <site-address> <username> <secret> [auth-type] [store-id]
 ```
 
-The legacy positional `applicationPassword` mode uses an API password already stored by the app.
-It does not install the supplied secret as the stored API password; use `WP_PASSWORD` for a clean simulator.
+The positional `applicationPassword` mode saves the supplied application password, as `--profile` does.
 Use `wpcom` for a token and real store ID. Positional secrets can be visible in process arguments;
 prefer the protected-file interface. If the site's cookie/nonce handshake fails, report that failure
 and use an authorized login UI for the same store or request working access. Offer another test site

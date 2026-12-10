@@ -193,6 +193,117 @@ struct ProductImageBackgroundRemoverTests {
         // Then
         #expect((75...79).contains(try pixel(of: exaggerated, at: Points.insideSubject).red))
     }
+
+    // MARK: - compose with exposure, contrast and saturation
+
+    @Test func compose_when_exposure_changes_then_the_subject_gets_brighter_or_darker_and_the_background_stays_white() throws {
+        // Given
+        let cutout = makeCutout(sourceGray: 0.5, enhancedGray: 0.5)
+
+        // When
+        let brighter = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(exposure: 1))
+        let darker = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(exposure: -1))
+
+        // Then
+        #expect(try pixel(of: brighter, at: Points.insideSubject).red > 160)
+        #expect(try pixel(of: darker, at: Points.insideSubject).red < 100)
+        #expect(try pixel(of: brighter, at: Points.farFromSubject) == Pixel.white)
+        #expect(try pixel(of: darker, at: Points.farFromSubject) == Pixel.white)
+    }
+
+    @Test(arguments: [-1.0, 1.0])
+    func compose_when_contrast_changes_then_the_middle_gray_of_the_subject_stays(contrast: Double) throws {
+        // Given
+        let cutout = makeCutout(sourceGray: 0.5, enhancedGray: 0.5)
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(contrast: contrast))
+
+        // Then
+        #expect((125...130).contains(try pixel(of: output, at: Points.insideSubject).red))
+    }
+
+    @Test func compose_when_contrast_goes_up_then_darks_get_darker_and_lights_get_lighter() throws {
+        // Given
+        let dark = makeCutout(sourceGray: 0.25, enhancedGray: 0.25)
+        let light = makeCutout(sourceGray: 0.75, enhancedGray: 0.75)
+        let edits = ProductImageEdits(contrast: 1)
+
+        // When
+        let darkOutput = ProductImageBackgroundRemover.compose(dark, edits: edits)
+        let lightOutput = ProductImageBackgroundRemover.compose(light, edits: edits)
+
+        // Then
+        #expect(try pixel(of: darkOutput, at: Points.insideSubject).red < 54)
+        #expect(try pixel(of: lightOutput, at: Points.insideSubject).red > 201)
+    }
+
+    @Test func compose_when_contrast_goes_down_then_darks_and_lights_get_closer_to_the_middle_gray() throws {
+        // Given
+        let dark = makeCutout(sourceGray: 0.25, enhancedGray: 0.25)
+        let light = makeCutout(sourceGray: 0.75, enhancedGray: 0.75)
+        let edits = ProductImageEdits(contrast: -1)
+
+        // When
+        let darkOutput = ProductImageBackgroundRemover.compose(dark, edits: edits)
+        let lightOutput = ProductImageBackgroundRemover.compose(light, edits: edits)
+
+        // Then
+        #expect((74...127).contains(try pixel(of: darkOutput, at: Points.insideSubject).red))
+        #expect((128...181).contains(try pixel(of: lightOutput, at: Points.insideSubject).red))
+    }
+
+    @Test func compose_when_saturation_is_at_its_lowest_then_the_subject_is_gray() throws {
+        // Given
+        let cutout = makeCutout(sourceColor: CIColor(red: 0.8, green: 0.4, blue: 0.2))
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(saturation: -1))
+
+        // Then
+        let subject = try pixel(of: output, at: Points.insideSubject)
+        #expect(abs(Int(subject.red) - Int(subject.green)) <= 1)
+        #expect(abs(Int(subject.green) - Int(subject.blue)) <= 1)
+    }
+
+    @Test func compose_when_saturation_goes_up_then_the_colors_of_the_subject_are_further_apart() throws {
+        // Given
+        let cutout = makeCutout(sourceColor: CIColor(red: 0.6, green: 0.5, blue: 0.4))
+
+        // When
+        let plain = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits())
+        let vivid = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(saturation: 1))
+
+        // Then
+        let plainSubject = try pixel(of: plain, at: Points.insideSubject)
+        let vividSubject = try pixel(of: vivid, at: Points.insideSubject)
+        #expect(vividSubject.red > plainSubject.red)
+        #expect(vividSubject.blue < plainSubject.blue)
+    }
+
+    @Test func compose_when_exposure_contrast_and_saturation_are_at_0_then_the_subject_does_not_change() throws {
+        // Given
+        let cutout = makeCutout(sourceColor: CIColor(red: 0.6, green: 0.5, blue: 0.4))
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(exposure: 0, contrast: 0, saturation: 0))
+
+        // Then
+        #expect(try pixel(of: output, at: Points.insideSubject) == pixel(of: cutout.source, at: Points.insideSubject))
+    }
+
+    @Test func compose_when_enhance_and_exposure_are_both_on_then_the_exposure_applies_to_the_enhanced_subject() throws {
+        // Given
+        let cutout = makeCutout(sourceGray: 0.3, enhancedGray: 0.5)
+
+        // When
+        let enhanced = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1))
+        let brighter = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(enhanceAmount: 1, exposure: 1))
+
+        // Then
+        #expect((126...130).contains(try pixel(of: enhanced, at: Points.insideSubject).red))
+        #expect(try pixel(of: brighter, at: Points.insideSubject).red > 160)
+    }
 }
 
 private extension ProductImageBackgroundRemoverTests {
@@ -232,6 +343,12 @@ private extension ProductImageBackgroundRemoverTests {
                            enhancedSource: CIImage(color: .blue).cropped(to: extent),
                            mask: makeMask(),
                            subjectBounds: subject)
+    }
+
+    /// A cutout whose enhanced version is the same as its source.
+    func makeCutout(sourceColor: CIColor) -> ProductImageCutout {
+        let source = CIImage(color: sourceColor).cropped(to: extent)
+        return ProductImageCutout(source: source, enhancedSource: source, mask: makeMask(), subjectBounds: subject)
     }
 
     func makeCutout(sourceGray: CGFloat, enhancedGray: CGFloat) -> ProductImageCutout {

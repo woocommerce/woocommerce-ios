@@ -7,6 +7,12 @@ import Vision
 struct ProductImageEdits: Equatable, Sendable {
     /// How far the image moves towards its auto-adjusted version: 1 applies the adjustments as they are, and more exaggerates them.
     var enhanceAmount = 0.0
+    /// From -1 to 1, the darkest to the brightest.
+    var exposure = 0.0
+    /// From -1 to 1, the flattest to the starkest.
+    var contrast = 0.0
+    /// From -1 to 1, gray to the most vivid.
+    var saturation = 0.0
     /// How dark the shadow is where it is darkest, up to 1.
     var shadowOpacity = 0.0
 }
@@ -75,7 +81,7 @@ extension ProductImageBackgroundRemover {
         }
 
         let subject = CIFilter.blendWithRedMask()
-        subject.inputImage = enhancedSource(of: cutout, amount: edits.enhanceAmount)
+        subject.inputImage = adjusted(enhancedSource(of: cutout, amount: edits.enhanceAmount), edits: edits)
         subject.backgroundImage = background
         subject.maskImage = trimmingEdge(of: cutout.mask)
         return (subject.outputImage ?? background).cropped(to: extent)
@@ -105,6 +111,27 @@ extension ProductImageBackgroundRemover {
         // Both images are opaque, so their alphas add up to 2.
         let brightened = (sum.outputImage ?? enhanced).settingAlphaOne(in: source.extent).applyingFilter("CIColorClamp")
         return subtracting(scalingColors(of: subtracting(enhanced, from: source), by: excess), from: brightened)
+    }
+
+    /// Applies the exposure, contrast and saturation of the edits. The image is returned as it is when they are all 0.
+    static func adjusted(_ image: CIImage, edits: ProductImageEdits) -> CIImage {
+        var output = image
+        if edits.exposure != 0 {
+            let exposure = CIFilter.exposureAdjust()
+            exposure.inputImage = output
+            exposure.ev = Float(edits.exposure * AdjustmentConstants.maxExposure)
+            output = (exposure.outputImage ?? output).applyingFilter("CIColorClamp")
+        }
+        if edits.contrast != 0 || edits.saturation != 0 {
+            // Contrast pivots around the middle of the range. Images are processed in linear light, where the middle
+            // is a light gray, so the pivot is moved to the middle gray of the encoded image that people see.
+            let controls = CIFilter.colorControls()
+            controls.inputImage = output.applyingFilter("CILinearToSRGBToneCurve")
+            controls.contrast = Float(1 + edits.contrast * AdjustmentConstants.maxContrastChange)
+            controls.saturation = Float(1 + edits.saturation)
+            output = (controls.outputImage ?? output).applyingFilter("CIColorClamp").applyingFilter("CISRGBToneCurveToLinear")
+        }
+        return output
     }
 
     /// `image - other` for each channel, and 0 where that is negative.
@@ -269,6 +296,13 @@ private extension ProductImageBackgroundRemover {
         static let offset: CGFloat = 0.03
         /// Fraction of the subject's size.
         static let blur: CGFloat = 0.03
+    }
+
+    enum AdjustmentConstants {
+        /// In stops, at either end of the exposure.
+        static let maxExposure = 1.0
+        /// How far the contrast moves from 1, where the image is unchanged, at either end.
+        static let maxContrastChange = 0.5
     }
 
     static func prepare(_ image: UIImage, context: CIContext) throws -> ProductImageCutout {

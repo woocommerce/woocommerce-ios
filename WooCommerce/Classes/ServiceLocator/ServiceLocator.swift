@@ -7,6 +7,7 @@ import Hardware
 import WooFoundation
 import WordPressShared
 import protocol Networking.RemoteFeatureFlagOverrideStore
+import enum PointOfSale.POSRolesPersistence
 
 /// Provides global dependencies.
 ///
@@ -42,14 +43,25 @@ final class ServiceLocator {
     /// FeatureFlagService
     ///
     private static var _featureFlagService: FeatureFlagService = {
+        let base: FeatureFlagService
         if BuildConfiguration.current == .appStore {
-            return DefaultFeatureFlagService()
+            base = DefaultFeatureFlagService()
         } else {
-            return OverridableFeatureFlagService(
+            base = OverridableFeatureFlagService(
                 base: DefaultFeatureFlagService(),
                 overrides: _featureFlagOverrideStore
             )
         }
+        return POSRolesFeatureFlagService(
+            base: base,
+            remoteValueAtLaunch: POSRolesRemoteFeatureFlag.shared.valueAtLaunch,
+            overrideValue: {
+                guard BuildConfiguration.current == .localDeveloper || BuildConfiguration.current == .alpha else { return nil }
+                return _featureFlagOverrideStore.overrideValue(for: .pointOfSaleRoles)
+            },
+            siteID: { stores.sessionManager.defaultStoreID },
+            hasPINs: { POSRolesPersistence.hasPINs(siteID: $0) }
+        )
     }()
 
     /// ImageService

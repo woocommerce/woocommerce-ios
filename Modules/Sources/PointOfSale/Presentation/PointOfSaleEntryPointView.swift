@@ -217,6 +217,7 @@ public struct PointOfSaleEntryPointView: View {
                         session: accessSession,
                         paymentModel: posModel.paymentModel,
                         aggregateModel: posModel,
+                        orderListModel: orderListModel,
                         settings: lockSettings
                     )
             } else {
@@ -308,11 +309,24 @@ public struct PointOfSaleEntryPointView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             Task { @MainActor in
                 posModel?.paymentModel.cancelCardPaymentForLock()
+                if accessSession.isLocked || (accessSession.isPINProtectionEnabled && lockSettings?.preferences.locksInBackground == true) {
+                    interruptRefundForLock()
+                }
             }
         }
         .onChange(of: accessSession.isLocked) { _, isLocked in
-            guard !isLocked, let paymentModel = posModel?.paymentModel else { return }
+            if isLocked {
+                interruptRefundForLock()
+                return
+            }
+            guard let paymentModel = posModel?.paymentModel else { return }
             Task { await paymentModel.restartCardPaymentAfterUnlock() }
+        }
+    }
+
+    private func interruptRefundForLock() {
+        if orderListModel.interruptRefundForLock() {
+            refundSubmissionProcessor.interruptCardPresentRefundForLock()
         }
     }
 }

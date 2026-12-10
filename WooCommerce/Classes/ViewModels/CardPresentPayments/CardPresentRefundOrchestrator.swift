@@ -70,8 +70,11 @@ final class CardPresentRefundOrchestrator {
 
     /// Cancels the current refund.
     /// - Parameter onCompletion: called when the cancellation completes.
-    func cancelRefund(onCompletion: @escaping (Result<Void, Error>) -> Void) {
-        let action = CardPresentPaymentAction.cancelRefund { result in
+    func cancelRefund(preserveResult: Bool = false, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+        let action = CardPresentPaymentAction.cancelRefund(preserveResult: preserveResult) { [weak self] result in
+            if preserveResult, case .success = result {
+                self?.allowPassPresentation()
+            }
             onCompletion(result)
         }
         stores.dispatch(action)
@@ -119,6 +122,7 @@ private extension CardPresentRefundOrchestrator {
             return
         }
 
+        self.walletSuppressionRequestToken = nil
         PKPassLibrary.endAutomaticPassPresentationSuppression(withRequestToken: walletSuppressionRequestToken)
     }
 }

@@ -443,15 +443,7 @@ private extension POSTabCoordinator {
 
 /// Temporary payment coverage must not end the POS presentation.
 final class POSHostingController: UIHostingController<AnyView> {
-    var accessContext: POSExternalViewContext? {
-        didSet {
-            AuthenticatedWebViewController.posSessionPolicy = accessContext.map { context in
-                { [weak self] in
-                    self?.presentingViewController != nil && !context.canReuseAppWebSignIn ? .isolatedSignIn : .app
-                }
-            }
-        }
-    }
+    var accessContext: POSExternalViewContext?
     var endSession: (() -> Void)?
     var onDismiss: (() -> Void)?
 

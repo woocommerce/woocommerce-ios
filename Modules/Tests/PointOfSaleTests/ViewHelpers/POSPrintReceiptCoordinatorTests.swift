@@ -48,6 +48,18 @@ struct POSPrintReceiptCoordinatorTests {
         #expect(buttonStateDuringPrint == .loading)
     }
 
+    @Test func test_printButtonTapped_when_printer_connected_then_refreshes_store_information_before_printing() async {
+        // Given
+        var refreshCountWhenPrinting: Int?
+        let sut = makeCoordinator(printReceipt: { [spy] in refreshCountWhenPrinting = spy.refreshCallCount })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(refreshCountWhenPrinting == 1)
+    }
+
     @Test func test_printButtonTapped_when_printer_disconnected_then_presents_setup_and_tracks_tapped_only() async {
         // Given
         let sut = makeCoordinator()
@@ -184,11 +196,90 @@ struct POSPrintReceiptCoordinatorTests {
         #expect(spy.printCallCount == 0)
         #expect(analytics.events.map(\.eventName) == ["receipt_email_tapped"])
     }
+
+    // MARK: - Print duration
+
+    @Test func test_printButtonTapped_when_print_succeeds_then_tracks_success_with_print_duration() async {
+        // Given
+        let sut = makeCoordinator(printReceipt: { [spy] in spy.advanceTime(by: .milliseconds(2500)) })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(analytics.events.last?.eventName == "receipt_print_success")
+        #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "2500")
+    }
+
+    @Test func test_printButtonTapped_when_print_throws_then_tracks_failed_with_print_duration() async {
+        // Given
+        let sut = makeCoordinator(printReceipt: { [spy] in
+            spy.advanceTime(by: .milliseconds(1200))
+            throw PrinterError.paperEmpty
+        })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(analytics.events.last?.eventName == "receipt_print_failed")
+        #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "1200")
+    }
+
+    @Test func test_printButtonTapped_when_store_information_refresh_is_slow_then_duration_excludes_refresh_time() async {
+        // Given
+        let sut = makeCoordinator(refreshReceiptStoreInformation: { [spy] in spy.advanceTime(by: .seconds(5)) },
+                                  printReceipt: { [spy] in spy.advanceTime(by: .milliseconds(2500)) })
+
+        // When
+        await sut.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(analytics.events.last?.eventName == "receipt_print_success")
+        #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "2500")
+    }
+
+    @Test func test_setupModalVisibilityChanged_when_printing_after_setup_then_duration_excludes_setup_time() async {
+        // Given
+        let sut = makeCoordinator(printReceipt: { [spy] in spy.advanceTime(by: .milliseconds(2500)) })
+        await sut.printButtonTapped(isPrinterConnected: false)
+        spy.advanceTime(by: .seconds(30))
+
+        // When
+        await sut.setupModalVisibilityChanged(isPresented: false, isPrinterConnected: true)
+
+        // Then
+        #expect(analytics.events.last?.eventName == "receipt_print_success")
+        #expect(analytics.events.last?.properties[Constants.durationKey] as? String == "2500")
+    }
+
+    @Test func test_failureActionSelected_when_retry_then_duration_is_measured_from_retry_print_start() async {
+        // Given
+        var printDurations: [Duration] = [.milliseconds(1000), .milliseconds(3000)]
+        let sut = makeCoordinator(printReceipt: { [spy] in
+            spy.advanceTime(by: printDurations.removeFirst())
+            throw PrinterError.coverOpen
+        })
+        await sut.printButtonTapped(isPrinterConnected: true)
+        spy.advanceTime(by: .seconds(10))
+
+        // When
+        await sut.failureActionSelected(.retry, isPrinterConnected: true)
+
+        // Then
+        let failedEvents = analytics.events.filter { $0.eventName == "receipt_print_failed" }
+        #expect(failedEvents.map { $0.properties[Constants.durationKey] as? String } == ["1000", "3000"])
+    }
 }
 
 private extension POSPrintReceiptCoordinatorTests {
-    func makeCoordinator(printReceipt: (() async throws -> Void)? = nil) -> POSPrintReceiptCoordinator {
+    func makeCoordinator(refreshReceiptStoreInformation: (() async -> Void)? = nil,
+                         printReceipt: (() async throws -> Void)? = nil) -> POSPrintReceiptCoordinator {
         POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: { [spy] in
+                                       spy.refreshCallCount += 1
+                                       await refreshReceiptStoreInformation?()
+                                   },
                                    printReceipt: { [spy] in
                                        spy.printCallCount += 1
                                        try await printReceipt?()
@@ -197,16 +288,27 @@ private extension POSPrintReceiptCoordinatorTests {
                                    presentEmailReceipt: { [spy] in spy.presentEmailCallCount += 1 },
                                    isOnSuccessScreen: { [spy] in spy.isOnSuccessScreen },
                                    presentFailure: { [spy] in spy.failures.append($0) },
-                                   updateButtonState: { [spy] in spy.buttonStates.append($0) })
+                                   updateButtonState: { [spy] in spy.buttonStates.append($0) },
+                                   now: { [spy] in spy.now })
+    }
+
+    enum Constants {
+        static let durationKey = "milliseconds_since_print_started"
     }
 }
 
 @MainActor
 private final class EffectsSpy {
+    var refreshCallCount = 0
     var printCallCount = 0
     var presentSetupCallCount = 0
     var presentEmailCallCount = 0
     var isOnSuccessScreen = true
     var failures: [POSPrintReceiptFailure] = []
     var buttonStates: [POSButtonState] = []
+    private(set) var now = ContinuousClock.now
+
+    func advanceTime(by duration: Duration) {
+        now = now.advanced(by: duration)
+    }
 }

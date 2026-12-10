@@ -165,7 +165,7 @@ struct POSOrderListView: View {
                                 isSelected: orderListModel.ordersController.selectedOrder?.id == order.id
                             )
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .buttonStyle(.posPlain)
                     }
                     .animation(.default, value: orders.first?.id)
 

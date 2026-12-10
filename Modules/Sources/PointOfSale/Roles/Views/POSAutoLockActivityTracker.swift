@@ -7,12 +7,14 @@ extension View {
         session: any POSAccessSession,
         paymentModel: POSPaymentModel,
         aggregateModel: PointOfSaleAggregateModel,
+        orderListModel: POSOrderListModel,
         settings: POSLockSettings
     ) -> some View {
         modifier(POSAutoLockActivityTracker(
             session: session,
             paymentModel: paymentModel,
             aggregateModel: aggregateModel,
+            orderListModel: orderListModel,
             settings: settings
         ))
     }
@@ -22,6 +24,7 @@ struct POSAutoLockActivityTracker: ViewModifier {
     let session: any POSAccessSession
     let paymentModel: POSPaymentModel
     let aggregateModel: PointOfSaleAggregateModel
+    let orderListModel: POSOrderListModel
     let settings: POSLockSettings
 
     @State private var controller: POSAutoLockActivityController?
@@ -31,6 +34,14 @@ struct POSAutoLockActivityTracker: ViewModifier {
             .onReceive(paymentModel.paymentStateChanges) { change in
                 controller?.handlePaymentStateChange(from: change.oldState, to: change.newState,
                                                      locksAfterSale: settings.preferences.locksAfterSale)
+            }
+            .onReceive(orderListModel.cardPresentRefundCompletions) { _ in
+                controller?.noteActivity()
+            }
+            .onReceive(orderListModel.refundSubmissionModel.stateChanges) { _ in
+                if orderListModel.isAwaitingCardPresentRefundErrorDismissal {
+                    controller?.noteActivity()
+                }
             }
             .onChange(of: aggregateModel.cart.totalItemCount) { _, _ in
                 controller?.noteActivity()
@@ -53,6 +64,7 @@ struct POSAutoLockActivityTracker: ViewModifier {
                     controller = POSAutoLockActivityController(
                         session: session,
                         paymentStateProvider: { paymentModel.paymentState },
+                        isCardPresentRefundActive: { orderListModel.isCardPresentRefundInProgress },
                         timeout: settings.preferences.inactivityTimeout.interval
                     )
                 }

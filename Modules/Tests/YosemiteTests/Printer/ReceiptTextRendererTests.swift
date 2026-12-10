@@ -70,6 +70,58 @@ struct ReceiptTextRendererTests {
         #expect(receipt.contains(" - ") == false)
     }
 
+    @Test func test_makeReceiptText_when_card_details_present_then_prints_card_instead_of_payment_method_title() {
+        // Given
+        let content = makeContent(paymentMethodTitle: "WooPayments")
+        let cardDetails = makeCardDetails(receipt: nil)
+
+        // When
+        let receipt = builder.makeReceiptText(content: content, storeInformation: makeStoreInformation(), cardDetails: cardDetails)
+
+        // Then
+        #expect(receipt.contains("Payment Method\nVisa - 4242\n"))
+        #expect(receipt.contains("WooPayments") == false)
+    }
+
+    @Test(arguments: ["Pay in Person", "Scan to Pay", "Other"])
+    func test_makeReceiptText_when_card_details_absent_then_prints_payment_method_title(title: String) {
+        // Given
+        let content = makeContent(paymentMethodTitle: title)
+
+        // When
+        let receipt = builder.makeReceiptText(content: content, storeInformation: makeStoreInformation(), cardDetails: nil)
+
+        // Then
+        #expect(receipt.contains("Order #42\nPayment Method\n\(title)\n"))
+    }
+
+    @Test func test_makeReceiptText_when_payment_method_title_is_long_then_wraps_within_lineWidth() {
+        // Given
+        let title = String(repeating: "Payment ", count: 10)
+        let content = makeContent(paymentMethodTitle: title)
+
+        // When
+        let receipt = builder.makeReceiptText(content: content, storeInformation: makeStoreInformation(), cardDetails: nil)
+
+        // Then
+        #expect(receipt.contains("Payment Method"))
+        #expect(receipt.split(separator: "\n").allSatisfy { $0.count <= ReceiptTextRenderer.Constants.defaultLineWidth })
+    }
+
+    @Test(arguments: [nil, "", "   "] as [String?])
+    func test_makeReceiptText_when_card_details_absent_and_payment_method_title_empty_then_omits_payment_method_block(title: String?) {
+        // Given
+        let content = makeContent(paymentMethodTitle: title)
+
+        // When
+        let receipt = builder.makeReceiptText(content: content, storeInformation: makeStoreInformation(), cardDetails: nil)
+
+        // Then
+        #expect(receipt.contains("Payment Method") == false)
+        #expect(receipt.contains("Order #42\n---"))
+        #expect(receipt.contains("\n\n") == false)
+    }
+
     @Test func test_makeReceiptText_when_card_present_without_emv_then_renders_payment_method_only() {
         // Given
         let content = makeContent(orderNote: nil)
@@ -343,6 +395,7 @@ private extension ReceiptTextRendererTests {
     }
 
     func makeContent(orderNote: String? = nil,
+                     paymentMethodTitle: String? = nil,
                      lineItems: [ReceiptLineItem] = [ReceiptLineItem(title: "T-Shirt", quantity: "1", amount: "$25.00", attributes: [])],
                      cartTotals: [ReceiptTotalLine] = [ReceiptTotalLine(description: "Subtotal", amount: "$25.00"),
                                                        ReceiptTotalLine(description: "Total", amount: "$27.50")]) -> ReceiptContent {
@@ -356,7 +409,8 @@ private extension ReceiptTextRendererTests {
                                                      orderID: 42),
             lineItems: lineItems,
             cartTotals: cartTotals,
-            orderNote: orderNote
+            orderNote: orderNote,
+            paymentMethodTitle: paymentMethodTitle
         )
     }
 

@@ -51,7 +51,7 @@ struct CustomAmountEntryRow: View {
             .background(Constants.backgroundColor)
             .posItemCardBorderStyles()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(Localization.title))
         .accessibilityHint(Text(Localization.subtitle))

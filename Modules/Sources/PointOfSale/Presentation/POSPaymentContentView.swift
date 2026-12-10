@@ -156,8 +156,7 @@ struct POSPaymentContentView: View {
 
                 Spacer().frame(height: metrics.spacing.medium)
 
-                Divider()
-                    .overlay(Color.posOutlineVariant)
+                POSDivider()
 
                 Spacer().frame(height: metrics.spacing.medium)
 

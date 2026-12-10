@@ -150,6 +150,11 @@ steps:
         agents:
           queue: linter
 
+      - label: ":closed_lock_with_key: Gitleaks"
+        command: gitleaks
+        agents:
+          queue: linter-staging
+
 
       - label: 🧹 Lint Translations
         command: gplint /workdir/WooCommerce/Resources/AppStoreStrings.pot

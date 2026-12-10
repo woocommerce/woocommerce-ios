@@ -1,0 +1,4 @@
+# DO NOT MERGE: tests the linter's `gitleaks` command with an ignore file on `linter-staging`.
+# Each line is a finding's fingerprint, `<file>:<rule>:<line>`, as Gitleaks reports it for a directory scan.
+.agents/skills/setup-test-stores/SKILL.md:curl-auth-user:51
+WooCommerce/WordPressAuthenticatorTests/Credentials/CredentialsTests.swift:generic-api-key:6

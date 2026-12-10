@@ -1,0 +1,16 @@
+# DO NOT MERGE: tests the linter's `gitleaks` command with a config on `linter-staging`.
+
+# Read by the linter, and ignored by Gitleaks: runs Gitleaks 8.28.0 instead of the linter's default
+gitleaks_version = "8.28.0"
+
+[extend]
+useDefault = true
+# The JWTs in the Google Sign-In test fixtures are fake
+disabledRules = ["jwt"]
+
+[allowlist]
+description = "Test fixtures with fake credentials"
+paths = [
+  '''^Modules/Tests/''',
+  '''^WooCommerce/WooCommerceTests/''',
+]

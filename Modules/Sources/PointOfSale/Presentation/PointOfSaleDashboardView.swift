@@ -4,6 +4,7 @@ import WooFoundation
 struct PointOfSaleDashboardView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
@@ -162,12 +163,12 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(item: $settingsDestination) { destination in
+        .posFullScreenCover(item: $settingsDestination, dismissOnLock: false) { destination in
             POSSettingsView(settingsController: posModel.settingsController,
                             initialSelection: destination.initialSelection,
                             initialSecuritySource: destination.securitySource)
         }
-        .posFullScreenCover(isPresented: $showOrders) {
+        .posFullScreenCover(isPresented: $showOrders, dismissOnLock: false) {
             POSOrdersView(isPresented: $showOrders)
         }
         .onChange(of: posModel.customAmountFlow) { _, flow in
@@ -220,13 +221,15 @@ struct PointOfSaleDashboardView: View {
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
                                            accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
-                showsPINSetupReminder = false
+                dismissPINSetupReminder()
                 settingsDestination = .recoveryReminder
             }),
                       secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
-                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later", action: {
-                showsPINSetupReminder = false
-            }))
+                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
+                                             action: dismissPINSetupReminder),
+                      closeAction: .init(accessibilityLabel: Localization.pinSetupReminderClose,
+                                         accessibilityIdentifier: "pos-pin-recovery-reminder-close",
+                                         action: dismissPINSetupReminder))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
@@ -503,12 +506,12 @@ struct PointOfSaleDashboardView: View {
             if session.isPINProtectionEnabled {
                 POSMenuButton {
                     // The menu can stay open while a payment starts.
-                    guard !paymentModel.paymentState.isAutoLockSuppressing else { return }
+                    guard !paymentModel.paymentState.isAutoLockSuppressing, !orderListModel.isCardPresentRefundInProgress else { return }
                     session.lock()
                 } label: {
                     Label(POSFloatingControlView.lockPOSTitle, systemImage: "lock")
                 }
-                .disabled(paymentModel.paymentState.isAutoLockSuppressing)
+                .disabled(paymentModel.paymentState.isAutoLockSuppressing || orderListModel.isCardPresentRefundInProgress)
                 .accessibilityIdentifier("pos-lock-menu-item")
             }
             POSMenuButton {
@@ -777,6 +780,10 @@ struct PointOfSaleDashboardView: View {
         }
     }
 
+    private func dismissPINSetupReminder() {
+        showsPINSetupReminder = false
+    }
+
     private func trackPINSetupReminder() {
         guard showsPINSetupReminder, !didTrackPINSetupReminder else { return }
         didTrackPINSetupReminder = true
@@ -924,6 +931,10 @@ private extension PointOfSaleDashboardView {
             "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
             comment: "Closes the PIN setup reminder without opening POS Settings."
         )
+        static let pinSetupReminderClose = NSLocalizedString(
+            "pos.pinRecovery.setupReminder.close", value: "Close",
+            comment: "Accessibility label for dismissing the PIN setup reminder without opening POS Settings."
+        )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",
             value: "Cancel",
@@ -980,6 +991,7 @@ private extension PointOfSaleDashboardView {
     return NavigationStack {
         PointOfSaleDashboardView()
             .environment(POSPreviewHelpers.makePreviewAggregateModel())
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
     }
 }
@@ -991,6 +1003,7 @@ private extension PointOfSaleDashboardView {
     return NavigationStack {
         PointOfSaleDashboardView()
             .environment(posModel)
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
     }
 }

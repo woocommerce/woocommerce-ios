@@ -1,27 +1,32 @@
 import SwiftUI
+import struct WooFoundation.SafariView
 
 struct POSSecuritySettingsView: View {
+    // TODO: Supply the public guide URL in https://linear.app/a8c/issue/WOOMOB-4591.
+    private static let rolesDocumentationURL: URL? = nil
+
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
+    @Environment(\.posAnalytics) private var analytics
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
+    let source: POSSecurityOpenSource
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
     @State private var isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+    @State private var didTrackVisit = false
+    @State private var showRolesDocumentation = false
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
+            POSPageHeaderView(title: Localization.title)
             if controller.roles?.isEmpty == true {
-                if horizontalSizeClass == .compact {
-                    POSPageHeaderView(title: "")
-                }
                 POSAccessControlSetupView {
                     controller.load()
                     presentation.present(.editor(controller.makePINSetupFlow(for: .admin)))
                 }
             } else {
-                POSPageHeaderView(title: Localization.title)
                 ScrollView {
                     VStack(alignment: .leading, spacing: metrics.spacing.medium) {
                         if controller.roles != nil {
@@ -42,12 +47,19 @@ struct POSSecuritySettingsView: View {
                 }
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .foregroundStyle(Color.posOnSurface)
         .disabled(controller.isSaving || presentation.isTransitioning)
         .onAppear {
+            if !didTrackVisit {
+                didTrackVisit = true
+                analytics.track(.pointOfSaleSecurityOpened, parameters: ["source": source.rawValue])
+            }
             controller.load()
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+            if controller.resumeGuidedAccessGuide() {
+                presentation.present(.guidedAccessGuide)
+            }
         }
         .onDisappear(perform: endEditing)
         .onChange(of: approval.request) { _, request in
@@ -84,7 +96,10 @@ struct POSSecuritySettingsView: View {
                 }
             case .guidedAccessGuide:
                 if let guide = controller.guidedAccessGuide {
-                    POSGuidedAccessGuideView(guide: guide, close: closeGuidedAccessGuide)
+                    POSGuidedAccessGuideView(guide: guide, close: {
+                        controller.cancelGuidedAccessSettingsVisit()
+                        closeGuidedAccessGuide()
+                    }, openSettings: openGuidedAccessSettings)
                 }
             }
         }
@@ -119,7 +134,7 @@ struct POSSecuritySettingsView: View {
     }
 
     private func startGuidedAccessGuide() {
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .security)
         if controller.guidedAccessGuide != nil {
             presentation.present(.guidedAccessGuide)
         }
@@ -131,12 +146,19 @@ struct POSSecuritySettingsView: View {
         }
         controller.endPINEditing()
         controller.load()
-        controller.startGuidedAccessGuide()
+        controller.startGuidedAccessGuide(source: .pinSetup)
     }
 
     private func closeGuidedAccessGuide() {
         controller.closeGuidedAccessGuide()
         presentation.cancel()
+    }
+
+    private func openGuidedAccessSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString), let visitID = controller.beginGuidedAccessSettingsVisit() else { return }
+        UIApplication.shared.open(url) { didOpen in
+            if !didOpen { controller.cancelGuidedAccessSettingsVisit(visitID) }
+        }
     }
 
     private func closeEditor() {
@@ -156,11 +178,18 @@ struct POSSecuritySettingsView: View {
                 Divider()
                 pinRow(.cashier)
             }
-            // WOOMOB-4591 links the roles documentation.
-            Button(Localization.learnMore) {}
+            if let url = Self.rolesDocumentationURL {
+                Button(Localization.learnMore) {
+                    analytics.track(.pointOfSaleRolesLearnMoreTapped)
+                    showRolesDocumentation = true
+                }
                 .buttonStyle(.plain)
                 .font(.posBodyMediumRegular(underline: true))
                 .foregroundStyle(Color.posPrimary)
+                .posFullScreenCover(isPresented: $showRolesDocumentation) {
+                    SafariView(url: url)
+                }
+            }
         }
     }
 
@@ -170,9 +199,7 @@ struct POSSecuritySettingsView: View {
             Divider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
             Divider()
-            POSSecuritySettingRow(title: Localization.lockAfterInactivity) { _ in
-                inactivityMenu(selected: preferences.inactivityTimeout)
-            }
+            inactivityMenu(selected: preferences.inactivityTimeout)
         }
     }
 
@@ -265,10 +292,12 @@ struct POSSecuritySettingsView: View {
                 .accessibilityAddTraits(timeout == selected ? .isSelected : [])
             }
         } label: {
-            Label(Self.title(for: selected), systemImage: "chevron.up.chevron.down")
-                .labelStyle(POSTrailingIconLabelStyle())
-                .font(.posBodyMediumBold)
-                .foregroundStyle(Color.posOnSurface)
+            POSSecuritySettingRow(title: Localization.lockAfterInactivity) { _ in
+                Label(Self.title(for: selected), systemImage: "chevron.up.chevron.down")
+                    .labelStyle(POSTrailingIconLabelStyle())
+                    .font(.posBodyMediumBold)
+                    .foregroundStyle(Color.posOnSurface)
+            }
         }
         .accessibilityLabel(Localization.lockAfterInactivity)
         .accessibilityValue(Self.title(for: selected))
@@ -490,7 +519,8 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
 #Preview("Security on iPad") {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
-                                                                     lockSettings: POSLockSettings(siteID: 0)))
+                                                                     lockSettings: POSLockSettings(siteID: 0)),
+                            source: .settings)
         .disabled(true)
 }
 #endif

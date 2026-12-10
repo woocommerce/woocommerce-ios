@@ -5,6 +5,7 @@ struct POSSettingsHardwareDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let settingsController: POSSettingsControllerProtocol
 
@@ -23,10 +24,6 @@ struct POSSettingsHardwareDetailView: View {
                 return true
             }
         }
-    }
-
-    private var backgroundColor: Color {
-        Color.posSurface
     }
 
     var body: some View {
@@ -137,6 +134,7 @@ private extension POSSettingsHardwareDetailView {
 private struct POSSettingsCardReadersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let settingsController: POSSettingsControllerProtocol
 
@@ -229,7 +227,7 @@ private struct POSSettingsCardReadersDetailView: View {
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.cardReadersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
@@ -284,6 +282,7 @@ private struct POSSettingsCardReadersDetailView: View {
 private struct POSSettingsPrintersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let controller: POSPrinterConnectionController
 
@@ -292,7 +291,7 @@ private struct POSSettingsPrintersDetailView: View {
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.printersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
@@ -417,6 +416,7 @@ private extension POSSettingsHardwareDetailView {
 private struct POSSettingsScannersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     @Binding var navigationPath: NavigationPath
     @State private var showBarcodeScanningSetupModal: Bool = false
@@ -424,7 +424,7 @@ private struct POSSettingsScannersDetailView: View {
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.scannersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             VStack(spacing: metrics.spacing.small) {
                 ForEach(ScannerDestination.allCases) { destination in

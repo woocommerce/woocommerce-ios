@@ -10,6 +10,8 @@ enum POSAccessSessionFactory {
                      credentialProvider: POSPINCredentialProviding? = nil,
                      rateLimiter: POSLocalRateLimiter? = nil,
                      userDefaults: UserDefaults = .standard,
+                     analytics: POSAnalyticsProviding = EmptyPOSAnalytics(),
+                     lockSettings: POSLockSettings? = nil,
                      shouldCreate: @MainActor () -> Bool = { true }) async throws -> POSAccessSession {
         guard featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) else {
             return UnrestrictedPOSAccessSession()
@@ -35,7 +37,9 @@ enum POSAccessSessionFactory {
             authenticator: DefaultPOSPINAuthenticator(credentialProvider: credentialProvider),
             rateLimiter: limiter,
             credentialProvider: credentialProvider,
-            userDefaults: userDefaults
+            userDefaults: userDefaults,
+            analytics: analytics,
+            lockSettings: lockSettings
         )
     }
 }

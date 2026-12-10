@@ -94,7 +94,7 @@ public enum CardPresentPaymentAction: Action {
     case refundPayment(parameters: RefundParameters, onCardReaderMessage: (CardReaderEvent) -> Void, onCompletion: ((Result<Void, Error>) -> Void)?)
 
     /// Cancels a refund, if one is in progress
-    case cancelRefund(onCompletion: ((Result<Void, Error>) -> Void)?)
+    case cancelRefund(preserveResult: Bool = false, onCompletion: ((Result<Void, Error>) -> Void)?)
 
     /// Check the state of available software updates.
     case observeCardReaderUpdateState(onCompletion: (AnyPublisher<CardReaderSoftwareUpdateState, Never>) -> Void)

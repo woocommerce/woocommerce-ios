@@ -49,8 +49,49 @@ struct POSLockSettingsTests {
         // Then
         #expect(analytics.events.map(\.eventName) == ["pos_lock_setting_changed", "pos_lock_setting_changed"])
         #expect(analytics.events.compactMap { $0.properties["setting"] as? String } == ["lock_on_background", "inactivity_timeout"])
-        #expect(analytics.events.first?.properties["new_value"] as? Bool == false)
+        #expect(analytics.events.first?.properties["new_value"] as? String == "false")
         #expect(analytics.events.last?.properties["new_value"] as? String == "never")
+    }
+
+    @Test(arguments: [true, false])
+    func test_update_when_switches_change_then_tracks_string_values(isEnabled: Bool) {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let settings = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults, analytics: analytics)
+        settings.update {
+            $0.locksInBackground = !isEnabled
+            $0.locksAfterSale = !isEnabled
+        }
+        analytics.events.removeAll()
+
+        // When
+        settings.update {
+            $0.locksInBackground = isEnabled
+            $0.locksAfterSale = isEnabled
+        }
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_lock_setting_changed", "pos_lock_setting_changed"])
+        #expect(analytics.events.compactMap { $0.properties["setting"] as? String } == ["lock_on_background", "lock_after_sale"])
+        #expect(analytics.events.compactMap { $0.properties["new_value"] as? String } == Array(repeating: isEnabled ? "true" : "false", count: 2))
+    }
+
+    @Test(arguments: zip(POSInactivityLockTimeout.allCases, ["never", "1", "2", "5", "10", "15"]))
+    func test_update_when_timeout_changes_then_tracks_string_value(timeout: POSInactivityLockTimeout, expectedValue: String) {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let settings = POSLockSettings(siteID: 1, userDefaults: defaultsScope.defaults, analytics: analytics)
+        settings.update { $0.inactivityTimeout = timeout == .never ? .oneMinute : .never }
+        analytics.events.removeAll()
+
+        // When
+        settings.update { $0.inactivityTimeout = timeout }
+
+        // Then
+        #expect(analytics.events.count == 1)
+        #expect(analytics.events.first?.eventName == "pos_lock_setting_changed")
+        #expect(analytics.events.first?.properties["setting"] as? String == "inactivity_timeout")
+        #expect(analytics.events.first?.properties["new_value"] as? String == expectedValue)
     }
 
     @Test func test_clearAll_when_logging_out_then_restores_defaults_for_every_store() throws {

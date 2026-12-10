@@ -11,18 +11,21 @@ extension View {
     ///
     /// - Parameters:
     ///   - isPresented: Binding to control when the full screen cover is shown
+    ///   - dismissOnLock: Whether locking POS closes the cover
     ///   - onDismiss: Optional closure called when the cover is dismissed
     ///   - content: Content to show in full screen
     /// - Returns: a modified view that shows full screen content with automatic modal hierarchy
     // periphery:ignore
     func posFullScreenCover<Content: View>(
         isPresented: Binding<Bool>,
+        dismissOnLock: Bool = true,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         self.modifier(
             POSFullScreenCoverModifier(
                 isPresented: isPresented,
+                dismissOnLock: dismissOnLock,
                 onDismiss: onDismiss,
                 coverContent: content
             )
@@ -31,18 +34,21 @@ extension View {
 
     /// - Parameters:
     ///   - item: Binding to control when the full screen cover is shown
+    ///   - dismissOnLock: Whether locking POS closes the cover
     ///   - onDismiss: Optional closure called when the cover is dismissed
     ///   - content: Content to show in full screen
     /// - Returns: a modified view that shows full screen content with automatic modal hierarchy
     // periphery:ignore
     func posFullScreenCover<Item: Identifiable & Equatable, Content: View>(
         item: Binding<Item?>,
+        dismissOnLock: Bool = true,
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
         self.modifier(
             POSFullScreenCoverModifierForItem(
                 item: item,
+                dismissOnLock: dismissOnLock,
                 onDismiss: onDismiss,
                 coverContent: content
             )
@@ -64,6 +70,7 @@ struct POSFullScreenCoverModifier<CoverContent: View>: ViewModifier {
     @Environment(\.posAccessSession) private var session
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding var isPresented: Bool
+    let dismissOnLock: Bool
     let onDismiss: (() -> Void)?
     let coverContent: () -> CoverContent
 
@@ -73,10 +80,12 @@ struct POSFullScreenCoverModifier<CoverContent: View>: ViewModifier {
     @StateObject private var coverManager = POSFullScreenCoverManager()
     @State private var dismissal = POSNativePresentationDismissal()
 
+    private var shouldDismissForLock: Bool { dismissOnLock && session.isLocked }
+
     func body(content: Content) -> some View {
-        let activePresentation = Binding(get: { !session.isLocked && isPresented }, set: { isPresented = $0 })
+        let activePresentation = Binding(get: { !shouldDismissForLock && isPresented }, set: { isPresented = $0 })
         content
-            .posDismissOnLock($isPresented, to: false, when: session.isLocked)
+            .posDismissOnLock($isPresented, to: false, when: shouldDismissForLock)
             .fullScreenCover(isPresented: activePresentation, onDismiss: {
                 modalManager.onDisappear()
                 dismissal.takeAction(in: session, action: onDismiss)?()
@@ -103,6 +112,7 @@ struct POSFullScreenCoverModifierForItem<Item: Identifiable & Equatable, CoverCo
     @Environment(\.posAccessSession) private var session
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding var item: Item?
+    let dismissOnLock: Bool
     let onDismiss: (() -> Void)?
     let coverContent: (Item) -> CoverContent
 
@@ -112,10 +122,12 @@ struct POSFullScreenCoverModifierForItem<Item: Identifiable & Equatable, CoverCo
     @StateObject private var coverManager = POSFullScreenCoverManager()
     @State private var dismissal = POSNativePresentationDismissal()
 
+    private var shouldDismissForLock: Bool { dismissOnLock && session.isLocked }
+
     func body(content: Content) -> some View {
-        let activePresentation = Binding(get: { session.isLocked ? nil : item }, set: { item = $0 })
+        let activePresentation = Binding(get: { shouldDismissForLock ? nil : item }, set: { item = $0 })
         content
-            .posDismissOnLock($item, to: nil, when: session.isLocked)
+            .posDismissOnLock($item, to: nil, when: shouldDismissForLock)
             .fullScreenCover(item: activePresentation, onDismiss: {
                 modalManager.onDisappear()
                 dismissal.takeAction(in: session, action: onDismiss)?()

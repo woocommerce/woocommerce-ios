@@ -9,7 +9,7 @@ struct POSOnboardingGuideView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State var currentPage = 0
     @State private var isShowingVideo = false
-    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo().asURL())
+    @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo(isPhone: Self.isPhone).asURL())
 
     let model: POSOnboardingGuideModel
     let onExit: () -> Void
@@ -70,7 +70,9 @@ struct POSOnboardingGuideView: View {
         }
     }
 
-    private let steps = POSOnboardingGuideStep.all()
+    private static let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+
+    private let steps = POSOnboardingGuideStep.all(isPhone: isPhone)
 
     private var currentStep: POSOnboardingGuideStep { steps[currentPage] }
 

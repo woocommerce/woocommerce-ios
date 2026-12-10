@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 
 enum POSConstants {
     enum URLs: String, CaseIterable {
@@ -27,7 +27,7 @@ enum POSConstants {
         case pointOfSaleOnboardingVideoPhone = "https://www.youtube-nocookie.com/embed/tYq9IuBMK8E?playsinline=1&rel=0"
         case pointOfSaleOnboardingVideoTablet = "https://www.youtube-nocookie.com/embed/usA5iO-7dz4?playsinline=1&rel=0"
 
-        static func pointOfSaleOnboardingVideo(isPhone: Bool = UIDevice.current.userInterfaceIdiom == .phone) -> URLs {
+        static func pointOfSaleOnboardingVideo(isPhone: Bool) -> URLs {
             isPhone ? .pointOfSaleOnboardingVideoPhone : .pointOfSaleOnboardingVideoTablet
         }
     }

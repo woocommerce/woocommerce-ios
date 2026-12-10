@@ -22,6 +22,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showsPINSetupReminder = false
     @State private var didTrackPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
+    @State private var hasReportedLoaded = false
     @State private var hasAppeared = false
 
     @State private var navigationPath: [POSNavigationDestination] = []
@@ -839,6 +840,10 @@ private extension PointOfSaleDashboardView {
             let event = waitingTimeTracker.end(using: .milliseconds, additionalProperties: properties)
             analytics.track(event: event)
             self.waitingTimeTracker = nil
+        }
+        // Independent of the loaded-time tracking above: the onboarding guide stops showing once POS has loaded.
+        if !hasReportedLoaded {
+            hasReportedLoaded = true
             onLoaded()
         }
     }

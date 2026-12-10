@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 
 struct POSOnboardingGuideStep: Equatable {
     /// Stable step name sent with the guide's analytics events.
@@ -8,7 +8,7 @@ struct POSOnboardingGuideStep: Equatable {
     let message: String
 
     /// Tap to Pay on iPhone isn't available for a sale started on an iPad, so only phones mention it.
-    static func all(isPhone: Bool = UIDevice.current.userInterfaceIdiom == .phone) -> [POSOnboardingGuideStep] { [
+    static func all(isPhone: Bool) -> [POSOnboardingGuideStep] { [
         .init(analyticsValue: "step_1",
               illustration: .store,
               title: Localization.sellInPersonTitle,

@@ -179,8 +179,11 @@ print('Mock simulator process')
         for name in ["../default", ".hidden", "a" * 65]:
             with self.subTest(name=name):
                 self.run_launch(["--profile", "fixture-udid", name], success=False)
+        malformed_sites = ["https:///missing-host", "https://user:secret@fixture.example", "https://fixture.example?token=secret",
+                           "https://fixture.example#secret", "https://fixture.example/ bad", "https://fixture.example\\other",
+                           "https://user:secret@[broken", "https://user:secret@fixture.example／other"]
         for overrides in [dict(connection="WPCOM"), dict(site_url="http://fixture.example"), dict(username=""),
-                          dict(password=None), dict(site_url="https://user:secret@fixture.example")]:
+                          dict(password=None)] + [dict(site_url=site) for site in malformed_sites]:
             with self.subTest(overrides=overrides):
                 self.write_profile(**overrides)
                 self.run_launch(["--profile", "fixture-udid"], success=False)

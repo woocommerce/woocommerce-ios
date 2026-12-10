@@ -107,9 +107,14 @@ try:
     values = [profile.get(key) for key in ("site_url", "username", "password")]
     if not all(isinstance(value, str) and value and "\0" not in value for value in values):
         raise ValueError("Profile needs site_url, username and password")
-    site = urlsplit(values[0])
+    try:
+        site = urlsplit(values[0])
+    except ValueError:
+        # The parser's message can include the URL's authority, credentials included.
+        raise ValueError("Invalid HTTPS site_url") from None
     if (site.scheme != "https" or not site.hostname or site.username is not None
-            or site.password is not None or site.query or site.fragment):
+            or site.password is not None or site.query or site.fragment
+            or any(character.isspace() or character == "\\" for character in values[0])):
         raise ValueError("Use an HTTPS site_url without embedded credentials, query, or fragment")
     values[0] = values[0].rstrip("/")
     for value in values:

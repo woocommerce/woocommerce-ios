@@ -1,6 +1,8 @@
 import Foundation
 
-public final class POSRolesRemoteFeatureFlag {
+// UserDefaults is thread-safe; both stored properties are immutable.
+// Use checked Sendable when the SDK marks UserDefaults as Sendable.
+public final class POSRolesRemoteFeatureFlag: @unchecked Sendable {
     public static let shared = POSRolesRemoteFeatureFlag()
 
     public let valueAtLaunch: Bool?

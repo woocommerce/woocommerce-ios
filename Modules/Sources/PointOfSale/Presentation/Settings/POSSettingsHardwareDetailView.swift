@@ -182,7 +182,7 @@ private extension POSSettingsHardwareDetailView {
                 }
             }
 
-            Divider()
+            POSDivider()
                 .padding(.top, metrics.padding.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

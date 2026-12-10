@@ -172,10 +172,10 @@ struct POSSecuritySettingsView: View {
             POSSecuritySettingRow(title: Localization.enableProtection, subtitle: Localization.enableProtectionDetail) { _ in
                 toggle(Localization.enableProtection, isOn: protectionBinding)
             }
-            Divider()
+            POSDivider()
             pinRow(.admin)
             if controller.offersCashierPINSetup {
-                Divider()
+                POSDivider()
                 pinRow(.cashier)
             }
             if let url = Self.rolesDocumentationURL {
@@ -196,9 +196,9 @@ struct POSSecuritySettingsView: View {
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
         securityCard(title: Localization.lockSettings) {
             lockToggleRow(Localization.lockInBackground, \.locksInBackground, in: preferences)
-            Divider()
+            POSDivider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
-            Divider()
+            POSDivider()
             inactivityMenu(selected: preferences.inactivityTimeout)
         }
     }

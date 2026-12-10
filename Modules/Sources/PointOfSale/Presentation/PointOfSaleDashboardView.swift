@@ -522,7 +522,7 @@ struct PointOfSaleDashboardView: View {
             }
             .accessibilityIdentifier("pos-exit-menu-item")
             if let staff {
-                Divider()
+                POSDivider()
                 POSStaffMenuRow(staff: staff)
                     .posPadding(\.medium)
             }

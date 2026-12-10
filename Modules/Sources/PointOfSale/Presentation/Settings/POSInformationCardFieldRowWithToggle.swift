@@ -37,7 +37,7 @@ struct POSInformationCardFieldRowWithToggle: View {
             }
 
             if showSeparator {
-                Divider()
+                POSDivider()
                     .padding(.top, metrics.padding.small)
             }
         }

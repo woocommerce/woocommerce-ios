@@ -510,7 +510,7 @@ private extension AppCoordinator {
                 // invalid UI state — e.g. while the blocker itself is mid-presentation) must not
                 // tear it down.
                 switch result {
-                case .eligible, .ineligibleForAgeFeatures, .featureUnavailable:
+                case .eligible, .ineligibleForAgeFeatures:
                     self.dismissSignificantChangeBlockerIfNeeded()
                 case .ineligible, .declinedSharing, .invalidUIState, .sdkError, .unknown:
                     break

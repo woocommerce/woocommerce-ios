@@ -838,6 +838,7 @@ platform :ios do
     UI.message('Checking app strings translation status...')
     check_translation_progress(
       glotpress_url: GLOTPRESS_APP_STRINGS_PROJECT_URL,
+      language_codes: GLOTPRESS_TO_LPROJ_APP_LOCALE_CODES.keys,
       abort_on_violations: false
     )
   end
@@ -846,6 +847,7 @@ platform :ios do
     UI.message('Checking release notes strings translation status...')
     check_translation_progress(
       glotpress_url: GLOTPRESS_APP_STORE_METADATA_PROJECT_URL,
+      language_codes: GLOTPRESS_TO_ASC_METADATA_LOCALE_CODES.keys,
       abort_on_violations: false
     )
   end

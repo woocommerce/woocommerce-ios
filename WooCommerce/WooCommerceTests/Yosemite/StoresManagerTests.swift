@@ -15,6 +15,8 @@ import Yosemite
 final class StoresManagerTests: XCTestCase {
     private var cancellable: AnyCancellable?
     private var pushNotificationDefaults: UserDefaults!
+    private var posCleanupDefaults: UserDefaults!
+    private let posCleanupDefaultsSuiteName = "StoresManagerTests.posCleanup"
 
     private let pushNotificationDefaultsSuiteName = "StoresManagerTests.connectedSites"
 
@@ -26,12 +28,16 @@ final class StoresManagerTests: XCTestCase {
         session.reset()
         pushNotificationDefaults = UserDefaults(suiteName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
+        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
         cancellable?.cancel()
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults = nil
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults = nil
         waitFor { promise in
             ServiceLocator.storageManager.reset(onCompletion: { promise(()) })
         }
@@ -46,7 +52,7 @@ final class StoresManagerTests: XCTestCase {
         let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
             if shouldClear() { deleted.fulfill() }
         })
-        let manager = DefaultStoresManager(sessionManager: session, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
 
         // When
         manager.initializeAfterDependenciesAreInitialized()
@@ -65,7 +71,7 @@ final class StoresManagerTests: XCTestCase {
         let deleted = expectation(description: "No PIN deletion")
         deleted.isInverted = true
         let cleanup = POSRolesStartupCleanup(deletePINs: { _ in deleted.fulfill() })
-        let manager = DefaultStoresManager(sessionManager: session, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
 
         // When
         manager.initializeAfterDependenciesAreInitialized()
@@ -76,7 +82,7 @@ final class StoresManagerTests: XCTestCase {
     }
 
     @MainActor
-    func test_startup_when_pos_cleanup_fails_then_remains_logged_out_and_retries_on_next_startup() async {
+    func test_startup_when_pos_cleanup_fails_then_remains_logged_out_and_can_retry() async {
         // Given
         let session = MockSessionManager()
         let attempts = Mutex(0)
@@ -87,7 +93,7 @@ final class StoresManagerTests: XCTestCase {
             attempted.fulfill()
             throw POSPINStoreError.storageFailure
         })
-        let manager = DefaultStoresManager(sessionManager: session, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
 
         // When
         manager.initializeAfterDependenciesAreInitialized()
@@ -112,7 +118,7 @@ final class StoresManagerTests: XCTestCase {
             shouldDelete.withLock { $0 = shouldClear() }
             finished.fulfill()
         })
-        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
         manager.initializeAfterDependenciesAreInitialized()
         await fulfillment(of: [entered], timeout: 5)
 

@@ -3,6 +3,7 @@ import Experiments
 import enum Networking.RemoteFeatureFlag
 import enum Yosemite.FeatureFlagAction
 import protocol Yosemite.StoresManager
+import class Yosemite.POSRolesRemoteFeatureFlag
 
 struct OverrideFeatureFlagsView: View {
     @State private var refreshID = UUID()
@@ -29,7 +30,7 @@ struct OverrideFeatureFlagsView: View {
     }
 
     private var filteredRemoteFeatureFlags: [RemoteFeatureFlag] {
-        let allFlags = RemoteFeatureFlag.allCases
+        let allFlags = RemoteFeatureFlag.allCases.filter { $0 != .pointOfSaleRoles }
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return allFlags
         }
@@ -90,7 +91,10 @@ fileprivate struct FeatureFlagRow: View {
     @State private var overrideValue: Bool?
 
     private var defaultValue: Bool {
-        defaultFeatureFlagService.isFeatureFlagEnabled(featureFlag)
+        if featureFlag == .pointOfSaleRoles, let remote = POSRolesRemoteFeatureFlag.shared.valueAtLaunch {
+            return remote
+        }
+        return defaultFeatureFlagService.isFeatureFlagEnabled(featureFlag)
     }
 
     private var effectiveValue: Bool {

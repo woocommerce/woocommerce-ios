@@ -5,11 +5,13 @@ struct POSSettingsHardwareDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let settingsController: POSSettingsControllerProtocol
 
     @Binding var navigationPath: NavigationPath
     @State private var showSupport: Bool = false
+    @State private var isCancellingReconnection: Bool = false
 
     /// Receipt printers appear in the hardware list only when the printer feature is enabled,
     /// which is signalled by the settings controller exposing a printer connection controller.
@@ -22,10 +24,6 @@ struct POSSettingsHardwareDetailView: View {
                 return true
             }
         }
-    }
-
-    private var backgroundColor: Color {
-        Color.posSurface
     }
 
     var body: some View {
@@ -52,7 +50,7 @@ struct POSSettingsHardwareDetailView: View {
                         .background(Color.posSurfaceContainerLowest)
                         .posItemCardBorderStyles()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.posPlain)
                     .accessibilityLabel("\(destination.title), \(destination.subtitle)")
                 }
             }
@@ -64,7 +62,9 @@ struct POSSettingsHardwareDetailView: View {
         .navigationDestination(for: NavigationDestination.self) { destination in
             switch destination {
             case .hardware(.cardReaders):
-                POSSettingsCardReadersDetailView(settingsController: settingsController, navigationPath: $navigationPath)
+                POSSettingsCardReadersDetailView(settingsController: settingsController,
+                                                 navigationPath: $navigationPath,
+                                                 isCancellingReconnection: $isCancellingReconnection)
                     .environment(\.posHeaderBackButtonConfiguration, nil)
             case .hardware(.scanners):
                 POSSettingsScannersDetailView(navigationPath: $navigationPath)
@@ -75,6 +75,9 @@ struct POSSettingsHardwareDetailView: View {
                         .environment(\.posHeaderBackButtonConfiguration, nil)
                 }
             }
+        }
+        .onChange(of: posModel.cardReaderConnectionStatus) {
+            isCancellingReconnection = false
         }
         .posModal(item: $posModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
             posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
@@ -131,12 +134,13 @@ private extension POSSettingsHardwareDetailView {
 private struct POSSettingsCardReadersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let settingsController: POSSettingsControllerProtocol
 
     @Binding var navigationPath: NavigationPath
+    @Binding var isCancellingReconnection: Bool
     @State private var showCardReaderDocumentationModal: Bool = false
-    @State private var isCancellingReconnection: Bool = false
 
     private var cardReaderName: String {
         settingsController.connectedCardReader?.name ?? Localization.cardReaderNotConnected
@@ -219,14 +223,11 @@ private struct POSSettingsCardReadersDetailView: View {
         }
         .accessibilityLabel(isCancellingReconnection ? Localization.cancellingReconnectionTitle : Localization.reconnectingButtonTitle)
         .disabled(isCancellingReconnection)
-        .onChange(of: posModel.cardReaderConnectionStatus) {
-            isCancellingReconnection = false
-        }
     }
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.cardReadersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
@@ -281,6 +282,7 @@ private struct POSSettingsCardReadersDetailView: View {
 private struct POSSettingsPrintersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let controller: POSPrinterConnectionController
 
@@ -289,7 +291,7 @@ private struct POSSettingsPrintersDetailView: View {
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.printersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
@@ -414,6 +416,7 @@ private extension POSSettingsHardwareDetailView {
 private struct POSSettingsScannersDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     @Binding var navigationPath: NavigationPath
     @State private var showBarcodeScanningSetupModal: Bool = false
@@ -421,7 +424,7 @@ private struct POSSettingsScannersDetailView: View {
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.scannersTitle,
-                              backgroundColor: .posSurface,
+                              backgroundColor: backgroundColor,
                               onBack: { navigationPath.removeLast() }) {
             VStack(spacing: metrics.spacing.small) {
                 ForEach(ScannerDestination.allCases) { destination in
@@ -790,18 +793,20 @@ private extension View {
 }
 
 #Preview("Card readers") {
-    POSSettingsCardReadersDetailView(settingsController: POSSettingsPreviewController(), navigationPath: .constant(NavigationPath()))
+    POSSettingsCardReadersDetailView(settingsController: POSSettingsPreviewController(),
+                                     navigationPath: .constant(NavigationPath([0])),
+                                     isCancellingReconnection: .constant(false))
         .posHardwareDetailPreviewEnvironment()
 }
 
 #Preview("Barcode scanners") {
-    POSSettingsScannersDetailView(navigationPath: .constant(NavigationPath()))
+    POSSettingsScannersDetailView(navigationPath: .constant(NavigationPath([0])))
         .posHardwareDetailPreviewEnvironment()
 }
 
 #Preview("Receipt printers") {
     POSSettingsPrintersDetailView(controller: POSPrinterConnectionController(service: POSReceiptPrinterPreviewService(), analytics: EmptyPOSAnalytics()),
-                                  navigationPath: .constant(NavigationPath()))
+                                  navigationPath: .constant(NavigationPath([0])))
         .posHardwareDetailPreviewEnvironment()
 }
 #endif

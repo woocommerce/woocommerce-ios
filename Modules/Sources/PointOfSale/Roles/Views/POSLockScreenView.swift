@@ -5,11 +5,16 @@ struct POSLockScreenView: View {
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.posPINRecovery) private var pinRecovery
+    @State private var showSignOutAlert = false
+    @StateObject private var dialogManager = POSModalManager()
+    @StateObject private var coverManager = POSFullScreenCoverManager()
     @ScaledMetric(relativeTo: .body) private var statusLineHeight = POSPINEntryView.lockScreenStatusRowHeight
     @State private var model: POSLockScreenModel
     @State private var illustrationFrame: CGRect = .zero
     @State private var titleHeight: CGFloat = 0
     @State private var keypadHeight: CGFloat = 0
+    @State private var footerHeight: CGFloat = 0
     @State private var intro = POSLockScreenIntro()
     @AccessibilityFocusState private var isTitleFocused: Bool
     private let animatesLock: Bool
@@ -50,6 +55,21 @@ struct POSLockScreenView: View {
             }
         }
         .background(Color.posSurfaceBright.ignoresSafeArea())
+        .posDialog(isPresented: $showSignOutAlert) {
+            POSDialog(title: Localization.logOutTitle,
+                      message: Localization.logOutMessage,
+                      primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
+                          dismissSignOutAlert()
+                          pinRecovery.signOut()
+                      }),
+                      secondaryAction: .init(title: Localization.cancel, action: dismissSignOutAlert),
+                      closeAction: .init(accessibilityLabel: Localization.close,
+                                         accessibilityIdentifier: "pos-pin-recovery-close",
+                                         action: dismissSignOutAlert))
+        }
+        .posRootModal()
+        .environmentObject(dialogManager)
+        .environmentObject(coverManager)
         .task { await model.observeWait() }
         .onDisappear {
             intro.cancel()
@@ -62,6 +82,10 @@ struct POSLockScreenView: View {
 }
 
 private extension POSLockScreenView {
+    func dismissSignOutAlert() {
+        showSignOutAlert = false
+    }
+
     var isCompactHeight: Bool {
         verticalSizeClass == .compact
     }
@@ -73,6 +97,7 @@ private extension POSLockScreenView {
                             illustrationHeight: POSLockIllustration.size,
                             // Reserve the two-line wait message so keys do not resize when feedback replaces the dots.
                             statusHeight: statusLineHeight * Constants.statusLineCount,
+                            footerHeight: footerHeight,
                             isCompactHeight: isCompactHeight, metrics: metrics)
     }
 
@@ -82,14 +107,28 @@ private extension POSLockScreenView {
             header(showsIllustration: configuration.showsIllustration,
                    viewportSize: viewportSize)
                 .zIndex(1)
-            pinEntry(keySize: configuration.keySize)
-                .frame(maxWidth: POSPINEntryView.contentWidth)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { keypadHeight = $0 }
-                .opacity(showsContent ? 1 : 0)
-                .offset(y: introOffset(viewportSize: viewportSize).height)
-                .allowsHitTesting(!isIntroActive)
-                .accessibilityHidden(isIntroActive)
+            VStack(spacing: configuration.sectionSpacing) {
+                pinEntry(keySize: configuration.keySize)
+                    .frame(maxWidth: POSPINEntryView.contentWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { keypadHeight = $0 }
+                Button { showSignOutAlert = true } label: {
+                    Text(Localization.forgotPIN)
+                        .font(.posBodyMediumRegular(underline: true))
+                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                        .posPadding(.horizontal, \.medium)
+                        .frame(minWidth: Constants.minimumTapTargetSize, minHeight: Constants.minimumTapTargetSize)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.posPlain)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { footerHeight = $0 }
+                .disabled(model.pinEntryState == .loading)
+                .accessibilityIdentifier("pos-lock-forgot-pin")
+            }
+            .opacity(showsContent ? 1 : 0)
+            .offset(y: introOffset(viewportSize: viewportSize).height)
+            .allowsHitTesting(!isIntroActive)
+            .accessibilityHidden(isIntroActive)
         }
     }
 
@@ -124,7 +163,7 @@ private extension POSLockScreenView {
     }
 
     var isLayoutMeasured: Bool {
-        illustrationFrame.height > 0 && titleHeight > 0 && keypadHeight > 0
+        illustrationFrame.height > 0 && titleHeight > 0 && keypadHeight > 0 && footerHeight > 0
     }
 
     var isIntroActive: Bool {
@@ -154,6 +193,7 @@ private extension POSLockScreenView {
     }
 
     enum Constants {
+        static let minimumTapTargetSize: CGFloat = 44
         static let regularKeySize: CGFloat = 90
         static let compactKeySize: CGFloat = 72
         static let statusLineCount: CGFloat = 2
@@ -165,6 +205,32 @@ private extension POSLockScreenView {
 
 private extension POSLockScreenView {
     enum Localization {
+        static let forgotPIN = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.button", value: "Forgot PIN?",
+            comment: "Button on the POS lock screen that offers logging out to remove POS PINs."
+        )
+        static let logOutTitle = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOutConfirmation.title", value: "Log out and remove PINs?",
+            comment: "Title of the confirmation before logging out from the POS PIN lock to remove forgotten PINs."
+        )
+        static let logOutMessage = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOutConfirmation.message",
+            value: "This removes all POS PINs and lock settings on this device. Any orders in progress will be lost. " +
+                "You'll need to log in again to use POS.",
+            comment: "Explains the consequences of logging out from the POS PIN lock to remove forgotten PINs."
+        )
+        static let logOut = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.logOut", value: "Log out",
+            comment: "Confirms logging out to remove POS PINs and lock settings on this device."
+        )
+        static let cancel = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.cancel", value: "Cancel",
+            comment: "Closes the log out confirmation and keeps POS locked."
+        )
+        static let close = NSLocalizedString(
+            "pos.lockScreen.forgotPIN.close", value: "Close",
+            comment: "Accessibility label of the button that dismisses the Forgot PIN dialog and keeps POS locked."
+        )
         static let title = NSLocalizedString(
             "pos.lockScreen.unlockPOS.title",
             value: "Enter your PIN to unlock POS",

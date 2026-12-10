@@ -307,6 +307,150 @@ struct ProductImageBackgroundRemoverTests {
         #expect((126...130).contains(try pixel(of: enhanced, at: Points.insideSubject).red))
         #expect(try pixel(of: brighter, at: Points.insideSubject).red > 160)
     }
+
+    // MARK: - backgrounds
+
+    @Test func compose_when_the_background_is_a_color_then_the_subject_is_kept_over_that_color() throws {
+        // Given
+        let cutout = makeCutout()
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(background: .color(.charcoal)))
+
+        // Then
+        #expect(output.extent == extent)
+        #expect(try pixel(of: output, at: Points.insideSubject) == Pixel(red: 255, green: 0, blue: 0))
+        let background = try pixel(of: output, at: Points.farFromSubject)
+        #expect((37...39).contains(background.red))
+        #expect((37...39).contains(background.green))
+        #expect((42...44).contains(background.blue))
+    }
+
+    @Test func compose_when_shadow_is_on_over_a_color_then_the_color_is_darker_below_the_subject_only() throws {
+        // Given
+        let cutout = makeCutout()
+        let background = ProductImageBackground.color(.sky)
+
+        // When
+        let plain = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(background: background))
+        let shadowed = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(background: background, shadowOpacity: 0.8))
+
+        // Then
+        #expect(try pixel(of: shadowed, at: Points.belowSubject).blue < pixel(of: plain, at: Points.belowSubject).blue - 10)
+        #expect(try pixel(of: shadowed, at: Points.farFromSubject) == pixel(of: plain, at: Points.farFromSubject))
+    }
+
+    @Test(arguments: ProductImageBackground.presets)
+    func image_when_the_background_is_a_preset_then_it_covers_the_extent_with_opaque_pixels(background: ProductImageBackground) throws {
+        // Given
+        let extent = CGRect(x: 20, y: 10, width: 300, height: 200)
+
+        // When
+        let image = background.image(covering: extent)
+
+        // Then
+        #expect(image.extent == extent)
+        for point in [CGPoint(x: 20, y: 10), CGPoint(x: 319, y: 209), CGPoint(x: 20, y: 209), CGPoint(x: 319, y: 10), CGPoint(x: 170, y: 110)] {
+            #expect(try alpha(of: image, at: point) == 255)
+        }
+    }
+
+    @Test func image_when_the_background_is_stripes_then_the_colors_alternate_at_a_fraction_of_the_extent() throws {
+        // Given
+        let stripeWidth = extent.width / 16
+
+        // When
+        let image = ProductImageBackground.pattern(.stripes).image(covering: extent)
+
+        // Then
+        let first = try pixel(of: image, at: CGPoint(x: extent.midX + stripeWidth * 0.5, y: 100))
+        let second = try pixel(of: image, at: CGPoint(x: extent.midX + stripeWidth * 1.5, y: 100))
+        let third = try pixel(of: image, at: CGPoint(x: extent.midX + stripeWidth * 2.5, y: 100))
+        #expect(first != second)
+        #expect(first == third)
+    }
+
+    @Test func image_when_the_background_is_dots_then_the_pattern_repeats_at_a_fraction_of_the_extent() throws {
+        // Given
+        let spacing = extent.width / 12
+
+        // When
+        let image = ProductImageBackground.pattern(.dots).image(covering: extent)
+
+        // Then
+        let dot = try pixel(of: image, at: CGPoint(x: spacing * 0.5, y: spacing * 0.5))
+        let nextDot = try pixel(of: image, at: CGPoint(x: spacing * 5.5, y: spacing * 3.5))
+        let betweenDots = try pixel(of: image, at: CGPoint(x: spacing * 5, y: spacing * 3))
+        #expect(dot == nextDot)
+        #expect(dot != betweenDots)
+    }
+
+    @Test func image_when_the_photo_is_wider_than_the_extent_then_its_middle_fills_the_extent() throws {
+        // Given
+        let photo = makePhoto(size: CGSize(width: 400, height: 200),
+                              areas: [(CGRect(x: 100, y: 0, width: 100, height: 200), .red), (CGRect(x: 200, y: 0, width: 100, height: 200), .blue)])
+
+        // When
+        let image = ProductImageBackground.photo(photo).image(covering: extent)
+
+        // Then
+        #expect(image.extent == extent)
+        #expect(try pixel(of: image, at: CGPoint(x: 2, y: 100)) == Pixel(red: 255, green: 0, blue: 0))
+        #expect(try pixel(of: image, at: CGPoint(x: 197, y: 100)) == Pixel(red: 0, green: 0, blue: 255))
+    }
+
+    @Test func image_when_the_photo_is_smaller_and_taller_than_the_extent_then_it_is_scaled_up_to_fill_the_extent() throws {
+        // Given
+        let photo = makePhoto(size: CGSize(width: 50, height: 100),
+                              areas: [(CGRect(x: 0, y: 0, width: 50, height: 50), .blue), (CGRect(x: 0, y: 50, width: 50, height: 50), .red)])
+
+        // When
+        let image = ProductImageBackground.photo(photo).image(covering: extent)
+
+        // Then
+        #expect(try pixel(of: image, at: CGPoint(x: 100, y: 10)) == Pixel(red: 0, green: 0, blue: 255))
+        #expect(try pixel(of: image, at: CGPoint(x: 100, y: 190)) == Pixel(red: 255, green: 0, blue: 0))
+        for point in [CGPoint.zero, CGPoint(x: 199, y: 199), CGPoint(x: 0, y: 199), CGPoint(x: 199, y: 0)] {
+            #expect(try alpha(of: image, at: point) == 255)
+        }
+    }
+
+    @Test func compose_when_the_background_is_a_photo_then_the_subject_is_kept_over_the_photo() throws {
+        // Given
+        let cutout = makeCutout()
+        let photo = makePhoto(size: CGSize(width: 100, height: 100), areas: [(CGRect(x: 0, y: 0, width: 100, height: 100), .green)])
+
+        // When
+        let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(background: .photo(photo)))
+
+        // Then
+        #expect(try pixel(of: output, at: Points.insideSubject) == Pixel(red: 255, green: 0, blue: 0))
+        #expect(try pixel(of: output, at: Points.farFromSubject) == Pixel(red: 0, green: 255, blue: 0))
+    }
+
+    @Test func prepareBackground_when_the_image_is_rotated_then_the_photo_is_upright() async throws {
+        // Given
+        let landscape = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20), format: .init(for: .init(displayScale: 1))).image { context in
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 20))
+        }
+        let rotated = UIImage(cgImage: try #require(landscape.cgImage), scale: 1, orientation: .right)
+
+        // When
+        let photo = try await ProductImageBackgroundRemover().prepareBackground(rotated)
+
+        // Then
+        #expect(photo.image.extent.size == CGSize(width: 20, height: 40))
+    }
+
+    @Test func thumbnail_when_the_background_is_a_preset_then_it_is_a_square_image() async throws {
+        // When
+        let thumbnail = try await ProductImageBackgroundRemover().thumbnail(of: .pattern(.checkerboard))
+
+        // Then
+        let cgImage = try #require(thumbnail.cgImage)
+        #expect(cgImage.width == cgImage.height)
+        #expect(cgImage.width > 0)
+    }
 }
 
 private extension ProductImageBackgroundRemoverTests {
@@ -359,6 +503,15 @@ private extension ProductImageBackgroundRemoverTests {
                            enhancedSource: CIImage(color: CIColor(red: enhancedGray, green: enhancedGray, blue: enhancedGray)).cropped(to: extent),
                            mask: makeMask(),
                            subjectBounds: subject)
+    }
+
+    /// A black photo with the given areas in other colors, in Core Image coordinates.
+    func makePhoto(size: CGSize, areas: [(CGRect, CIColor)]) -> ProductImageBackgroundPhoto {
+        let black = CIImage(color: .black).cropped(to: CGRect(origin: .zero, size: size))
+        let image = areas.reduce(black) { result, area in
+            CIImage(color: area.1).cropped(to: area.0).composited(over: result)
+        }
+        return ProductImageBackgroundPhoto(image: image)
     }
 
     /// A strip as wide as the largest image, where the sizes the edge is cleaned with are whole pixels.
@@ -420,6 +573,15 @@ private extension ProductImageBackgroundRemoverTests {
     }
 
     func pixel(of image: CIImage, at point: CGPoint) throws -> Pixel {
+        let bytes = try bytes(of: image, at: point)
+        return Pixel(red: bytes[0], green: bytes[1], blue: bytes[2])
+    }
+
+    func alpha(of image: CIImage, at point: CGPoint) throws -> UInt8 {
+        try bytes(of: image, at: point)[3]
+    }
+
+    func bytes(of image: CIImage, at point: CGPoint) throws -> [UInt8] {
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
             throw PixelError()
         }
@@ -430,6 +592,6 @@ private extension ProductImageBackgroundRemoverTests {
                        bounds: CGRect(x: point.x, y: point.y, width: 1, height: 1),
                        format: .RGBA8,
                        colorSpace: colorSpace)
-        return Pixel(red: bytes[0], green: bytes[1], blue: bytes[2])
+        return bytes
     }
 }

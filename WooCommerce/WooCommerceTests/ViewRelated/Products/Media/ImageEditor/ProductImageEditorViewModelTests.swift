@@ -122,9 +122,10 @@ struct ProductImageEditorViewModelTests {
     // MARK: - toolTapped
 
     @Test(arguments: [ProductImageEditorTool.enhance, .shadow])
-    func toolTapped_when_the_tool_is_off_then_it_is_selected_and_turned_on_at_its_default_amount(tool: ProductImageEditorTool) {
+    func toolTapped_when_a_tool_with_a_slider_is_off_then_it_is_selected_and_turned_on_at_its_default_amount(tool: ProductImageEditorTool) throws {
         // Given
         let sut = makeSUT()
+        let adjustment = try #require(tool.adjustment)
         #expect(sut.selectedTool == nil)
         #expect(sut.isOn(tool) == false)
 
@@ -134,7 +135,20 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(sut.selectedTool == tool)
         #expect(sut.isOn(tool))
-        #expect(sut.edits[keyPath: tool.amount] == tool.defaultAmount)
+        #expect(sut.edits[keyPath: adjustment.amount] == adjustment.defaultAmount)
+    }
+
+    @Test func toolTapped_when_the_tool_is_background_then_it_is_selected_and_the_background_stays_white() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.toolTapped(.background)
+
+        // Then
+        #expect(sut.selectedTool == .background)
+        #expect(sut.isOn(.background) == false)
+        #expect(sut.edits == ProductImageEdits())
     }
 
     @Test(arguments: [ProductImageEditorTool.exposure, .contrast, .saturation])
@@ -251,6 +265,208 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(sut.amountText(of: tool) == nil)
+    }
+
+    // MARK: - background
+
+    @Test func backgrounds_when_no_photo_is_picked_then_they_are_the_presets_starting_with_white() {
+        // Given
+        let sut = makeSUT()
+
+        // Then
+        #expect(sut.backgrounds == ProductImageBackground.presets)
+        #expect(sut.backgrounds.first == .white)
+        #expect(sut.edits.background == .white)
+    }
+
+    @Test func isOn_when_the_background_is_not_white_then_the_background_tool_is_on() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.edits.background = .pattern(.stripes)
+
+        // Then
+        #expect(sut.isOn(.background))
+    }
+
+    @Test func edits_when_the_background_changes_then_the_image_is_rendered_with_it() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.result = .success(editedImage)
+
+        // When
+        sut.edits.background = .color(.charcoal)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits(), ProductImageEdits(background: .color(.charcoal))])
+        #expect(sut.image === editedImage)
+    }
+
+    @Test func loadBackgroundThumbnails_when_rendering_succeeds_then_every_background_has_a_thumbnail() async {
+        // Given
+        backgroundRemover.thumbnailResult = .success(processedImage)
+        let sut = makeSUT()
+
+        // When
+        await sut.loadBackgroundThumbnails()
+
+        // Then
+        #expect(Set(sut.backgroundThumbnails.keys) == Set(ProductImageBackground.presets))
+    }
+
+    @Test func loadBackgroundThumbnails_when_rendering_fails_then_the_backgrounds_have_no_thumbnail() async {
+        // Given
+        backgroundRemover.thumbnailResult = .failure(MockError.anyError)
+        let sut = makeSUT()
+
+        // When
+        await sut.loadBackgroundThumbnails()
+
+        // Then
+        #expect(sut.backgroundThumbnails.isEmpty)
+        #expect(sut.backgrounds == ProductImageBackground.presets)
+    }
+
+    @Test func backgroundPhotoPicked_when_the_photo_loads_then_it_becomes_the_background_and_is_listed_first() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        let photo = ProductImageBackgroundPhoto(image: .empty())
+        backgroundRemover.backgroundPhotoResult = .success(photo)
+        backgroundRemover.thumbnailResult = .success(editedImage)
+        let data = try #require(makeImageData())
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(backgroundRemover.receivedBackgroundImages.count == 1)
+        #expect(sut.backgrounds == [.photo(photo)] + ProductImageBackground.presets)
+        #expect(sut.edits.background == .photo(photo))
+        #expect(sut.isOn(.background))
+        #expect(sut.backgroundThumbnails[.photo(photo)] === editedImage)
+        #expect(backgroundRemover.receivedEdits.last == ProductImageEdits(background: .photo(photo)))
+        #expect(sut.isLoadingBackgroundPhoto == false)
+        #expect(sut.isBackgroundPhotoErrorPresented == false)
+    }
+
+    @Test func backgroundPhotoPicked_when_two_photos_are_picked_then_the_latest_is_listed_first() async throws {
+        // Given
+        let sut = makeSUT()
+        let first = ProductImageBackgroundPhoto(image: .empty())
+        let second = ProductImageBackgroundPhoto(image: .empty())
+        let data = try #require(makeImageData())
+
+        // When
+        backgroundRemover.backgroundPhotoResult = .success(first)
+        await sut.backgroundPhotoPicked { data }
+        backgroundRemover.backgroundPhotoResult = .success(second)
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(sut.backgrounds == [.photo(second), .photo(first)] + ProductImageBackground.presets)
+        #expect(sut.edits.background == .photo(second))
+    }
+
+    @Test func backgroundPhotoPicked_when_loading_the_photo_throws_then_the_background_is_kept_and_the_error_is_shown_and_tracked() async {
+        // Given
+        let sut = makeSUT()
+        sut.edits.background = .color(.sky)
+
+        // When
+        await sut.backgroundPhotoPicked { throw MockError.anyError }
+
+        // Then
+        #expect(sut.isBackgroundPhotoErrorPresented)
+        #expect(sut.edits.background == .color(.sky))
+        #expect(sut.backgrounds == ProductImageBackground.presets)
+        #expect(backgroundRemover.receivedBackgroundImages.isEmpty)
+        #expect(sut.isLoadingBackgroundPhoto == false)
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
+        #expect(recorder.outcomes.isEmpty)
+    }
+
+    @Test func backgroundPhotoPicked_when_the_data_is_not_an_image_then_the_error_is_shown() async {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        await sut.backgroundPhotoPicked { Data([0, 1, 2]) }
+
+        // Then
+        #expect(sut.isBackgroundPhotoErrorPresented)
+        #expect(sut.edits.background == .white)
+        #expect(backgroundRemover.receivedBackgroundImages.isEmpty)
+    }
+
+    @Test func backgroundPhotoPicked_when_the_photo_cannot_be_prepared_then_the_error_is_shown() async throws {
+        // Given
+        let sut = makeSUT()
+        backgroundRemover.backgroundPhotoResult = .failure(MockError.anyError)
+        let data = try #require(makeImageData())
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(sut.isBackgroundPhotoErrorPresented)
+        #expect(sut.edits.background == .white)
+        #expect(sut.backgrounds == ProductImageBackground.presets)
+    }
+
+    @Test func isSaveEnabled_when_a_background_photo_is_loading_then_saving_is_disabled_until_the_photo_is_applied() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        let photo = ProductImageBackgroundPhoto(image: .empty())
+        backgroundRemover.backgroundPhotoResult = .success(photo)
+        let data = try #require(makeImageData())
+        var wasSaveEnabledWhileLoading: Bool?
+        backgroundRemover.onPrepareBackground = {
+            wasSaveEnabledWhileLoading = sut.isSaveEnabled
+        }
+        #expect(sut.isSaveEnabled)
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+        await waitUntilEditsAreApplied(on: sut)
+
+        // Then
+        #expect(wasSaveEnabledWhileLoading == false)
+        #expect(sut.isSaveEnabled)
+        #expect(backgroundRemover.receivedEdits.last == ProductImageEdits(background: .photo(photo)))
+    }
+
+    @Test func isSaveEnabled_when_a_background_photo_fails_to_load_then_saving_is_enabled_again() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.backgroundPhotoResult = .failure(MockError.anyError)
+        let data = try #require(makeImageData())
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(sut.isSaveEnabled)
+        #expect(sut.image === processedImage)
+    }
+
+    @Test func saveTapped_when_a_background_photo_is_loading_then_nothing_happens() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        backgroundRemover.backgroundPhotoResult = .success(ProductImageBackgroundPhoto(image: .empty()))
+        let data = try #require(makeImageData())
+        backgroundRemover.onPrepareBackground = {
+            sut.saveTapped()
+        }
+
+        // When
+        await sut.backgroundPhotoPicked { data }
+
+        // Then
+        #expect(recorder.outcomes.isEmpty)
+        #expect(analyticsProvider.receivedEvents.isEmpty)
     }
 
     // MARK: - edits
@@ -484,6 +700,12 @@ private extension ProductImageEditorViewModelTests {
         let sut = makeSUT()
         await sut.removeBackground()
         return sut
+    }
+
+    func makeImageData() -> Data? {
+        UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+            context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
     }
 
     /// Saving is disabled for as long as edits are being rendered.

@@ -11,6 +11,12 @@ final class MockProductImageBackgroundRemover: ProductImageBackgroundRemoverProt
     private(set) var receivedImages: [UIImage] = []
     private(set) var receivedEdits: [ProductImageEdits] = []
 
+    var backgroundPhotoResult: Result<ProductImageBackgroundPhoto, Error> = .failure(ProductImageBackgroundRemoverError.processingFailed)
+    private(set) var receivedBackgroundImages: [UIImage] = []
+    /// Called while a photo is being prepared, to check things before it returns.
+    var onPrepareBackground: (() -> Void)?
+    var thumbnailResult: Result<UIImage, Error> = .failure(ProductImageBackgroundRemoverError.processingFailed)
+
     func prepare(_ image: UIImage) async throws -> ProductImageCutout {
         receivedImages.append(image)
         _ = try result.get()
@@ -21,5 +27,15 @@ final class MockProductImageBackgroundRemover: ProductImageBackgroundRemoverProt
         receivedEdits.append(edits)
         onRender?()
         return try result.get()
+    }
+
+    func prepareBackground(_ image: UIImage) async throws -> ProductImageBackgroundPhoto {
+        receivedBackgroundImages.append(image)
+        onPrepareBackground?()
+        return try backgroundPhotoResult.get()
+    }
+
+    func thumbnail(of background: ProductImageBackground) async throws -> UIImage {
+        try thumbnailResult.get()
     }
 }

@@ -1,15 +1,15 @@
 import Foundation
 
-public protocol RemoteConfigRemoteProtocol: Sendable {
+public protocol MobileConfigRemoteProtocol: Sendable {
     /// Returns the response's `config` values by wire name, without values of unsupported types.
     func loadConfig(identifier: String, marketingVersion: String) async throws -> RemoteConfigValues
 }
 
-public enum RemoteConfigRemoteError: Error, Equatable {
+public enum MobileConfigRemoteError: Error, Equatable {
     case missingConfig
 }
 
-public final class RemoteConfigRemote: Remote, RemoteConfigRemoteProtocol, @unchecked Sendable {
+public final class MobileConfigRemote: Remote, MobileConfigRemoteProtocol, @unchecked Sendable {
     public func loadConfig(identifier: String, marketingVersion: String) async throws -> RemoteConfigValues {
         let parameters: [String: String] = [
             ParameterKeys.identifier: identifier,
@@ -27,7 +27,7 @@ private struct ConfigMapper: Mapper {
         do {
             return try JSONDecoder().decode(Envelope.self, from: response).config.compactMapValues(\.value)
         } catch is DecodingError {
-            throw RemoteConfigRemoteError.missingConfig
+            throw MobileConfigRemoteError.missingConfig
         }
     }
 
@@ -47,7 +47,7 @@ private struct ConfigMapper: Mapper {
 
 // MARK: - Constants
 //
-private extension RemoteConfigRemote {
+private extension MobileConfigRemote {
     enum Paths {
         static let config = "mobile/config"
     }

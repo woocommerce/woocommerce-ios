@@ -56,7 +56,7 @@ final class ServiceLocator {
     private static let _remoteConfig: RemoteConfigService = {
         // Unauthenticated, so config is fetched before login too.
         let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
-        let remote = RemoteConfigRemote(network: network)
+        let remote = MobileConfigRemote(network: network)
         return RemoteConfigService(remote: remote,
                                    identifier: Bundle.main.bundleIdentifier ?? "",
                                    fetchedStore: FetchedConfigStore(marketingVersion: Bundle.main.marketingVersion),

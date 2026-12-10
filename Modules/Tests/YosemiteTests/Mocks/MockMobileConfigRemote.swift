@@ -2,7 +2,7 @@ import Foundation
 import Networking
 import Synchronization
 
-final class MockRemoteConfigRemote: RemoteConfigRemoteProtocol, @unchecked Sendable {
+final class MockMobileConfigRemote: MobileConfigRemoteProtocol, @unchecked Sendable {
     private struct State {
         var result: Result<RemoteConfigValues, Error> = .success([:])
         var invocations: [(identifier: String, marketingVersion: String)] = []

@@ -3,13 +3,13 @@ import Testing
 @testable import Networking
 @testable import NetworkingCore
 
-struct RemoteConfigRemoteTests {
+struct MobileConfigRemoteTests {
     private let network = MockNetwork()
     private let path = "mobile/config"
 
     @Test func test_loadConfig_when_called_then_requests_mobile_config_and_drops_only_values_of_unsupported_types() async throws {
         // Given
-        let remote = RemoteConfigRemote(network: network)
+        let remote = MobileConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-shared-test-response")
 
         // When
@@ -33,7 +33,7 @@ struct RemoteConfigRemoteTests {
 
     @Test func test_loadConfig_when_config_is_empty_then_returns_no_values() async throws {
         // Given
-        let remote = RemoteConfigRemote(network: network)
+        let remote = MobileConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-empty")
 
         // When
@@ -62,18 +62,18 @@ struct RemoteConfigRemoteTests {
 
     @Test func test_loadConfig_when_config_is_missing_then_throws_missingConfig() async throws {
         // Given
-        let remote = RemoteConfigRemote(network: network)
+        let remote = MobileConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-missing-config")
 
         // When / Then
-        await #expect(throws: RemoteConfigRemoteError.missingConfig) {
+        await #expect(throws: MobileConfigRemoteError.missingConfig) {
             _ = try await remote.loadConfig(identifier: "com.automattic.woocommerce", marketingVersion: "26.2")
         }
     }
 
     @Test func test_loadConfig_when_identifier_is_unknown_then_throws_unknown_identifier_error() async throws {
         // Given
-        let remote = RemoteConfigRemote(network: network)
+        let remote = MobileConfigRemote(network: network)
         network.simulateResponse(requestUrlSuffix: path, filename: "remote-config-unknown-identifier")
 
         // When / Then

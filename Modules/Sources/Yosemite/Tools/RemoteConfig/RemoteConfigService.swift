@@ -25,14 +25,14 @@ public final class RemoteConfigService: RemoteConfigProviding {
         var lastSuccessfulFetch: Date?
     }
 
-    private let remote: RemoteConfigRemoteProtocol
+    private let remote: MobileConfigRemoteProtocol
     private let identifier: String
     private let fetchedStore: FetchedConfigStore
     private let overrideStore: RemoteConfigOverrideStore?
     private let currentDate: @Sendable () -> Date
     private let state: Mutex<State>
 
-    public init(remote: RemoteConfigRemoteProtocol,
+    public init(remote: MobileConfigRemoteProtocol,
                 identifier: String,
                 fetchedStore: FetchedConfigStore,
                 overrideStore: RemoteConfigOverrideStore? = nil,
@@ -148,7 +148,7 @@ private extension RemoteConfigService {
             return .apiError(code: code)
         case let networkError as NetworkError:
             return networkError.responseCode.map { .httpStatus($0) } ?? .other
-        case is RemoteConfigRemoteError:
+        case is MobileConfigRemoteError:
             return .decoding
         default:
             return .other

@@ -6,7 +6,7 @@ import Testing
 
 @Suite(.timeLimit(.minutes(5)))
 struct RemoteConfigServiceTests {
-    private let remote = MockRemoteConfigRemote()
+    private let remote = MockMobileConfigRemote()
     private let clock = TestClock()
     private let userDefaults: UserDefaults
     private let overrideStore: RemoteConfigOverrideStore
@@ -39,7 +39,7 @@ struct RemoteConfigServiceTests {
         // Given
         let network = MockNetwork()
         network.simulateResponse(requestUrlSuffix: "mobile/config", filename: "remote-config-shared-test-response")
-        let sut = makeSUT(remote: RemoteConfigRemote(network: network))
+        let sut = makeSUT(remote: MobileConfigRemote(network: network))
 
         // When
         let failure = await sut.refresh()
@@ -288,7 +288,7 @@ struct RemoteConfigServiceTests {
         (.failure(WordPressApiError.unknown(code: "rest_no_route", message: "No route.")), .apiError(code: "rest_no_route")),
         (.failure(NetworkError.unacceptableStatusCode(statusCode: 500)), .httpStatus(500)),
         (.failure(NetworkError.notFound()), .httpStatus(404)),
-        (.failure(RemoteConfigRemoteError.missingConfig), .decoding),
+        (.failure(MobileConfigRemoteError.missingConfig), .decoding),
         (.failure(URLError(.notConnectedToInternet)), .other)
     ])
     func test_refresh_when_fetch_fails_then_returns_reason_so_failures_can_be_tracked(
@@ -342,7 +342,7 @@ private extension RemoteConfigServiceTests {
         static let fetchedConfig: RemoteConfigValues = ["push_notifications_min_woo_version": .string("11.0")]
     }
 
-    func makeSUT(remote: RemoteConfigRemoteProtocol? = nil,
+    func makeSUT(remote: MobileConfigRemoteProtocol? = nil,
                  marketingVersion: String = Constants.marketingVersion,
                  hasOverrideStore: Bool = true) -> RemoteConfigService {
         RemoteConfigService(remote: remote ?? self.remote,

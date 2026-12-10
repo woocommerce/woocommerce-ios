@@ -24,7 +24,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .ciabBookings:
             return false
         case .pointOfSaleRoles:
-            return false
+            return true
         case .pointOfSaleCustomAmounts:
             return true
         case .pointOfSaleScanToPay:

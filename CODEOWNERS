@@ -15,6 +15,7 @@ fastlane/metadata/
 .github/workflows/    @woocommerce/apps-infra-tooling
 .github/dependabot.yml @woocommerce/apps-infra-tooling
 Dangerfile*           @woocommerce/apps-infra-tooling
+.gitleaks*            @woocommerce/apps-infra-tooling
 
 # Toolchain and environment pins
 .ruby-version         @woocommerce/apps-infra-tooling

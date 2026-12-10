@@ -133,6 +133,50 @@ print('Mock simulator process')
         self.file.write_bytes(b"\xff")
         self.run_launch(self.file_arguments(), success=False)
 
+    def write_profile(self, name="default", **overrides):
+        profile_directory = self.directory / "config/woocommerce-android/auto-login/profiles"
+        profile_directory.mkdir(parents=True, exist_ok=True)
+        profile = dict(connection="WP_API", site_url=self.site + "/", username="demo", password=self.secret)
+        profile.update(overrides)
+        path = profile_directory / (name + ".json")
+        path.write_text(json.dumps(profile))
+        path.chmod(0o600)
+        self.environment["XDG_CONFIG_HOME"] = str(self.directory / "config")
+        return path
+
+    def test_profile_launch_when_valid_then_uses_application_password_and_relaunches_without_credentials(self):
+        # Given
+        self.write_profile()
+        self.write_profile("other", username="other-user")
+        # When
+        default_calls = self.run_launch(["--profile", "fixture-udid"])
+        named_calls = self.run_launch(["--profile", "fixture-udid", "other"])
+        # Then
+        credentials = default_calls[1]["credentials"]
+        self.assertEqual(credentials["SIMCTL_CHILD_DEBUG_LOGIN_AUTH_TYPE"], "applicationPassword")
+        self.assertEqual(credentials["SIMCTL_CHILD_DEBUG_LOGIN_SITE_ADDRESS"], self.site)
+        self.assertEqual(credentials["SIMCTL_CHILD_DEBUG_LOGIN_SECRET"], self.secret)
+        self.assertEqual(default_calls[-1]["credentials"], {})
+        self.assertEqual(named_calls[1]["credentials"]["SIMCTL_CHILD_DEBUG_LOGIN_USERNAME"], "other-user")
+        self.assertFalse(self.marker.exists())
+
+    def test_profile_launch_when_profile_is_unsafe_or_invalid_then_rejects_before_launch(self):
+        # Given / When / Then
+        self.run_launch(["--profile", "fixture-udid", "missing"], success=False)
+        self.write_profile()
+        for name in ["../default", ".hidden", "a" * 65]:
+            with self.subTest(name=name):
+                self.run_launch(["--profile", "fixture-udid", name], success=False)
+        for overrides in [dict(connection="WPCOM"), dict(site_url="http://fixture.example"), dict(username=""),
+                          dict(password=None), dict(site_url="https://user:secret@fixture.example")]:
+            with self.subTest(overrides=overrides):
+                self.write_profile(**overrides)
+                self.run_launch(["--profile", "fixture-udid"], success=False)
+        self.write_profile().chmod(0o644)
+        self.run_launch(["--profile", "fixture-udid"], success=False)
+        self.write_profile().write_text("not json")
+        self.run_launch(["--profile", "fixture-udid"], success=False)
+
     def test_positional_launch_when_auth_type_is_supported_then_preserves_compatibility(self):
         # Given / When / Then
         base = ["fixture-udid", self.site, "demo", "fake-password"]
@@ -147,7 +191,8 @@ print('Mock simulator process')
     def test_launch_when_arguments_are_incomplete_or_invalid_then_rejects_before_launch(self):
         # Given / When / Then
         base = ["fixture-udid", self.site, "demo", "fake-password"]
-        for arguments in [[], self.file_arguments()[:-1], base + ["wpcom"], base + ["unsupported"]]:
+        for arguments in [[], ["--profile"], ["--profile", "fixture-udid", "default", "extra"], self.file_arguments()[:-1],
+                          base + ["wpcom"], base + ["unsupported"]]:
             with self.subTest(arguments=arguments):
                 self.run_launch(arguments, success=False)
 

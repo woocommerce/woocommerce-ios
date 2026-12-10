@@ -6,6 +6,7 @@ set -euo pipefail
 # Usage: launch.sh <udid> <site-address> <username> <secret> [auth-type] [store-id]
 
 usage() {
+  echo "Usage: $0 --profile <udid> [profile-name, default: default]" >&2
   echo "Usage: $0 --from-environment <udid> <site-address> <credential-file>" >&2
   echo "Usage: $0 <udid> <site-address> <username> <secret> [auth-type: wporg|applicationPassword|wpcom] [store-id]" >&2
   exit 1
@@ -69,7 +70,75 @@ except ValueError as error:
 PY
 }
 
-if [ "${1:-}" = "--from-environment" ]; then
+# Reads a WooCommerce Android agent auto-login profile, so both apps log in with the same file.
+read_android_profile() {
+  python3 - "$@" <<'PY'
+import json
+import os
+import re
+import stat
+import sys
+from urllib.parse import urlsplit
+
+try:
+    name, repository_path = sys.argv[1:]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
+        raise ValueError("Invalid profile name")
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    profile_path = os.path.join(config_home, "woocommerce-android", "auto-login", "profiles", name + ".json")
+    resolved_repository = os.path.realpath(repository_path)
+    if os.path.commonpath([os.path.realpath(profile_path), resolved_repository]) == resolved_repository:
+        raise ValueError("Profile must be outside the repository")
+    descriptor = os.open(profile_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "r", encoding="utf-8") as profile_file:
+        metadata = os.fstat(profile_file.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
+            raise ValueError("Profile must be a regular file owned by the current user")
+        if stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise ValueError("Profile must allow access only to its owner")
+        content = profile_file.read(16385)
+    if not content or len(content) > 16384:
+        raise ValueError("Invalid profile size")
+    profile = json.loads(content)
+    if not isinstance(profile, dict):
+        raise ValueError("Invalid profile")
+    if profile.get("connection") != "WP_API":
+        raise ValueError("Only WP_API profiles are supported on iOS")
+    values = [profile.get(key) for key in ("site_url", "username", "password")]
+    if not all(isinstance(value, str) and value and "\0" not in value for value in values):
+        raise ValueError("Profile needs site_url, username and password")
+    site = urlsplit(values[0])
+    if (site.scheme != "https" or not site.hostname or site.username is not None
+            or site.password is not None or site.query or site.fragment):
+        raise ValueError("Use an HTTPS site_url without embedded credentials, query, or fragment")
+    values[0] = values[0].rstrip("/")
+    for value in values:
+        sys.stdout.buffer.write(value.encode("utf-8") + b"\0")
+except (OSError, UnicodeError, json.JSONDecodeError):
+    print("Cannot read a protected profile", file=sys.stderr)
+    sys.exit(1)
+except ValueError as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+if [ "${1:-}" = "--profile" ]; then
+  [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
+  UDID="$2"
+  SCRIPT_DIRECTORY="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  PROFILE_VALUES=()
+  while IFS= read -r -d '' profile_value; do
+    PROFILE_VALUES+=("$profile_value")
+  done < <(read_android_profile "${3:-default}" "$SCRIPT_DIRECTORY/../../../..")
+  [ "${#PROFILE_VALUES[@]}" -eq 3 ] || exit 1
+  SITE_ADDRESS="${PROFILE_VALUES[0]}"
+  USERNAME="${PROFILE_VALUES[1]}"
+  SECRET="${PROFILE_VALUES[2]}"
+  AUTH_TYPE="applicationPassword"
+  STORE_ID=""
+  unset PROFILE_VALUES profile_value
+elif [ "${1:-}" = "--from-environment" ]; then
   [ "$#" -eq 4 ] || usage
   UDID="$2"
   SITE_ADDRESS="$3"

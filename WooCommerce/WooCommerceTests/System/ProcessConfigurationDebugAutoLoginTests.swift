@@ -26,15 +26,23 @@ final class ProcessConfigurationDebugAutoLoginTests {
         #expect(saved?.password.secretValue == "abcd efgh")
     }
 
-    @Test func test_saveDebugAutoLoginApplicationPassword_when_wporg_credentials_then_saves_nothing() {
+    @Test(arguments: [
+        Credentials.wporg(username: "demo", password: "secret", siteAddress: "https://store.example"),
+        Credentials.wpcom(username: "demo", authToken: "token", siteAddress: "https://store.example")
+    ])
+    func test_saveDebugAutoLoginApplicationPassword_when_not_applicationPassword_credentials_then_keeps_saved_password(
+        credentials: Credentials
+    ) {
         // Given
         let storage = ApplicationPasswordStorage(keychain: keychain)
-        let credentials = Credentials.wporg(username: "demo", password: "secret", siteAddress: siteAddress)
+        let owner = ApplicationPasswordOwner.site(address: siteAddress, username: "demo")
+        let saved = ApplicationPassword(wpOrgUsername: "demo", password: .init("existing"), uuid: "existing-uuid")
+        storage.saveApplicationPassword(saved, for: owner)
 
         // When
         ProcessConfiguration.saveDebugAutoLoginApplicationPassword(for: credentials, storage: storage)
 
         // Then
-        #expect(storage.applicationPassword(for: .site(address: siteAddress, username: "demo")) == nil)
+        #expect(storage.applicationPassword(for: owner) == saved)
     }
 }

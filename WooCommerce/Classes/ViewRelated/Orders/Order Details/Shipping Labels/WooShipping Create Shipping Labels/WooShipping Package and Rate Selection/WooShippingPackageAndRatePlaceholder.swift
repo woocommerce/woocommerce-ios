@@ -1,9 +1,7 @@
 import SwiftUI
-import ParcelFittingCheck
 
 struct WooShippingPackageAndRatePlaceholder: View {
     let onSelectPackage: (WooShippingPackageDataRepresentable) -> Void
-    weak var arDelegate: ParcelFittingDelegate?
 
     @State private var showAddPackage: Bool = false
 
@@ -33,8 +31,7 @@ struct WooShippingPackageAndRatePlaceholder: View {
                 addPackageAction: { packageData in
                     onSelectPackage(packageData)
                     showAddPackage = false
-                },
-                arDelegate: arDelegate
+                }
             )
         }
     }

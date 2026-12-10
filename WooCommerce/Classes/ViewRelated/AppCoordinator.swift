@@ -129,10 +129,14 @@ final class AppCoordinator {
                 case (true, true):
                     self.displayLoggedInStateWithoutDefaultStore()
                 case (true, false):
-                    self.validateRoleEligibility {
+                    self.validateRoleEligibility { [self] in
                         self.displayLoggedInUI()
-                        self.triggerAgeVerification(trigger: .sessionStart)
-                        self.synchronizeAndShowWhatsNew()
+                        let reopensPOS = self.tabBarController.posContainment.afterLaunchReopen { [weak self] in
+                            self?.triggerAgeVerification(trigger: .sessionStart)
+                        }
+                        if !reopensPOS {
+                            self.synchronizeAndShowWhatsNew()
+                        }
                     }
                 }
                 self.isLoggedIn = isLoggedIn
@@ -506,7 +510,7 @@ private extension AppCoordinator {
                 // invalid UI state — e.g. while the blocker itself is mid-presentation) must not
                 // tear it down.
                 switch result {
-                case .eligible, .ineligibleForAgeFeatures, .featureUnavailable:
+                case .eligible, .ineligibleForAgeFeatures:
                     self.dismissSignificantChangeBlockerIfNeeded()
                 case .ineligible, .declinedSharing, .invalidUIState, .sdkError, .unknown:
                     break
@@ -693,6 +697,7 @@ private extension AppCoordinator {
     }
 
     func cancelDeferredAgeVerification() {
+        tabBarController.posContainment.discardLaunchWork()
         if let observer = deferredAgeVerificationObserver {
             notificationCenter.removeObserver(observer)
             deferredAgeVerificationObserver = nil

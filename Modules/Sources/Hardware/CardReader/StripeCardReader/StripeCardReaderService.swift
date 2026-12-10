@@ -999,10 +999,11 @@ extension StripeCardReaderService {
                         shouldRetry: true
                     )))
                 } else {
+                    self?.refundCancellable = nil
+                    self?.sendReaderEvent(.cardDetailsCollected)
                     // Process refund
                     Terminal.shared.confirmRefund { [weak self] processedRefund, processError in
                         guard let self else { return }
-                        self.refundCancellable = nil
                         if let error = processError {
                             promise(.failure(CardReaderServiceError.refundPayment(
                                 underlyingError: Self.logAndDecodeError(error),

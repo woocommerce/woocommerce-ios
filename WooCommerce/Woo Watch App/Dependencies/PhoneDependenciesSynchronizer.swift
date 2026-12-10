@@ -130,8 +130,10 @@ final class PhoneDependenciesSynchronizer: NSObject, ObservableObject, WCSession
     /// Stores or removes the application password.
     ///
     private func updateApplicationPasswordStorage(dependencies: WatchDependencies?) {
-        if let appPassword = dependencies?.applicationPassword {
-            ApplicationPasswordStorage().saveApplicationPassword(appPassword)
+        if let dependencies,
+           let appPassword = dependencies.applicationPassword,
+           let owner = ApplicationPasswordOwner(credentials: dependencies.credentials, siteAddress: nil) {
+            ApplicationPasswordStorage().saveApplicationPassword(appPassword, for: owner)
         } else {
             ApplicationPasswordStorage().removeApplicationPassword()
         }

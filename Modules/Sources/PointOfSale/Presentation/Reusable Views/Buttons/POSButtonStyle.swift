@@ -112,11 +112,13 @@ private struct POSPlainButtonStyleBody: View {
     let configuration: ButtonStyleConfiguration
 
     var body: some View {
+        // Worked out here because the keyframe content closure is not main-actor isolated.
+        let fixedOpacity = fixedOpacity
         configuration.label
             // Triggering on `isPressed` starts the release keyframes in the same update as the release,
             // so the label does not show full opacity for a frame before the fade.
             .keyframeAnimator(initialValue: Constants.releasedOpacity, trigger: configuration.isPressed) { content, releaseOpacity in
-                content.opacity(opacity(releaseOpacity: releaseOpacity))
+                content.opacity(fixedOpacity ?? releaseOpacity)
             } keyframes: { _ in
                 // Taps in a scroll view report press and release almost together, because the scroll view
                 // delays touches to detect scrolling. Keeping the highlight briefly after release makes quick taps visible.
@@ -126,11 +128,12 @@ private struct POSPlainButtonStyleBody: View {
             }
     }
 
-    private func opacity(releaseOpacity: Double) -> Double {
+    /// The opacity when it does not come from the release keyframes.
+    private var fixedOpacity: Double? {
         if !isEnabled {
             return Constants.disabledOpacity
         }
-        return configuration.isPressed ? Constants.pressedOpacity : releaseOpacity
+        return configuration.isPressed ? Constants.pressedOpacity : nil
     }
 
     private enum Constants {

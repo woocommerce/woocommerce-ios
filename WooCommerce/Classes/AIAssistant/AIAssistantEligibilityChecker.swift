@@ -1,4 +1,3 @@
-import Experiments
 import Foundation
 import Yosemite
 
@@ -11,12 +10,9 @@ protocol AIAssistantEligibilityCheckerProtocol {
 }
 
 struct AIAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol {
-    private let featureFlagService: FeatureFlagService
     private let remoteFeatureFlagService: RemoteFeatureFlagServiceProtocol
 
-    init(featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
-         stores: StoresManager = ServiceLocator.stores) {
-        self.featureFlagService = featureFlagService
+    init(stores: StoresManager = ServiceLocator.stores) {
         self.remoteFeatureFlagService = RemoteFeatureFlagService(stores: stores)
     }
 
@@ -32,9 +28,6 @@ struct AIAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol {
     }
 
     private func localEligibility(for site: Site?) -> Bool {
-        guard featureFlagService.isFeatureFlagEnabled(.wooAIAssistant) else {
-            return false
-        }
         guard let site else { return false }
         return site.isWordPressComStore || site.isAIAssistantFeatureActive
     }

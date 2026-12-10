@@ -17,12 +17,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
                 .performanceMonitoringUserInteraction:
             // Disabled by default to avoid costs spikes, unless in internal testing builds.
             return buildConfig == .alpha
-        case .tapToPayOnIPhone:
-            // It is not possible to get the TTPoI entitlement for an enterprise certificate,
-            // so we should not enable this for alpha builds.
-            return buildConfig == .localDeveloper || buildConfig == .appStore
-        case .customLoginUIForAccountCreation:
-            return buildConfig == .localDeveloper || buildConfig == .alpha
         case .pointOfSale:
             return buildConfig == .localDeveloper || buildConfig == .alpha
         case .backgroundProductImageUpload:
@@ -41,16 +35,10 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .clientSideDashboardBanner:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ageRangeRequirementsCompliance:
-            return true
         case .ciabBookingReschedule:
             return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
-        case .wooAIAssistant:
-            return true
-        case .smarterNotifications:
-            return true
         case .storeDesignSystem:
             return true
         case .starReceiptPrinterSupport:

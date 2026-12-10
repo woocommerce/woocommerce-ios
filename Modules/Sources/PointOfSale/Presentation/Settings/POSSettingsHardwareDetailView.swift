@@ -81,7 +81,7 @@ struct POSSettingsHardwareDetailView: View {
                         .background(Color.posSurfaceContainerLowest)
                         .posItemCardBorderStyles()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.posPlain)
                     .accessibilityLabel("\(destination.title), \(destination.subtitle)")
                 }
             }

@@ -142,7 +142,7 @@ private struct POSOnboardingGuideLearnMoreButton: View {
             .padding(metrics.padding.medium)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         // Keeps the link where it was: only the tap area grows.
         .padding(-metrics.padding.medium)
         .accessibilityLabel(Localization.accessibilityLabel)

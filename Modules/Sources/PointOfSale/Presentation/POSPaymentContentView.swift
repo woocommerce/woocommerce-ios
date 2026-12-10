@@ -95,6 +95,7 @@ struct POSPaymentContentView: View {
                     .foregroundColor(.posOnSurface)
                     .padding(metrics.padding.small)
             }
+            .buttonStyle(.posPlain)
             .padding(metrics.padding.medium)
         }
     }

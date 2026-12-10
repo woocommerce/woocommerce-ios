@@ -108,6 +108,7 @@ struct POSSettingsStoreDetailView: View {
                             .font(.posBodyLargeBold)
                             .foregroundStyle(Color.posOnSurface)
                     }
+                    .buttonStyle(.posPlain)
                     .accessibilityLabel(Localization.editReceiptWebViewTitle)
                     .disabled(isLoading)
                 }

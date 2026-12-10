@@ -51,6 +51,7 @@ private extension POSRefundReaderDisconnectedView {
                 Text(Image(systemName: "chevron.backward"))
                     .font(.posButtonSymbolLarge)
             }
+            .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.backButtonAccessibilityLabel)
 
             Spacer()

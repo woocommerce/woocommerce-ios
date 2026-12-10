@@ -3,6 +3,7 @@ import Observation
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 import protocol WooFoundation.BluetoothAuthorizationProviding
 import struct WooFoundation.CoreBluetoothAuthorizationProvider
@@ -37,6 +38,17 @@ final class POSPrinterConnectionController {
         connectedPrinter?.name
     }
 
+    /// The connected printer's paper, cover and firmware details, `nil` until the printer reports them.
+    private(set) var connectedPrinterStatus: PrinterStatus?
+
+    var printerStatus: POSPrinterStatus? {
+        connectedPrinterStatus.map(POSPrinterStatus.init)
+    }
+
+    var printerFirmwareVersion: String? {
+        connectedPrinterStatus?.firmwareVersion
+    }
+
     /// Whether a printer is currently connected, derived from `connectedPrinter`.
     var isConnected: Bool {
         connectedPrinter != nil
@@ -55,6 +67,7 @@ final class POSPrinterConnectionController {
     private var discoveryTask: Task<Void, Never>?
     private var connectTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
+    private var printerStatusTask: Task<Void, Never>?
 
     /// Printers found in the current scan, excluding duplicates and skipped devices.
     private var discoveredDevices: [PrinterDevice] = []
@@ -75,12 +88,14 @@ final class POSPrinterConnectionController {
         self.analytics = analytics
         self.bluetoothAuthorizationProvider = bluetoothAuthorizationProvider
         observeConnectionStatus()
+        observePrinterStatus()
     }
 
     isolated deinit {
         discoveryTask?.cancel()
         connectTask?.cancel()
         statusTask?.cancel()
+        printerStatusTask?.cancel()
     }
 
     /// Opens setup with a search, so BLE and already-paired printers connect without the pair-in-Settings
@@ -243,6 +258,41 @@ final class POSPrinterConnectionController {
                     break
                 }
             }
+        }
+    }
+
+    private func observePrinterStatus() {
+        // Weak for the same reason as `observeConnectionStatus()`.
+        printerStatusTask = Task { [weak self] in
+            guard let updates = self?.service.printerStatusUpdates() else { return }
+            for await status in updates {
+                guard let self else { return }
+                connectedPrinterStatus = status
+            }
+        }
+    }
+}
+
+/// The receipt printer status shown in Settings. Which statuses to show is still being designed, so the mapping from
+/// the printer's paper and cover state lives only here.
+enum POSPrinterStatus: Equatable {
+    case ready
+    case paperLow
+    case paperOut
+    case coverOpen
+
+    init(_ status: PrinterStatus) {
+        if status.isCoverOpen {
+            self = .coverOpen
+            return
+        }
+        switch status.paper {
+        case .ready:
+            self = .ready
+        case .nearEmpty:
+            self = .paperLow
+        case .empty:
+            self = .paperOut
         }
     }
 }

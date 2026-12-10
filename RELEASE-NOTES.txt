@@ -15,6 +15,7 @@
 - [*] The Performance card on My store now shows the right numbers on every time range after the order date type changes, including changes made in wp-admin. [https://github.com/woocommerce/woocommerce-ios/pull/18505]
 - [*] POS: Printed receipts now show the payment method for cash, Scan to Pay and orders marked as paid. Orders marked as paid now record "Other" as their payment method, matching WooCommerce admin. [https://github.com/woocommerce/woocommerce-ios/pull/18517]
 - [*] Products: When selecting products for Bulk update, the selected count now matches the ticked products, and Bulk update no longer undoes changes made to a selected product. [https://github.com/woocommerce/woocommerce-ios/pull/18515]
+- [*] POS: Settings › Hardware › Receipt printers now shows whether the connected printer is ready, low on paper, out of paper or has its cover open, and its firmware version when the printer reports it. [https://github.com/woocommerce/woocommerce-ios/pull/18537]
 - [Internal] POS: Receipt print success and failure events now include how long the print took. [https://github.com/woocommerce/woocommerce-ios/pull/18525]
 
 - [*] POS: On iPhone, the cart button shows the item count in a chip next to "Cart". [https://github.com/woocommerce/woocommerce-ios/pull/18532]

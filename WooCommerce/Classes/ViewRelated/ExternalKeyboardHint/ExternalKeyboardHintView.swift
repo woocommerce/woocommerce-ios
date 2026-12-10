@@ -21,6 +21,13 @@ struct ExternalKeyboardHintView: View {
     }
 }
 
+extension ExternalKeyboardHintView {
+    /// Queued, so VoiceOver finishes reading the focused field first.
+    static var voiceOverAnnouncement: NSAttributedString {
+        NSAttributedString(string: Localization.hintMessage, attributes: [.accessibilitySpeechQueueAnnouncement: true])
+    }
+}
+
 private extension ExternalKeyboardHintView {
     var button: some View {
         Button {

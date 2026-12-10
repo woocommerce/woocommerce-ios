@@ -179,7 +179,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             || ProcessConfiguration.shouldUseScreenshotsNetworkLayer
         guard UIDevice.current.userInterfaceIdiom == .phone, !isAutomatedRun else { return }
 
-        let model = ExternalKeyboardHintModel()
+        let model = ExternalKeyboardHintModel(isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning },
+                                              announceHint: {
+            UIAccessibility.post(notification: .announcement, argument: ExternalKeyboardHintView.voiceOverAnnouncement)
+        })
         // On iPhone the window fills the screen, whose coordinates the keyboard frame is reported in.
         let observer = ExternalKeyboardHintEventObserver(model: model, screenBounds: { [weak window] in
             window?.bounds ?? .zero

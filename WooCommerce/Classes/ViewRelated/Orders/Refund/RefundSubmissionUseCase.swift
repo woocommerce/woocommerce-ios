@@ -68,6 +68,12 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
 
     /// In-person refund orchestrator.
     private lazy var cardPresentRefundOrchestrator = CardPresentRefundOrchestrator(stores: stores)
+    private var refundLockAction: (@MainActor () -> Void)?
+    private let preservesRefundResultOnCancel: Bool
+    private var isPreparingCardPresentRefund = false
+    private var didRequestReaderSearch = false
+    private(set) var hasRequestedReaderCancellation = false
+    private(set) var wasInterruptedByPOSLock = false
 
     /// Alert manager to inform merchants about card reader connection actions used in `CardReaderConnectionController`.
     private let cardReaderConnectionAlerts: AlertProvider
@@ -134,6 +140,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
          cardPresentConfiguration: CardPresentPaymentsConfiguration,
          cardReaderConnectionAlerts: AlertProvider,
          alertPresenter: AlertPresenter,
+         preservesRefundResultOnCancel: Bool = false,
          dependencies: Dependencies = Dependencies()) {
         self.details = details
         self.formattedAmount = {
@@ -153,6 +160,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
         self.storageManager = dependencies.storageManager
         self.analytics = dependencies.analytics
         self.refundService = dependencies.refundService
+        self.preservesRefundResultOnCancel = preservesRefundResultOnCancel
     }
 
     /// Starts the refund submission flow.
@@ -173,9 +181,14 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
                       showInProgressUI: @escaping (() -> Void),
                       onCompletion: @escaping (Result<Void, Error>) -> Void) {
         if let charge = details.charge, charge.requiresCardReaderForRefund {
+            isPreparingCardPresentRefund = true
+            refundLockAction = { [weak self] in
+                self?.cancelReaderPreparation()
+                onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+            }
             cardPresentPaymentsOnboardingPresenter.showOnboardingIfRequired(
                 from: rootViewController) { [weak self] in
-                guard let self else { return }
+                guard let self, self.isPreparingCardPresentRefund else { return }
                 guard let refundAmount = self.currencyFormatter.convertToDecimal(self.details.amount) else {
                     DDLogError("Error: attempted to refund an order without a valid amount.")
                     return onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.invalidRefundAmount))
@@ -187,7 +200,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
 
                 self.observeConnectedReadersForAnalytics()
                 self.connectReader(charge: charge, paymentGatewayAccount: paymentGatewayAccount) { [weak self] result in
-                    guard let self else { return }
+                    guard let self, self.isPreparingCardPresentRefund else { return }
                     switch result {
                     case .success:
                         self.attemptCardPresentRefund(refundAmount: refundAmount as Decimal,
@@ -213,6 +226,23 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
             showInProgressUI()
             submitRefundToSite(refund: refund, onCompletion: onCompletion)
         }
+    }
+
+    func interruptCardPresentRefundForPOSLock() {
+        guard details.charge?.requiresCardReaderForRefund == true, !wasInterruptedByPOSLock else { return }
+        wasInterruptedByPOSLock = true
+        runRefundInterruption()
+    }
+
+    func cancelCardPresentRefundOnboarding() {
+        guard isPreparingCardPresentRefund else { return }
+        runRefundInterruption()
+    }
+
+    private func runRefundInterruption() {
+        let action = refundLockAction
+        refundLockAction = nil
+        action?()
     }
 }
 
@@ -260,6 +290,14 @@ extension RefundSubmissionUseCase {
 
 // MARK: Private functions
 private extension RefundSubmissionUseCase {
+    func cancelReaderPreparation() {
+        isPreparingCardPresentRefund = false
+        readerSubscription = nil
+        if didRequestReaderSearch {
+            cardReaderConnectionController.stopSearchAndConnect()
+        }
+    }
+
     /// Attempts to connect to a reader.
     /// Finishes with success immediately if a reader is already connected.
     func connectReader(charge: WCPayCharge, paymentGatewayAccount: PaymentGatewayAccount, onCompletion: @escaping (Result<Void, Error>) -> ()) {
@@ -267,10 +305,10 @@ private extension RefundSubmissionUseCase {
         // - Sends one value if there is no reader connected.
         // - Completes when a reader is connected.
         let readerConnected = CardPresentPaymentAction.publishCardReaderConnections { [weak self] connectPublisher in
-            guard let self else { return }
+            guard let self, self.isPreparingCardPresentRefund else { return }
             self.readerSubscription = connectPublisher
                 .sink() { [weak self] readers in
-                    guard let self else { return }
+                    guard let self, self.isPreparingCardPresentRefund else { return }
 
                     if readers.isNotEmpty {
                         // Dismisses the current connection alert before notifying the completion.
@@ -287,7 +325,10 @@ private extension RefundSubmissionUseCase {
                         self.readerSubscription = nil
                     } else {
                         // Attempts reader connection
-                        self.cardReaderConnectionController.searchAndConnect() { [weak self] result in
+                        self.didRequestReaderSearch = true
+                        self.cardReaderConnectionController.searchAndConnect(isSearchAllowed: { [weak self] in
+                            self?.isPreparingCardPresentRefund == true
+                        }) { [weak self] result in
                             guard let self else { return }
                             switch result {
                             case let .success(connectionResult):
@@ -322,10 +363,31 @@ private extension RefundSubmissionUseCase {
                                   charge: WCPayCharge,
                                   paymentGatewayAccount: PaymentGatewayAccount,
                                   onCompletion: @escaping (Result<Void, Error>) -> ()) {
+        guard !wasInterruptedByPOSLock else { return }
+        isPreparingCardPresentRefund = false
+        hasRequestedReaderCancellation = false
+        var awaitsReaderResult = true
+        let cancelCollection: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, awaitsReaderResult, !self.hasRequestedReaderCancellation else { return }
+            self.hasRequestedReaderCancellation = true
+            self.cardPresentRefundOrchestrator.cancelRefund(preserveResult: true) { [weak self] result in
+                guard case .success = result, awaitsReaderResult else { return }
+                awaitsReaderResult = false
+                self?.trackClientSideRefundCanceled(charge: charge, paymentGatewayAccount: paymentGatewayAccount)
+                onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+            }
+        }
+        refundLockAction = cancelCollection
         // Shows reader ready alert.
-        alerts.preparingReader(onCancel: { [weak self] in
-            self?.cancelRefund(charge: charge, paymentGatewayAccount: paymentGatewayAccount, onCompletion: onCompletion)
-        })
+        let onCancel: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, !self.wasInterruptedByPOSLock else { return }
+            if self.preservesRefundResultOnCancel {
+                cancelCollection()
+            } else {
+                self.cancelRefund(charge: charge, paymentGatewayAccount: paymentGatewayAccount, onCompletion: onCompletion)
+            }
+        }
+        alerts.preparingReader(onCancel: onCancel)
 
         // Starts refund process.
         cardPresentRefundOrchestrator.refund(amount: refundAmount,
@@ -333,30 +395,32 @@ private extension RefundSubmissionUseCase {
                                              paymentGatewayAccount: paymentGatewayAccount,
                                              onWaitingForInput: { [weak self] inputMethods in
             // Requests card input.
-            guard let self else { return }
+            guard let self, !self.wasInterruptedByPOSLock, awaitsReaderResult else { return }
             self.alerts.tapOrInsertCard(title: RefundSubmissionUseCaseDefinitions.Localization.refundPaymentTitle(username: self.order.billingAddress?.firstName),
                                         amount: self.formattedAmount,
                                         inputMethods: inputMethods,
-                                        onCancel: { [weak self] in
-                self?.cancelRefund(charge: charge, paymentGatewayAccount: paymentGatewayAccount, onCompletion: onCompletion)
-            })
+                                        onCancel: onCancel)
         }, onCardInserted: { [weak self] in
-            guard let self else { return }
+            guard let self, !self.wasInterruptedByPOSLock, awaitsReaderResult else { return }
             self.alerts.cardInserted(title: RefundSubmissionUseCaseDefinitions.Localization.refundPaymentTitle(username: self.order.billingAddress?.firstName),
                                      amount: self.formattedAmount,
-                                     onCancel: { [weak self] in
-                self?.cancelRefund(charge: charge, paymentGatewayAccount: paymentGatewayAccount, onCompletion: onCompletion)
-            })
+                                     onCancel: onCancel)
         }, onProcessingMessage: { [weak self] in
             // Shows waiting message.
-            self?.alerts.processingPayment(
+            guard let self, awaitsReaderResult else { return }
+            self.refundLockAction = nil
+            guard !self.wasInterruptedByPOSLock else { return }
+            self.alerts.processingPayment(
                 title: RefundSubmissionUseCaseDefinitions.Localization.refundPaymentTitle(
-                    username: self?.order.billingAddress?.firstName))
+                    username: self.order.billingAddress?.firstName))
         }, onDisplayMessage: { [weak self] message in
             // Shows reader messages (e.g. Remove Card).
-            self?.alerts.displayReaderMessage(message: message)
+            guard let self, !self.wasInterruptedByPOSLock, awaitsReaderResult else { return }
+            self.alerts.displayReaderMessage(message: message)
         }, onCompletion: { [weak self] result in
-            guard let self else { return }
+            guard let self, awaitsReaderResult else { return }
+            awaitsReaderResult = false
+            self.refundLockAction = nil
             switch result {
             case .success:
                 self.trackClientSideRefundRequestSuccess(charge: charge, paymentGatewayAccount: paymentGatewayAccount)
@@ -380,6 +444,16 @@ private extension RefundSubmissionUseCase {
                                            onCompletion: @escaping (Result<Void, Error>) -> ()) {
         // TODO: 5984 - tracks in-person refund error
         DDLogError("Failed to refund: \(error.localizedDescription)")
+        if wasInterruptedByPOSLock || hasRequestedReaderCancellation {
+            if case .refundPayment(.commandCancelled, _) = error as? CardReaderServiceError {
+                onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+            } else {
+                onCompletion(.failure(error))
+            }
+            return
+        }
+        // A locked POS cannot dismiss the reader error alert that normally completes this attempt.
+        refundLockAction = { onCompletion(.failure(error)) }
         // Informs about the error.
         if let cardReaderError = error as? CardReaderServiceError,
            case .refundPayment(_, let shouldRetry) = cardReaderError,
@@ -390,7 +464,8 @@ private extension RefundSubmissionUseCase {
         } else {
             alerts.error(error: error, tryAgain: { [weak self] in
                 // Cancels current refund, if possible.
-                self?.cardPresentRefundOrchestrator.cancelRefund { [weak self] _ in
+                guard let self, !self.wasInterruptedByPOSLock else { return }
+                self.cardPresentRefundOrchestrator.cancelRefund { [weak self] _ in
                     // Regardless of whether the refund could be cancelled (e.g. it completed but failed), retry the refund.
                     self?.attemptCardPresentRefund(refundAmount: refundAmount,
                                                                  charge: charge,
@@ -405,9 +480,14 @@ private extension RefundSubmissionUseCase {
 
     /// Cancels refund and records analytics.
     func cancelRefund(charge: WCPayCharge, paymentGatewayAccount: PaymentGatewayAccount, onCompletion: @escaping (Result<Void, Error>) -> ()) {
+        refundLockAction = nil
         trackClientSideRefundCanceled(charge: charge, paymentGatewayAccount: paymentGatewayAccount)
-        cardPresentRefundOrchestrator.cancelRefund { _ in
-            onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+        cardPresentRefundOrchestrator.cancelRefund { [weak self] result in
+            if self?.wasInterruptedByPOSLock == true, case .failure(let error) = result {
+                onCompletion(.failure(error))
+            } else {
+                onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+            }
         }
     }
 

@@ -6,6 +6,7 @@ struct POSSettingsHardwareDetailView: View {
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let settingsController: POSSettingsControllerProtocol
 
@@ -54,10 +55,6 @@ struct POSSettingsHardwareDetailView: View {
 
     private var shouldShowUpdateFirmwareButton: Bool {
         posModel.isCardReaderUpdateAvailable && !isReconnecting
-    }
-
-    private var backgroundColor: Color {
-        Color.posSurface
     }
 
     var body: some View {

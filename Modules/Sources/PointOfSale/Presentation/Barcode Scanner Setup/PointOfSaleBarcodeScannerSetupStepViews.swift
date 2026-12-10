@@ -168,8 +168,7 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
     @Environment(\.posMetrics) private var metrics
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            // Temporary image until finalised assets are available
-            successIcon
+            POSSuccessIcon()
                 .accessibilityHidden(true)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
@@ -183,19 +182,6 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
                     .foregroundColor(.posOnSurface)
                     .multilineTextAlignment(.center)
             }
-        }
-    }
-
-    @ViewBuilder private var successIcon: some View {
-        ZStack {
-            Circle()
-                .frame(width: 88, height: 88)
-                .foregroundColor(.posSuccess)
-            PointOfSaleAssets.successCheck.image
-                .renderingMode(.template)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .foregroundColor(.posOnSuccess)
         }
     }
 }

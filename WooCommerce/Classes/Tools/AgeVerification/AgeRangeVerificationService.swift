@@ -17,9 +17,6 @@ enum AgeRangeVerificationResult {
     /// The provider reports the app/account as ineligible for age-based features.
     case ineligibleForAgeFeatures
 
-    /// The provider indicates the age feature is unavailable in the current environment.
-    case featureUnavailable
-
     /// Failed to obtain a view controller suitable for system Age Range dialogue. I.e. the provided view controller is outside of UI stack or not presented.
     case invalidUIState
 

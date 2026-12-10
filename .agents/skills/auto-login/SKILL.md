@@ -64,8 +64,10 @@ site can answer 200 with an HTML page.
 bash .agents/skills/auto-login/Scripts/launch.sh --profile <UDID> [profile-name]
 ```
 
-The DEBUG login replaces an existing session, so do not log out first. Logging out of the app (including
-`logout-at-launch`) deletes the application password on the site, and the profile stops working.
+The DEBUG login replaces an existing session for the same store, so do not log out first. Logging out of the
+app (including `logout-at-launch`) deletes the application password on the site, and the profile stops working.
+To switch to another store, uninstall and reinstall the app or use another simulator: self-hosted stores share
+one store ID, and the cached data of the previous store is cleared only on logout.
 If there is no profile or it fails, continue with the steps below.
 
 ### Select a Site

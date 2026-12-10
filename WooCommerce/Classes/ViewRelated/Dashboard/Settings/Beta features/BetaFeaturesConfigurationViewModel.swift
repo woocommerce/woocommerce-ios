@@ -61,7 +61,7 @@ private extension BetaFeaturesConfigurationViewModel {
             case .viewAddOns:
                 results.append(feature)
             case .applicationPasswords:
-                if await appPasswordsExperimentAvailabilityChecker.fetchAvailability() {
+                if isVisible(feature: feature) {
                     results.append(feature)
                 }
             case .posLocalCatalog:

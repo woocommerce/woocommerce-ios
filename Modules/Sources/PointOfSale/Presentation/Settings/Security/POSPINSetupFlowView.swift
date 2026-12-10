@@ -52,7 +52,10 @@ struct POSPINSetupFlowView: View {
     var body: some View {
         VStack(spacing: metrics.spacing.medium) {
             if !isFullScreenFlow && flow.step != .saving {
-                header
+                modalControls
+                if !showsContentTitle && !title.isEmpty {
+                    pinEntryTitle
+                }
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -93,30 +96,17 @@ private extension POSPINSetupFlowView {
         }
     }
 
-    var header: some View {
-        ZStack {
-            if !showsContentTitle && !title.isEmpty {
-                Text(title)
-                    .font(.posBodyXLargeBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, POSHeaderLayoutConstants.compactBackButtonSize)
+    var modalControls: some View {
+        HStack(spacing: metrics.spacing.none) {
+            if flow.canGoBack {
+                POSPageHeaderBackButton(configuration: .init(state: .enabled,
+                                                             action: { flow.goBack() },
+                                                             accessibilityLabel: Localization.back))
             }
-            HStack {
-                if flow.canGoBack {
-                    POSPageHeaderBackButton(configuration: .init(state: .enabled,
-                                                                 action: { flow.goBack() },
-                                                                 accessibilityLabel: Localization.back))
-                }
-                Spacer()
-                POSPageHeaderBackButton(configuration: .init(state: flow.canClose ? .enabled : .disabled,
-                                                             action: closeFlow,
-                                                             buttonIcon: "xmark",
-                                                             accessibilityIdentifier: "pos-pin-setup-close",
-                                                             accessibilityLabel: Localization.close))
-            }
+            POSModalCloseButton(accessibilityLabel: Localization.close,
+                                accessibilityIdentifier: "pos-pin-setup-close",
+                                closeAction: closeFlow)
+                .disabled(!flow.canClose)
         }
         .frame(minHeight: POSHeaderLayoutConstants.compactBackButtonSize)
     }
@@ -157,6 +147,7 @@ private extension POSPINSetupFlowView {
             let keySize = keySize(fitting: geometry.size)
             let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
             let verticalInset = min(metrics.padding.xLarge, max(0, (geometry.size.height - keypadHeight - pinContentHeightAboveKeypad) / 2))
+            let feedbackHeadroom = showsContentTitle || dynamicTypeSize.isAccessibilitySize ? 0 : POSPINEntryView.setupFeedbackRise
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: pinTitleSpacing) {
@@ -166,10 +157,12 @@ private extension POSPINSetupFlowView {
                         POSPINEntryView(state: flow.pinEntryState,
                                         style: .setup(keySize: keySize, page: page,
                                                       feedback: flow.feedback.map(message(for:)),
-                                                      feedbackMessages: feedbackMessages),
+                                                      feedbackMessages: feedbackMessages,
+                                                      feedbackHeadroom: feedbackHeadroom),
                                         onComplete: { pin in await flow.submit(pin) })
                     }
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, feedbackHeadroom)
                         .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.height - keypadHeight) }) {
                             pinContentHeightAboveKeypad = $0
                         }
@@ -207,7 +200,7 @@ private extension POSPINSetupFlowView {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("pos-pin-setup-title")
         }
-        .font(.posBodyXLargeBold)
+        .font(.posHeadingBold)
         .foregroundStyle(Color.posOnSurface)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -218,7 +211,7 @@ private extension POSPINSetupFlowView {
         PointOfSaleAssets.checkCircle.decorativeImage
             .resizable()
             .scaledToFit()
-            .frame(width: Constants.checkSize, height: Constants.checkSize)
+            .frame(width: metrics.statusIconSize.fullScreen, height: metrics.statusIconSize.fullScreen)
     }
 
     var page: POSPINEntryPage {
@@ -240,7 +233,7 @@ private extension POSPINSetupFlowView {
             art
                 .padding(.bottom, metrics.padding.medium)
             Text(title)
-                .font(.posBodyXLargeBold)
+                .font(.posHeadingBold)
                 .foregroundStyle(Color.posOnSurface)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
@@ -290,7 +283,6 @@ private extension POSPINSetupFlowView {
         static let pinEntryTopID = "pin-entry-top"
         static let regularKeySize: CGFloat = 90
         static let compactKeySize: CGFloat = 72
-        static let checkSize: CGFloat = 80
         static let messageMaxWidth: CGFloat = 470
         static let offerFadeDuration: TimeInterval = 0.3
         static let offerFade: Animation = .easeInOut(duration: offerFadeDuration)

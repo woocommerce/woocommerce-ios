@@ -255,6 +255,17 @@ custom_rules:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDialog\.swift
     severity: error
 
+  pos_status_icon_assets:
+    name: "POS Status Icon Assets"
+    regex: 'PointOfSaleAssets\.(successCheck|error|exclamationMark)\b'
+    message: "In POS, show status icons with `POSSuccessIcon`, `POSErrorXMark` or `POSErrorExclamationMark`, so they keep one size per layout. Do not draw the status assets directly."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    excluded:
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSSuccessIcon\.swift
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSErrorXMark\.swift
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSErrorExclamationMark\.swift
+    severity: error
+
   swiftui_localization:
     name: "SwiftUI Localization"
     regex: 'LocalizedStringKey'

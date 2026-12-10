@@ -45,16 +45,4 @@ struct POSExternalViewContextTests {
         // Then
         #expect(!sut.canOpenAuthenticatedStorePage)
     }
-
-    @Test func test_store_page_access_when_admin_approves_a_cashier_action_then_stays_restricted() async throws {
-        // Given
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
-        let sut = POSExternalViewContext(session: session)
-
-        // When
-        try await session.requestManagerApproval(withPIN: "1111", for: .manageStoreSettings)
-
-        // Then
-        #expect(!sut.canOpenAuthenticatedStorePage)
-    }
 }

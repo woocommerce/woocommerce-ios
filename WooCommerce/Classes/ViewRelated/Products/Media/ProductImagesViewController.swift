@@ -391,8 +391,9 @@ private extension ProductImagesViewController {
         }
         let imageEditorViewController = ProductImageEditorHostingController(viewModel: viewModel)
         let navigationController = WooNavigationController(rootViewController: imageEditorViewController)
-        // Leaving goes through Cancel, which asks for confirmation before a result is discarded.
-        navigationController.isModalInPresentation = true
+        // Full screen gives the image the most room, which a sheet on iPad does not. It also cannot be swiped away,
+        // so leaving goes through Cancel, which asks for confirmation before a result is discarded.
+        navigationController.modalPresentationStyle = .fullScreen
         present(navigationController, animated: true)
     }
 

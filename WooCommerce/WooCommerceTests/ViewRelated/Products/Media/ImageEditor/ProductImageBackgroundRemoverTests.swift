@@ -289,7 +289,10 @@ struct ProductImageBackgroundRemoverTests {
         let output = ProductImageBackgroundRemover.compose(cutout, edits: ProductImageEdits(exposure: 0, contrast: 0, saturation: 0))
 
         // Then
-        #expect(try pixel(of: output, at: Points.insideSubject) == pixel(of: cutout.source, at: Points.insideSubject))
+        let actual = try pixel(of: output, at: Points.insideSubject)
+        let expected = try pixel(of: cutout.source, at: Points.insideSubject)
+        // Compositing can round sRGB channels differently from rendering the source directly.
+        #expect(actual.isClose(to: expected))
     }
 
     @Test func compose_when_enhance_and_exposure_are_both_on_then_the_exposure_applies_to_the_enhanced_subject() throws {

@@ -45,26 +45,18 @@ public class FeatureFlagRemote: Remote, FeatureFlagRemoteProtocol, @unchecked Se
 }
 
 public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
-    case storeCreationCompleteNotification
     case pointOfSale
-    case appPasswordsForJetpackSites
     case posLocalCatalogM1
     case wooPosTabletPromoBanner
     case selfDrivenPushNotificationsM1
     case pointOfSaleScanToPay
-    case pointOfSaleMarkOrderAsPaid
     case wooAIAssistant
-    case smarterNotifications
     case qrCodeLogin
 
     init?(rawValue: String) {
         switch rawValue {
-        case "woo_notification_store_creation_ready":
-            self = .storeCreationCompleteNotification
         case "woo_pos":
             self = .pointOfSale
-        case "woo_app_passwords_for_jetpack_sites":
-            self = .appPasswordsForJetpackSites
         case "woo_pos_local_catalog_m1":
             self = .posLocalCatalogM1
         case "woo_pos_tablet_promo_banner":
@@ -73,12 +65,8 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
             self = .selfDrivenPushNotificationsM1
         case "woo_pos_scan_to_pay":
             self = .pointOfSaleScanToPay
-        case "woo_pos_mark_order_as_paid":
-            self = .pointOfSaleMarkOrderAsPaid
         case "woo_mobile_ai_assistant":
             self = .wooAIAssistant
-        case "smarter_notifications":
-            self = .smarterNotifications
         case "woo_qr_code_login":
             self = .qrCodeLogin
         default:

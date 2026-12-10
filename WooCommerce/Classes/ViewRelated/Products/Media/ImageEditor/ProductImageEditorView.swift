@@ -14,6 +14,8 @@ final class ProductImageEditorHostingController: UIHostingController<ProductImag
 struct ProductImageEditorView: View {
     @Bindable var viewModel: ProductImageEditorViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: StoreSpacing.s0) {
@@ -74,25 +76,75 @@ private extension ProductImageEditorView {
                     .transition(.opacity)
             }
             StoreDivider()
-            HStack(spacing: StoreSpacing.s8) {
-                ForEach(ProductImageEditorTool.allCases, id: \.self) { tool in
-                    toolButton(tool)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, StorePadding.p3)
+            toolbar
+                .padding(.vertical, StorePadding.p3)
         }
         .background(Color.storeSurfaceBright)
         .animation(reduceMotion ? nil : .easeOut(duration: StoreMotion.selectionDuration), value: viewModel.selectedTool)
         .disabled(viewModel.areEditsEnabled == false)
     }
 
+    /// The tools scroll sideways. Where the width is compact, a tool is cut off at the edge whatever that width is,
+    /// which tells that there are more of them.
+    var toolbar: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: StoreSpacing.s0) {
+                    ForEach(ProductImageEditorTool.allCases, id: \.self) { tool in
+                        toolButton(tool)
+                            .containerRelativeFrame(.horizontal) { width, _ in
+                                toolWidth(in: width)
+                            }
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            // Centers the tools where they all fit.
+            .defaultScrollAnchor(.center, for: .alignment)
+            // Keeps the tool that was tapped away from the edge, which brings the tools next to it into view.
+            .onChange(of: viewModel.selectedTool) { _, tool in
+                guard let tool else {
+                    return
+                }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: StoreMotion.selectionDuration)) {
+                    proxy.scrollTo(tool, anchor: .center)
+                }
+            }
+        }
+    }
+
+    func toolWidth(in width: CGFloat) -> CGFloat {
+        let hasLargeText = dynamicTypeSize.isAccessibilitySize
+        if horizontalSizeClass == .regular, hasLargeText == false {
+            return Layout.regularToolWidth
+        }
+        return width / (hasLargeText ? Layout.visibleToolsWithLargeText : Layout.visibleTools)
+    }
+
     func slider(for tool: ProductImageEditorTool) -> some View {
-        Slider(value: $viewModel.edits[dynamicMember: tool.amount], in: tool.amountRange)
-            .tint(Color.storePrimary)
-            .accessibilityLabel(sliderLabel(for: tool))
-            .padding(.horizontal, StorePadding.p5)
-            .padding(.vertical, StorePadding.p3)
+        let amount = Binding {
+            viewModel.edits[keyPath: tool.amount]
+        } set: { amount in
+            viewModel.setAmount(amount, of: tool)
+        }
+        let amountText = viewModel.amountText(of: tool)
+        return HStack(spacing: StoreSpacing.s3) {
+            Slider(value: amount, in: tool.amountRange)
+                .tint(Color.storePrimary)
+                .accessibilityLabel(sliderLabel(for: tool))
+                // The default value is the position along the slider, which is 50% where a tool that goes both ways is off.
+                .accessibilityValue(amountText ?? amount.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
+            if let amountText {
+                Text(amountText)
+                    .storeTextStyle(.labelMedium)
+                    .monospacedDigit()
+                    .foregroundStyle(Color.storeOnSurfaceVariant)
+                    .frame(minWidth: Layout.amountTextMinWidth, alignment: .trailing)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, StorePadding.p5)
+        .padding(.vertical, StorePadding.p3)
     }
 
     /// The capsule marks the tool whose slider is shown, and the filled icon the tools that are on.
@@ -122,22 +174,40 @@ private extension ProductImageEditorView {
     func icon(for tool: ProductImageEditorTool, isOn: Bool) -> some View {
         switch tool {
         case .enhance:
-            // A wand tells the tool apart from the sparkles that open this screen. The design system icons have
-            // no wand, and the symbol has no filled variant, so its weight stands in for one.
-            Image(systemName: "wand.and.stars")
-                .resizable()
-                .scaledToFit()
-                .fontWeight(isOn ? .bold : .regular)
-                .frame(width: Layout.symbolSize, height: Layout.symbolSize)
+            // A wand tells the tool apart from the sparkles that open this screen.
+            symbol("wand.and.stars", isOn: isOn)
+        case .exposure:
+            symbol("plusminus.circle", isOn: isOn)
+        case .contrast:
+            symbol("circle.lefthalf.filled", isOn: isOn)
+        case .saturation:
+            symbol("drop", isOn: isOn)
         case .shadow:
             (isOn ? StoreIcon.LayerGroup.solid : StoreIcon.LayerGroup.regular).image(size: .largeIncreased)
         }
+    }
+
+    /// For the tools that the design system has no icon for. Not every symbol has a filled variant, so its weight
+    /// also tells when the tool is on.
+    func symbol(_ name: String, isOn: Bool) -> some View {
+        Image(systemName: name)
+            .resizable()
+            .scaledToFit()
+            .symbolVariant(isOn ? .fill : .none)
+            .fontWeight(isOn ? .bold : .regular)
+            .frame(width: Layout.symbolSize, height: Layout.symbolSize)
     }
 
     func title(for tool: ProductImageEditorTool) -> String {
         switch tool {
         case .enhance:
             Localization.enhance
+        case .exposure:
+            Localization.exposure
+        case .contrast:
+            Localization.contrast
+        case .saturation:
+            Localization.saturation
         case .shadow:
             Localization.shadow
         }
@@ -147,6 +217,8 @@ private extension ProductImageEditorView {
         switch tool {
         case .enhance:
             Localization.enhanceAmount
+        case .exposure, .contrast, .saturation:
+            title(for: tool)
         case .shadow:
             Localization.shadowOpacity
         }
@@ -168,6 +240,13 @@ private extension ProductImageEditorView {
     enum Layout {
         /// Matches `StoreIconSize.largeIncreased`.
         static let symbolSize: CGFloat = 24
+        /// The width of a tool where the width is regular, which has room for all the tools.
+        static let regularToolWidth = StoreSize.tabRowHeight + StoreSpacing.s8
+        /// How many tools are in view at a time where the width is compact. The half is the tool cut off at the edge.
+        static let visibleTools: CGFloat = 4.5
+        static let visibleToolsWithLargeText: CGFloat = 2.5
+        /// Fits "+100", so that the slider keeps its length while the amount changes.
+        static let amountTextMinWidth: CGFloat = 40
     }
 
     enum Localization {
@@ -190,6 +269,24 @@ private extension ProductImageEditorView {
             "productImageEditor.tool.enhance",
             value: "Enhance",
             comment: "Title of the button that shows the slider for improving the lighting and colors of a product image in the product image editor."
+        )
+        static let exposure = NSLocalizedString(
+            "productImageEditor.tool.exposure",
+            value: "Exposure",
+            comment: "Title of the button that shows the slider for making the subject of a product image brighter or darker " +
+            "in the product image editor. Also the accessibility label of that slider."
+        )
+        static let contrast = NSLocalizedString(
+            "productImageEditor.tool.contrast",
+            value: "Contrast",
+            comment: "Title of the button that shows the slider for the contrast of the subject of a product image " +
+            "in the product image editor. Also the accessibility label of that slider."
+        )
+        static let saturation = NSLocalizedString(
+            "productImageEditor.tool.saturation",
+            value: "Saturation",
+            comment: "Title of the button that shows the slider for how vivid the colors of the subject of a product image are " +
+            "in the product image editor. Also the accessibility label of that slider."
         )
         static let shadow = NSLocalizedString(
             "productImageEditor.tool.shadow",

@@ -113,15 +113,32 @@ private struct POSPlainButtonStyleBody: View {
 
     var body: some View {
         configuration.label
-            .opacity(opacity)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            // Triggering on `isPressed` starts the release keyframes in the same update as the release,
+            // so the label does not show full opacity for a frame before the fade.
+            .keyframeAnimator(initialValue: Constants.releasedOpacity, trigger: configuration.isPressed) { content, releaseOpacity in
+                content.opacity(opacity(releaseOpacity: releaseOpacity))
+            } keyframes: { _ in
+                // Taps in a scroll view report press and release almost together, because the scroll view
+                // delays touches to detect scrolling. Keeping the highlight briefly after release makes quick taps visible.
+                MoveKeyframe(Constants.pressedOpacity)
+                LinearKeyframe(Constants.pressedOpacity, duration: Constants.releaseHoldDuration)
+                LinearKeyframe(Constants.releasedOpacity, duration: Constants.releaseFadeDuration, timingCurve: .easeOut)
+            }
     }
 
-    private var opacity: Double {
+    private func opacity(releaseOpacity: Double) -> Double {
         if !isEnabled {
-            return 0.5
+            return Constants.disabledOpacity
         }
-        return configuration.isPressed ? 0.7 : 1.0
+        return configuration.isPressed ? Constants.pressedOpacity : releaseOpacity
+    }
+
+    private enum Constants {
+        static let pressedOpacity: Double = 0.7
+        static let releasedOpacity: Double = 1.0
+        static let disabledOpacity: Double = 0.5
+        static let releaseHoldDuration: TimeInterval = 0.1
+        static let releaseFadeDuration: TimeInterval = 0.25
     }
 }
 

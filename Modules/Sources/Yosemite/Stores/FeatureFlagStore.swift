@@ -4,6 +4,7 @@ import Storage
 
 public final class FeatureFlagStore: Store {
     private let remote: FeatureFlagRemoteProtocol
+    private let rolesFlag: POSRolesRemoteFeatureFlag
     private let overrideStore: RemoteFeatureFlagOverrideStore?
     private var cachedFeatureFlags: [RemoteFeatureFlag: Bool]?
     private var cacheTimestamp: Date?
@@ -15,9 +16,11 @@ public final class FeatureFlagStore: Store {
          network: Network,
          remote: FeatureFlagRemoteProtocol,
          overrideStore: RemoteFeatureFlagOverrideStore? = nil,
+         rolesFlag: POSRolesRemoteFeatureFlag = .shared,
          cacheMaxAge: TimeInterval = 24 * 60 * 60,
          currentDate: @escaping () -> Date = { Date() }) {
         self.remote = remote
+        self.rolesFlag = rolesFlag
         self.cacheMaxAge = cacheMaxAge
         self.currentDate = currentDate
         self.overrideStore = overrideStore
@@ -108,6 +111,7 @@ private extension FeatureFlagStore {
         Task { @MainActor in
             do {
                 let featureFlags = try await remote.loadAllFeatureFlags()
+                self.rolesFlag.saveForNextLaunch(featureFlags[.pointOfSaleRoles])
                 await MainActor.run {
                     self.cachedFeatureFlags = featureFlags
                     self.cacheTimestamp = self.currentDate()

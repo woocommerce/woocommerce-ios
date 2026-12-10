@@ -8,6 +8,7 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
     var backgroundProductImageUpload: Bool
     var isFeatureFlagEnabledReturnValue: [FeatureFlag: Bool] = [:]
     var selfDrivenPushToken: Bool
+    var onRead: ((FeatureFlag) -> Void)?
 
     init(isUpdateOrderOptimisticallyOn: Bool = false,
          isPointOfSaleEnabled: Bool = false,
@@ -20,6 +21,7 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
     }
 
     func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool {
+        onRead?(featureFlag)
         // Checks if we a custom return value is set for a specific flag.
         if let customValue = isFeatureFlagEnabledReturnValue[featureFlag] {
             return customValue

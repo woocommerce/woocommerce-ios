@@ -31,6 +31,7 @@ class DefaultStoresManager: StoresManager {
     private var _sessionManager: SessionManagerProtocol
 
     private let defaults: UserDefaults
+    private let clearPOSRolesState: (UserDefaults) throws -> Void
 
     /// Shared app-group defaults used by the notification service extension.
     private let pushNotificationDefaults: UserDefaults
@@ -178,6 +179,7 @@ class DefaultStoresManager: StoresManager {
     init(sessionManager: SessionManagerProtocol,
          notificationCenter: NotificationCenter = .default,
          defaults: UserDefaults = .standard,
+         clearPOSRolesState: @escaping (UserDefaults) throws -> Void = { try POSRolesPersistence.clearAll(userDefaults: $0) },
          pushNotificationDefaults: UserDefaults = .group ?? .standard,
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
@@ -189,6 +191,7 @@ class DefaultStoresManager: StoresManager {
         self.state = stateFactory(sessionManager)
         self.notificationCenter = notificationCenter
         self.defaults = defaults
+        self.clearPOSRolesState = clearPOSRolesState
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
@@ -206,6 +209,9 @@ class DefaultStoresManager: StoresManager {
 
     /// This should only be invoked after all the ServiceLocator dependencies in this function are initialized to avoid circular reference.
     func initializeAfterDependenciesAreInitialized() {
+        if !isAuthenticated && needsDefaultStore {
+            clearPOSRoles()
+        }
         fullyDeauthenticateIfNeeded()
         restoreSessionAccountIfPossible()
         restoreSessionSiteIfPossible()
@@ -461,6 +467,14 @@ class DefaultStoresManager: StoresManager {
         deauthenticate()
     }
 
+    private func clearPOSRoles() {
+        do {
+            try clearPOSRolesState(defaults)
+        } catch {
+            ServiceLocator.crashLogging.logError(error)
+        }
+    }
+
     /// Switches the state to a Deauthenticated one.
     ///
     @discardableResult
@@ -506,11 +520,7 @@ class DefaultStoresManager: StoresManager {
 
         // Purge the local POS PINs and lock flags for every site visited this session, so a different
         // user signing in on this device can't inherit the PINs or land on a previous store's lock screen.
-        do {
-            try POSRolesPersistence.clearAll()
-        } catch {
-            ServiceLocator.crashLogging.logError(error)
-        }
+        clearPOSRoles()
 
         POSCustomAmountTaxPersistence.clearAll(userDefaults: defaults)
         POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)

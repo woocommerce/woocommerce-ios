@@ -4,6 +4,68 @@ import Testing
 
 @MainActor
 struct POSRolesPersistenceTests {
+    @Test(arguments: [0, 1, 2])
+    func test_hasPINs_when_roles_are_configured_then_reports_protection(pinCount: Int) throws {
+        // Given
+        let storage = InMemoryPOSSecureStorage()
+        let store = POSLocalPINStore(siteID: 123, storage: storage, iterations: 1)
+        if pinCount > 0 { try store.setPIN("1111", for: .admin) }
+        if pinCount > 1 { try store.setPIN("2222", for: .cashier) }
+
+        // When / Then
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage) == (pinCount > 0))
+        #expect(!POSRolesPersistence.hasPINs(siteID: 456, storage: storage))
+    }
+
+    @Test func test_hasPINs_when_keychain_read_fails_then_keeps_protection() {
+        // Given
+        let storage = InMemoryPOSSecureStorage()
+        storage.shouldFail = true
+
+        // When / Then
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage))
+    }
+
+    @Test func test_hasPINs_when_persisted_data_is_invalid_then_keeps_protection() throws {
+        // Given
+        let storage = InMemoryPOSSecureStorage()
+        try storage.setData(Data("invalid".utf8), forKey: "pins.123")
+
+        // When / Then
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage))
+    }
+
+    @Test func test_hasPINs_when_cleanup_failed_then_keeps_remaining_pins_protected() throws {
+        // Given
+        let storage = InMemoryPOSSecureStorage()
+        try POSLocalPINStore(siteID: 123, storage: storage, iterations: 1).setPIN("1111", for: .admin)
+        storage.shouldFail = true
+
+        // When
+        #expect(throws: (any Error).self) {
+            try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: UserDefaultsTestScope().defaults)
+        }
+
+        // Then read failure and later readable remaining PINs both keep protection
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
+        storage.shouldFail = false
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
+    }
+
+    @Test func test_clearAll_when_forgot_pin_reminder_exists_then_preserves_reminder() throws {
+        // Given
+        let scope = UserDefaultsTestScope()
+        let key = "pos.pinRecovery.pendingSetupReminders"
+        let reminder = Data("[{\"account\":\"owner\",\"store\":\"store\"}]".utf8)
+        scope.defaults.set(reminder, forKey: key)
+
+        // When
+        try POSRolesPersistence.clearAll(pinStorage: InMemoryPOSSecureStorage(), userDefaults: scope.defaults)
+
+        // Then
+        #expect(scope.defaults.data(forKey: key) == reminder)
+    }
+
     @Test func test_clearAll_removes_local_pins_for_every_site() throws {
         // Given
         let storage = InMemoryPOSSecureStorage()

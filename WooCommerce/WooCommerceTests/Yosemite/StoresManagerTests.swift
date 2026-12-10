@@ -38,6 +38,69 @@ final class StoresManagerTests: XCTestCase {
         super.tearDown()
     }
 
+    func test_startup_when_logged_out_without_a_store_then_clears_pos_state_before_login() {
+        // Given
+        let session = MockSessionManager()
+        var cleared = false
+        let manager = DefaultStoresManager(sessionManager: session, clearPOSRolesState: { _ in cleared = true })
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertTrue(cleared)
+        XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertTrue(manager.needsDefaultStore)
+    }
+
+    func test_startup_when_authenticated_without_a_selected_store_then_preserves_pos_state() {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        var cleared = false
+        let manager = DefaultStoresManager(sessionManager: session, clearPOSRolesState: { _ in cleared = true })
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertFalse(cleared)
+        XCTAssertTrue(manager.isAuthenticated)
+    }
+
+    func test_startup_when_pos_cleanup_fails_then_remains_logged_out_and_retries_on_next_startup() {
+        // Given
+        let session = MockSessionManager()
+        var attempts = 0
+        let manager = DefaultStoresManager(sessionManager: session, clearPOSRolesState: { _ in
+            attempts += 1
+            throw POSPINStoreError.storageFailure
+        })
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertEqual(attempts, 2)
+        XCTAssertFalse(manager.isAuthenticated)
+    }
+
+    func test_logout_when_authenticated_then_clears_pos_state() {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        var cleared = false
+        let manager = DefaultStoresManager(sessionManager: session, clearPOSRolesState: { _ in cleared = true })
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertTrue(cleared)
+        XCTAssertFalse(manager.isAuthenticated)
+    }
+
     /// Verifies that the Initial State is Deauthenticated, whenever there are no Default Credentials.
     ///
     func testInitialStateIsDeauthenticatedAssumingCredentialsWereMissing() {

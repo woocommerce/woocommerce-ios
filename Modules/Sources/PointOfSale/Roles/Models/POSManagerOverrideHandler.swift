@@ -9,7 +9,7 @@ final class POSManagerOverrideHandler {
         case cancelled
     }
 
-    typealias PINOperation = @MainActor (String) async throws(POSAuthError) -> Bool
+    typealias PINOperation = @MainActor (String, @MainActor () -> Void) async throws(POSAuthError) -> Bool
 
     private struct RequestHandle: Sendable {
         let id: UUID
@@ -21,6 +21,7 @@ final class POSManagerOverrideHandler {
     @ObservationIgnored private var pinInput: AsyncStream<String>.Continuation?
     @ObservationIgnored private var pendingSubmission: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var latestRequestID: UUID?
+    @ObservationIgnored private var didTrackPresentation = false
 
     private(set) var request: POSManagerOverrideRequest?
     private(set) var pinEntryState: POSPINEntryState = .idle
@@ -114,6 +115,13 @@ final class POSManagerOverrideHandler {
         request?.id == requestID ? pinEntryState : .checkingLockout
     }
 
+    func requestPresented(_ requestID: UUID) {
+        guard let request, request.id == requestID, !didTrackPresentation, !Task.isCancelled,
+              let session, !session.isLocked else { return }
+        didTrackPresentation = true
+        session.rolesAnalytics.trackApprovalRequested(request)
+    }
+
     func refreshWait() async {
         guard let request else { return }
         switch pinEntryState {
@@ -139,7 +147,11 @@ private extension POSManagerOverrideHandler {
                       operation: PINOperation? = nil,
                       onSuccess: (() -> Void)? = nil) -> RequestHandle {
         cancel()
-        let request = POSManagerOverrideRequest(capability: capability, reason: reason)
+        let requestingSession = session
+        let scope = requestingSession?.accessScope
+        let request = POSManagerOverrideRequest(capability: capability, reason: reason,
+                                                requester: requestingSession?.currentStaff,
+                                                accessControlMode: requestingSession?.accessControlMode)
         latestRequestID = request.id
         self.request = request
         pinEntryState = .checkingLockout
@@ -149,9 +161,10 @@ private extension POSManagerOverrideHandler {
         if let operation {
             submitPIN = operation
         } else {
-            submitPIN = { pin throws(POSAuthError) in
+            submitPIN = { pin, onPINAccepted throws(POSAuthError) in
                 guard let session = self.session else { throw .unknown }
                 try await session.requestManagerApproval(withPIN: pin, for: capability)
+                onPINAccepted()
                 return true
             }
         }
@@ -160,10 +173,22 @@ private extension POSManagerOverrideHandler {
                 if self.request?.id == request.id { dismiss() }
             }
             await refreshLockoutState(for: request.id)
+            var didTrackGrant = false
+            let currentRequestingSession = { () -> POSAccessSession? in
+                guard self.request?.id == request.id, !Task.isCancelled, let requestingSession,
+                      self.session === requestingSession, let scope, requestingSession.isCurrent(scope) else { return nil }
+                return requestingSession
+            }
             for await pin in pins {
                 guard self.request?.id == request.id, !Task.isCancelled else { return ApprovalResult.cancelled }
+                var didAcceptPIN = false
                 do {
-                    let succeeded = try await submitPIN(pin)
+                    let succeeded = try await submitPIN(pin) {
+                        didAcceptPIN = true
+                        guard !didTrackGrant, let session = currentRequestingSession() else { return }
+                        didTrackGrant = true
+                        session.rolesAnalytics.trackApprovalGranted(request)
+                    }
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
                     if succeeded {
                         dismiss()
@@ -174,7 +199,12 @@ private extension POSManagerOverrideHandler {
                     pinEntryState = .error(kind: .generic)
                 } catch {
                     guard self.request?.id == request.id, !Task.isCancelled else { return .cancelled }
-                    pinEntryState = state(for: (error as? POSAuthError) ?? .unknown)
+                    let error = (error as? POSAuthError) ?? .unknown
+                    // Failures after the PIN was accepted belong to the protected operation, not the approval.
+                    if !didAcceptPIN, let session = currentRequestingSession(), session.isCurrentPINSession {
+                        session.rolesAnalytics.trackApprovalFailure(request, error: error)
+                    }
+                    pinEntryState = state(for: error)
                 }
                 resolveSubmission(false)
             }
@@ -195,6 +225,7 @@ private extension POSManagerOverrideHandler {
         pinInput = nil
         requestTask = nil
         request = nil
+        didTrackPresentation = false
         pinEntryState = .idle
         // Cancellation is not a rejected PIN and must not trigger keypad failure feedback.
         resolveSubmission(true)
@@ -223,4 +254,13 @@ private extension POSManagerOverrideHandler {
         case .unknown: .unavailable
         }
     }
+}
+
+extension POSManagerOverrideHandler {
+    static let exitReason = NSLocalizedString(
+        "pointOfSaleDashboard.exit.overrideReason",
+        value: "Exiting Point of Sale requires approval",
+        comment: "Message shown in the manager-override PIN prompt when a staff member without the "
+            + "exit permission tries to leave Point of Sale."
+    )
 }

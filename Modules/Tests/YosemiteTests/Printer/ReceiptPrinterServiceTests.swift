@@ -250,6 +250,19 @@ struct ReceiptPrinterServiceTests {
         #expect(printedText.contains("4242"))
     }
 
+    @Test func test_printReceipt_with_order_when_card_details_absent_then_prints_order_payment_method_title() async throws {
+        // Given
+        let sut = makeService()
+        let order = Order.fake().copy(orderID: 42, currency: "USD", total: "10.00", paymentMethodTitle: "Pay in Person")
+
+        // When
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil)
+
+        // Then
+        let printedText = try #require(printerDiscoveryService.printedText)
+        #expect(printedText.contains("Payment Method\nPay in Person\n"))
+    }
+
     @Test func test_printReceipt_with_order_when_store_timezone_differs_from_device_then_prints_paid_date_in_store_timezone() async throws {
         // Given
         // 2023-11-14 22:13:20 UTC: already Nov 15 in Bangkok, still Nov 14 in Honolulu.

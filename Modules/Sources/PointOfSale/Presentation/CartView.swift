@@ -66,7 +66,7 @@ struct CartView: View {
                             .padding(.top, metrics.padding.medium)
                             .posFooterBottomPadding()
                             .accessibilityAddTraits(.isHeader)
-                            .if(shouldApplyFooterTopShadow, transform: { $0.applyEdgeShadow(backgroundColor: backgroundColor, edges: .top) })
+                            .applyEdgeShadow(backgroundColor: backgroundColor, edges: .top, isVisible: shouldApplyFooterTopShadow)
                             .zIndex(1)
                     }
                 }
@@ -146,7 +146,7 @@ private struct CartHeaderView: View {
                 .renderedIf(shouldShowClearCartButton)
             }
         })
-        .if(shouldApplyHeaderBottomShadow, transform: { $0.applyEdgeShadow(backgroundColor: backgroundColor, edges: .bottom) })
+        .applyEdgeShadow(backgroundColor: backgroundColor, edges: .bottom, isVisible: shouldApplyHeaderBottomShadow)
     }
 
     private enum Localization {
@@ -285,8 +285,10 @@ private extension CartView {
                             .font(Constants.secondaryFont)
                             .foregroundColor(Color.posOnSurfaceVariantLowest)
                         Image(systemName: "barcode.viewfinder")
+                            .foregroundStyle(Color.posLink)
                     }
                 })
+                .buttonStyle(.posPlain)
             Spacer()
         }
         .background(backgroundColor.ignoresSafeArea(.all))

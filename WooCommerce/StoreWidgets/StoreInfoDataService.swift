@@ -99,6 +99,12 @@ final class StoreInfoDataService {
     ///
     private let siteStatsRemote: SiteStatsRemote
 
+#if canImport(Networking)
+    /// General settings remote source. Held by the service because a remote doesn't deliver responses once it's freed.
+    ///
+    private let siteSettingsRemote: SiteSettingsRemote
+#endif
+
     /// Network helper.
     ///
     private let network: Network
@@ -111,6 +117,9 @@ final class StoreInfoDataService {
         self.network = AlamofireNetwork(credentials: credentials, selectedSite: nil, appPasswordSupportState: nil) // opt out from network switching
         orderStatsRemoteV4 = OrderStatsRemoteV4(network: network)
         siteStatsRemote = SiteStatsRemote(network: network)
+#if canImport(Networking)
+        siteSettingsRemote = SiteSettingsRemote(network: network)
+#endif
         if case .wpcom = credentials {
             isAuthenticatedWithoutWPCom = false
         } else {
@@ -122,6 +131,9 @@ final class StoreInfoDataService {
         self.network = network
         self.orderStatsRemoteV4 = OrderStatsRemoteV4(network: network)
         self.siteStatsRemote = SiteStatsRemote(network: network)
+#if canImport(Networking)
+        self.siteSettingsRemote = SiteSettingsRemote(network: network)
+#endif
         self.isAuthenticatedWithoutWPCom = isAuthenticatedWithoutWPCom
     }
 
@@ -491,7 +503,6 @@ private extension StoreInfoDataService {
     ///
     func fetchGeneralSiteSettings(for siteID: Int64) async throws -> [SiteSetting] {
         try await withCheckedThrowingContinuation { continuation in
-            let siteSettingsRemote = SiteSettingsRemote(network: network)
             siteSettingsRemote.loadGeneralSettings(for: siteID) { @Sendable settings, error in
                 if let settings {
                     continuation.resume(returning: settings)

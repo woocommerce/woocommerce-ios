@@ -121,7 +121,7 @@ struct ProductImageEditorViewModelTests {
 
     // MARK: - toolTapped
 
-    @Test(arguments: ProductImageEditorTool.allCases)
+    @Test(arguments: [ProductImageEditorTool.enhance, .shadow])
     func toolTapped_when_the_tool_is_off_then_it_is_selected_and_turned_on_at_its_default_amount(tool: ProductImageEditorTool) {
         // Given
         let sut = makeSUT()
@@ -135,6 +135,20 @@ struct ProductImageEditorViewModelTests {
         #expect(sut.selectedTool == tool)
         #expect(sut.isOn(tool))
         #expect(sut.edits[keyPath: tool.amount] == tool.defaultAmount)
+    }
+
+    @Test(arguments: [ProductImageEditorTool.exposure, .contrast, .saturation])
+    func toolTapped_when_the_tool_goes_both_ways_then_it_is_selected_and_stays_off(tool: ProductImageEditorTool) {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.toolTapped(tool)
+
+        // Then
+        #expect(sut.selectedTool == tool)
+        #expect(sut.isOn(tool) == false)
+        #expect(sut.edits == ProductImageEdits())
     }
 
     @Test func toolTapped_when_the_tool_is_on_then_its_amount_is_kept() {
@@ -162,6 +176,81 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(sut.isOn(.shadow) == false)
         #expect(sut.selectedTool == .shadow)
+    }
+
+    @Test func isOn_when_the_amount_of_a_tool_is_below_zero_then_the_tool_is_on() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.edits.exposure = -0.5
+
+        // Then
+        #expect(sut.isOn(.exposure))
+    }
+
+    // MARK: - setAmount
+
+    @Test func setAmount_when_a_tool_that_goes_both_ways_is_close_to_zero_then_it_snaps_to_zero() {
+        // Given
+        let sut = makeSUT()
+        sut.edits.contrast = 0.5
+
+        // When
+        sut.setAmount(-0.03, of: .contrast)
+
+        // Then
+        #expect(sut.edits.contrast == 0)
+    }
+
+    @Test func setAmount_when_a_tool_that_goes_both_ways_is_away_from_zero_then_the_amount_is_set() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.setAmount(-0.3, of: .saturation)
+
+        // Then
+        #expect(sut.edits == ProductImageEdits(saturation: -0.3))
+    }
+
+    @Test func setAmount_when_a_tool_that_starts_at_zero_is_close_to_zero_then_the_amount_is_set() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.setAmount(0.03, of: .shadow)
+
+        // Then
+        #expect(sut.edits.shadowOpacity == 0.03)
+    }
+
+    // MARK: - amountText
+
+    @Test func amountText_when_the_tool_goes_both_ways_then_it_is_a_percentage_with_a_plus_sign_above_zero() {
+        // Given
+        let sut = makeSUT()
+        #expect(sut.amountText(of: .exposure) == "0")
+
+        // When
+        sut.edits.exposure = 0.2
+        sut.edits.contrast = -0.35
+
+        // Then
+        #expect(sut.amountText(of: .exposure) == "+20")
+        #expect(sut.amountText(of: .contrast) == NumberFormatter.localizedString(from: -35, number: .decimal))
+    }
+
+    @Test(arguments: [ProductImageEditorTool.enhance, .shadow])
+    func amountText_when_the_tool_starts_at_zero_then_there_is_none(tool: ProductImageEditorTool) {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.toolTapped(tool)
+
+        // Then
+        #expect(sut.amountText(of: tool) == nil)
     }
 
     // MARK: - edits

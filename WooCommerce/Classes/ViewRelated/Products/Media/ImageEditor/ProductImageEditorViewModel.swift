@@ -5,34 +5,52 @@ import protocol WooFoundation.Analytics
 
 enum ProductImageEditorTool: CaseIterable {
     case enhance
+    case exposure
+    case contrast
+    case saturation
     case shadow
 
     var amount: WritableKeyPath<ProductImageEdits, Double> {
         switch self {
         case .enhance:
             \.enhanceAmount
+        case .exposure:
+            \.exposure
+        case .contrast:
+            \.contrast
+        case .saturation:
+            \.saturation
         case .shadow:
             \.shadowOpacity
         }
     }
 
-    /// Starts at 0, where the tool is off.
+    /// The tool is off at 0. A range that starts below it is for a tool that goes both ways.
     var amountRange: ClosedRange<Double> {
         switch self {
         case .enhance:
             0...2
+        case .exposure, .contrast, .saturation:
+            -1...1
         case .shadow:
             0...0.8
         }
     }
 
+    /// The amount the tool is turned on at when it is tapped. A tool that goes both ways stays off, as neither way is the expected one.
     var defaultAmount: Double {
         switch self {
         case .enhance:
             1
+        case .exposure, .contrast, .saturation:
+            0
         case .shadow:
             0.35
         }
+    }
+
+    var goesBothWays: Bool {
+        amountRange.lowerBound < 0
     }
 }
 
@@ -149,15 +167,36 @@ final class ProductImageEditorViewModel {
     }
 
     func isOn(_ tool: ProductImageEditorTool) -> Bool {
-        edits[keyPath: tool.amount] > 0
+        edits[keyPath: tool.amount] != 0
     }
 
-    /// Shows the tool's slider. A tool that is off is turned on, so that tapping it has a visible effect.
+    /// Shows the tool's slider. A tool that is off is turned on when it has an amount to turn on at, so that tapping it has a visible effect.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
-        if isOn(tool) == false {
+        if isOn(tool) == false, tool.defaultAmount != 0 {
             edits[keyPath: tool.amount] = tool.defaultAmount
         }
+    }
+
+    /// Sets the amount of the tool from its slider. A slider that goes both ways is hard to bring back to exactly 0,
+    /// where the tool is off, so the amount snaps to it when it is close.
+    func setAmount(_ amount: Double, of tool: ProductImageEditorTool) {
+        let snapsToZero = tool.goesBothWays && abs(amount) < Constants.snapDistance
+        edits[keyPath: tool.amount] = snapsToZero ? 0 : amount
+    }
+
+    /// The amount of a tool that goes both ways as a signed percentage, such as "+20", which tells where 0 is.
+    func amountText(of tool: ProductImageEditorTool) -> String? {
+        guard tool.goesBothWays else {
+            return nil
+        }
+        let percentage = Int((edits[keyPath: tool.amount] * 100).rounded())
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        if percentage > 0 {
+            formatter.positivePrefix = formatter.plusSign
+        }
+        return formatter.string(from: NSNumber(value: percentage))
     }
 
     func cancelTapped() {
@@ -223,6 +262,11 @@ private extension ProductImageEditorViewModel {
         DDLogError("⛔️ Product image editing failed: \(error)")
         analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
         complete(with: .failed(message: message))
+    }
+
+    enum Constants {
+        /// Out of the 1 that a tool that goes both ways covers on each side.
+        static let snapDistance = 0.04
     }
 
     func complete(with outcome: Outcome) {

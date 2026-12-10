@@ -279,7 +279,6 @@ final class SessionManager: SessionManagerProtocol {
         defaults[.wpcomSiteSuspended] = nil
         defaults[.tapToPayAwarenessMomentFirstLaunchCompleted] = nil
         defaults[.applicationPasswordUnsupportedList] = nil
-        defaults[.applicationPasswordsExperimentRemoteFFValue] = nil
         defaults[.hideWPComConnectionOnDashboard] = nil
         defaults[.hasOpenedDashboardAnalyticsUpdateModeInfo] = nil
         defaults[.debugMinWooVersionForSelfDrivenPushNotifications] = nil

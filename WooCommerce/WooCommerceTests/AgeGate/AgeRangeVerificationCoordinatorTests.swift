@@ -1,15 +1,12 @@
 import XCTest
-import Experiments
 @testable import WooCommerce
 
 final class AgeRangeVerificationCoordinatorTests: XCTestCase {
-    private var featureFlagService: FeatureFlagService!
     private var consentCoordinator: SignificantChangeConsentCoordinator!
     private var ageRatingChangeDetector: AgeRatingChangeDetecting!
 
     override func setUp() {
         super.setUp()
-        featureFlagService = AlwaysOnFeatureFlagService()
         consentCoordinator = SignificantChangeConsentCoordinator(
             consentProvider: MockConsentProvider(requestResult: .notAvailable),
             consentStore: MockConsentStore()
@@ -18,7 +15,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     }
 
     override func tearDown() {
-        featureFlagService = nil
         consentCoordinator = nil
         ageRatingChangeDetector = nil
         super.tearDown()
@@ -28,7 +24,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         let window = UIWindow()
         window.rootViewController = UIViewController()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .ineligible,
                 delay: 0.01
@@ -56,7 +51,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         let window = UIWindow()
         window.rootViewController = UIViewController()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .declinedSharing,
                 delay: 0.01
@@ -83,7 +77,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     func test_triggerAgeVerificationIfNeeded_when_anchor_missing_then_allows() {
         let window = UIWindow() // no rootViewController
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .invalidUIState,
                 delay: 0.01
@@ -107,39 +100,10 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         waitForExpectations(timeout: 1)
     }
 
-    func test_triggerAgeVerificationIfNeeded_when_featureUnavailable_then_allows() {
-        let window = UIWindow()
-        window.rootViewController = UIViewController()
-        let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
-            ageRangeVerificationService: FakeAgeRangeService(
-                result: .featureUnavailable,
-                delay: 0.01
-            ),
-            significantChangeConsentCoordinator: consentCoordinator,
-            ageRatingChangeDetector: ageRatingChangeDetector
-        )
-        let exp = expectation(description: "onResult")
-
-        sut.triggerAgeVerificationIfNeeded(hostingWindow: window, trigger: .sessionStart) { appAccessDecision, result in
-            XCTAssertEqual(appAccessDecision, .allow) // per current logic: featureUnavailable → allow
-            switch result {
-            case .featureUnavailable:
-                break
-            default:
-                XCTFail("Expected .featureUnavailable, got \(result)")
-            }
-            exp.fulfill()
-        }
-
-        waitForExpectations(timeout: 1)
-    }
-
     func test_triggerAgeVerificationIfNeeded_when_sdkError_then_allows() {
         let window = UIWindow()
         window.rootViewController = UIViewController()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .sdkError(
                     NSError(
@@ -172,7 +136,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         let window = UIWindow()
         window.rootViewController = UIViewController()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .unknown,
                 delay: 0.01
@@ -200,7 +163,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         let window = UIWindow()
         window.rootViewController = UIViewController()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: false,
@@ -239,7 +201,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
             delay: 0.05
         )
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: service,
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector
@@ -271,7 +232,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     func test_triggerAgeVerificationIfNeeded_when_minor_and_consent_denied_then_restricts_without_logout() {
         let window = UIWindow()
         window.rootViewController = UIViewController()
-        featureFlagService = AlwaysOnFeatureFlagService()
         let consentStore = MockConsentStore()
         consentStore.statusByIdentifier[.ageRatingChange(ratingCode: 13)] = .denied
         consentCoordinator = SignificantChangeConsentCoordinator(
@@ -280,7 +240,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         )
         ageRatingChangeDetector = MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: true,
@@ -310,7 +269,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     func test_triggerAgeVerificationIfNeeded_when_minor_and_consent_not_requested_then_restricts_consent_required() {
         let window = UIWindow()
         window.rootViewController = UIViewController()
-        featureFlagService = AlwaysOnFeatureFlagService()
         let consentProvider = MockConsentProvider(requestResult: .sent(questionID: UUID()))
         consentCoordinator = SignificantChangeConsentCoordinator(
             consentProvider: consentProvider,
@@ -318,7 +276,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         )
         ageRatingChangeDetector = MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: true,
@@ -344,7 +301,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     func test_triggerAgeVerificationIfNeeded_when_minor_and_consent_pending_then_restricts_pending_consent() {
         let window = UIWindow()
         window.rootViewController = UIViewController()
-        featureFlagService = AlwaysOnFeatureFlagService()
         let consentStore = MockConsentStore()
         consentStore.statusByIdentifier[.ageRatingChange(ratingCode: 13)] = .pending
         consentCoordinator = SignificantChangeConsentCoordinator(
@@ -353,7 +309,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         )
         ageRatingChangeDetector = MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: true,
@@ -377,7 +332,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
     func test_triggerAgeVerificationIfNeeded_when_minor_and_consent_granted_then_allows_and_acknowledges_change() {
         let window = UIWindow()
         window.rootViewController = UIViewController()
-        featureFlagService = AlwaysOnFeatureFlagService()
         let consentStore = MockConsentStore()
         consentStore.statusByIdentifier[.ageRatingChange(ratingCode: 13)] = .granted
         consentCoordinator = SignificantChangeConsentCoordinator(
@@ -387,7 +341,6 @@ final class AgeRangeVerificationCoordinatorTests: XCTestCase {
         let detector = MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
         ageRatingChangeDetector = detector
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: true,
@@ -430,7 +383,6 @@ extension AgeRangeVerificationCoordinatorTests {
         )
         let detector = MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(
                     significantAppChangeApprovalRequired: true,
@@ -466,7 +418,6 @@ extension AgeRangeVerificationCoordinatorTests {
             consentStore: MockConsentStore()
         )
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .unknown, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
@@ -490,7 +441,6 @@ extension AgeRangeVerificationCoordinatorTests {
             consentStore: consentStore
         )
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .unknown, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: MockAgeRatingChangeDetector(result: .ageRatingChanged(previous: 4, current: 13))
@@ -518,7 +468,6 @@ extension AgeRangeVerificationCoordinatorTests {
             consentStore: consentStore
         )
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(
                 result: .eligible(significantAppChangeApprovalRequired: true, isMinor: true),
                 delay: 0
@@ -552,7 +501,6 @@ extension AgeRangeVerificationCoordinatorTests {
         window.rootViewController = UIViewController()
         let analyticsProvider = MockAnalyticsProvider()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .ineligible, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -581,7 +529,6 @@ extension AgeRangeVerificationCoordinatorTests {
         window.rootViewController = UIViewController()
         let analyticsProvider = MockAnalyticsProvider()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .declinedSharing, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -609,7 +556,6 @@ extension AgeRangeVerificationCoordinatorTests {
         window.rootViewController = UIViewController()
         let analyticsProvider = MockAnalyticsProvider()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .invalidUIState, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -637,7 +583,6 @@ extension AgeRangeVerificationCoordinatorTests {
         window.rootViewController = UIViewController()
         let analyticsProvider = MockAnalyticsProvider()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .ineligibleForAgeFeatures, delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -662,7 +607,6 @@ extension AgeRangeVerificationCoordinatorTests {
         window.rootViewController = UIViewController()
         let analyticsProvider = MockAnalyticsProvider()
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .sdkError(AgeRangeProviderError.notAvailable), delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -687,7 +631,6 @@ extension AgeRangeVerificationCoordinatorTests {
         let analyticsProvider = MockAnalyticsProvider()
         let underlying = NSError(domain: "com.apple.DeclaredAgeRange", code: 42, userInfo: [NSLocalizedDescriptionKey: "Sensitive message"])
         let sut = AgeRangeVerificationCoordinator(
-            featureFlagService: featureFlagService,
             ageRangeVerificationService: FakeAgeRangeService(result: .sdkError(AgeRangeProviderError.other(underlying)), delay: 0),
             significantChangeConsentCoordinator: consentCoordinator,
             ageRatingChangeDetector: ageRatingChangeDetector,
@@ -779,8 +722,4 @@ private final class FakeAgeRangeService: AgeRangeVerificationServiceProtocol {
             completion(result)
         }
     }
-}
-
-private struct AlwaysOnFeatureFlagService: FeatureFlagService {
-    func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool { true }
 }

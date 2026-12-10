@@ -145,11 +145,39 @@ final class RefundConfirmationViewModel {
                 self.updateOrder { _ in
                     onCompletion(.success(()))
                 }
+            case .failure(RefundAPIError.refundSentOrderUpdateFailed):
+                // The store kept the refund, so the order details must show it before the merchant can act again.
+                self.updateOrderAndRefunds {
+                    onCompletion(result)
+                }
             default:
                 onCompletion(result)
             }
             self.submissionUseCase = nil
         })
+    }
+
+    /// Reloads the order and its refunds. The failed request returned no refund to store locally,
+    /// so the order details would otherwise list the refund without its amount.
+    @MainActor
+    func updateOrderAndRefunds(onCompletion: @escaping () -> Void) {
+        let action = OrderAction.retrieveOrder(siteID: details.order.siteID, orderID: details.order.orderID) { [weak self] order, _ in
+            Task { @MainActor in
+                guard let self, let order, order.refunds.isNotEmpty else {
+                    return onCompletion()
+                }
+                let refundsAction = RefundAction.retrieveRefunds(siteID: order.siteID,
+                                                                 orderID: order.orderID,
+                                                                 refundIDs: order.refunds.map { $0.refundID },
+                                                                 deleteStaleRefunds: false) { _ in
+                    Task { @MainActor in
+                        onCompletion()
+                    }
+                }
+                self.actionProcessor.dispatch(refundsAction)
+            }
+        }
+        actionProcessor.dispatch(action)
     }
 
     /// Updates the order associated with the refund to reflect the latest refund status.

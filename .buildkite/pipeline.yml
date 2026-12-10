@@ -137,7 +137,7 @@ steps:
           manual:
             permit_on_passed: true
         agents:
-          queue: linter
+          queue: linter-staging
         notify:
           - github_commit_status:
               context: Danger - PR Check
@@ -148,7 +148,13 @@ steps:
           - github_commit_status:
               context: SwiftLint
         agents:
-          queue: linter
+          queue: linter-staging
+
+      - label: ":closed_lock_with_key: Gitleaks"
+        command: gitleaks
+        soft_fail: true
+        agents:
+          queue: linter-staging
 
 
       - label: 🧹 Lint Translations

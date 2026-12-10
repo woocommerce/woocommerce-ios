@@ -2,6 +2,9 @@ import Foundation
 import Yosemite
 #if DEBUG
 import enum Hardware.FakePrinterScenario
+import struct NetworkingCore.ApplicationPasswordStorage
+import protocol NetworkingCore.ApplicationPasswordStorageType
+import struct NetworkingCore.Secret
 #endif
 
 /// Provides process-based configurations for screenshot generation and UI tests.
@@ -104,6 +107,18 @@ struct ProcessConfiguration {
     /// placeholder ID, which is correct for wporg/application-password logins.
     static var debugAutoLoginStoreID: Int64 {
         ProcessInfo.processInfo.environment["DEBUG_LOGIN_STORE_ID"].flatMap(Int64.init) ?? WooConstants.placeholderStoreID
+    }
+
+    /// Saves the application password from `.applicationPassword` debug credentials. The login UI saves it before
+    /// authenticating; without it every request fails with `applicationPasswordNotAvailable`.
+    static func saveDebugAutoLoginApplicationPassword(for credentials: Credentials,
+                                                      storage: ApplicationPasswordStorageType = ApplicationPasswordStorage()) {
+        guard case let .applicationPassword(username, password, siteAddress) = credentials else {
+            return
+        }
+        // The real UUID is only needed to delete the password, and the app looks it up from the site then.
+        let applicationPassword = ApplicationPassword(wpOrgUsername: username, password: Secret(password), uuid: UUID().uuidString)
+        storage.saveApplicationPassword(applicationPassword, for: .site(address: siteAddress, username: username))
     }
     #endif
 }

@@ -570,6 +570,7 @@ public enum WooAnalyticsStat: String {
     case hardwareBarcodeScannerInfoTapped = "hardware_barcode_scanner_info_tapped"
     case hardwareBarcodeScannerTestScanSuccess = "hardware_barcode_scanner_test_scan_success"
     case hardwareBarcodeScannerTestScanFailed = "hardware_barcode_scanner_test_scan_failed"
+    case externalKeyboardHintShown = "external_keyboard_hint_shown"
     case orderProductSearchViaSKUSuccess = "product_search_via_sku_success"
     case orderProductSearchViaGlobalUniqueIdentifierSuccess = "product_search_via_global_unique_identifier_success"
     case orderProductSearchViaSKUFailure = "product_search_via_sku_failure"

@@ -201,9 +201,73 @@ struct ExternalKeyboardHintModelTests {
         // Then
         #expect(!model.isHintPresented)
     }
+
+    @Test func test_announceHint_when_voiceover_is_running_and_button_appears_then_announces_once() {
+        // Given
+        var announcementCount = 0
+        let model = makeModel(isVoiceOverRunning: true) { announcementCount += 1 }
+        model.externalKeyboardConnectionDidChange(isConnected: true)
+
+        // When
+        model.textInputDidBeginEditing(ObjectIdentifier(textField))
+        model.softwareKeyboardVisibilityDidChange(isVisible: true)
+        model.softwareKeyboardVisibilityDidChange(isVisible: false)
+
+        // Then
+        #expect(announcementCount == 1)
+    }
+
+    @Test func test_announceHint_when_voiceover_is_not_running_then_does_not_announce() {
+        // Given
+        var announcementCount = 0
+        let model = makeModel(isVoiceOverRunning: false) { announcementCount += 1 }
+        model.externalKeyboardConnectionDidChange(isConnected: true)
+
+        // When
+        model.textInputDidBeginEditing(ObjectIdentifier(textField))
+
+        // Then
+        #expect(model.isButtonVisible)
+        #expect(announcementCount == 0)
+    }
+
+    @Test func test_announceHint_when_another_field_gets_focus_then_announces_again() {
+        // Given
+        var announcementCount = 0
+        let model = makeModel(isVoiceOverRunning: true) { announcementCount += 1 }
+        model.externalKeyboardConnectionDidChange(isConnected: true)
+        model.textInputDidBeginEditing(ObjectIdentifier(textField))
+
+        // When
+        model.textInputDidBeginEditing(ObjectIdentifier(otherTextField))
+
+        // Then
+        #expect(announcementCount == 2)
+    }
+
+    @Test func test_announceHint_when_the_same_field_gets_focus_again_after_ending_then_announces_again() {
+        // Given
+        var announcementCount = 0
+        let model = makeModel(isVoiceOverRunning: true) { announcementCount += 1 }
+        model.externalKeyboardConnectionDidChange(isConnected: true)
+        model.textInputDidBeginEditing(ObjectIdentifier(textField))
+
+        // When
+        model.textInputDidEndEditing(ObjectIdentifier(textField))
+        model.textInputDidBeginEditing(ObjectIdentifier(textField))
+
+        // Then
+        #expect(announcementCount == 2)
+    }
 }
 
 private extension ExternalKeyboardHintModelTests {
+    func makeModel(isVoiceOverRunning: Bool, announceHint: @escaping () -> Void) -> ExternalKeyboardHintModel {
+        ExternalKeyboardHintModel(analytics: WooAnalytics(analyticsProvider: MockAnalyticsProvider()),
+                                  isVoiceOverRunning: { isVoiceOverRunning },
+                                  announceHint: announceHint)
+    }
+
     func makeModel(analyticsProvider: MockAnalyticsProvider = MockAnalyticsProvider()) -> ExternalKeyboardHintModel {
         ExternalKeyboardHintModel(analytics: WooAnalytics(analyticsProvider: analyticsProvider))
     }

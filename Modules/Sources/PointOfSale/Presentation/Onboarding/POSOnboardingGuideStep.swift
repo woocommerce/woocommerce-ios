@@ -38,7 +38,7 @@ private extension POSOnboardingGuideStep {
         )
         static let sellInPersonMessageWithoutTapToPay = NSLocalizedString(
             "pos.onboardingGuide.sellInPerson.messageWithoutTapToPay",
-            value: "Take payments with a card reader or accept cash.",
+            value: "Take payments with a card reader or cash.",
             comment: "Message of the first step of the POS onboarding guide shown on iPad, where Tap to Pay isn't available."
         )
         static let sameStoreTitle = NSLocalizedString(

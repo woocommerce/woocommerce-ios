@@ -10,7 +10,7 @@ final class ExternalKeyboardHintEventObserver {
     private let isExternalKeyboardConnected: () -> Bool
     private let now: () -> TimeInterval
     private let screenBounds: () -> CGRect
-    private let bottomObstructionHeight: (UIView) -> CGFloat
+    private let bottomObstructionHeight: @MainActor (UIView) -> CGFloat
     // Read from the nonisolated deinit, which runs once nothing else can reach the observer; every other access is main-actor isolated.
     nonisolated(unsafe) private var observations: [NSObjectProtocol] = []
 
@@ -19,7 +19,7 @@ final class ExternalKeyboardHintEventObserver {
          isExternalKeyboardConnected: @escaping () -> Bool = { GCKeyboard.coalesced != nil },
          now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          screenBounds: @escaping () -> CGRect,
-         bottomObstructionHeight: @escaping (UIView) -> CGFloat = ExternalKeyboardHintEventObserver.visibleTabBarHeight(for:)) {
+         bottomObstructionHeight: @escaping @MainActor (UIView) -> CGFloat = ExternalKeyboardHintEventObserver.visibleTabBarHeight(for:)) {
         self.model = model
         self.notificationCenter = notificationCenter
         self.isExternalKeyboardConnected = isExternalKeyboardConnected

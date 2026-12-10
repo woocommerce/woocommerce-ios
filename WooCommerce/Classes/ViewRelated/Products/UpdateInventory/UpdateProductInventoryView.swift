@@ -14,6 +14,8 @@ struct UpdateProductInventoryView: View {
 
     @State private var isKeyboardVisible = false
 
+    @FocusState private var isQuantityFocused: Bool
+
     init(inventoryItem: InventoryItem, siteID: Int64, onUpdatedInventory: @escaping ((String) -> ())) {
         viewModel = UpdateProductInventoryViewModel(inventoryItem: inventoryItem,
                                                     siteID: siteID,
@@ -81,6 +83,10 @@ struct UpdateProductInventoryView: View {
                                     .multilineTextAlignment(.trailing)
                                     .frame(maxWidth: 200, alignment: .trailing)
                                     .fixedSize()
+                                    .focused($isQuantityFocused)
+                                    .onAppear {
+                                        isQuantityFocused = true
+                                    }
                             }
                             .renderedIf(viewModel.viewMode == .stockCanBeManaged)
                         }

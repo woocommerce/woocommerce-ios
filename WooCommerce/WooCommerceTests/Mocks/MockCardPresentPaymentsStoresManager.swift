@@ -14,7 +14,8 @@ final class MockCardPresentPaymentsStoresManager: DefaultStoresManager {
 
     private var connectedReaders: [CardReader]
     private var discoveredReaders: [CardReader]
-    private var failDiscovery: Bool
+    var failDiscovery: Bool
+    var failDisconnect = false
     private var failUpdate: Bool
     private var failConnection: Bool
     private var selectedPaymentGatewayAccount: Yosemite.PaymentGatewayAccount?
@@ -111,6 +112,9 @@ final class MockCardPresentPaymentsStoresManager: DefaultStoresManager {
         case .loadActivePaymentGatewayExtension(let onCompletion):
             onCompletion(paymentExtension)
         case .disconnect(let onCompletion):
+            guard !failDisconnect else {
+                return onCompletion(.failure(MockErrors.disconnectionFailure))
+            }
             onCompletion(Result.success(()))
         case .cancelReconnection(let onCompletion):
             onCompletion(Result.success(()))
@@ -156,6 +160,7 @@ extension MockCardPresentPaymentsStoresManager {
         case discoveryFailure
         case readerUpdateFailure
         case connectionFailure
+        case disconnectionFailure
     }
 }
 

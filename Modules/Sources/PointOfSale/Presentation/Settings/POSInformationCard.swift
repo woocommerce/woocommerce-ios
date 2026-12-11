@@ -36,9 +36,13 @@ struct POSInformationCardFieldRow: View {
     let buttonAction: (() -> Void)?
     let buttonStyle: ButtonStyle
     let isButtonEnabled: Bool
+    let valueIcon: String?
+    let valueColor: Color?
 
     init(label: String,
          value: String,
+         valueIcon: String? = nil,
+         valueColor: Color? = nil,
          showSeparator: Bool = true,
          labelStyle: LabelStyle = .regular,
          buttonTitle: String? = nil,
@@ -47,6 +51,8 @@ struct POSInformationCardFieldRow: View {
          isButtonEnabled: Bool = true) {
         self.label = label
         self.value = value
+        self.valueIcon = valueIcon
+        self.valueColor = valueColor
         self.showSeparator = showSeparator
         self.labelStyle = labelStyle
         self.buttonTitle = buttonTitle
@@ -61,9 +67,15 @@ struct POSInformationCardFieldRow: View {
                 VStack(alignment: .leading, spacing: metrics.padding.small) {
                     Text(label)
                         .font(labelStyle == .bold ? .posBodyMediumBold : .posBodyMediumRegular())
-                    Text(value)
-                        .font(.posBodyMediumRegular())
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: metrics.spacing.small) {
+                        if let valueIcon {
+                            Image(systemName: valueIcon)
+                                .accessibilityHidden(true)
+                        }
+                        Text(value)
+                    }
+                    .font(.posBodyMediumRegular())
+                    .foregroundStyle(valueColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                 }
 
                 Spacer()

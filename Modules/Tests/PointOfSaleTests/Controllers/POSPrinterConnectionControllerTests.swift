@@ -569,6 +569,23 @@ struct POSPrinterConnectionControllerTests {
         // Then
         #expect(shown == expected)
     }
+
+    @Test(arguments: [
+        (POSPrinterStatus.ready, POSPrinterStatus.Severity.none),
+        (.paperLow, .warning),
+        (.paperOut, .error),
+        (.coverOpen, .error)
+    ])
+    func test_POSPrinterStatus_severity_when_status_is_shown_then_flags_only_the_problem_statuses(
+        status: POSPrinterStatus,
+        expected: POSPrinterStatus.Severity
+    ) {
+        // When
+        let severity = status.severity
+
+        // Then
+        #expect(severity == expected)
+    }
 }
 
 // MARK: - Helpers

@@ -281,6 +281,24 @@ enum POSPrinterStatus: Equatable {
     case paperOut
     case coverOpen
 
+    enum Severity: Equatable {
+        case none
+        case warning
+        case error
+    }
+
+    /// Paper low still prints, so it warns; paper out and cover open stop printing.
+    var severity: Severity {
+        switch self {
+        case .ready:
+            .none
+        case .paperLow:
+            .warning
+        case .paperOut, .coverOpen:
+            .error
+        }
+    }
+
     init(_ status: PrinterStatus) {
         if status.isCoverOpen {
             self = .coverOpen

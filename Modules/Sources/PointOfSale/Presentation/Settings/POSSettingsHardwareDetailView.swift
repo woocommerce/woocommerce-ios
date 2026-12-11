@@ -340,12 +340,37 @@ private struct POSSettingsPrintersDetailView: View {
         if let status {
             POSInformationCardFieldRow(label: Localization.printerStatusTitle,
                                        value: Localization.title(for: status),
+                                       valueIcon: status.severity.iconName,
+                                       valueColor: status.severity.color,
                                        showSeparator: firmwareVersion != nil)
+            .accessibilityElement(children: .combine)
         }
         if let firmwareVersion {
             POSInformationCardFieldRow(label: Localization.printerFirmwareTitle,
                                        value: firmwareVersion,
                                        showSeparator: false)
+        }
+    }
+}
+
+private extension POSPrinterStatus.Severity {
+    var iconName: String? {
+        switch self {
+        case .none:
+            nil
+        case .warning, .error:
+            "exclamationmark.triangle.fill"
+        }
+    }
+
+    var color: Color? {
+        switch self {
+        case .none:
+            nil
+        case .warning:
+            .posAlert
+        case .error:
+            .posError
         }
     }
 }

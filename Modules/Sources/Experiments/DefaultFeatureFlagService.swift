@@ -43,6 +43,8 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .starReceiptPrinterSupport:
             return true
+        case .productImageEditor:
+            return buildConfig == .localDeveloper || buildConfig == .alpha
         default:
             return true
         }

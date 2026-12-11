@@ -38,6 +38,20 @@ final class MockPOSOrdersRemote: POSOrdersRemoteProtocol {
         var loadPOSOrdersByIDsCalled = false
         var loadPOSOrdersByIDsResult: Result<[Order], Error> = .success([])
 
+        var parkPOSOrderCalled = false
+        var spyParkPOSOrderID: Int64?
+        var spyParkPOSOrderMetaData: [String: String]?
+        var parkPOSOrderResult: Result<Order, Error> = .success(Order.fake())
+
+        var loadParkedPOSOrdersCalled = false
+        var spyLoadParkedPOSOrdersPageSize: Int?
+        var loadParkedPOSOrdersResult: Result<[Order], Error> = .success([])
+
+        var deletePOSOrderCalled = false
+        var spyDeletePOSOrderID: Int64?
+        var spyDeletePOSOrderForce: Bool?
+        var deletePOSOrderResult: Result<Void, Error> = .success(())
+
         var addPOSOrderNoteCalled = false
         var spyAddPOSOrderNoteOrderID: Int64?
         var spyAddPOSOrderNoteIsCustomerNote: Bool?
@@ -128,6 +142,35 @@ final class MockPOSOrdersRemote: POSOrdersRemoteProtocol {
             $0.loadPOSOrdersByIDsCalled = true
             $0.spySiteID = siteID
             return try $0.loadPOSOrdersByIDsResult.get()
+        }
+    }
+
+    func parkPOSOrder(siteID: Int64, orderID: Int64, metaData: [String: String]) async throws -> Order {
+        try state.withLock {
+            $0.parkPOSOrderCalled = true
+            $0.spySiteID = siteID
+            $0.spyParkPOSOrderID = orderID
+            $0.spyParkPOSOrderMetaData = metaData
+            return try $0.parkPOSOrderResult.get()
+        }
+    }
+
+    func loadParkedPOSOrders(siteID: Int64, pageSize: Int) async throws -> [Order] {
+        try state.withLock {
+            $0.loadParkedPOSOrdersCalled = true
+            $0.spySiteID = siteID
+            $0.spyLoadParkedPOSOrdersPageSize = pageSize
+            return try $0.loadParkedPOSOrdersResult.get()
+        }
+    }
+
+    func deletePOSOrder(siteID: Int64, orderID: Int64, force: Bool) async throws {
+        try state.withLock {
+            $0.deletePOSOrderCalled = true
+            $0.spySiteID = siteID
+            $0.spyDeletePOSOrderID = orderID
+            $0.spyDeletePOSOrderForce = force
+            try $0.deletePOSOrderResult.get()
         }
     }
 

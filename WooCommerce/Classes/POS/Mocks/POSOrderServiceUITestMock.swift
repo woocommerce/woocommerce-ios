@@ -75,6 +75,18 @@ nonisolated final class POSOrderServiceUITestMock: POSOrderServiceProtocol {
 
     func recordScanToPayPaymentMethod(order: Order) async throws -> Order { order }
 
+    func parkOrder(orderID: Int64, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        POSParkedCart(id: orderID, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] { [] }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? { nil }
+
+    func deleteOrder(orderID: Int64) async throws {}
+
+    func trashOrder(orderID: Int64) async throws {}
+
     private func makeOrderItem(from cartItem: POSCartItem, itemID: Int64) -> OrderItem {
         let productIdentifiers = productIdentifiers(for: cartItem.item)
         let price = NSDecimalNumber(string: productIdentifiers.price)

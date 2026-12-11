@@ -183,7 +183,7 @@ struct POSSecuritySettingsView: View {
                     analytics.track(.pointOfSaleRolesLearnMoreTapped)
                     showRolesDocumentation = true
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.posPlain)
                 .font(.posBodyMediumRegular(underline: true))
                 .foregroundStyle(Color.posPrimary)
                 .posFullScreenCover(isPresented: $showRolesDocumentation) {

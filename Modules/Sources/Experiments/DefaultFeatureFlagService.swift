@@ -24,7 +24,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .ciabBookings:
             return false
         case .pointOfSaleRoles:
-            return false
+            return true
         case .pointOfSaleCustomAmounts:
             return true
         case .pointOfSaleScanToPay:
@@ -40,9 +40,11 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
         case .storeDesignSystem:
-            return buildConfig == .localDeveloper
+            return true
         case .starReceiptPrinterSupport:
             return true
+        case .productImageEditor:
+            return buildConfig == .localDeveloper || buildConfig == .alpha
         default:
             return true
         }

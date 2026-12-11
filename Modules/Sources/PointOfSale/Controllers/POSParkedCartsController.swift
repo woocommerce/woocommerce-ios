@@ -1,0 +1,249 @@
+import CocoaLumberjackSwift
+import Foundation
+import Observation
+import struct Yosemite.Order
+import struct Yosemite.POSCart
+import struct Yosemite.POSCoupon
+import enum Yosemite.POSItem
+import struct Yosemite.POSParkedCart
+import struct Yosemite.POSParkedCartSnapshot
+import protocol Yosemite.POSCatalogItemResolving
+import protocol Yosemite.POSOrderServiceProtocol
+import protocol Yosemite.PointOfSaleCouponServiceProtocol
+import protocol Yosemite.PointOfSaleCouponFetchStrategyFactoryProtocol
+
+enum POSParkedCartsListState: Equatable {
+    case idle
+    case loading
+    case loaded([POSParkedCart])
+    case error
+}
+
+enum POSParkedCartsError: Error, Equatable {
+    case parkFailed
+    case deleteFailed
+    case alreadyResumed
+    case unsupportedSnapshot
+    case resumeFailed
+}
+
+struct POSResumedCart {
+    let cart: Cart
+    let missingCouponCodes: [String]
+}
+
+@MainActor
+protocol POSParkedCartsControllerProtocol: AnyObject {
+    var listState: POSParkedCartsListState { get }
+    /// nil until the list has loaded once.
+    var parkedCount: Int? { get }
+    var isParking: Bool { get }
+    var isResuming: Bool { get }
+    func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError)
+    func loadParkedCarts() async
+    func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError)
+    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart
+}
+
+@MainActor
+@Observable final class POSParkedCartsController: POSParkedCartsControllerProtocol {
+    private(set) var listState: POSParkedCartsListState = .idle
+    private(set) var parkedCount: Int?
+    private(set) var isParking = false
+    private(set) var isResuming = false
+
+    @ObservationIgnored private let orderService: POSOrderServiceProtocol
+    @ObservationIgnored private let itemResolver: POSCatalogItemResolving
+    @ObservationIgnored private let couponService: PointOfSaleCouponServiceProtocol
+    @ObservationIgnored private let couponFetchStrategyFactory: PointOfSaleCouponFetchStrategyFactoryProtocol
+    @ObservationIgnored private let currencySettingsProvider: POSCurrencySettingsProviding
+    @ObservationIgnored private let now: () -> Date
+
+    init(orderService: POSOrderServiceProtocol,
+         itemResolver: POSCatalogItemResolving,
+         couponService: PointOfSaleCouponServiceProtocol,
+         couponFetchStrategyFactory: PointOfSaleCouponFetchStrategyFactoryProtocol,
+         currencySettingsProvider: POSCurrencySettingsProviding,
+         now: @escaping () -> Date = Date.init) {
+        self.orderService = orderService
+        self.itemResolver = itemResolver
+        self.couponService = couponService
+        self.couponFetchStrategyFactory = couponFetchStrategyFactory
+        self.currencySettingsProvider = currencySettingsProvider
+        self.now = now
+    }
+
+    func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {
+        // A double tap must not create two parked orders.
+        guard !isParking else {
+            throw .parkFailed
+        }
+        isParking = true
+        defer { isParking = false }
+
+        // The in-memory held order can be stale: the customer may have paid the Scan to Pay link after the cashier left that screen.
+        var shouldTrashHeldOrder = false
+        if let heldOrder, heldOrder.status == .pending {
+            do {
+                let currentHeldOrder = try await orderService.loadOrder(orderID: heldOrder.orderID)
+                switch currentHeldOrder.status {
+                case .processing, .completed, .onHold:
+                    DDLogError("⛔️ [ParkedCarts] Held order \(heldOrder.orderID) was paid, not parking the cart")
+                    throw POSParkedCartsError.parkFailed
+                case .pending:
+                    shouldTrashHeldOrder = true
+                default:
+                    break
+                }
+            } catch let error as POSParkedCartsError {
+                throw error
+            } catch {
+                DDLogWarn("⚠️ [ParkedCarts] Could not re-check held order \(heldOrder.orderID), parking without trashing it: \(error)")
+            }
+        }
+
+        let parkedCart: POSParkedCart
+        do {
+            // Always a new order: the held order may be `pending` with a live Scan to Pay link,
+            // so parking it could let the customer pay the old link and checkout charge again.
+            let order = try await orderService.syncOrder(cart: POSCart(cart: cart),
+                                                         currency: currencySettingsProvider.currencySettings.currencyCode)
+            parkedCart = try await orderService.parkOrder(orderID: order.orderID,
+                                                          name: name,
+                                                          parkedAt: now(),
+                                                          snapshot: cart.parkedSnapshot)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to park cart: \(error)")
+            throw .parkFailed
+        }
+
+        if let heldOrder, shouldTrashHeldOrder {
+            // Trashing ends the held order's payment link and gives back its coupon uses.
+            do {
+                try await orderService.trashOrder(orderID: heldOrder.orderID)
+            } catch {
+                DDLogWarn("⚠️ [ParkedCarts] Cart parked but failed to trash held pending order \(heldOrder.orderID): \(error)")
+            }
+        }
+
+        if case .loaded(let carts) = listState {
+            setLoaded([parkedCart] + carts)
+        }
+    }
+
+    func loadParkedCarts() async {
+        listState = .loading
+        do {
+            setLoaded(try await orderService.loadParkedCarts())
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to load parked carts: \(error)")
+            listState = .error
+        }
+    }
+
+    func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        do {
+            try await orderService.deleteOrder(orderID: parkedCart.id)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to delete parked cart \(parkedCart.id): \(error)")
+            throw .deleteFailed
+        }
+        removeFromList(parkedCart.id)
+    }
+
+    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        // Two overlapping resumes would delete both orders, and the caller would keep only the last cart.
+        guard !isResuming else {
+            throw .resumeFailed
+        }
+        isResuming = true
+        defer { isResuming = false }
+
+        guard case .success(let snapshot) = parkedCart.snapshot else {
+            throw .unsupportedSnapshot
+        }
+
+        let catalogItems: [POSItem]
+        do {
+            catalogItems = try await itemResolver.items(productIDs: snapshot.productIDs, variationIDs: snapshot.variationIDs)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to resolve catalog items for parked cart \(parkedCart.id): \(error)")
+            throw .resumeFailed
+        }
+        let availableCoupons = snapshot.hasCoupons ? await loadLocalCoupons() : []
+
+        // Read the order again so two devices cannot both resume the same cart.
+        let currentParkedCart: POSParkedCart?
+        do {
+            currentParkedCart = try await orderService.loadParkedCart(orderID: parkedCart.id)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to check parked cart \(parkedCart.id): \(error)")
+            throw .resumeFailed
+        }
+        guard currentParkedCart != nil else {
+            await loadParkedCarts()
+            throw .alreadyResumed
+        }
+
+        // The order must be gone before the cart loads, or the same cart could exist twice.
+        do {
+            try await orderService.deleteOrder(orderID: parkedCart.id)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to delete resumed parked cart \(parkedCart.id): \(error)")
+            throw .resumeFailed
+        }
+        removeFromList(parkedCart.id)
+
+        let result = Cart.fromParkedSnapshot(snapshot, catalogItems: catalogItems, availableCoupons: availableCoupons)
+        return POSResumedCart(cart: result.cart, missingCouponCodes: result.missingCouponCodes)
+    }
+}
+
+private extension POSParkedCartsController {
+    func setLoaded(_ carts: [POSParkedCart]) {
+        listState = .loaded(carts)
+        parkedCount = carts.count
+    }
+
+    func removeFromList(_ orderID: Int64) {
+        guard case .loaded(let carts) = listState else { return }
+        setLoaded(carts.filter { $0.id != orderID })
+    }
+
+    /// Coupons that are off or fail to load count as not found, so the cashier is told which ones were left out.
+    func loadLocalCoupons() async -> [POSCoupon] {
+        do {
+            let items = try await couponService.provideLocalPointOfSaleCoupons(fetchStrategy: couponFetchStrategyFactory.defaultStrategy)
+            return items.compactMap { item in
+                guard case .coupon(let coupon) = item else { return nil }
+                return coupon
+            }
+        } catch {
+            DDLogWarn("⚠️ [ParkedCarts] Failed to load local coupons for resume: \(error)")
+            return []
+        }
+    }
+}
+
+private extension POSParkedCartSnapshot {
+    var productIDs: Set<Int64> {
+        Set(rows.compactMap { row in
+            guard case let .product(productID, _, _) = row else { return nil }
+            return productID
+        })
+    }
+
+    var variationIDs: Set<Int64> {
+        Set(rows.compactMap { row in
+            guard case let .variation(_, variationID, _, _) = row else { return nil }
+            return variationID
+        })
+    }
+
+    var hasCoupons: Bool {
+        rows.contains { row in
+            guard case .coupon = row else { return false }
+            return true
+        }
+    }
+}

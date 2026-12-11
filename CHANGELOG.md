@@ -1,6 +1,9 @@
 <!--
 Contains editorialized release notes. Raw release notes should go into `RELEASE-NOTES.txt`.
 -->
+## 26.3
+Keep your register secure with PIN protection and role-based access in Point of Sale. On iPad, a short guide now introduces POS until you start selling, while merchants already using POS won't see it. You’ll also spot payment methods on printed receipts and see order updates after card payments.
+
 ## 26.2
 Tap to Pay and Point of Sale on iPhone now reach the Netherlands, Ireland, Finland, Luxembourg, New Zealand, and Singapore. Custom amounts are here for in-person sales. Connect Star Micronics printers over Bluetooth and print receipts after sales. POS now greets you with a guide to help you start selling.
 

@@ -542,6 +542,55 @@ extension OrdersRemote: POSOrdersRemoteProtocol {
         try await enqueue(request)
     }
 
+    public func parkPOSOrder(siteID: Int64, orderID: Int64, metaData: [String: String]) async throws -> Order {
+        let metaDataEntries: [RequestParameterValue] = metaData
+            .sorted { $0.key < $1.key }
+            .map { ["key": $0.key, "value": $0.value] }
+        let parameters: RequestParameterConvertibleDictionary = [
+            ParameterKeys.statusKey: ParameterValues.checkoutDraftStatus,
+            ParameterKeys.metaData: metaDataEntries
+        ]
+
+        let path = "\(Constants.ordersPath)/\(orderID)"
+        let request = JetpackRequest(wooApiVersion: .mark3,
+                                     method: .post,
+                                     siteID: siteID,
+                                     path: path,
+                                     parameters: parameters,
+                                     availableAsRESTRequest: true)
+        let mapper = OrderMapper(siteID: siteID)
+        return try await enqueue(request, mapper: mapper)
+    }
+
+    public func loadParkedPOSOrders(siteID: Int64, pageSize: Int) async throws -> [Order] {
+        let parameters: RequestParameterConvertibleDictionary = [
+            ParameterKeys.perPage: String(pageSize),
+            ParameterKeys.statusKey: ParameterValues.checkoutDraftStatus,
+            ParameterKeys.usesGMTDates: true,
+            ParameterKeys.fields: ParameterValues.fieldValues,
+            ParameterKeys.createdVia: ParameterValues.posFilter,
+            ParameterKeys.includeMeta: ParameterValues.parkedCartIncludedMetaKeys
+        ]
+
+        let request = JetpackRequest(wooApiVersion: .mark3,
+                                     method: .get,
+                                     siteID: siteID,
+                                     path: Constants.ordersPath,
+                                     parameters: parameters,
+                                     availableAsRESTRequest: true)
+        let mapper = ListMapper<LossyPOSOrder>(siteID: siteID)
+        let lossyOrders = try await enqueue(request, mapper: mapper)
+        return lossyOrders.compactMap(\.order)
+    }
+
+    public func deletePOSOrder(siteID: Int64, orderID: Int64, force: Bool) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            deleteOrder(for: siteID, orderID: orderID, force: force) { result in
+                continuation.resume(with: result.map { _ in () })
+            }
+        }
+    }
+
     public func loadPOSOrders(siteID: Int64, pageNumber: Int, pageSize: Int) async throws -> PagedItems<Order> {
         let parameters: RequestParameterConvertibleDictionary = [
             ParameterKeys.page: String(pageNumber),
@@ -628,6 +677,7 @@ public extension OrdersRemote {
         static let currency = "currency"
         /// Limits which keys are returned in `meta_data`. Available since WooCommerce 7.0; older stores ignore it and return all metadata.
         static let includeMeta = "include_meta"
+        static let metaData = "meta_data"
     }
 
     enum ParameterValues {
@@ -646,9 +696,12 @@ public extension OrdersRemote {
         ]
         static let dateModifiedField = "date_modified_gmt"
         static let posFilter = "pos-rest-api"
+        static let checkoutDraftStatus = "checkout-draft"
         /// Order fetches whose consumers only need `_payment_status` from order metadata (e.g. `BookingOrderInfo`)
         /// limit `meta_data` to that key to keep responses small on stores with heavy metadata.
         static let paymentStatusIncludedMetaKeys = "_payment_status"
+        /// Parked cart lists read only the POS parking meta keys (see `POSParkedCartMetaKey`).
+        static let parkedCartIncludedMetaKeys = "pos_parked,pos_parked_name,pos_parked_at,pos_parked_cart"
         /// POS order lists don't consume any order metadata (see `POSOrderMapper`), so `meta_data` is
         /// excluded from the requested fields to keep responses small on stores with heavy metadata.
         static let posOrderFieldValues: String = commonOrderFieldValues

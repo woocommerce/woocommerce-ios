@@ -1170,6 +1170,61 @@ final class OrdersRemoteTests: XCTestCase {
         XCTAssertFalse(fields.contains("meta_data"))
     }
 
+    func test_parkPOSOrder_sends_checkout_draft_status_and_meta() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        _ = try? await remote.parkPOSOrder(siteID: sampleSiteID,
+                                           orderID: sampleOrderID,
+                                           metaData: ["pos_parked": "1", "pos_parked_name": "Sam"])
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.method, .post)
+        XCTAssertEqual(request.path, "orders/\(sampleOrderID)")
+        XCTAssertEqual(request.parameters["status"] as? String, "checkout-draft")
+        let metaData = try XCTUnwrap(request.parameters["meta_data"] as? [[String: AnyHashable]])
+        XCTAssertEqual(metaData.count, 2)
+        XCTAssertTrue(metaData.contains(["key": "pos_parked", "value": "1"]))
+        XCTAssertTrue(metaData.contains(["key": "pos_parked_name", "value": "Sam"]))
+    }
+
+    func test_loadParkedPOSOrders_sends_status_created_via_and_meta_fields() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+
+        // When
+        let orders = try await remote.loadParkedPOSOrders(siteID: sampleSiteID, pageSize: 100)
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.method, .get)
+        XCTAssertEqual(request.parameters["status"] as? String, "checkout-draft")
+        XCTAssertEqual(request.parameters["created_via"] as? String, "pos-rest-api")
+        XCTAssertEqual(request.parameters["per_page"] as? String, "100")
+        XCTAssertEqual(request.parameters["dates_are_gmt"] as? Bool, true)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertTrue(fields.contains("meta_data"))
+        XCTAssertEqual(request.parameters["include_meta"] as? String, "pos_parked,pos_parked_name,pos_parked_at,pos_parked_cart")
+        XCTAssertFalse(orders.isEmpty)
+    }
+
+    func test_deletePOSOrder_sends_force_true() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        _ = try? await remote.deletePOSOrder(siteID: sampleSiteID, orderID: sampleOrderID, force: true)
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.method, .delete)
+        XCTAssertEqual(request.path, "orders/\(sampleOrderID)")
+        XCTAssertEqual(request.parameters["force"] as? String, "true")
+    }
+
     func test_loadPOSOrder_requests_full_precision_amounts() async throws {
         // Given
         let remote = OrdersRemote(network: network)

@@ -25,17 +25,23 @@ struct MockStatsActionV4Handler: MockActionHandler {
             retrieveSiteVisitStats(siteID: siteID, timeRange: timeRange, onCompletion: onCompletion)
         case .retrieveTopEarnerStats(let siteID, let timeRange, _, _, _, _, _, _, let onCompletion):
             retrieveTopEarnerStats(siteID: siteID, timeRange: timeRange, onCompletion: onCompletion)
-        case .retrieveSiteSummaryStats(let siteID, _, let period, _, let latestDateToInclude, _, let onCompletion):
-            retrieveSiteSummaryStats(siteID: siteID, period: period, latestDateToInclude: latestDateToInclude, onCompletion: onCompletion)
+        case .retrieveSiteSummaryStats(let siteID, let siteTimezone, let period, _, let latestDateToInclude, _, let onCompletion):
+            retrieveSiteSummaryStats(siteID: siteID,
+                                     siteTimezone: siteTimezone,
+                                     period: period,
+                                     latestDateToInclude: latestDateToInclude,
+                                     onCompletion: onCompletion)
         default: unimplementedAction(action: action)
         }
     }
 
     func retrieveSiteSummaryStats(siteID: Int64,
+                                  siteTimezone: TimeZone,
                                   period: StatGranularity,
                                   latestDateToInclude: Date,
                                   onCompletion: @escaping @Sendable (Result<SiteSummaryStats, Error>) -> ()) {
         let mockStats = ScreenshotObjectGraph.createSiteSummaryStats(siteId: siteID,
+                                                                 siteTimezone: siteTimezone,
                                                                  period: period,
                                                                  latestDateToInclude: latestDateToInclude,
                                                                  visitors: 2734,

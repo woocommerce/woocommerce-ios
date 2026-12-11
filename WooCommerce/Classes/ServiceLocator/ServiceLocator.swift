@@ -7,7 +7,6 @@ import Hardware
 import WooFoundation
 import WordPressShared
 import protocol Networking.RemoteFeatureFlagOverrideStore
-import class Networking.AlamofireNetwork
 
 /// Provides global dependencies.
 ///
@@ -53,15 +52,9 @@ final class ServiceLocator {
         }
     }()
 
-    private static let _remoteConfig: RemoteConfigService = {
-        // Unauthenticated, so config is fetched before login too.
-        let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
-        let remote = MobileConfigRemote(network: network)
-        return RemoteConfigService(remote: remote,
-                                   identifier: Bundle.main.bundleIdentifier ?? "",
-                                   fetchedStore: FetchedConfigStore(marketingVersion: Bundle.main.marketingVersion),
-                                   overrideStore: BuildConfiguration.current.isProduction ? nil : RemoteConfigOverrideStore())
-    }()
+    private static let _remoteConfig = RemoteConfigService(identifier: Bundle.main.bundleIdentifier ?? "",
+                                                           marketingVersion: Bundle.main.marketingVersion,
+                                                           allowsOverrides: !BuildConfiguration.current.isProduction)
 
     /// ImageService
     ///

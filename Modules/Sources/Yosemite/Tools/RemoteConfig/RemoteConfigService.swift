@@ -135,6 +135,17 @@ public final class RemoteConfigService: RemoteConfigProviding {
     }
 }
 
+public extension RemoteConfigService {
+    /// Unauthenticated, so config is fetched before login too.
+    convenience init(identifier: String, marketingVersion: String, allowsOverrides: Bool) {
+        let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
+        self.init(remote: MobileConfigRemote(network: network),
+                  identifier: identifier,
+                  fetchedStore: FetchedConfigStore(marketingVersion: marketingVersion),
+                  overrideStore: allowsOverrides ? RemoteConfigOverrideStore() : nil)
+    }
+}
+
 private extension RemoteConfigService {
     // A constant, not a remote key, so a bad server value can never stop fetches.
     static let minimumFetchInterval: TimeInterval = 5 * 60

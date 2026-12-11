@@ -925,6 +925,11 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
         POSResumedCart(cart: Cart(), missingCouponCodes: [])
     }
+
+    func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
+        // Placeholders only: previews and snapshots have no network for real images.
+        [1: [nil, nil, nil], 2: [nil, nil, nil, nil], 3: [nil]]
+    }
 }
 
 #endif

@@ -176,6 +176,9 @@ struct PointOfSaleDashboardView: View {
         .posFullScreenCover(isPresented: $showOrders, dismissOnLock: false) {
             POSOrdersView(isPresented: $showOrders)
         }
+        .posFullScreenCover(isPresented: $showParkedCarts, onDismiss: showCartAfterResumingParkedCart) {
+            POSParkedCartsListView(isPresented: $showParkedCarts, onResumed: { showsCartAfterParkedCartDismissal = true })
+        }
         .onChange(of: posModel.customAmountFlow) { _, flow in
             // Editing starts from the phone cart sheet, which would otherwise stay over the form.
             if flow != nil {
@@ -296,7 +299,8 @@ struct PointOfSaleDashboardView: View {
                                    showDocumentation: $showDocumentation,
                                    showSettings: Binding(get: { settingsDestination != nil },
                                                          set: { settingsDestination = $0 ? .root : nil }),
-                                   onOrdersSelected: presentOrders)
+                                   onOrdersSelected: presentOrders,
+                                   onParkedCartsSelected: presentParkedCarts)
             .offset(x: metrics.padding.medium, y: -Constants.floatingControlVerticalOffset)
             .padding(.bottom, metrics.padding.medium)
             .trackSize(size: $floatingSize)
@@ -512,6 +516,8 @@ struct PointOfSaleDashboardView: View {
     }
 
     @State private var showOrders: Bool = false
+    @State private var showParkedCarts: Bool = false
+    @State private var showsCartAfterParkedCartDismissal: Bool = false
     @State private var phoneShowingBarcodeScannerSetup: Bool = false
     @State private var phoneShowingParkCart: Bool = false
     @State private var phoneShowingCartParkedNotice: Bool = false
@@ -543,6 +549,16 @@ struct PointOfSaleDashboardView: View {
                 presentOrders()
             } label: {
                 Label(Localization.phoneMenuOrders, systemImage: "text.document")
+            }
+            if posModel.isParkingAvailable {
+                POSMenuButton {
+                    analytics.track(.pointOfSaleParkedCartsMenuItemTapped)
+                    presentParkedCarts()
+                } label: {
+                    Label(POSFloatingControlView.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount),
+                          systemImage: "tray.full")
+                }
+                .accessibilityIdentifier("pos-parked-carts-menu-item")
             }
             if session.isPINProtectionEnabled {
                 POSMenuButton {
@@ -910,6 +926,19 @@ private extension PointOfSaleDashboardView {
     func presentOrders() {
         posModel.leaveCheckout()
         showOrders = true
+    }
+
+    func presentParkedCarts() {
+        showParkedCarts = true
+    }
+
+    /// The phone cart is a sheet, so it opens once the list has finished closing.
+    func showCartAfterResumingParkedCart() {
+        guard showsCartAfterParkedCartDismissal else { return }
+        showsCartAfterParkedCartDismissal = false
+        guard isPhoneLayout else { return }
+        phoneCartPresentationDetent = .large
+        phoneShowingCart = true
     }
 
     func requestExit(confirmingFirst: Bool = true) {

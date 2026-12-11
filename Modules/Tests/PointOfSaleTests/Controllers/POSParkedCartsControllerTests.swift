@@ -10,6 +10,8 @@ import struct Yosemite.POSParkedCart
 import struct Yosemite.POSParkedCartSnapshot
 import enum Yosemite.POSParkedCartSnapshotError
 import struct Yosemite.POSSimpleProduct
+import struct Yosemite.POSVariableParentProduct
+import struct Yosemite.POSVariation
 
 @MainActor
 struct POSParkedCartsControllerTests {
@@ -484,6 +486,150 @@ struct POSParkedCartsControllerTests {
         #expect(sut.listState == .loaded([parkedCart]))
         #expect(sut.parkedCount == 1)
     }
+
+    // MARK: - Thumbnails
+
+    @Test func test_thumbnailImageSources_when_more_than_four_products_have_images_then_returns_first_four_in_cart_order() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: (1...5).map { .product(productID: $0, name: "P\($0)", quantity: 1) })]
+        itemResolver.itemsToReturn = (1...5).map { .simpleProduct(makeProduct(id: $0, name: "P\($0)", imageSource: "https://example.com/\($0).jpg")) }
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        let expected: [String?] = (1...4).map { "https://example.com/\($0).jpg" }
+        #expect(thumbnails == [5: expected])
+    }
+
+    @Test func test_thumbnailImageSources_when_some_products_have_no_image_then_images_come_before_placeholders() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: [.coupon(code: "SAVE"),
+                                                  .product(productID: 1, name: "Hat", quantity: 1),
+                                                  .product(productID: 2, name: "Scarf", quantity: 1),
+                                                  .product(productID: 3, name: "Mug", quantity: 1),
+                                                  .product(productID: 4, name: "Jam", quantity: 1)])]
+        itemResolver.itemsToReturn = [.simpleProduct(makeProduct(id: 1, name: "Hat", imageSource: nil)),
+                                      .simpleProduct(makeProduct(id: 2, name: "Scarf", imageSource: "https://example.com/scarf.jpg")),
+                                      .simpleProduct(makeProduct(id: 3, name: "Mug", imageSource: nil)),
+                                      .simpleProduct(makeProduct(id: 4, name: "Jam", imageSource: "https://example.com/jam.jpg"))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [5: ["https://example.com/scarf.jpg", "https://example.com/jam.jpg", nil, nil]])
+        #expect(itemResolver.spyProductIDs == [1, 2, 3, 4])
+    }
+
+    @Test func test_thumbnailImageSources_when_two_products_and_one_image_then_returns_image_and_one_placeholder() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1),
+                                                  .product(productID: 2, name: "Mug", quantity: 3)])]
+        itemResolver.itemsToReturn = [.simpleProduct(makeProduct(id: 2, name: "Mug", imageSource: "https://example.com/mug.jpg"))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [5: ["https://example.com/mug.jpg", nil]])
+    }
+
+    @Test func test_thumbnailImageSources_when_one_product_with_image_then_returns_single_image() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 2)])]
+        itemResolver.itemsToReturn = [.simpleProduct(makeProduct(id: 1, name: "Hat", imageSource: "https://example.com/hat.jpg"))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [5: ["https://example.com/hat.jpg"]])
+    }
+
+    @Test func test_thumbnailImageSources_when_no_product_has_an_image_then_returns_placeholders_up_to_four() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: (1...5).map { .product(productID: $0, name: "P\($0)", quantity: 1) }),
+                     makeParkedCart(id: 6, rows: [.product(productID: 9, name: "Gone", quantity: 1)])]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [5: [nil, nil, nil, nil], 6: [nil]])
+    }
+
+    @Test func test_thumbnailImageSources_when_variation_has_image_then_uses_it_and_otherwise_uses_parent_image() async {
+        // Given
+        let carts = [makeParkedCart(id: 6, rows: [.variation(productID: 2, variationID: 20, name: "Shirt - Large", quantity: 1),
+                                                  .variation(productID: 3, variationID: 30, name: "Cap - Red", quantity: 1)])]
+        itemResolver.itemsToReturn = [.variableParentProduct(makeParentProduct(id: 2, imageSource: "https://example.com/shirt.jpg")),
+                                      .variation(makeVariation(productID: 2, variationID: 20, imageSource: "https://example.com/large.jpg")),
+                                      .variableParentProduct(makeParentProduct(id: 3, imageSource: "https://example.com/cap.jpg")),
+                                      .variation(makeVariation(productID: 3, variationID: 30, imageSource: nil))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [6: ["https://example.com/large.jpg", "https://example.com/cap.jpg"]])
+        #expect(itemResolver.spyProductIDs == [2, 3])
+        #expect(itemResolver.spyVariationIDs == [20, 30])
+    }
+
+    @Test func test_thumbnailImageSources_when_two_rows_share_an_image_then_shows_it_once() async {
+        // Given
+        let carts = [makeParkedCart(id: 6, rows: [.variation(productID: 2, variationID: 20, name: "Shirt - Large", quantity: 1),
+                                                  .variation(productID: 2, variationID: 21, name: "Shirt - Small", quantity: 1)])]
+        itemResolver.itemsToReturn = [.variableParentProduct(makeParentProduct(id: 2, imageSource: "https://example.com/shirt.jpg")),
+                                      .variation(makeVariation(productID: 2, variationID: 20, imageSource: nil)),
+                                      .variation(makeVariation(productID: 2, variationID: 21, imageSource: nil))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails == [6: ["https://example.com/shirt.jpg", nil]])
+    }
+
+    @Test func test_thumbnailImageSources_when_several_carts_then_resolves_all_in_one_call() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1)]),
+                     makeParkedCart(id: 6, rows: [.variation(productID: 2, variationID: 20, name: "Shirt - Large", quantity: 1)])]
+
+        // When
+        _ = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(itemResolver.itemsCallCount == 1)
+        #expect(itemResolver.spyProductIDs == [1, 2])
+        #expect(itemResolver.spyVariationIDs == [20])
+    }
+
+    @Test func test_thumbnailImageSources_when_resolver_fails_then_returns_empty() async {
+        // Given
+        let carts = [makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1)])]
+        itemResolver.errorToThrow = TestError.any
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails.isEmpty)
+    }
+
+    @Test func test_thumbnailImageSources_when_no_products_then_leaves_carts_out_and_does_not_query_catalog() async {
+        // Given
+        let carts = [makeParkedCart(id: 7, rows: [.coupon(code: "SAVE"), .customAmount(name: "Tip", amount: "2.00", isTaxable: false)]),
+                     makeParkedCart(id: 8, snapshot: .failure(.unsupportedVersion(2)))]
+
+        // When
+        let thumbnails = await sut.thumbnailImageSources(for: carts)
+
+        // Then
+        #expect(thumbnails.isEmpty)
+        #expect(itemResolver.itemsCallCount == 0)
+    }
 }
 
 private enum TestError: Error {
@@ -520,15 +666,34 @@ private extension POSParkedCartsControllerTests {
                       snapshot: snapshot)
     }
 
-    func makeProduct(id: Int64, name: String) -> POSSimpleProduct {
+    func makeProduct(id: Int64, name: String, imageSource: String? = nil) -> POSSimpleProduct {
         POSSimpleProduct(id: POSItemIdentifier(underlyingType: .product, itemID: id),
                          name: name,
                          formattedPrice: "$1.00",
+                         productImageSource: imageSource,
                          productID: id,
                          price: "1.00",
                          manageStock: false,
                          stockQuantity: nil,
                          stockStatusKey: "instock")
+    }
+
+    func makeParentProduct(id: Int64, imageSource: String?) -> POSVariableParentProduct {
+        POSVariableParentProduct(id: POSItemIdentifier(underlyingType: .product, itemID: id),
+                                 name: "Shirt",
+                                 productImageSource: imageSource,
+                                 productID: id)
+    }
+
+    func makeVariation(productID: Int64, variationID: Int64, imageSource: String?) -> POSVariation {
+        POSVariation(id: POSItemIdentifier(underlyingType: .variation, itemID: variationID),
+                     name: "Large",
+                     formattedPrice: "$1.00",
+                     price: "1.00",
+                     productImageSource: imageSource,
+                     productID: productID,
+                     variationID: variationID,
+                     parentProductName: "Shirt")
     }
 
     func makeCoupon(code: String) -> POSCoupon {

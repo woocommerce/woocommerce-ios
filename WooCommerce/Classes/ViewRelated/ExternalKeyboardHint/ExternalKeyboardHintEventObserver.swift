@@ -65,43 +65,46 @@ final class ExternalKeyboardHintEventObserver {
 
 private extension ExternalKeyboardHintEventObserver {
     func observeKeyboardConnection() {
-        observe(.GCKeyboardDidConnect) { observer, _ in
+        observe(.GCKeyboardDidConnect, value: { _ in () }) { observer, _ in
             observer.model.externalKeyboardConnectionDidChange(isConnected: true)
         }
         // iOS coalesces all keyboards into one, so check whether any are still connected.
-        observe(.GCKeyboardDidDisconnect) { observer, _ in
+        observe(.GCKeyboardDidDisconnect, value: { _ in () }) { observer, _ in
             observer.model.externalKeyboardConnectionDidChange(isConnected: observer.isExternalKeyboardConnected())
         }
     }
 
     func observeTextInputs() {
         for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
-            observe(name) { observer, notification in
-                guard let textInput = notification.object else { return }
-                let obstructionHeight = (textInput as? UIView).map(observer.bottomObstructionHeight) ?? 0
-                observer.model.textInputDidBeginEditing(ObjectIdentifier(textInput as AnyObject), bottomObstructionHeight: obstructionHeight)
+            observe(name, value: { notification -> (id: ObjectIdentifier, view: UIView?)? in
+                guard let input = notification.object else { return nil }
+                return (ObjectIdentifier(input as AnyObject), input as? UIView)
+            }) { observer, input in
+                guard let input else { return }
+                let obstructionHeight = input.view.map(observer.bottomObstructionHeight) ?? 0
+                observer.model.textInputDidBeginEditing(input.id, bottomObstructionHeight: obstructionHeight)
             }
         }
         for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
-            observe(name) { observer, notification in
-                guard let textInput = notification.object else { return }
-                observer.model.textInputDidEndEditing(ObjectIdentifier(textInput as AnyObject))
+            observe(name, value: { $0.object.map { ObjectIdentifier($0 as AnyObject) } }) { observer, inputID in
+                guard let inputID else { return }
+                observer.model.textInputDidEndEditing(inputID)
             }
         }
         for name in [UITextField.textDidChangeNotification, UITextView.textDidChangeNotification] {
-            observe(name) { observer, _ in
+            observe(name, value: { _ in () }) { observer, _ in
                 observer.model.textDidChange(at: observer.now())
             }
         }
     }
 
     func observeSoftwareKeyboard() {
-        observe(UIResponder.keyboardWillChangeFrameNotification) { observer, notification in
-            guard let frame = notification.keyboardFrameEnd else { return }
+        observe(UIResponder.keyboardWillChangeFrameNotification, value: { $0.keyboardFrameEnd }) { observer, frame in
+            guard let frame else { return }
             observer.model.softwareKeyboardVisibilityDidChange(isVisible: observer.isSoftwareKeyboardVisible(frame: frame))
         }
-        observe(UIResponder.keyboardWillHideNotification) { observer, notification in
-            let isVisible = notification.keyboardFrameEnd.map(observer.isSoftwareKeyboardVisible(frame:)) ?? false
+        observe(UIResponder.keyboardWillHideNotification, value: { $0.keyboardFrameEnd }) { observer, frame in
+            let isVisible = frame.map(observer.isSoftwareKeyboardVisible(frame:)) ?? false
             observer.model.softwareKeyboardVisibilityDidChange(isVisible: isVisible)
         }
     }
@@ -126,13 +129,15 @@ private extension ExternalKeyboardHintEventObserver {
         return frame.intersection(bounds).height >= Constants.minimumSoftwareKeyboardHeight
     }
 
-    func observe(_ name: Notification.Name,
-                 handler: @escaping @MainActor (ExternalKeyboardHintEventObserver, Notification) -> Void) {
+    func observe<Value: Sendable>(_ name: Notification.Name,
+                                  value: @escaping @Sendable (Notification) -> Value,
+                                  handler: @escaping @MainActor @Sendable (ExternalKeyboardHintEventObserver, Value) -> Void) {
         // UIKit and GameController post these on the main thread, and the main queue runs the block synchronously there.
         let observation = notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+            let eventValue = value(notification)
             MainActor.assumeIsolated {
                 guard let self else { return }
-                handler(self, notification)
+                handler(self, eventValue)
             }
         }
         observations.append(observation)

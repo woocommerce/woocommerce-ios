@@ -243,7 +243,8 @@ struct POSPreviewHelpers {
         siteID: Int64 = 1,
         catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol? = nil,
         isLocalCatalogEligible: Bool = false,
-        receiptPrinter: ReceiptPrinterServiceProtocol? = nil
+        receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
+        parkedCartsController: POSParkedCartsControllerProtocol? = nil
     ) -> PointOfSaleAggregateModel {
         let cardPresentPaymentService = cardPresentPaymentService ?? CardPresentPaymentPreviewService()
 
@@ -265,7 +266,8 @@ struct POSPreviewHelpers {
             siteID: siteID,
             catalogSyncCoordinator: catalogSyncCoordinator,
             isLocalCatalogEligible: isLocalCatalogEligible,
-            receiptPrinter: receiptPrinter
+            receiptPrinter: receiptPrinter,
+            parkedCartsController: parkedCartsController
         )
     }
 
@@ -886,6 +888,42 @@ extension View {
             .environment(\.posModalParentSize, POSPreviewHelpers.smallestPhoneSize)
             .environment(\.horizontalSizeClass, .compact)
             .environment(\.posLayoutScale, .compact)
+    }
+}
+
+@MainActor
+final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
+    static let previewNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+    static let sampleCarts: [POSParkedCart] = [
+        POSParkedCart(id: 1, name: "Sam, blue jacket", parkedAt: previewNow.addingTimeInterval(-25 * 60), total: "84.50", currency: "USD",
+                      itemNames: ["Denim jacket", "Scarf"], itemCount: 3, snapshot: .success(POSParkedCartSnapshot(rows: []))),
+        POSParkedCart(id: 2, name: nil, parkedAt: previewNow.addingTimeInterval(-3 * 60 * 60), total: "23.97", currency: "USD",
+                      itemNames: ["Apples", "Jam", "Bread", "Milk"], itemCount: 4, snapshot: .success(POSParkedCartSnapshot(rows: []))),
+        POSParkedCart(id: 3, name: nil, parkedAt: previewNow.addingTimeInterval(-26 * 60 * 60), total: "9.00", currency: "USD",
+                      itemNames: ["Mug"], itemCount: 1, snapshot: .success(POSParkedCartSnapshot(rows: [])))
+    ]
+
+    var listState: POSParkedCartsListState
+    var parkedCount: Int?
+    var isParking = false
+    var isResuming = false
+
+    init(listState: POSParkedCartsListState = .idle) {
+        self.listState = listState
+        if case .loaded(let carts) = listState {
+            parkedCount = carts.count
+        }
+    }
+
+    func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {}
+
+    func loadParkedCarts() async {}
+
+    func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {}
+
+    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        POSResumedCart(cart: Cart(), missingCouponCodes: [])
     }
 }
 

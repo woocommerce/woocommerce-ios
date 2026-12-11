@@ -1448,6 +1448,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
 
     // MARK: POS parked carts
+    case pointOfSaleParkCartTapped = "pos_park_cart_tapped"
     case pointOfSaleCartParked = "pos_cart_parked"
     case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
 

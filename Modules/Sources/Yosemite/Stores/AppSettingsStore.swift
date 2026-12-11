@@ -299,6 +299,10 @@ public class AppSettingsStore: Store {
             setLastSelectedMostActiveCouponsTimeRange(siteID: siteID, timeRange: timeRange)
         case let .loadLastSelectedMostActiveCouponsTimeRange(siteID, onCompletion):
             loadLastSelectedMostActiveCouponsTimeRange(siteID: siteID, onCompletion: onCompletion)
+        case let .setLastSelectedAnalyticsTimeRange(siteID, timeRange):
+            setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: timeRange)
+        case let .loadLastSelectedAnalyticsTimeRange(siteID, onCompletion):
+            loadLastSelectedAnalyticsTimeRange(siteID: siteID, onCompletion: onCompletion)
         case let .setLastSelectedStockType(siteID, type):
             setLastSelectedStockType(siteID: siteID, type: type)
         case let .loadLastSelectedStockType(siteID, onCompletion):
@@ -329,10 +333,10 @@ public class AppSettingsStore: Store {
             setPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
         case .getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: let onCompletion):
             getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
-        case .setHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
-            setHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
         case .getHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
             getHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
+        case .resetHasPOSBeenOpenedAtLeastOnce:
+            resetHasPOSBeenOpenedAtLeastOnce()
         case .resetPOSSurveyNotificationScheduled(onCompletion: let onCompletion):
             resetPOSSurveyNotificationScheduled(onCompletion: onCompletion)
         case .setPOSLastOpenedDate(siteID: let siteID, date: let date, onCompletion: let onCompletion):
@@ -1305,6 +1309,23 @@ private extension AppSettingsStore {
         onCompletion(timeRange)
     }
 
+    func setLastSelectedAnalyticsTimeRange(siteID: Int64, timeRange: StatsTimeRangeV4) {
+        let storeSettings = getStoreSettings(for: siteID)
+        let updatedSettings = storeSettings.copy(lastSelectedAnalyticsTimeRange: timeRange.rawValue)
+        setStoreSettings(settings: updatedSettings, for: siteID)
+    }
+
+    func loadLastSelectedAnalyticsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        if let timeRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedAnalyticsTimeRange) {
+            return onCompletion(timeRange)
+        }
+        // Seeded and saved once, so later Performance card picks don't move the shared range.
+        let seededRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedPerformanceTimeRange) ?? .today
+        setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: seededRange)
+        onCompletion(seededRange)
+    }
+
     func setLastSelectedStockType(siteID: Int64, type: String) {
         let storeSettings = getStoreSettings(for: siteID)
         let updatedSettings = storeSettings.copy(lastSelectedStockType: type)
@@ -1424,17 +1445,16 @@ private extension AppSettingsStore {
         onCompletion(generalAppSettings.value(for: \.isPOSSurveyCurrentMerchantNotificationScheduled))
     }
 
-    func setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void) {
-        do {
-            try generalAppSettings.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
-            onCompletion(.success(()))
-        } catch {
-            onCompletion(.failure(error))
-        }
-    }
-
     func getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void) {
         onCompletion(generalAppSettings.value(for: \.hasPOSBeenOpenedAtLeastOnce))
+    }
+
+    func resetHasPOSBeenOpenedAtLeastOnce() {
+        do {
+            try generalAppSettings.setValue(false, for: \.hasPOSBeenOpenedAtLeastOnce)
+        } catch {
+            DDLogError("⛔️ Unable to reset whether POS has been opened: \(error)")
+        }
     }
 
     // Resets all saved values for POS surveys for easier testing. To be removed in WOOMOB-1480

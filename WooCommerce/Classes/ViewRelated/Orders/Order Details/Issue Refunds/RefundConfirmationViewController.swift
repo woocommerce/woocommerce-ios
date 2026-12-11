@@ -129,7 +129,7 @@ private extension RefundConfirmationViewController {
     }
 
     func configureButtonTableFooterView() {
-        tableView.tableFooterView = ButtonTableFooterView(frame: .zero, title: Localization.refund) { [weak self] in
+        tableView.tableFooterView = ButtonTableFooterView(frame: .zero, title: viewModel.refundActionTitle) { [weak self] in
             guard let self else { return }
             self.onRefundButtonAction?()
             self.viewModel.trackSummaryButtonTapped()
@@ -229,7 +229,6 @@ extension RefundConfirmationViewController: IssueRefundInteractiveDismissDelegat
 
 private extension RefundConfirmationViewController {
     enum Localization {
-        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let refundError = NSLocalizedString("There was an error issuing the refund",
                                                    comment: "Text of the notice that is displayed while the refund creation fails.")
     }

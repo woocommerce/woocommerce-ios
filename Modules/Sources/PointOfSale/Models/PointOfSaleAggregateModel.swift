@@ -521,11 +521,14 @@ extension PointOfSaleAggregateModel {
         try await paymentModel.sendReceipt(to: emailAddress)
     }
 
-    func printReceipt() async throws {
-        // Refresh the store's receipt settings so the printout reflects any changes made this
-        // session. On failure the previously loaded values are kept, so printing still proceeds
-        // with the best available information.
+    /// Refreshes the store's receipt settings so the next printout reflects any changes made this
+    /// session. On failure the previously loaded values are kept, so printing still proceeds with the
+    /// best available information.
+    func refreshReceiptStoreInformation() async {
         await settingsController.storeViewModel.retrievePOSReceiptSettings()
+    }
+
+    func printReceipt() async throws {
         try await paymentModel.printReceipt(storeInformation: receiptStoreInformation())
     }
 

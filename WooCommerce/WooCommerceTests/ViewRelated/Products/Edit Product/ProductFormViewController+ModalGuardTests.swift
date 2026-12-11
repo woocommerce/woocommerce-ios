@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import UIKit
 import Yosemite
@@ -8,6 +9,26 @@ import Yosemite
 @Suite(.serialized)
 @MainActor
 struct ProductFormViewController_ModalGuardTests {
+
+    @Test func test_presentProductConfirmationDeleteAlert_when_AI_tooltip_is_showing_then_hides_tooltip() throws {
+        // Given
+        let context = TestContext()
+        defer { context.cleanUp() }
+        let (productForm, _, _) = makeProductForm(in: context, usesStoreRenderer: true)
+        let host = try #require(productForm.children.compactMap { $0 as? UIHostingController<StoreProductFormScreen> }.first)
+        let renderer = host.rootView.store
+        renderer.isShowingAITooltip = true
+        var dismissalCount = 0
+        renderer.onAITooltipDismissed = { dismissalCount += 1 }
+
+        // When
+        productForm.presentProductConfirmationDeleteAlert { _ in }
+
+        // Then
+        #expect(productForm.presentedViewController is UIAlertController)
+        #expect(!renderer.isShowingAITooltip)
+        #expect(dismissalCount == 0)
+    }
 
     // MARK: dismissInProgressViewIfNeeded
 
@@ -185,7 +206,8 @@ private extension ProductFormViewController_ModalGuardTests {
     func makeProductForm(in context: TestContext,
                          product: Product = Product.fake().copy(productID: 123),
                          formType: ProductFormType = .edit,
-                         embedInNavigationController: Bool = true)
+                         embedInNavigationController: Bool = true,
+                         usesStoreRenderer: Bool = false)
     -> (ProductFormViewController<ProductFormViewModel>, MockStoresManager, MockProductFormEventLogger) {
         let stores = MockStoresManager(sessionManager: .testingInstance)
         let model = EditableProductModel(product: product)
@@ -202,6 +224,7 @@ private extension ProductFormViewController_ModalGuardTests {
                                                     eventLogger: eventLogger,
                                                     productImageActionHandler: imageActionHandler,
                                                     presentationStyle: .navigationStack,
+                                                    usesStoreRenderer: usesStoreRenderer,
                                                     onDuplicateCompletion: { _, _ in })
         context.show(productForm, embedInNavigationController: embedInNavigationController)
         return (productForm, stores, eventLogger)

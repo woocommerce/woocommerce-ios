@@ -104,7 +104,7 @@ struct AddCustomAmountView: View {
             .posItemCardBorderStyles()
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(value)
         .accessibilityIdentifier(identifier)

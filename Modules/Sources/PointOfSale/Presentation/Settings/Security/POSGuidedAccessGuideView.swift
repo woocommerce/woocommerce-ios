@@ -10,46 +10,33 @@ struct POSGuidedAccessGuideView: View {
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     private let guide: POSGuidedAccessGuide
     private let close: () -> Void
+    private let openSettings: () -> Void
 
-    init(guide: POSGuidedAccessGuide, close: @escaping () -> Void) {
+    init(guide: POSGuidedAccessGuide, close: @escaping () -> Void, openSettings: @escaping () -> Void) {
         self.guide = guide
         self.close = close
+        self.openSettings = openSettings
     }
 
     var body: some View {
-        let content = VStack(spacing: metrics.spacing.medium) {
+        VStack(spacing: metrics.spacing.medium) {
             if !isFullScreenFlow {
-                header
+                POSModalCloseButton(accessibilityLabel: Localization.close,
+                                    accessibilityIdentifier: "pos-guided-access-guide-close",
+                                    closeAction: close)
             }
             if dynamicTypeSize.isAccessibilitySize {
-                ScrollView {
-                    VStack(spacing: metrics.spacing.medium) {
-                        slideContent(reservingCaptionHeight: false)
-                        actionButton(reservingHeight: false)
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
+                scrollablePage
             } else {
                 ViewThatFits(in: .vertical) {
-                    VStack(spacing: metrics.spacing.medium) {
-                        slideContent(reservingCaptionHeight: true).frame(maxHeight: .infinity)
-                        actionButton(reservingHeight: true)
-                    }
-                    ScrollView {
-                        VStack(spacing: metrics.spacing.medium) {
-                            slideContent(reservingCaptionHeight: false)
-                            actionButton(reservingHeight: false)
-                        }
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
+                    page(reservingHeight: true)
+                    scrollablePage
                 }
             }
         }
-        content
-            .posModalSizing(fillsAvailableSpace: usesAccessibilityFullScreen)
-            .posModalFullScreen(usesAccessibilityFullScreen)
-            .posModalFlowHeaderTitle(Localization.title)
-            .accessibilityIdentifier("pos-guided-access-guide")
+        .posModalSizing(fillsAvailableSpace: usesAccessibilityFullScreen)
+        .posModalFullScreen(usesAccessibilityFullScreen)
+        .accessibilityIdentifier("pos-guided-access-guide")
     }
 }
 
@@ -66,49 +53,53 @@ private extension POSGuidedAccessGuideView {
         !isCompact && dynamicTypeSize.isAccessibilitySize
     }
 
-    var header: some View {
-        ZStack {
-            Text(Localization.title)
-                .font(.posBodyXLargeBold)
-                .foregroundStyle(Color.posOnSurface)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, Constants.arrowSize)
-            HStack {
-                Spacer()
-                POSPageHeaderBackButton(configuration: .init(state: .enabled,
-                                                             action: close,
-                                                             buttonIcon: "xmark",
-                                                             accessibilityIdentifier: "pos-guided-access-guide-close",
-                                                             accessibilityLabel: Localization.close))
-            }
+    var scrollablePage: some View {
+        ScrollView {
+            page(reservingHeight: false)
         }
-        .frame(minHeight: Constants.arrowSize)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    func page(reservingHeight: Bool) -> some View {
+        VStack(spacing: metrics.spacing.medium) {
+            VStack(spacing: isCompact ? metrics.spacing.xxLarge : metrics.spacing.medium) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                slideContent(reservingCaptionHeight: reservingHeight)
+                    .frame(maxHeight: reservingHeight ? .infinity : nil)
+            }
+            actionButton(reservingHeight: reservingHeight)
+        }
     }
 
     /// One illustration follows the slides, so swipes change the slide instead of paging separate views.
     func slideContent(reservingCaptionHeight: Bool) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            // Phones have no room beside the illustration, so their arrows sit next to the page indicator.
-            HStack(spacing: metrics.spacing.none) {
-                if !isCompact {
-                    arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
-                    Spacer(minLength: metrics.spacing.none)
+            // In compact width the arrow tap targets add space above the dots.
+            VStack(spacing: isCompact ? metrics.spacing.small : metrics.spacing.xLarge) {
+                HStack(spacing: metrics.spacing.none) {
+                    if !isCompact {
+                        arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
+                        Spacer(minLength: metrics.spacing.none)
+                    }
+                    illustration
+                    if !isCompact {
+                        Spacer(minLength: metrics.spacing.none)
+                        arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                    }
                 }
-                illustration
-                if !isCompact {
-                    Spacer(minLength: metrics.spacing.none)
-                    arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
-                }
-            }
-            HStack(spacing: metrics.spacing.medium) {
-                if isCompact {
-                    arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
-                }
-                pageIndicator
-                if isCompact {
-                    arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                HStack(spacing: metrics.spacing.medium) {
+                    if isCompact {
+                        arrow(to: slide.previous, icon: "arrow.backward", label: Localization.previous)
+                    }
+                    pageIndicator
+                    if isCompact {
+                        arrow(to: slide.next, icon: "arrow.forward", label: Localization.next)
+                    }
                 }
             }
             caption(reservingHeight: reservingCaptionHeight)
@@ -170,34 +161,23 @@ private extension POSGuidedAccessGuideView {
 
     func actionButton(reservingHeight: Bool) -> some View {
         let showsSettingsAction = slide.action == .openSettings
-        return VStack(spacing: metrics.spacing.small) {
+        // Fixed layouts reserve both actions so Done cannot resize the illustration above them.
+        return ZStack {
             if reservingHeight || showsSettingsAction {
-                Text(Localization.settingsDestination)
-                    .font(.posCaptionRegular)
-                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button(Localization.openSettings, action: openSettings)
+                    .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+                    .accessibilityIdentifier("pos-guided-access-open-settings")
                     .opacity(showsSettingsAction ? 1 : 0)
+                    .allowsHitTesting(showsSettingsAction)
                     .accessibilityHidden(!showsSettingsAction)
             }
-            // Fixed layouts reserve both actions so Done cannot resize the illustration above them.
-            ZStack {
-                if reservingHeight || showsSettingsAction {
-                    Button(Localization.openSettings, action: openSettings)
-                        .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-                        .accessibilityIdentifier("pos-guided-access-open-settings")
-                        .opacity(showsSettingsAction ? 1 : 0)
-                        .allowsHitTesting(showsSettingsAction)
-                        .accessibilityHidden(!showsSettingsAction)
-                }
-                if reservingHeight || !showsSettingsAction {
-                    Button(Localization.done, action: close)
-                        .buttonStyle(POSFilledButtonStyle(size: .normal))
-                        .accessibilityIdentifier("pos-guided-access-done")
-                        .opacity(showsSettingsAction ? 0 : 1)
-                        .allowsHitTesting(!showsSettingsAction)
-                        .accessibilityHidden(showsSettingsAction)
-                }
+            if reservingHeight || !showsSettingsAction {
+                Button(Localization.done, action: close)
+                    .buttonStyle(POSFilledButtonStyle(size: .normal))
+                    .accessibilityIdentifier("pos-guided-access-done")
+                    .opacity(showsSettingsAction ? 0 : 1)
+                    .allowsHitTesting(!showsSettingsAction)
+                    .accessibilityHidden(showsSettingsAction)
             }
         }
     }
@@ -209,10 +189,11 @@ private extension POSGuidedAccessGuideView {
             Text(Image(systemName: icon))
                 .font(.posButtonSymbolLarge)
                 .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
-                .foregroundStyle(Color.posOnSurfaceVariantLowest)
+                .foregroundStyle(Color.posOnSurface)
                 .frame(width: Constants.arrowSize, height: Constants.arrowSize)
                 .contentShape(Rectangle())
         })
+        .buttonStyle(.posPlain)
         .accessibilityLabel(label)
         .opacity(target == nil ? 0 : 1)
         .disabled(target == nil)
@@ -234,14 +215,6 @@ private extension POSGuidedAccessGuideView {
         }
         let movesForward = (drag.translation.width < 0) == (layoutDirection == .leftToRight)
         show(movesForward ? slide.next : slide.previous)
-    }
-
-    func openSettings() {
-        // The public Settings URL requires manual navigation to Accessibility.
-        guard let url = URL(string: UIApplication.openSettingsURLString) else {
-            return
-        }
-        UIApplication.shared.open(url)
     }
 
     static func caption(for slide: POSGuidedAccessGuideSlide) -> String {
@@ -287,9 +260,6 @@ extension POSGuidedAccessGuideView {
                                                     comment: "Last step of the Guided Access guide.")
         static let openSettings = NSLocalizedString("pos.guidedAccessGuide.openSettings", value: "Open Settings",
                                                     comment: "Button in the Guided Access guide that opens the iOS Settings app.")
-        static let settingsDestination = NSLocalizedString("pos.guidedAccessGuide.settingsDestinationHint",
-                                                            value: "Opens Settings. Go back to the main screen if needed.",
-                                                            comment: "Explains that Settings may open this app's page, requiring Back navigation first.")
         static let done = NSLocalizedString("pos.guidedAccessGuide.done", value: "Done", comment: "Button that closes the Guided Access guide.")
         static let close = NSLocalizedString("pos.guidedAccessGuide.close", value: "Close",
                                              comment: "Accessibility label of the button that closes the Guided Access guide.")
@@ -302,16 +272,14 @@ extension POSGuidedAccessGuideView {
 
 #if DEBUG
 #Preview("Guide on iPad", traits: .landscapeLeft) {
-    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(), close: {
-    })
+    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(), close: {}, openSettings: {})
         .background(Color.posSurfaceBright)
         .posPreviewModalParentSize()
         .environmentObject(POSModalManager())
 }
 
 #Preview("Last slide on phone, dark") {
-    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(slide: .start), close: {
-    })
+    POSGuidedAccessGuideView(guide: POSGuidedAccessGuide(slide: .start), close: {}, openSettings: {})
         .posPreviewSmallestPhone()
         .background(Color.posSurfaceBright)
         .environmentObject(POSModalManager())

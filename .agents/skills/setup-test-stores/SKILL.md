@@ -112,7 +112,8 @@ A fresh store has the WooCommerce sample products. The script tops it up to 100 
 and 100 completed orders, and adds one customer and a `maestro10` coupon, so the product,
 order and dashboard flows run against it.
 
-The no-Jetpack fixture (`MAESTRO_WOO_NO_JETPACK_*`) is written from the second site. The
+The second site gets the same products and orders, and the no-Jetpack fixture
+(`MAESTRO_WOO_NO_JETPACK_*`) is written from it. The
 other negative-login fixtures (`MAESTRO_WOO_NOT_A_WOO_STORE_*`,
 `MAESTRO_WOO_WRONG_ACCOUNT_STORE_URL`) are shared read-only sites from the smoke testing
 guide and are filled in by hand.

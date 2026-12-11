@@ -10,12 +10,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case updateOrderOptimistically
 
-    /// Enables Tap to Pay on iPhone flow in In-Person Payments, on eligible devices.
-    /// This flag needs to be retained, as we cannot enable TTPoI on the Enterprise certificate,
-    /// so `.alpha` builds must be excluded.
-    ///
-    case tapToPayOnIPhone
-
     // MARK: - Performance Monitoring
     //
     // These flags are not transient. That is, they are not here to help us rollout a feature,
@@ -50,11 +44,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     /// - Note: The app will ignore this if `performanceMonitoring` is `false`.
     case performanceMonitoringViewController
-
-
-    /// Enables the custom login UI when user enters an existing email address during account creation.
-    ///
-    case customLoginUIForAccountCreation
 
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
@@ -96,11 +85,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Enables age range verification features
-    /// https://developer.apple.com/news/?id=2ezb6jhj
-    ///
-    case ageRangeRequirementsCompliance
-
     /// Legacy booking reschedule entry point flag.
     ///
     case ciabBookingReschedule
@@ -108,18 +92,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
-
-    /// Enables the WooAI Assistant.
-    ///
-    case wooAIAssistant
-
-    /// Enables AR parcel fitting for shipping
-    ///
-    case arParcelFitting
-
-    /// Enables smarter (AI-powered) push notifications.
-    ///
-    case smarterNotifications
 
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
@@ -135,4 +107,8 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Shows the first-visit onboarding guide in Point of Sale on iPhone until the merchant taps Start selling.
     ///
     case pointOfSaleOnboardingGuide
+
+    /// Enables editing product images from the image viewer, starting with on-device background removal.
+    ///
+    case productImageEditor
 }

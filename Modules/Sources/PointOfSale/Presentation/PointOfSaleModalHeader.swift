@@ -17,6 +17,7 @@ struct PointOfSaleModalHeader: View {
                 Text(Image(systemName: "xmark"))
                     .font(.posButtonSymbolLarge)
             }
+            .buttonStyle(.posPlain)
         }
         .foregroundColor(Color.posOnSurface)
     }

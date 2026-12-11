@@ -14,7 +14,7 @@ struct PointOfSaleItemListFullscreenErrorView: View {
 
     var body: some View {
         PointOfSaleItemListFullscreenView(showTitle: !isInitialCatalogSyncError) {
-            POSListErrorView(error: error, onAction: onAction, onExit: onExit)
+            POSListErrorView(error: error, iconSize: .fullScreen, onAction: onAction, onExit: onExit)
         }
     }
 

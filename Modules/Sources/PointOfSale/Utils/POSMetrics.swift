@@ -11,8 +11,14 @@ struct POSMetrics: Equatable {
         let xxLarge: CGFloat
     }
 
+    struct StatusIconSize: Equatable {
+        let fullScreen: CGFloat
+        let dialog: CGFloat
+    }
+
     let spacing: Scale
     let padding: Scale
+    let statusIconSize: StatusIconSize
     let productCardSize: CGFloat
     let cartRowSize: CGFloat
     let checkboxSize: CGFloat
@@ -26,20 +32,29 @@ struct POSMetrics: Equatable {
         self == .compact ? 60 : 80
     }
 
-    /// The onboarding guide only shows on iPhone, so its sizes depend on orientation rather than the layout scale.
-    static func onboardingGuideIllustrationHeight(isVerticallyCompact: Bool) -> CGFloat {
-        isVerticallyCompact ? 64 : 120
+    /// Smaller on a landscape phone, where there's little height.
+    func onboardingGuideIllustrationHeight(isVerticallyCompact: Bool) -> CGFloat {
+        if isVerticallyCompact {
+            return 64
+        }
+        return self == .compact ? 120 : 154
     }
 
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
 
-    var statusErrorMarkSize: POSErrorAndAlertIconSize {
-        self == .compact ? .largeCompact : .large
-    }
-
-    static let regular = POSMetrics(spacing: .regular, padding: .regular, productCardSize: 112, cartRowSize: 96, checkboxSize: 32)
-    static let compact = POSMetrics(spacing: .compact, padding: .compact, productCardSize: 96, cartRowSize: 80, checkboxSize: 24)
+    static let regular = POSMetrics(spacing: .regular,
+                                    padding: .regular,
+                                    statusIconSize: .regular,
+                                    productCardSize: 112,
+                                    cartRowSize: 96,
+                                    checkboxSize: 32)
+    static let compact = POSMetrics(spacing: .compact,
+                                    padding: .compact,
+                                    statusIconSize: .compact,
+                                    productCardSize: 96,
+                                    cartRowSize: 80,
+                                    checkboxSize: 24)
 
     static func metrics(for layoutScale: POSLayoutScale) -> POSMetrics {
         switch layoutScale {
@@ -54,6 +69,11 @@ struct POSMetrics: Equatable {
 extension POSMetrics.Scale {
     static let regular = POSMetrics.Scale(none: 0, xSmall: 4, small: 8, medium: 16, large: 24, xLarge: 32, xxLarge: 40)
     static let compact = POSMetrics.Scale(none: 0, xSmall: 4, small: 8, medium: 12, large: 16, xLarge: 20, xxLarge: 24)
+}
+
+extension POSMetrics.StatusIconSize {
+    static let regular = POSMetrics.StatusIconSize(fullScreen: 160, dialog: 80)
+    static let compact = POSMetrics.StatusIconSize(fullScreen: 120, dialog: 60)
 }
 
 extension EnvironmentValues {

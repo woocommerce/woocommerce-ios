@@ -1,11 +1,14 @@
 #!/bin/bash
 set +x
 set -euo pipefail
+# A caller's exported SECRET or USERNAME would export the credentials to every command below.
+unset SECRET USERNAME
 
 # Launches the already-installed WooCommerce app on a simulator, pre-authenticated into a store.
 # Usage: launch.sh <udid> <site-address> <username> <secret> [auth-type] [store-id]
 
 usage() {
+  echo "Usage: $0 --profile <udid> [profile-name, default: default]" >&2
   echo "Usage: $0 --from-environment <udid> <site-address> <credential-file>" >&2
   echo "Usage: $0 <udid> <site-address> <username> <secret> [auth-type: wporg|applicationPassword|wpcom] [store-id]" >&2
   exit 1
@@ -69,7 +72,80 @@ except ValueError as error:
 PY
 }
 
-if [ "${1:-}" = "--from-environment" ]; then
+# Reads an iOS agent auto-login profile. It uses the same JSON format as the Android one.
+read_profile() {
+  python3 - "$@" <<'PY'
+import json
+import os
+import re
+import stat
+import sys
+from urllib.parse import urlsplit
+
+try:
+    name, repository_path = sys.argv[1:]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
+        raise ValueError("Invalid profile name")
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    profile_path = os.path.join(config_home, "woocommerce-ios", "auto-login", "profiles", name + ".json")
+    resolved_repository = os.path.realpath(repository_path)
+    if os.path.commonpath([os.path.realpath(profile_path), resolved_repository]) == resolved_repository:
+        raise ValueError("Profile must be outside the repository")
+    descriptor = os.open(profile_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "r", encoding="utf-8") as profile_file:
+        metadata = os.fstat(profile_file.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_uid != os.getuid():
+            raise ValueError("Profile must be a regular file owned by the current user")
+        if stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise ValueError("Profile must allow access only to its owner")
+        content = profile_file.read(16385)
+    if not content or len(content) > 16384:
+        raise ValueError("Invalid profile size")
+    profile = json.loads(content)
+    if not isinstance(profile, dict):
+        raise ValueError("Invalid profile")
+    if profile.get("connection") != "WP_API":
+        raise ValueError("Only WP_API profiles are supported")
+    values = [profile.get(key) for key in ("site_url", "username", "password")]
+    if not all(isinstance(value, str) and value and "\0" not in value for value in values):
+        raise ValueError("Profile needs site_url, username and password")
+    try:
+        site = urlsplit(values[0])
+    except ValueError:
+        # The parser's message can include the URL's authority, credentials included.
+        raise ValueError("Invalid HTTPS site_url") from None
+    if (site.scheme != "https" or not site.hostname or site.username is not None
+            or site.password is not None or site.query or site.fragment
+            or any(character.isspace() or character == "\\" for character in values[0])):
+        raise ValueError("Use an HTTPS site_url without embedded credentials, query, or fragment")
+    values[0] = values[0].rstrip("/")
+    for value in values:
+        sys.stdout.buffer.write(value.encode("utf-8") + b"\0")
+except (OSError, UnicodeError, json.JSONDecodeError):
+    print("Cannot read a protected profile", file=sys.stderr)
+    sys.exit(1)
+except ValueError as error:
+    print(str(error), file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+if [ "${1:-}" = "--profile" ]; then
+  [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || usage
+  UDID="$2"
+  SCRIPT_DIRECTORY="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+  PROFILE_VALUES=()
+  while IFS= read -r -d '' profile_value; do
+    PROFILE_VALUES+=("$profile_value")
+  done < <(read_profile "${3:-default}" "$SCRIPT_DIRECTORY/../../../..")
+  [ "${#PROFILE_VALUES[@]}" -eq 3 ] || exit 1
+  SITE_ADDRESS="${PROFILE_VALUES[0]}"
+  USERNAME="${PROFILE_VALUES[1]}"
+  SECRET="${PROFILE_VALUES[2]}"
+  AUTH_TYPE="applicationPassword"
+  STORE_ID=""
+  unset PROFILE_VALUES profile_value
+elif [ "${1:-}" = "--from-environment" ]; then
   [ "$#" -eq 4 ] || usage
   UDID="$2"
   SITE_ADDRESS="$3"
@@ -116,6 +192,21 @@ unset SIMCTL_CHILD_DEBUG_LOGIN_SITE_ADDRESS SIMCTL_CHILD_DEBUG_LOGIN_USERNAME \
 # silently ignore these env vars and keep whatever session was already active.
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 
+# The DEBUG login saves the store ID last, so the seeding launch is done once it appears. A cold launch
+# can take longer than a fixed wait, and killing it early leaves the app logged out.
+has_saved_store() {
+  [ -n "$PREFERENCES" ] && /usr/libexec/PlistBuddy -c "Print :defaultStoreID" "$PREFERENCES" >/dev/null 2>&1
+}
+CONTAINER="$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>/dev/null)" || CONTAINER=""
+PREFERENCES=""
+if [ -n "$CONTAINER" ] && [ -d "$CONTAINER" ]; then
+  PREFERENCES="$CONTAINER/Library/Preferences/$BUNDLE_ID.plist"
+fi
+# With a store already saved there is nothing new to wait for.
+if has_saved_store; then
+  PREFERENCES=""
+fi
+
 # Seeding launch: this is the one that reads the temporary env vars and persists
 # credentials + store ID to Keychain/UserDefaults.
 (
@@ -137,6 +228,17 @@ unset SECRET USERNAME
 # Now that credentials are persisted, relaunch once more WITHOUT the debug env vars:
 # this second launch boots already-authenticated from its very first line, exercising
 # the exact same cold-start path a real login would, so those steps run normally.
-sleep 3
+if [ -n "$PREFERENCES" ]; then
+  for _ in $(seq 1 40); do
+    has_saved_store && break
+    sleep 0.5
+  done
+  if ! has_saved_store; then
+    echo "The seeding launch did not save a store within 20 seconds; it is left running for inspection" >&2
+    exit 1
+  fi
+else
+  sleep 3
+fi
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl launch "$UDID" "$BUNDLE_ID"

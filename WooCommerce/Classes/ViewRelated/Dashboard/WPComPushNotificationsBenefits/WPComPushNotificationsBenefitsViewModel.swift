@@ -48,25 +48,17 @@ final class WPComPushNotificationsBenefitsViewModel {
          stores: StoresManager = ServiceLocator.stores,
          jetpackConnectionService: JetpackConnectionServiceProtocol? = nil,
          pluginVersionChecker: PluginVersionCheckerProtocol? = nil,
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          analytics: Analytics = ServiceLocator.analytics,
          onDismiss: @escaping () -> Void) {
         self.stores = stores
         self.jetpackConnectionService = jetpackConnectionService ?? JetpackConnectionService(siteID: siteID)
         self.analytics = analytics
         self.onDismiss = onDismiss
-        let minimumVersion: String = {
-        #if DEBUG
-            if let override: String = UserDefaults.standard[.debugMinWooVersionForSelfDrivenPushNotifications],
-               !override.isEmpty {
-                return override
-            }
-        #endif
-            return WooPluginRequirements.minimumVersion
-        }()
         self.pluginVersionChecker = pluginVersionChecker ?? PluginVersionChecker(
             siteID: siteID,
             pluginPath: WooPluginRequirements.pluginPath,
-            minimumVersion: minimumVersion
+            minimumVersion: remoteConfig.value(for: .pushNotificationsMinWooVersion)
         )
 
         self.termsAttributedString = {

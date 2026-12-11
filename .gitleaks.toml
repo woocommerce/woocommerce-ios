@@ -20,8 +20,9 @@ regexTarget = "line"
 regexes = ['''"(?:order_key|payment_url)"\s*:''']
 
 [[allowlists]]
-description = "Fake application password UUIDs, push tokens and auth tokens in unit tests, listed by file"
+description = "Application password UUIDs, push tokens and auth tokens in unit tests: only these values, in these files"
 targetRules = ["generic-api-key"]
+condition = "AND"
 paths = [
   '''^Modules/Tests/NetworkingTests/ApplicationPassword/ApplicationPasswordOwnershipTests\.swift$''',
   '''^Modules/Tests/NetworkingTests/ApplicationPassword/CookieNonceAuthenticatorTests\.swift$''',
@@ -32,11 +33,29 @@ paths = [
   '''^WooCommerce/WooCommerceTests/ViewRelated/Dashboard/Settings/Help/MobileStatusReportProviderTests\.swift$''',
   '''^WooCommerce/WordPressAuthenticatorTests/Credentials/CredentialsTests\.swift$''',
 ]
+# Only these values, in these files. The regexes match the secret Gitleaks extracts, not the whole line.
+regexes = [
+  '''^0123456789abcdef$''',
+  '''^42467857-579d-4bf3-8cc7-88bfb701d3a7$''',
+  '''^4fa963db2cfc824b0d67740ed2b1c0b472cce8eafcb82184905361eb88be55b9$''',
+  '''^8ef68e6b-4670-4cfd-8ca0-456e616bcd5e$''',
+  '''^8ffe00cb-f903-49f9-a3e7-7674fb90fd1b$''',
+  '''^arstdhneio123456789qwfpgjluy$''',
+  '''^eNqVkc1O6zAQhV/FjNiRH\+enTZqHgA0bdI0qN522hsSx4jEFobz7nYRSwZJN7MjnfDpn5hPsQOih\+fcJZg9NXUgpiyyrygjowyE04GkYcTuMexwhgmBH1Cy0oesi8NY4h/T92yNpaGaSnw9viAG5XK2zalOsIviCNIVcTxF0xr7\+kMGJyPlGpSp1YdeZNtbOJGe2uBG9T9qhVynfSKVvmUpnk1fpFQ5X\+h9Bi4tJHAomjuVJU/DXgmH3gi0t8yF85ws8DUGc9BsKLSyexeK/ESrs66Ll76HewBRd1fffEnEYRnGbJ1KKwQo6oVgGC9MzT9r0nEf3jg25zMtYVnG\+fswkj6opizspGylh1lGHF\+jDZSGmHeyv0j45u6\+SZxfzI6Hlqn2IXReOxnLVZeUqNb0\+zmdwe00YO/3RszTO3xNnj0xm2QWuwqEsqyVqpz1tPaLdzqH5Lavysi7qzaqYLaHfzTvIpv\+sG8QM$''',
+]
 
 [[allowlists]]
 description = "Sample JWTs made on jwt.io, for the Google sign-in unit tests"
 targetRules = ["jwt"]
+condition = "AND"
 paths = ['''^WooCommerce/WordPressAuthenticatorTests/GoogleSignIn/JSONWebToken\+Fixtures\.swift$''']
+# Only these values, in these files. The regexes match the secret Gitleaks extracts, not the whole line.
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJrZXkiOiJ2YWx1ZSIsIm90aGVyX2tleSI6Im90aGVyX3ZhbHVlIn0\.Koc07zTGuATtQK7EvfAuwgZ-Nsr6P6J3HV4h3QLlXpM$''',
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJrZXkiOiJ2YWx1ZSIsImVtYWlsIjoidGVzdEBlbWFpbC5jb20ifQ\.b-2oTvjpc_qHM5dU6akk_ESe3eWUZwL21pvTsCmW2gE$''',
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJuYW1lIjoiSm9obiBEb2UiLCJrZXkiOiJ2YWx1ZSIsImVtYWlsIjoidGVzdEBlbWFpbC5jb20ifQ\.-xzg0r5mMnSZ8hE3hk7S93iCZHhOez1QFYdheSmDlx4$''',
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJuYW1lIjoiSm9obiBEb2UiLCJrZXkiOiJ2YWx1ZSJ9\.P7Se5_EMlFBg5q8PV4C2IQ1YojTTSgitCBX7FgmXZzs$''',
+]
 
 [[allowlists]]
 description = "curl example that reads the test store's API keys from environment variables"

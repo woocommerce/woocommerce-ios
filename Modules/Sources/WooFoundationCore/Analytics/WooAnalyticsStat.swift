@@ -1447,6 +1447,10 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
     case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
 
+    // MARK: POS parked carts
+    case pointOfSaleCartParked = "pos_cart_parked"
+    case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
+
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"
 

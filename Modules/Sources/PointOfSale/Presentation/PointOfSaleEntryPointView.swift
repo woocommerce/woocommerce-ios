@@ -5,6 +5,7 @@ import protocol Storage.GRDBManagerProtocol
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
 import protocol Yosemite.POSCartProductObserving
 import class Yosemite.POSCartProductObserver
+import class Yosemite.POSCatalogItemResolver
 import protocol Yosemite.POSOrderListFetchStrategyFactoryProtocol
 import protocol Yosemite.POSOrderServiceProtocol
 import protocol Yosemite.POSRefundsServiceProtocol
@@ -59,6 +60,7 @@ public struct PointOfSaleEntryPointView: View {
     private let catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol?
     private let cartProductObserver: POSCartProductObserving?
     private let isLocalCatalogEligible: Bool
+    private let parkedCartsController: POSParkedCartsControllerProtocol?
     private let tapToPayAvailabilityChecker: POSTapToPayAvailabilityChecking?
     private let preferredConnectionMethod: CardReaderConnectionMethod
     private let receiptPrinter: ReceiptPrinterServiceProtocol?
@@ -183,6 +185,18 @@ public struct PointOfSaleEntryPointView: View {
         } else {
             self.cartProductObserver = nil
         }
+        if services.featureFlags.isFeatureFlagEnabled(.pointOfSaleParkedCarts), isLocalCatalogEligible, let grdbManager {
+            self.parkedCartsController = POSParkedCartsController(
+                orderService: orderService,
+                itemResolver: POSCatalogItemResolver(siteID: siteID,
+                                                     grdbManager: grdbManager,
+                                                     currencySettings: services.currency.currencySettings),
+                couponService: couponProvider,
+                couponFetchStrategyFactory: couponFetchStrategyFactory,
+                currencySettingsProvider: services.currency)
+        } else {
+            self.parkedCartsController = nil
+        }
         self.siteTimezone = siteTimezone
         self.services = services
         self.siteID = siteID
@@ -273,7 +287,8 @@ public struct PointOfSaleEntryPointView: View {
                 receiptPrinter: receiptPrinter,
                 preferredConnectionMethod: preferredConnectionMethod,
                 cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
-                isPOSLocked: { session.isLocked })
+                isPOSLocked: { session.isLocked },
+                parkedCartsController: parkedCartsController)
 
             let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in
                 onPointOfSaleModeActiveStateChange(false)

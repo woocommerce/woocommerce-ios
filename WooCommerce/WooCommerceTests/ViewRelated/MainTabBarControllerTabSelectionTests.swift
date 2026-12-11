@@ -10,9 +10,11 @@ struct MainTabBarControllerTabSelectionTests {
             UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController
         )
         _ = tabBarController.view
-        let visibleTabCount = try #require(tabBarController.tabBar.items?.count)
-        let extraItem = UITabBarItem(title: "Extra", image: nil, tag: visibleTabCount)
-        tabBarController.tabBar.items = (tabBarController.tabBar.items ?? []) + [extraItem]
+        let visibleTabCount = try #require(tabBarController.viewControllers?.count)
+        let extraViewController = UIViewController()
+        extraViewController.tabBarItem = UITabBarItem(title: "Extra", image: nil, tag: visibleTabCount)
+        tabBarController.viewControllers = (tabBarController.viewControllers ?? []) + [extraViewController]
+        let extraItem = extraViewController.tabBarItem!
 
         // When
         tabBarController.tabBar(tabBarController.tabBar, didSelect: extraItem)

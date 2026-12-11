@@ -101,6 +101,7 @@ final class ProductImageEditorViewModel {
     }
 
     private let productImage: ProductImage
+    private let replacesExistingImage: Bool
     private let imageLoader: ProductUIImageLoader
     private let backgroundRemover: ProductImageBackgroundRemoverProtocol
     private let analytics: Analytics
@@ -112,6 +113,9 @@ final class ProductImageEditorViewModel {
     private var cutout: ProductImageCutout?
     private var isApplyingEdits = false
 
+    /// The tools that were tapped, as selecting a tool is tracked once for each time the editor is opened.
+    private var trackedTools: Set<ProductImageEditorTool> = []
+
     /// - Parameter replacesExistingImage: whether saving replaces the product's image instead of adding a copy, as for a variation.
     init(productImage: ProductImage,
          replacesExistingImage: Bool,
@@ -120,6 +124,7 @@ final class ProductImageEditorViewModel {
          analytics: Analytics = ServiceLocator.analytics,
          onCompletion: @escaping (Outcome) -> Void) {
         self.productImage = productImage
+        self.replacesExistingImage = replacesExistingImage
         self.saveButtonTitle = replacesExistingImage ? Localization.replaceImage : Localization.saveCopy
         self.imageLoader = imageLoader
         self.backgroundRemover = backgroundRemover
@@ -132,12 +137,13 @@ final class ProductImageEditorViewModel {
             return
         }
         hasStarted = true
+        let startDate = Date()
 
         let original: UIImage
         do {
             original = try await imageLoader.requestImage(productImage: productImage)
         } catch {
-            return fail(with: error, message: Localization.imageLoadFailed)
+            return fail(with: error, step: .imageLoad, message: Localization.imageLoadFailed)
         }
         state = .removingBackground(original: original)
 
@@ -146,10 +152,14 @@ final class ProductImageEditorViewModel {
             let result = try await backgroundRemover.render(cutout, edits: edits)
             self.cutout = cutout
             state = .finished(result: result)
+            // A result that arrives after the screen is left is not seen, so it does not count as one.
+            if hasCompleted == false {
+                analytics.track(event: .ProductImageEditor.completed(duration: Date().timeIntervalSince(startDate)))
+            }
         } catch ProductImageBackgroundRemoverError.noSubjectDetected {
-            fail(with: ProductImageBackgroundRemoverError.noSubjectDetected, message: Localization.noSubjectDetected)
+            fail(with: ProductImageBackgroundRemoverError.noSubjectDetected, step: .backgroundRemoval, message: Localization.noSubjectDetected)
         } catch {
-            fail(with: error, message: Localization.processingFailed)
+            fail(with: error, step: .backgroundRemoval, message: Localization.processingFailed)
         }
     }
 
@@ -157,7 +167,7 @@ final class ProductImageEditorViewModel {
         guard isSaveEnabled, let result else {
             return
         }
-        analytics.track(.productImageRemoveBackgroundSaveButtonTapped)
+        analytics.track(event: .ProductImageEditor.saveButtonTapped(edits: edits, replacesExistingImage: replacesExistingImage))
         complete(with: .saved(image: result))
     }
 
@@ -172,6 +182,9 @@ final class ProductImageEditorViewModel {
     /// so that tapping it has a visible effect.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
+        if trackedTools.insert(tool).inserted {
+            analytics.track(event: .ProductImageEditor.toolSelected(tool))
+        }
         if let adjustment = tool.adjustment, isOn(tool) == false, adjustment.defaultAmount != 0 {
             edits[keyPath: adjustment.amount] = adjustment.defaultAmount
         }
@@ -224,7 +237,7 @@ final class ProductImageEditorViewModel {
             await loadThumbnail(of: background)
         } catch {
             DDLogError("⛔️ Product image editing failed to use a photo as the background: \(error)")
-            analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+            track(error, step: .backgroundPhoto)
             isBackgroundPhotoErrorPresented = true
         }
     }
@@ -238,7 +251,7 @@ final class ProductImageEditorViewModel {
     }
 
     func discard() {
-        analytics.track(.productImageRemoveBackgroundDiscarded)
+        analytics.track(event: .ProductImageEditor.discarded(edits: edits, resultShown: result != nil))
         complete(with: .discarded)
     }
 }
@@ -287,20 +300,24 @@ private extension ProductImageEditorViewModel {
             } catch {
                 // The last image that rendered stays on screen, so the editor remains usable.
                 DDLogError("⛔️ Product image editing failed to apply \(edits): \(error)")
-                analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+                track(error, step: .editRender)
             }
             renderedEdits = edits
         }
     }
 
-    func fail(with error: Error, message: String) {
+    func fail(with error: Error, step: WooAnalyticsEvent.ProductImageEditor.ErrorStep, message: String) {
         // Leaving the screen does not stop the work, so a failure after that has nothing left to report to.
         guard hasCompleted == false else {
             return
         }
         DDLogError("⛔️ Product image editing failed: \(error)")
-        analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+        track(error, step: step)
         complete(with: .failed(message: message))
+    }
+
+    func track(_ error: Error, step: WooAnalyticsEvent.ProductImageEditor.ErrorStep) {
+        analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self), step: step))
     }
 
     enum Constants {

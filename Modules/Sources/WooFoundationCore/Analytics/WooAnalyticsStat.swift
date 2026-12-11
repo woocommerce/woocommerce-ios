@@ -848,6 +848,8 @@ public enum WooAnalyticsStat: String {
     case productImageSettingsAddImagesSourceTapped = "product_image_settings_add_images_source_tapped"
     case productImageSettingsDeleteImageButtonTapped = "product_image_settings_delete_image_button_tapped"
     case productImageRemoveBackgroundButtonTapped = "product_image_remove_background_button_tapped"
+    case productImageRemoveBackgroundCompleted = "product_image_remove_background_completed"
+    case productImageEditorToolSelected = "product_image_editor_tool_selected"
     case productImageRemoveBackgroundSaveButtonTapped = "product_image_remove_background_save_button_tapped"
     case productImageRemoveBackgroundDiscarded = "product_image_remove_background_discarded"
     case productImageRemoveBackgroundError = "product_image_remove_background_error"

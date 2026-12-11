@@ -74,6 +74,7 @@ struct ProductImageEditorViewModelTests {
         #expect(properties["error_context"] as? String == "ProductImageEditorViewModel")
         #expect(properties["error_type"] as? String == "MockError")
         #expect(properties["error_description"] as? String == "anyError")
+        #expect(properties["error_step"] as? String == "image_load")
     }
 
     @Test func removeBackground_when_no_subject_is_detected_then_it_completes_with_no_subject_message() async {
@@ -102,6 +103,7 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(failureMessages == ["Couldn't remove the background. Please try again."])
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
+        #expect(analyticsProvider.receivedProperties.first?["error_step"] as? String == "background_removal")
     }
 
     @Test func removeBackground_when_it_fails_after_the_screen_is_left_then_failure_is_not_reported() async {
@@ -385,6 +387,7 @@ struct ProductImageEditorViewModelTests {
         #expect(backgroundRemover.receivedBackgroundImages.isEmpty)
         #expect(sut.isLoadingBackgroundPhoto == false)
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
+        #expect(analyticsProvider.receivedProperties.first?["error_step"] as? String == "background_photo")
         #expect(recorder.outcomes.isEmpty)
     }
 
@@ -466,7 +469,7 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(recorder.outcomes.isEmpty)
-        #expect(analyticsProvider.receivedEvents.isEmpty)
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed"])
     }
 
     // MARK: - edits
@@ -547,7 +550,10 @@ struct ProductImageEditorViewModelTests {
         #expect(sut.image === processedImage)
         #expect(sut.isSaveEnabled)
         #expect(recorder.outcomes.isEmpty)
-        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_error"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed",
+                                                     "product_image_editor_tool_selected",
+                                                     "product_image_remove_background_error"])
+        #expect(analyticsProvider.receivedProperties.last?["error_step"] as? String == "edit_render")
     }
 
     // MARK: - saveTapped
@@ -569,7 +575,8 @@ struct ProductImageEditorViewModelTests {
             return
         }
         #expect(image === processedImage)
-        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_save_button_tapped"])
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed",
+                                                     "product_image_remove_background_save_button_tapped"])
     }
 
     @Test func saveTapped_when_edits_were_applied_then_it_completes_with_the_edited_image() async {
@@ -603,7 +610,7 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(recorder.outcomes.isEmpty)
-        #expect(analyticsProvider.receivedEvents.isEmpty)
+        #expect(analyticsProvider.receivedEvents.contains("product_image_remove_background_save_button_tapped") == false)
     }
 
     @Test func saveTapped_when_result_is_not_available_then_nothing_happens() {
@@ -646,7 +653,7 @@ struct ProductImageEditorViewModelTests {
         // Then
         #expect(sut.isDiscardConfirmationPresented)
         #expect(recorder.outcomes.isEmpty)
-        #expect(analyticsProvider.receivedEvents.isEmpty)
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed"])
     }
 
     @Test func discard_when_result_is_available_then_it_completes_with_discarded_and_tracks_event() async {
@@ -661,7 +668,184 @@ struct ProductImageEditorViewModelTests {
 
         // Then
         #expect(isDiscarded)
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed",
+                                                     "product_image_remove_background_discarded"])
+    }
+
+    // MARK: - Analytics
+
+    @Test func removeBackground_when_processing_succeeds_then_it_tracks_completed_with_the_duration() async throws {
+        // Given
+        imageLoader.requestImageStubbedResponse = originalImage
+        backgroundRemover.result = .success(processedImage)
+        let sut = makeSUT()
+
+        // When
+        await sut.removeBackground()
+
+        // Then
+        #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_completed"])
+        let duration = try #require(analyticsProvider.receivedProperties.first?["duration"] as? Double)
+        #expect(duration >= 0)
+    }
+
+    @Test func removeBackground_when_it_succeeds_after_the_screen_is_left_then_completed_is_not_tracked() async {
+        // Given
+        imageLoader.requestImageStubbedResponse = originalImage
+        backgroundRemover.result = .success(processedImage)
+        let sut = makeSUT()
+        sut.cancelTapped()
+
+        // When
+        await sut.removeBackground()
+
+        // Then
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
+    }
+
+    @Test(arguments: [(ProductImageEditorTool.background, "background"),
+                      (.enhance, "enhance"),
+                      (.exposure, "exposure"),
+                      (.contrast, "contrast"),
+                      (.saturation, "saturation"),
+                      (.shadow, "shadow")])
+    func toolTapped_when_a_tool_is_tapped_for_the_first_time_then_it_tracks_the_tool(tool: ProductImageEditorTool, expectedValue: String) {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.toolTapped(tool)
+
+        // Then
+        #expect(analyticsProvider.receivedEvents == ["product_image_editor_tool_selected"])
+        #expect(analyticsProvider.receivedProperties.first?["tool"] as? String == expectedValue)
+    }
+
+    @Test func toolTapped_when_tools_are_tapped_again_then_each_tool_is_tracked_once() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.toolTapped(.enhance)
+        sut.toolTapped(.shadow)
+        sut.toolTapped(.enhance)
+        sut.toolTapped(.shadow)
+
+        // Then
+        #expect(analyticsProvider.receivedEvents == ["product_image_editor_tool_selected", "product_image_editor_tool_selected"])
+        #expect(analyticsProvider.receivedProperties.compactMap { $0["tool"] as? String } == ["enhance", "shadow"])
+    }
+
+    @Test func saveTapped_when_no_edits_were_made_then_it_tracks_the_tools_as_off() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+
+        // When
+        sut.saveTapped()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_save_button_tapped"))
+        #expect(properties["enhance_on"] as? Bool == false)
+        #expect(properties["enhance_amount"] as? Double == 0)
+        #expect(properties["shadow_on"] as? Bool == false)
+        #expect(properties["shadow_amount"] as? Double == 0)
+        #expect(properties["exposure"] as? Double == 0)
+        #expect(properties["contrast"] as? Double == 0)
+        #expect(properties["saturation"] as? Double == 0)
+        #expect(properties["background"] as? String == "white")
+        #expect(properties["save_mode"] as? String == "copy")
+    }
+
+    @Test func saveTapped_when_edits_were_made_then_it_tracks_the_edits_that_are_saved() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved(replacesExistingImage: true)
+        sut.toolTapped(.enhance)
+        sut.toolTapped(.shadow)
+        sut.setAmount(0.126, of: .shadow)
+        sut.setAmount(-0.5, of: .exposure)
+        sut.setAmount(0.25, of: .contrast)
+        sut.setAmount(1, of: .saturation)
+        sut.edits.background = .color(.lightGray)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // When
+        sut.saveTapped()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_save_button_tapped"))
+        #expect(properties["enhance_on"] as? Bool == true)
+        #expect(properties["enhance_amount"] as? Double == 1)
+        #expect(properties["shadow_on"] as? Bool == true)
+        #expect(properties["shadow_amount"] as? Double == 0.13)
+        #expect(properties["exposure"] as? Double == -0.5)
+        #expect(properties["contrast"] as? Double == 0.25)
+        #expect(properties["saturation"] as? Double == 1)
+        #expect(properties["background"] as? String == "light_gray")
+        #expect(properties["save_mode"] as? String == "replace")
+    }
+
+    @Test func saveTapped_when_a_tool_was_turned_off_again_then_it_tracks_the_tool_as_off() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        sut.toolTapped(.enhance)
+        sut.setAmount(0, of: .enhance)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // When
+        sut.saveTapped()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_save_button_tapped"))
+        #expect(properties["enhance_on"] as? Bool == false)
+        #expect(properties["enhance_amount"] as? Double == 0)
+    }
+
+    @Test(arguments: [(ProductImageBackground.color(.charcoal), "charcoal"),
+                      (.pattern(.spotlight), "spotlight"),
+                      (.pattern(.checkerboard), "checkerboard"),
+                      (.photo(ProductImageBackgroundPhoto(image: .empty())), "photo")])
+    func saveTapped_when_a_background_is_chosen_then_it_tracks_the_background(background: ProductImageBackground, expectedValue: String) async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        sut.edits.background = background
+        await waitUntilEditsAreApplied(on: sut)
+
+        // When
+        sut.saveTapped()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_save_button_tapped"))
+        #expect(properties["background"] as? String == expectedValue)
+    }
+
+    @Test func discard_when_result_is_available_then_it_tracks_the_edits_and_that_the_result_was_shown() async throws {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+        sut.toolTapped(.shadow)
+        await waitUntilEditsAreApplied(on: sut)
+
+        // When
+        sut.discard()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_discarded"))
+        #expect(properties["result_shown"] as? Bool == true)
+        #expect(properties["shadow_on"] as? Bool == true)
+        #expect(properties["shadow_amount"] as? Double == 0.35)
+        #expect(properties["enhance_on"] as? Bool == false)
+        #expect(properties["background"] as? String == "white")
+    }
+
+    @Test func cancelTapped_when_result_is_not_available_then_it_tracks_that_the_result_was_not_shown() throws {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.cancelTapped()
+
+        // Then
+        let properties = try #require(properties(of: "product_image_remove_background_discarded"))
+        #expect(properties["result_shown"] as? Bool == false)
     }
 
     // MARK: - saveButtonTitle
@@ -694,10 +878,10 @@ private extension ProductImageEditorViewModelTests {
         }
     }
 
-    func makeSUTWithBackgroundRemoved() async -> ProductImageEditorViewModel {
+    func makeSUTWithBackgroundRemoved(replacesExistingImage: Bool = false) async -> ProductImageEditorViewModel {
         imageLoader.requestImageStubbedResponse = originalImage
         backgroundRemover.result = .success(processedImage)
-        let sut = makeSUT()
+        let sut = makeSUT(replacesExistingImage: replacesExistingImage)
         await sut.removeBackground()
         return sut
     }
@@ -719,6 +903,13 @@ private extension ProductImageEditorViewModelTests {
                 }
             }
         }
+    }
+
+    func properties(of event: String) -> [AnyHashable: Any]? {
+        guard let index = analyticsProvider.receivedEvents.firstIndex(of: event) else {
+            return nil
+        }
+        return analyticsProvider.receivedProperties[index]
     }
 
     var failureMessages: [String] {

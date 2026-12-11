@@ -59,8 +59,7 @@ struct POSRefundItemsSelectionView: View {
             VStack(spacing: metrics.spacing.none) {
                 itemsHeaderView
 
-                Divider()
-                    .overlay(Color.posOutlineVariant.opacity(0.5))
+                POSDivider()
 
                 itemsList
             }
@@ -152,8 +151,7 @@ private extension POSRefundItemsSelectionView {
                     )
 
                     if index < refundSelectableItems.count - 1 {
-                        Divider()
-                            .overlay(Color.posOutlineVariant.opacity(0.5))
+                        POSDivider()
                     }
                 }
             }

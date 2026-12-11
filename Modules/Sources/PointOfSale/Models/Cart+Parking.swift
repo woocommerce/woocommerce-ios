@@ -101,9 +101,9 @@ extension Cart {
 private extension Cart {
     enum Localization {
         static let itemUnavailable = NSLocalizedString(
-            "pos.parkedCarts.resume.itemUnavailable",
+            "pos.savedCarts.resume.itemUnavailable",
             value: "No longer available",
-            comment: "Subtitle of a POS cart row for an item from a parked cart that can no longer be found in the store catalog."
+            comment: "Subtitle of a POS cart row for an item from a saved cart that can no longer be found in the store catalog."
         )
     }
 }

@@ -33,7 +33,7 @@ struct POSCheckbox: View {
             .frame(width: size + tapTargetOutset * 2, height: size + tapTargetOutset * 2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         // The tap area overflows the box, so rows still lay out around the visible box size.
         .padding(-tapTargetOutset)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])

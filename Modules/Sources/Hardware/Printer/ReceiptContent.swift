@@ -8,15 +8,18 @@ public struct ReceiptContent: Codable {
     public let parameters: CardPresentReceiptParameters
     public let cartTotals: [ReceiptTotalLine]
     public let orderNote: String?
+    public let paymentMethodTitle: String?
 
     public init(parameters: CardPresentReceiptParameters,
                 lineItems: [ReceiptLineItem],
                 cartTotals: [ReceiptTotalLine],
-                orderNote: String?) {
+                orderNote: String?,
+                paymentMethodTitle: String? = nil) {
         self.lineItems = lineItems
         self.parameters = parameters
         self.cartTotals = cartTotals
         self.orderNote = orderNote
+        self.paymentMethodTitle = paymentMethodTitle
     }
 }
 
@@ -26,6 +29,7 @@ extension ReceiptContent {
         case parameters = "parameters"
         case cartTotals = "cart_totals"
         case orderNote = "order_note"
+        case paymentMethodTitle = "payment_method_title"
     }
 }
 

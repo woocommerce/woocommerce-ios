@@ -471,10 +471,10 @@ extension View {
             bottomContent: {
                 HStack {
                     Button("Print Receipt") {}
-                        .buttonStyle(.bordered)
+                        .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                     Spacer()
                     Button("Refund") {}
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(POSFilledButtonStyle(size: .extraSmall))
                 }
                 .padding(.horizontal, POSMetrics.regular.padding.medium)
                 .padding(.top, POSMetrics.regular.spacing.medium)

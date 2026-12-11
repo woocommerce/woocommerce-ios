@@ -56,6 +56,7 @@ struct DefaultPOSAccessSessionTests {
         #expect(approval.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
         #expect(approval.properties["access_control_mode"] as? String == "local")
         #expect(sut.session.currentStaff == POSLocalRole.cashier.staff)
+        #expect(!POSExternalViewContext(session: sut.session).canOpenAuthenticatedStorePage)
     }
 
     @Test func test_requestPresented_when_request_is_replaced_then_tracks_only_current_request() async throws {

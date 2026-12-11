@@ -176,9 +176,9 @@ final class RefundConfirmationViewModel {
             }
             self.actionProcessor.dispatch(refundsAction)
         }
-        let action = OrderAction.retrieveOrder(siteID: details.order.siteID, orderID: details.order.orderID) { order, _ in
+        let action = OrderAction.retrieveOrderRemotely(siteID: details.order.siteID, orderID: details.order.orderID) { result in
             Task { @MainActor in
-                reloadRefunds(order)
+                reloadRefunds(try? result.get())
             }
         }
         actionProcessor.dispatch(action)

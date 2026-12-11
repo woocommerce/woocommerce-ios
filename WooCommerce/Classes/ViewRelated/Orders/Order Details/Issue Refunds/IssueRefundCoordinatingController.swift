@@ -96,11 +96,9 @@ private extension IssueRefundCoordinatingController {
         // Issued refund action
         refundConfirmationViewController.onRefundCompletion = { [weak self] error in
             if error == nil {
-                self?.dismissIssueRefundFlow(presentSuccessNotice: true)
+                self?.dismissIssueRefundFlow(with: .success)
             } else if let rejection = error as? RefundAPIError, rejection == .refundSentOrderUpdateFailed {
-                self?.dismissProgressViewController { [weak self] in
-                    self?.presentRefundSentOrderUpdateFailedAlert(for: rejection)
-                }
+                self?.dismissIssueRefundFlow(with: .orderUpdateFailed(rejection))
             } else {
                 self?.dismissProgressViewController()
             }
@@ -132,7 +130,7 @@ private extension IssueRefundCoordinatingController {
     ///
     func presentDismissConfirmationAlert() {
         UIAlertController.presentDiscardChangesActionSheet(viewController: self) { [weak self] in
-            self?.dismissIssueRefundFlow(presentSuccessNotice: false)
+            self?.dismissIssueRefundFlow(with: .cancelled)
         }
     }
 
@@ -147,31 +145,35 @@ private extension IssueRefundCoordinatingController {
 
     /// Dismisses the progress view. Assumes it is the latest presented view controller.
     ///
-    func dismissProgressViewController(completion: (() -> Void)? = nil) {
-        dismiss(animated: true, completion: completion)
+    func dismissProgressViewController() {
+        dismiss(animated: true)
     }
 
-    /// The customer was already refunded, so the only action leaves the flow instead of allowing another submission.
-    ///
-    func presentRefundSentOrderUpdateFailedAlert(for rejection: RefundAPIError) {
-        let alert = UIAlertController(title: rejection.title,
-                                      message: rejection.errorDescription,
-                                      preferredStyle: .alert)
-        alert.view.tintColor = .text
-        alert.addDefaultActionWithTitle(Localization.backToOrder) { [weak self] _ in
-            self?.dismissIssueRefundFlow(presentSuccessNotice: false)
-        }
-        present(alert, animated: true)
+    enum RefundFlowOutcome {
+        case success
+        case orderUpdateFailed(RefundAPIError)
+        case cancelled
     }
 
-    /// Dismisses the whole `IssueRefund` flow and presents a success notice if required.
+    /// Dismisses the whole `IssueRefund` flow before showing its outcome.
     ///
-    func dismissIssueRefundFlow(presentSuccessNotice: Bool) {
-        presentingViewController?.dismiss(animated: true) { [weak self] in
-            if presentSuccessNotice {
-                self?.systemNoticePresenter.enqueue(notice: .init(title: Localization.refundSuccess))
+    func dismissIssueRefundFlow(with outcome: RefundFlowOutcome) {
+        guard let presenter = presentingViewController else { return }
+        presenter.dismiss(animated: true) {
+            switch outcome {
+            case .success:
+                self.systemNoticePresenter.enqueue(notice: .init(title: Localization.refundSuccess))
+            case .orderUpdateFailed(let rejection):
+                let alert = UIAlertController(title: rejection.title,
+                                              message: rejection.errorDescription,
+                                              preferredStyle: .alert)
+                alert.view.tintColor = .text
+                alert.addAction(UIAlertAction(title: Localization.dismissRefundWarning, style: .default))
+                presenter.present(alert, animated: true)
+            case .cancelled:
+                break
             }
-            self?.onDismissCallback?()
+            self.onDismissCallback?()
         }
     }
 }
@@ -208,9 +210,9 @@ private extension IssueRefundCoordinatingController {
         static let issuingRefund = NSLocalizedString("Issuing Refund...", comment: "Text of the screen that is displayed while the refund is being created.")
         static let refundSuccess = NSLocalizedString("🎉 Products successfully refunded",
                                                      comment: "Text of the notice that is displayed after the refund is created.")
-        static let backToOrder = NSLocalizedString("issueRefund.refundSentOrderUpdateFailed.backToOrder",
-                                                   value: "Back to order",
-                                                   comment: "Button that closes the refund flow after the customer was refunded " +
-                                                   "but the store failed to finish updating the order.")
+        static let dismissRefundWarning = NSLocalizedString("issueRefund.refundSentOrderUpdateFailed.dismiss",
+                                                            value: "OK",
+                                                            comment: "Button that dismisses the warning after a refund was sent " +
+                                                            "and the store could not finish updating the order.")
     }
 }

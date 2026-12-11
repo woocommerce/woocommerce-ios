@@ -115,6 +115,7 @@ private extension RefundConfirmationViewController {
         tableView.backgroundColor = .listBackground
 
         // Dimensions
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNormalMagnitude))
         tableView.sectionFooterHeight = .leastNonzeroMagnitude
 
         // Add to view

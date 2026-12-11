@@ -9,9 +9,7 @@ import protocol Yosemite.PluginsServiceProtocol
 import struct Yosemite.Order
 import struct Yosemite.OrderItem
 import struct Yosemite.POSCart
-import struct Yosemite.POSCartItem
 import struct Yosemite.POSCustomAmount
-import struct Yosemite.POSCoupon
 import struct Yosemite.POSVariation
 import struct Yosemite.CouponsError
 import enum Yosemite.OrderAction
@@ -550,19 +548,6 @@ private extension PointOfSaleOrderController {
             errorDescription: error.localizedDescription,
             errorType: errorType
         ))
-    }
-}
-
-// MARK: - Mapping
-
-private extension POSCart {
-    init(cart: Cart) {
-        let items = cart.purchasableItems.compactMap { (purchasableItem: Cart.PurchasableItem) -> POSCartItem? in
-            guard case let .loaded(item) = purchasableItem.state else { return nil }
-            return POSCartItem(item: item, quantity: Decimal(purchasableItem.quantity))
-        }
-        let coupons = cart.coupons.map { POSCoupon(id: $0.posItemIdentifier, code: $0.code, summary: $0.summary) }
-        self.init(items: items, coupons: coupons, customAmounts: cart.customAmounts)
     }
 }
 

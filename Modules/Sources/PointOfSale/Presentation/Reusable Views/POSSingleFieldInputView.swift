@@ -32,6 +32,9 @@ struct POSSingleFieldInputView: View {
     var fillsAvailableHeight: Bool = false
     var keyboardFollowsNavigationPop: Bool = false
     var closesOnEdgeSwipe: Bool = false
+    var subtitle: String? = nil
+    /// Secondary text under the field, such as what happens after the action.
+    var footnote: String? = nil
 
     @State private var selection: TextSelection?
     @State private var availableHeight: CGFloat = 0
@@ -47,6 +50,7 @@ struct POSSingleFieldInputView: View {
             VStack(alignment: .center, spacing: conditionalPadding(metrics.spacing.medium)) {
                 POSPageHeaderView(
                     title: title,
+                    subtitle: subtitle,
                     backButtonConfiguration: .init(
                         state: buttonState != .idle ? .disabled : .enabled,
                         action: close
@@ -79,6 +83,13 @@ struct POSSingleFieldInputView: View {
                         }
                         .onSubmit {
                             onSubmit()
+                        }
+
+                        if let footnote {
+                            Text(footnote)
+                                .font(POSFontStyle.posBodySmallRegular())
+                                .foregroundColor(.posOnSurfaceVariantHighest)
+                                .multilineTextAlignment(.center)
                         }
 
                         if let errorMessage {

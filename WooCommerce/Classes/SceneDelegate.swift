@@ -7,13 +7,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private(set) var appCoordinator: AppCoordinator?
     var universalLinkRouter: UniversalLinkRouter?
+    private var externalKeyboardHintObserver: ExternalKeyboardHintEventObserver?
     var tabBarController: MainTabBarController? { appCoordinator?.tabBarController }
 
     // MARK: - Scene lifecycle
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
-        let window = UIWindow(windowScene: windowScene)
+        let window = OverlayKeepingWindow(windowScene: windowScene)
         if ProcessConfiguration.shouldDisableAnimations {
             // AppDelegate runs before the scene creates its window, so configure Core Animation here for UI-test quiescence.
             window.layer.speed = 100
@@ -28,6 +29,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Scene-scoped initializations that need UI
         setupNoticePresenter()
         setupUniversalLinkRouter()
+        setupExternalKeyboardHint(window: window)
 
         // Cold-start deep links / activities
         if let urlContext = connectionOptions.urlContexts.first {
@@ -76,6 +78,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // add our notification request
             UNUserNotificationCenter.current().add(request)
         }
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        externalKeyboardHintObserver?.stop()
+        externalKeyboardHintObserver = nil
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {
@@ -179,6 +186,27 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func setupUniversalLinkRouter() {
         guard let tabBarController else { return }
         universalLinkRouter = UniversalLinkRouter.defaultUniversalLinkRouter(tabBarController: tabBarController)
+    }
+
+    private func setupExternalKeyboardHint(window: OverlayKeepingWindow) {
+        // iPad has system controls to show the on-screen keyboard with a keyboard connected; iPhone doesn't.
+        // The simulator counts the Mac keyboard as connected, so the button would get in the way of tests and screenshots.
+        let isAutomatedRun = NSClassFromString("XCTestCase") != nil
+            || CommandLine.arguments.contains("-ui_testing")
+            || ProcessConfiguration.shouldUseScreenshotsNetworkLayer
+        guard UIDevice.current.userInterfaceIdiom == .phone, !isAutomatedRun else { return }
+
+        let model = ExternalKeyboardHintModel(isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning },
+                                              announceHint: {
+            UIAccessibility.post(notification: .announcement, argument: ExternalKeyboardHintView.voiceOverAnnouncement)
+        })
+        // On iPhone the window fills the screen, whose coordinates the keyboard frame is reported in.
+        let observer = ExternalKeyboardHintEventObserver(model: model, screenBounds: { [weak window] in
+            window?.bounds ?? .zero
+        })
+        observer.start()
+        externalKeyboardHintObserver = observer
+        window.overlayView = ExternalKeyboardHintOverlayView(model: model)
     }
 
     // MARK: - Analytics & Widgets

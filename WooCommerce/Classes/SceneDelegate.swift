@@ -86,6 +86,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Task { @MainActor in
             await ServiceLocator.pushNotesManager.refreshWooPushRegistrationsIfNeeded()
         }
+
+        // Also runs on cold launch: UIKit calls this for a newly connected scene too.
+        Task { @MainActor in
+            await refreshRemoteConfig()
+        }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -95,6 +100,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Schedule the background app refresh when sending the app to the background.
         // The OS is in charge of determining when these tasks will run based on app usage patterns.
         AppDelegate.shared.appRefreshHandler.scheduleAppRefresh()
+    }
+
+    private func refreshRemoteConfig() async {
+        guard let failure = await ServiceLocator.remoteConfigService.refresh() else {
+            return
+        }
+        DDLogInfo("Remote config fetch failed: \(failure)")
+        guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure) else {
+            return
+        }
+        ServiceLocator.analytics.track(event: event)
     }
 
     // MARK: - URL / Activity Handling

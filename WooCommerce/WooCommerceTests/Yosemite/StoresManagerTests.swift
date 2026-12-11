@@ -15,6 +15,8 @@ import Yosemite
 final class StoresManagerTests: XCTestCase {
     private var cancellable: AnyCancellable?
     private var pushNotificationDefaults: UserDefaults!
+    private var posCleanupDefaults: UserDefaults!
+    private let posCleanupDefaultsSuiteName = "StoresManagerTests.posCleanup"
 
     private let pushNotificationDefaultsSuiteName = "StoresManagerTests.connectedSites"
 
@@ -26,16 +28,108 @@ final class StoresManagerTests: XCTestCase {
         session.reset()
         pushNotificationDefaults = UserDefaults(suiteName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
+        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
         cancellable?.cancel()
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults = nil
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults = nil
         waitFor { promise in
             ServiceLocator.storageManager.reset(onCompletion: { promise(()) })
         }
         super.tearDown()
+    }
+
+    @MainActor
+    func test_startup_when_logged_out_without_a_store_then_starts_pos_cleanup_without_deauthenticating() async {
+        // Given
+        let session = MockSessionManager()
+        let deleted = expectation(description: "Background PIN deletion")
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            if shouldClear() { deleted.fulfill() }
+        })
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertTrue(manager.needsDefaultStore)
+        await fulfillment(of: [deleted], timeout: 5)
+    }
+
+    @MainActor
+    func test_startup_when_authenticated_without_a_selected_store_then_preserves_pos_state() async {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        let deleted = expectation(description: "No PIN deletion")
+        deleted.isInverted = true
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in deleted.fulfill() })
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertTrue(manager.isAuthenticated)
+        await fulfillment(of: [deleted], timeout: 0.1)
+    }
+
+    @MainActor
+    func test_startup_when_pos_cleanup_fails_then_remains_logged_out_and_can_retry() async {
+        // Given
+        let session = MockSessionManager()
+        let attempts = Mutex(0)
+        let attempted = expectation(description: "Both deletion attempts")
+        attempted.expectedFulfillmentCount = 2
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in
+            attempts.withLock { $0 += 1 }
+            attempted.fulfill()
+            throw POSPINStoreError.storageFailure
+        })
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+        manager.initializeAfterDependenciesAreInitialized()
+        await fulfillment(of: [attempted], timeout: 5)
+
+        // Then
+        XCTAssertEqual(attempts.withLock { $0 }, 2)
+        XCTAssertFalse(manager.isAuthenticated)
+    }
+
+    @MainActor
+    func test_authenticate_when_startup_cleanup_is_queued_then_cancels_pin_deletion() async {
+        // Given
+        let entered = expectation(description: "Queued deletion")
+        let finished = expectation(description: "Skipped deletion")
+        let proceed = DispatchSemaphore(value: 0)
+        let shouldDelete = Mutex<Bool?>(nil)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            entered.fulfill()
+            _ = proceed.wait(timeout: .now() + 5)
+            shouldDelete.withLock { $0 = shouldClear() }
+            finished.fulfill()
+        })
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+        manager.initializeAfterDependenciesAreInitialized()
+        await fulfillment(of: [entered], timeout: 5)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
+        proceed.signal()
+        await fulfillment(of: [finished], timeout: 5)
+
+        // Then
+        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
+        XCTAssertTrue(manager.isAuthenticated)
     }
 
     /// Verifies that the Initial State is Deauthenticated, whenever there are no Default Credentials.

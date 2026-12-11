@@ -93,6 +93,11 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
     // MARK: - RemoteFeatureFlag rawValue mapping
 
+    func test_rawValue_when_woo_pos_roles_then_maps_to_pointOfSaleRoles() {
+        // Given / When / Then
+        XCTAssertEqual(RemoteFeatureFlag(rawValue: "woo_pos_roles"), .pointOfSaleRoles)
+    }
+
     func test_rawValue_when_woo_mobile_ai_assistant_then_maps_to_wooAIAssistant_case() {
         // Given
         let key = "woo_mobile_ai_assistant"

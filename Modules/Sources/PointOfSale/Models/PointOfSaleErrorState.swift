@@ -16,6 +16,7 @@ struct PointOfSaleErrorState: Equatable {
         case couponsRefreshError
         case ordersLoadError
         case ordersNextPageError
+        case parkedCartsLoadError
     }
 
     let errorType: ErrorType
@@ -101,6 +102,14 @@ struct PointOfSaleErrorState: Equatable {
             title: Constants.failedToLoadOrdersTitle,
             subtitle: subtitle(for: error),
             buttonText: Constants.ordersTryAgainButtonTitle)
+    }
+
+    static func errorOnLoadingParkedCarts(error: Error? = nil) -> Self {
+        PointOfSaleErrorState(
+            errorType: .parkedCartsLoadError,
+            title: Constants.failedToLoadParkedCartsTitle,
+            subtitle: subtitle(for: error),
+            buttonText: Constants.retryButtonTitle)
     }
 
     static func errorOnLoadingOrdersNextPage(error: Error? = nil) -> Self {
@@ -240,6 +249,11 @@ struct PointOfSaleErrorState: Equatable {
             "pos.orderList.failedToLoadOrdersTitle",
             value: "Unable to load orders",
             comment: "Text appearing on the order list screen when there's an error loading orders."
+        )
+        static let failedToLoadParkedCartsTitle = NSLocalizedString(
+            "pos.parkedCarts.list.failedToLoadTitle",
+            value: "Unable to load parked carts",
+            comment: "Title of the error shown in the Point of Sale parked carts list when loading the parked carts fails."
         )
         static let failedToLoadOrdersNextPageTitle = NSLocalizedString(
             "pos.orderList.failedToLoadOrdersNextPageTitle",

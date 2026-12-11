@@ -102,13 +102,36 @@ struct CartView: View {
                         .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
                 .overlay(alignment: .top) {
-                    if showCartParkedNotice {
-                        POSCartParkedNotice()
-                            .padding(metrics.padding.medium)
-                            // Keeps the notice below the header so it does not cover the Park and Clear buttons.
-                            .padding(.top, headerSize.height)
+                    VStack(spacing: metrics.spacing.small) {
+                        if showCartParkedNotice {
+                            POSCartParkedNotice()
+                        }
+                        if posModel.unavailableResumedCouponCodes.isNotEmpty {
+                            POSNoticeView<EmptyView>(
+                                title: String.localizedStringWithFormat(Localization.unavailableCouponsNotice,
+                                                                        posModel.unavailableResumedCouponCodes.joined(separator: ", ")),
+                                icon: Image(systemName: "exclamationmark.triangle"),
+                                style: .alertLowest,
+                                onDismiss: { posModel.dismissUnavailableResumedCouponsNotice() }
+                            )
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .accessibilityIdentifier("pos-cart-unavailable-coupons-notice")
+                        }
                     }
+                    .padding(metrics.padding.medium)
+                    // Keeps the notices below the header so they do not cover the Park and Clear buttons.
+                    .padding(.top, headerSize.height)
                 }
+                .task(id: posModel.unavailableResumedCouponCodes) {
+                    guard posModel.unavailableResumedCouponCodes.isNotEmpty else { return }
+                    do {
+                        try await Task.sleep(for: Constants.unavailableCouponsNoticeDuration)
+                    } catch {
+                        return
+                    }
+                    posModel.dismissUnavailableResumedCouponsNotice()
+                }
+                .animation(Constants.cartAnimation, value: posModel.unavailableResumedCouponCodes)
                 .posHidesCartParkedNotice($showCartParkedNotice)
                 .animation(Constants.cartAnimation, value: showCartParkedNotice)
                 .animation(Constants.cartAnimation, value: posModel.cart.isEmpty)
@@ -260,6 +283,11 @@ private extension CartView {
             "pos.cartView.checkoutButtonTitle",
             value: "Check out",
             comment: "Title for the 'Checkout' button to process the Order.")
+        static let unavailableCouponsNotice = NSLocalizedString(
+            "pos.parkedCarts.unavailableCouponsNotice",
+            value: "Some coupons are no longer available: %1$@",
+            comment: "Notice shown in the Point of Sale cart after resuming a parked cart whose coupons could not be applied. " +
+            "%1$@ is the list of coupon codes, separated by commas.")
     }
 }
 
@@ -269,6 +297,7 @@ private enum Constants {
     static let shoppingBagImageSize: CGFloat = 104
     static let scrollViewCoordinateSpaceIdentifier: String = "CartScrollView"
     static let cartAnimation: Animation = .spring(duration: 0.2)
+    static let unavailableCouponsNoticeDuration: Duration = .seconds(6)
 }
 
 /// View sub-components

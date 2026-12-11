@@ -1,15 +1,33 @@
 import Foundation
+import CocoaLumberjackSwift
+import struct Storage.GeneralAppSettingsStorage
 
 protocol POSOnboardingGuidePreferenceStoring {
+    var hasOpenedPOS: Bool { get }
+    func markPOSOpened()
     func hasCompletedGuide(for siteID: Int64) -> Bool
     func markGuideCompleted(for siteID: Int64)
 }
 
 struct POSOnboardingGuidePreferences: POSOnboardingGuidePreferenceStoring {
     private let userDefaults: UserDefaults
+    private let generalAppSettings: GeneralAppSettingsStorage
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(userDefaults: UserDefaults = .standard, generalAppSettings: GeneralAppSettingsStorage = GeneralAppSettingsStorage()) {
         self.userDefaults = userDefaults
+        self.generalAppSettings = generalAppSettings
+    }
+
+    var hasOpenedPOS: Bool {
+        generalAppSettings.value(for: \.hasPOSBeenOpenedAtLeastOnce)
+    }
+
+    func markPOSOpened() {
+        do {
+            try generalAppSettings.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
+        } catch {
+            DDLogError("⛔️ POSOnboardingGuidePreferences: Failed to save that POS was opened: \(error)")
+        }
     }
 
     func hasCompletedGuide(for siteID: Int64) -> Bool {

@@ -120,6 +120,7 @@ private extension POSLockScreenView {
                         .frame(minWidth: Constants.minimumTapTargetSize, minHeight: Constants.minimumTapTargetSize)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.posPlain)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { footerHeight = $0 }
                 .disabled(model.pinEntryState == .loading)
                 .accessibilityIdentifier("pos-lock-forgot-pin")

@@ -40,7 +40,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
         case .storeDesignSystem:
-            return buildConfig == .localDeveloper
+            return true
         case .starReceiptPrinterSupport:
             return true
         default:

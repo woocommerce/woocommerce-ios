@@ -20,6 +20,7 @@
 - [*] POS: On iPhone, the cart button shows the item count in a chip next to "Cart". [https://github.com/woocommerce/woocommerce-ios/pull/18532]
 - [*] Order creation: Shipping amounts and product discounts are no longer lost when the phone uses Eastern Arabic numerals. [https://github.com/woocommerce/woocommerce-ios/pull/18534]
 - [*] Orders: The refund confirmation explains when the app only records a refund without sending money. [https://github.com/woocommerce/woocommerce-ios/pull/18531]
+- [Internal] My Store, Order list, Product list, Product details, and Menu now run with new design system. [https://github.com/woocommerce/woocommerce-ios/pull/18552]
 - [*] POS: Success and error icons on result screens share one size, bigger on iPhone and for errors on iPad. Dialog icons are smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18555]
 - [*] POS: On iPhone, Settings and Orders details have the same background as their lists, so the color no longer changes when you open or close them. [https://github.com/woocommerce/woocommerce-ios/pull/18569]
 

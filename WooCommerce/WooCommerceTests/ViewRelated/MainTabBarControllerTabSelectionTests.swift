@@ -10,6 +10,7 @@ struct MainTabBarControllerTabSelectionTests {
             UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController
         )
         _ = tabBarController.view
+        tabBarController.updateTabViewControllers(isPOSTabVisible: false, isBookingsTabVisible: false)
         let visibleTabCount = try #require(tabBarController.viewControllers?.count)
         let extraViewController = UIViewController()
         extraViewController.tabBarItem = UITabBarItem(title: "Extra", image: nil, tag: visibleTabCount)

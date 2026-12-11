@@ -16,6 +16,8 @@ struct POSFloatingControlView: View {
     private let onExitSelected: () -> Void
     /// Invoked when the Orders menu item is tapped.
     private let onOrdersSelected: () -> Void
+    /// Invoked when the Parked carts menu item is tapped.
+    private let onParkedCartsSelected: () -> Void
     @State private var showProductRestrictionsModal: Bool = false
     @State private var showBarcodeScanningModal: Bool = false
 
@@ -23,12 +25,14 @@ struct POSFloatingControlView: View {
          showSupport: Binding<Bool>,
          showDocumentation: Binding<Bool>,
          showSettings: Binding<Bool>,
-         onOrdersSelected: @escaping () -> Void) {
+         onOrdersSelected: @escaping () -> Void,
+         onParkedCartsSelected: @escaping () -> Void) {
         self.onExitSelected = onExitSelected
         self._showSupport = showSupport
         self._showDocumentation = showDocumentation
         self._showSettings = showSettings
         self.onOrdersSelected = onOrdersSelected
+        self.onParkedCartsSelected = onParkedCartsSelected
     }
 
     var body: some View {
@@ -93,6 +97,19 @@ private extension POSFloatingControlView {
                     title: { Text(Localization.orders) },
                     icon: { Image(systemName: "text.document") }
                 )
+            }
+
+            if posModel.isParkingAvailable {
+                POSMenuButton {
+                    analytics.track(.pointOfSaleParkedCartsMenuItemTapped)
+                    onParkedCartsSelected()
+                } label: {
+                    Label(
+                        title: { Text(Self.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount)) },
+                        icon: { Image(systemName: "tray.full") }
+                    )
+                }
+                .accessibilityIdentifier("pos-parked-carts-menu-item")
             }
 
             POSMenuButton {
@@ -207,6 +224,18 @@ private extension POSFloatingControlView {
             "The action is confirmed in a modal."
         )
 
+        static let parkedCarts = NSLocalizedString(
+            "pos.parkedCarts.menuItem.title",
+            value: "Parked carts",
+            comment: "The title of the Point of Sale menu button that opens the list of parked carts."
+        )
+
+        static let parkedCartsWithCount = NSLocalizedString(
+            "pos.parkedCarts.menuItem.titleWithCount",
+            value: "Parked carts (%1$d)",
+            comment: "The title of the Point of Sale menu button that opens the list of parked carts. %1$d is the number of parked carts."
+        )
+
         static let settings = NSLocalizedString(
             "pointOfSale.floatingButtons.settings.button.title",
             value: "Settings",
@@ -219,6 +248,13 @@ extension POSFloatingControlView {
     static var lockPOSTitle: String {
         Localization.lockPOS
     }
+
+    static func parkedCartsTitle(count: Int?) -> String {
+        guard let count else {
+            return Localization.parkedCarts
+        }
+        return String.localizedStringWithFormat(Localization.parkedCartsWithCount, count)
+    }
 }
 
 #if DEBUG
@@ -228,7 +264,8 @@ extension POSFloatingControlView {
                            showSupport: .constant(false),
                            showDocumentation: .constant(false),
                            showSettings: .constant(false),
-                           onOrdersSelected: {})
+                           onOrdersSelected: {},
+                           onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())
 }
@@ -243,9 +280,22 @@ extension POSFloatingControlView {
                                   showSupport: .constant(false),
                                   showDocumentation: .constant(false),
                                   showSettings: .constant(false),
-                                  onOrdersSelected: {})
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(posModel)
+}
+
+#Preview("Parked Carts Available") {
+    let controller = POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts))
+    return POSFloatingControlView(onExitSelected: {},
+                                  showSupport: .constant(false),
+                                  showDocumentation: .constant(false),
+                                  showSettings: .constant(false),
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
+        .environment(\.posBackgroundAppearance, .primary)
+        .environment(POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: controller))
 }
 
 #Preview("Secondary/disabled Background") {
@@ -253,7 +303,8 @@ extension POSFloatingControlView {
                            showSupport: .constant(false),
                            showDocumentation: .constant(false),
                            showSettings: .constant(false),
-                           onOrdersSelected: {})
+                           onOrdersSelected: {},
+                           onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .secondary)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())
 }
@@ -266,7 +317,8 @@ extension POSFloatingControlView {
                                   showSupport: .constant(false),
                                   showDocumentation: .constant(false),
                                   showSettings: .constant(false),
-                                  onOrdersSelected: {})
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(\.posAccessSession, session)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())

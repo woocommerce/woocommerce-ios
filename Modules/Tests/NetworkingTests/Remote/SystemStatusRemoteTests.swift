@@ -48,6 +48,24 @@ final class SystemStatusRemoteTests: XCTestCase {
         }
     }
 
+    /// Verifies that loadSystemInformation requests only the store ID from the environment section.
+    ///
+    func test_loadSystemInformation_requests_only_the_environment_store_id_and_plugins() throws {
+        let remote = SystemStatusRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "system_status", filename: "systemStatus")
+
+        // When
+        let _: Result<SystemStatus, Error> = waitFor { promise in
+            remote.loadSystemInformation(for: self.sampleSiteID) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.first as? JetpackRequest)
+        XCTAssertEqual(request.parameters["_fields"] as? [String], ["environment.store_id", "active_plugins", "inactive_plugins"])
+    }
+
     /// Verifies that loadSystemInformation properly relays Networking Layer errors.
     ///
     func test_loadSystemInformation_properly_relays_netwoking_errors() {

@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Store information checks now request only the store ID from the system status report, which makes them faster on stores with slow outbound connectivity checks. [https://github.com/woocommerce/woocommerce-ios/pull/PRNUM]
 
 
 26.3

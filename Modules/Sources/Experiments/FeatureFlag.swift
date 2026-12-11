@@ -111,4 +111,8 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables editing product images from the image viewer, starting with on-device background removal.
     ///
     case productImageEditor
+
+    /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
+    ///
+    case pointOfSaleParkedCarts
 }

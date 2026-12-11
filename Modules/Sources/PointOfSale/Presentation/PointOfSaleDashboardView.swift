@@ -109,11 +109,12 @@ struct PointOfSaleDashboardView: View {
         .onChange(of: isPhoneLayout) { _, isPhoneLayout in
             if !isPhoneLayout {
                 // These compact-only cover hosts are removed by the layout change.
-                if phoneShowingBarcodeScannerSetup {
+                if phoneShowingBarcodeScannerSetup || phoneShowingParkCart {
                     coverManager.clearPresentation()
                 }
                 phoneShowingCart = false
                 phoneShowingBarcodeScannerSetup = false
+                phoneShowingParkCart = false
             }
         }
         .onChange(of: posModel.paymentState.cash) { oldValue, newValue in
@@ -431,8 +432,41 @@ struct PointOfSaleDashboardView: View {
                     }
                     .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
+                .posFullScreenCover(isPresented: $phoneShowingParkCart, onDismiss: {
+                    // Closing without parking goes back to the cart the cashier came from.
+                    // The notice waits for the cover to go, so it is not spent behind it.
+                    if phoneCartWasParked {
+                        phoneShowingCartParkedNotice = true
+                    } else {
+                        phoneShowingCart = true
+                    }
+                    phoneCartWasParked = false
+                }) {
+                    POSParkCartView(itemCount: posModel.cart.parkedItemCount,
+                                    onPark: phoneParkCart,
+                                    onClose: { phoneShowingParkCart = false })
+                        .background(Color.posSurfaceBright.ignoresSafeArea())
+                }
+                .overlay(alignment: .top) {
+                    if phoneShowingCartParkedNotice {
+                        POSCartParkedNotice()
+                            .padding(metrics.padding.medium)
+                    }
+                }
+                .posHidesCartParkedNotice($phoneShowingCartParkedNotice)
+                .animation(.spring(duration: 0.2), value: phoneShowingCartParkedNotice)
         }
         .background(Color.posSurface.ignoresSafeArea())
+    }
+
+    private func phoneParkCart(name: String?) async -> Bool {
+        do {
+            try await posModel.parkCart(name: name)
+            phoneCartWasParked = true
+            return true
+        } catch {
+            return false
+        }
     }
 
     private var phoneCheckoutScreen: PhoneCheckoutScreen? {
@@ -479,6 +513,9 @@ struct PointOfSaleDashboardView: View {
 
     @State private var showOrders: Bool = false
     @State private var phoneShowingBarcodeScannerSetup: Bool = false
+    @State private var phoneShowingParkCart: Bool = false
+    @State private var phoneShowingCartParkedNotice: Bool = false
+    @State private var phoneCartWasParked: Bool = false
     @State private var phoneCartButtonPulse: Bool = false
 
     @ViewBuilder
@@ -613,6 +650,13 @@ struct PointOfSaleDashboardView: View {
             // otherwise iOS rejects the simultaneous transitions and nothing shows.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 phoneShowingBarcodeScannerSetup = true
+            }
+        }
+        cart.onPresentParkCart = {
+            phoneShowingCart = false
+            // Same as the scanner setup: let the cart sheet finish dismissing first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                phoneShowingParkCart = true
             }
         }
         return cart

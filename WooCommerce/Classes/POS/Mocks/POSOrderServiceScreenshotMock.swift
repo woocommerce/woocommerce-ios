@@ -120,4 +120,16 @@ nonisolated final class POSOrderServiceScreenshotMock: POSOrderServiceProtocol {
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
     func recordScanToPayPaymentMethod(order: Order) async throws -> Order { order }
+
+    func parkOrder(orderID: Int64, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        POSParkedCart(id: orderID, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] { [] }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? { nil }
+
+    func deleteOrder(orderID: Int64) async throws {}
+
+    func trashOrder(orderID: Int64) async throws {}
 }

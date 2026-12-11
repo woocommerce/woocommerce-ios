@@ -36,6 +36,21 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// responsible for the actual paid state. Returns the updated order from the server.
     @discardableResult
     func recordScanToPayPaymentMethod(order: Order) async throws -> Order
+
+    /// Parks the cart's synced order by turning it into a `checkout-draft` order with `pos_parked*` meta.
+    func parkOrder(orderID: Int64, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart
+    /// Loads up to 100 parked carts, newest first.
+    func loadParkedCarts() async throws -> [POSParkedCart]
+    /// Returns nil when the order no longer exists (HTTP 404) or is not a parked cart.
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart?
+    /// Permanently deletes the order (`force: true`).
+    func deleteOrder(orderID: Int64) async throws
+    /// Moves the order to the trash (`force: false`). Used only for a held Scan to Pay order.
+    func trashOrder(orderID: Int64) async throws
+}
+
+public enum POSParkedCartServiceError: Error, Equatable {
+    case unexpectedResponse
 }
 
 public final class POSOrderService: POSOrderServiceProtocol {
@@ -179,6 +194,51 @@ public final class POSOrderService: POSOrderServiceProtocol {
         }
     }
 
+    public func parkOrder(orderID: Int64, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let snapshotJSON = String(decoding: try encoder.encode(snapshot), as: UTF8.self)
+
+        var metaData = [
+            POSParkedCartMetaKey.parked: "1",
+            POSParkedCartMetaKey.parkedAt: Self.parkedAtFormatter.string(from: parkedAt),
+            POSParkedCartMetaKey.cart: snapshotJSON
+        ]
+        if let trimmedName = name?.trimmingCharacters(in: .whitespacesAndNewlines), trimmedName.isNotEmpty {
+            metaData[POSParkedCartMetaKey.name] = trimmedName
+        }
+
+        let order = try await ordersRemote.parkPOSOrder(siteID: siteID, orderID: orderID, metaData: metaData)
+        guard let parkedCart = POSParkedCart(order: order) else {
+            throw POSParkedCartServiceError.unexpectedResponse
+        }
+        return parkedCart
+    }
+
+    public func loadParkedCarts() async throws -> [POSParkedCart] {
+        let orders = try await ordersRemote.loadParkedPOSOrders(siteID: siteID, pageSize: Constants.parkedCartsPageSize)
+        return orders
+            .compactMap(parkedCart(from:))
+            .sorted { $0.parkedAt > $1.parkedAt }
+    }
+
+    public func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? {
+        do {
+            let order = try await ordersRemote.loadPOSOrder(siteID: siteID, orderID: orderID)
+            return parkedCart(from: order)
+        } catch NetworkError.notFound {
+            return nil
+        }
+    }
+
+    public func deleteOrder(orderID: Int64) async throws {
+        try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
+    }
+
+    public func trashOrder(orderID: Int64) async throws {
+        try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: false)
+    }
+
     @discardableResult
     public func markOrderAsCompletedManually(order: Order) async throws -> Order {
         let fieldsToUpdate: [OrderUpdateField] = [
@@ -222,6 +282,24 @@ public final class POSOrderService: POSOrderServiceProtocol {
             throw POSOrderServiceError.updateOrderFailed
         }
     }
+}
+
+private extension POSOrderService {
+    enum Constants {
+        static let parkedCartsPageSize = 100
+        static let posCreatedVia = "pos-rest-api"
+    }
+
+    /// Nil unless the order is a POS-created parked cart.
+    func parkedCart(from order: Order) -> POSParkedCart? {
+        guard order.createdVia == Constants.posCreatedVia else {
+            return nil
+        }
+        return POSParkedCart(order: order)
+    }
+
+    // ISO8601DateFormatter is thread-safe but not annotated Sendable.
+    nonisolated(unsafe) static let parkedAtFormatter = ISO8601DateFormatter()
 }
 
 private extension Order {

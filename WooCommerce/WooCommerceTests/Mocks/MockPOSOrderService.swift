@@ -69,6 +69,26 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
     func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }
+
+    func parkOrder(orderID: Int64, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        throw MockPOSOrderServiceError.notImplemented
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] {
+        throw MockPOSOrderServiceError.notImplemented
+    }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? {
+        throw MockPOSOrderServiceError.notImplemented
+    }
+
+    func deleteOrder(orderID: Int64) async throws {
+        throw MockPOSOrderServiceError.notImplemented
+    }
+
+    func trashOrder(orderID: Int64) async throws {
+        throw MockPOSOrderServiceError.notImplemented
+    }
 }
 
 enum MockPOSOrderServiceError: Error {

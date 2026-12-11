@@ -14,14 +14,6 @@ struct WPOrgWebViewAuthenticationContext {
 ///
 final class AuthenticatedWebViewController: UIViewController {
 
-    enum Session {
-        case app
-        case isolatedSignIn
-    }
-
-    static var posSessionPolicy: (@MainActor () -> Session)?
-
-    private let session: Session
     private let currentSite: Site?
     private let viewModel: AuthenticatedWebViewModel
     private let authenticationFlow: WebViewAuthenticationFlow
@@ -61,44 +53,33 @@ final class AuthenticatedWebViewController: UIViewController {
 
     convenience init(stores: StoresManager = ServiceLocator.stores,
                      viewModel: AuthenticatedWebViewModel,
-                     extraCredentials: Credentials? = nil,
-                     session: Session? = nil) {
-        let session = session ?? Self.posSessionPolicy?() ?? .app
-        let configuration = WKWebViewConfiguration()
-        if session == .isolatedSignIn {
-            configuration.websiteDataStore = .nonPersistent()
-        }
+                     extraCredentials: Credentials? = nil) {
         self.init(stores: stores,
                   viewModel: viewModel,
                   extraCredentials: extraCredentials,
-                  webView: WKWebView(frame: .zero, configuration: configuration),
-                  session: session)
+                  webView: WKWebView(frame: .zero, configuration: WKWebViewConfiguration()))
     }
 
     /// Hosts a JS-initiated popup web view supplied by WebKit's `createWebViewWith`.
     /// The supplied web view must keep the `WKWebViewConfiguration` provided by WebKit.
-    private convenience init(popupWebView: WKWebView, session: Session) {
+    private convenience init(popupWebView: WKWebView) {
         self.init(stores: ServiceLocator.stores,
                   viewModel: PopupAuthenticatedWebViewModel(),
                   extraCredentials: nil,
-                  webView: popupWebView,
-                  session: session)
+                  webView: popupWebView)
     }
 
     init(stores: StoresManager,
          viewModel: AuthenticatedWebViewModel,
          extraCredentials: Credentials?,
          webView: WKWebView,
-         session: Session = .app,
          siteCredentialReplacementScheduler: @escaping (@escaping () -> Void) -> Void = { work in
              DispatchQueue.main.async(execute: work)
          }) {
-        self.session = session
         self.viewModel = viewModel
         self.webView = webView
         self.siteCredentialReplacementScheduler = siteCredentialReplacementScheduler
-        let currentCredentials = session == .app ? stores.sessionManager.defaultCredentials : nil
-        let extraCredentials = session == .app ? extraCredentials : nil
+        let currentCredentials = stores.sessionManager.defaultCredentials
 
         let siteAuthentication = Self.resolveWPOrgAuthentication(
             extraCredentials: extraCredentials,
@@ -115,7 +96,7 @@ final class AuthenticatedWebViewController: UIViewController {
             return nil
         }()
 
-        let currentSite = session == .app ? stores.sessionManager.defaultSite : nil
+        let currentSite = stores.sessionManager.defaultSite
 
         self.authenticationFlow = {
             guard let currentSite else {
@@ -618,7 +599,7 @@ private extension AuthenticatedWebViewController {
         }
 
         let childWebView = WKWebView(frame: .zero, configuration: configuration)
-        let popupViewController = AuthenticatedWebViewController(popupWebView: childWebView, session: session)
+        let popupViewController = AuthenticatedWebViewController(popupWebView: childWebView)
         popupViewController.navigationItem.leftBarButtonItem = UIBarButtonItem(
             systemItem: .done,
             primaryAction: UIAction { [weak popupViewController] _ in

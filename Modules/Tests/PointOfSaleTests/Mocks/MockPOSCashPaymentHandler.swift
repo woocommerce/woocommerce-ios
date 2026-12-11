@@ -7,11 +7,13 @@ final class MockPOSCashPaymentHandler: POSCashPaymentHandling {
     var completeCashPaymentReceivedOrder: Order?
     var completeCashPaymentReceivedChangeDue: String?
     var errorToThrow: Error?
+    var paidOrderToReturn: Order?
 
-    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws {
+    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws -> Order {
         completeCashPaymentCalled = true
         completeCashPaymentReceivedOrder = order
         completeCashPaymentReceivedChangeDue = changeDueAmount
         if let error = errorToThrow { throw error }
+        return paidOrderToReturn ?? order
     }
 }

@@ -333,10 +333,10 @@ public class AppSettingsStore: Store {
             setPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
         case .getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: let onCompletion):
             getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
-        case .setHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
-            setHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
         case .getHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
             getHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
+        case .resetHasPOSBeenOpenedAtLeastOnce:
+            resetHasPOSBeenOpenedAtLeastOnce()
         case .resetPOSSurveyNotificationScheduled(onCompletion: let onCompletion):
             resetPOSSurveyNotificationScheduled(onCompletion: onCompletion)
         case .setPOSLastOpenedDate(siteID: let siteID, date: let date, onCompletion: let onCompletion):
@@ -1445,17 +1445,16 @@ private extension AppSettingsStore {
         onCompletion(generalAppSettings.value(for: \.isPOSSurveyCurrentMerchantNotificationScheduled))
     }
 
-    func setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void) {
-        do {
-            try generalAppSettings.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
-            onCompletion(.success(()))
-        } catch {
-            onCompletion(.failure(error))
-        }
-    }
-
     func getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void) {
         onCompletion(generalAppSettings.value(for: \.hasPOSBeenOpenedAtLeastOnce))
+    }
+
+    func resetHasPOSBeenOpenedAtLeastOnce() {
+        do {
+            try generalAppSettings.setValue(false, for: \.hasPOSBeenOpenedAtLeastOnce)
+        } catch {
+            DDLogError("⛔️ Unable to reset whether POS has been opened: \(error)")
+        }
     }
 
     // Resets all saved values for POS surveys for easier testing. To be removed in WOOMOB-1480

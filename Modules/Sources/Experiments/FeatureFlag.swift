@@ -107,4 +107,8 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Shows the first-visit onboarding guide in Point of Sale on iPhone until the merchant taps Start selling.
     ///
     case pointOfSaleOnboardingGuide
+
+    /// Enables editing product images from the image viewer, starting with on-device background removal.
+    ///
+    case productImageEditor
 }

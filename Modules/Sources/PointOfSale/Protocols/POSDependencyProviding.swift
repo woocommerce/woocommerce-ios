@@ -73,7 +73,7 @@ public struct POSExternalViewContext {
         !session.isLocked && session.allows(.exitPOS)
     }
 
-    public var canReuseAppWebSignIn: Bool {
+    var canOpenAuthenticatedStorePage: Bool {
         !session.isLocked && session.allows(.manageStoreSettings)
     }
 }

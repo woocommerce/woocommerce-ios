@@ -209,7 +209,8 @@ public struct PointOfSaleEntryPointView: View {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
                                          opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
                                          // After the guide, time loading from Start selling rather than from POS open.
-                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker)
+                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker,
+                                         onLoaded: onboardingGuideModel.posLoaded)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     .posAutoLockActivityTracking(

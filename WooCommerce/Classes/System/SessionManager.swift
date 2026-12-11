@@ -7,6 +7,8 @@ import protocol Networking.ApplicationPasswordUseCase
 import class Networking.OneTimeApplicationPasswordUseCase
 import class Networking.DefaultApplicationPasswordUseCase
 import struct Networking.ApplicationPasswordUseCaseFactory
+import struct Networking.ApplicationPasswordStorage
+import struct Networking.ApplicationPasswordOwner
 import class Kingfisher.ImageCache
 import class Networking.AlamofireNetwork
 
@@ -283,6 +285,8 @@ final class SessionManager: SessionManagerProtocol {
         defaults[.hasOpenedDashboardAnalyticsUpdateModeInfo] = nil
         defaults[.debugMinWooVersionForSelfDrivenPushNotifications] = nil
         PendingAuthFlowStorage(userDefaults: defaults).clear()
+        // Removing by owner keeps passwords saved for other stores, which the next account mustn't inherit.
+        ApplicationPasswordStorage(keychain: keychain).removeApplicationPassword()
         resetTimestampsValues()
         imageCache.clearCache()
     }
@@ -292,37 +296,43 @@ final class SessionManager: SessionManagerProtocol {
     func deleteApplicationPassword(using creds: Credentials?,
                                    cookieNonceAuthenticationEndpoints: CookieNonceAuthenticationEndpoints?,
                                    locally: Bool) {
-        let useCase: ApplicationPasswordUseCase? = credentialsQueue.sync {
+        let (useCase, owner): (ApplicationPasswordUseCase?, ApplicationPasswordOwner?) = credentialsQueue.sync {
             guard let credentials = creds ?? loadCredentials() else {
-                return nil
+                return (nil, nil)
             }
+            let owner = ApplicationPasswordOwner(credentials: credentials, siteAddress: defaultSite?.url)
             switch credentials {
             case let .wporg(username, password, siteAddress):
                 let authenticationEndpoints = cookieNonceAuthenticationEndpoints ?? self.cookieNonceAuthenticationEndpoints(for: credentials)
-                return try? applicationPasswordUseCaseFactory.makeForWordPressOrg(
+                let useCase = try? applicationPasswordUseCaseFactory.makeForWordPressOrg(
                     username: username,
                     password: password,
                     siteAddress: siteAddress,
                     authenticationEndpoints: authenticationEndpoints
                 )
-            case let .applicationPassword(_, _, siteAddress):
-                return OneTimeApplicationPasswordUseCase(siteAddress: siteAddress)
+                return (useCase, owner)
+            case let .applicationPassword(username, _, siteAddress):
+                return (OneTimeApplicationPasswordUseCase(username: username, siteAddress: siteAddress), owner)
             case .wpcom:
                 guard let siteID = defaultStoreID else {
-                    return nil
+                    return (nil, nil)
                 }
+                // Deleting from the site only needs the store's ID, so it isn't skipped while the store's address loads.
+                let siteAddress = defaultSite?.url ?? ""
                 let network = AlamofireNetwork(credentials: credentials, selectedSite: nil, appPasswordSupportState: nil)
-                return DefaultApplicationPasswordUseCase(type: .wpcom(siteID: siteID), network: network)
+                return (DefaultApplicationPasswordUseCase(type: .wpcom(siteID: siteID, siteAddress: siteAddress), network: network), owner)
             }
         }
         guard let useCase else {
             return
         }
 
+        // Removed before the task runs, because logging out clears the saved password right after this call.
+        let removedUUID = locally ? owner.flatMap { ApplicationPasswordStorage(keychain: keychain).removeApplicationPassword(for: $0)?.uuid } : nil
         applicationPasswordUseCase = useCase
         Task { @MainActor in
             do {
-                try await useCase.deletePassword(locally: locally)
+                try await useCase.deletePassword(uuid: removedUUID)
                 applicationPasswordUseCase = nil
             } catch {
                 DDLogError("⛔️ Failed to delete application password: \(error)")

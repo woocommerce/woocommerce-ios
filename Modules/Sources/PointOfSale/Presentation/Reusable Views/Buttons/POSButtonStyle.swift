@@ -95,6 +95,56 @@ struct POSTonalButtonStyle: ButtonStyle {
     }
 }
 
+/// For buttons whose label draws its own look, such as tappable rows, cards, links and icon buttons.
+struct POSPlainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        POSPlainButtonStyleBody(configuration: configuration)
+    }
+}
+
+extension ButtonStyle where Self == POSPlainButtonStyle {
+    static var posPlain: POSPlainButtonStyle { POSPlainButtonStyle() }
+}
+
+private struct POSPlainButtonStyleBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        // Worked out here because the keyframe content closure is not main-actor isolated.
+        let fixedOpacity = fixedOpacity
+        configuration.label
+            // Triggering on `isPressed` starts the release keyframes in the same update as the release,
+            // so the label does not show full opacity for a frame before the fade.
+            .keyframeAnimator(initialValue: Constants.releasedOpacity, trigger: configuration.isPressed) { content, releaseOpacity in
+                content.opacity(fixedOpacity ?? releaseOpacity)
+            } keyframes: { _ in
+                // Taps in a scroll view report press and release almost together, because the scroll view
+                // delays touches to detect scrolling. Keeping the highlight briefly after release makes quick taps visible.
+                MoveKeyframe(Constants.pressedOpacity)
+                LinearKeyframe(Constants.pressedOpacity, duration: Constants.releaseHoldDuration)
+                LinearKeyframe(Constants.releasedOpacity, duration: Constants.releaseFadeDuration, timingCurve: .easeOut)
+            }
+    }
+
+    /// The opacity when it does not come from the release keyframes.
+    private var fixedOpacity: Double? {
+        if !isEnabled {
+            return Constants.disabledOpacity
+        }
+        return configuration.isPressed ? Constants.pressedOpacity : nil
+    }
+
+    private enum Constants {
+        static let pressedOpacity: Double = 0.7
+        static let releasedOpacity: Double = 1.0
+        static let disabledOpacity: Double = 0.5
+        static let releaseHoldDuration: TimeInterval = 0.1
+        static let releaseFadeDuration: TimeInterval = 0.25
+    }
+}
+
 /// The visual variant of the POS button.
 fileprivate enum POSButtonVariant {
     case filled

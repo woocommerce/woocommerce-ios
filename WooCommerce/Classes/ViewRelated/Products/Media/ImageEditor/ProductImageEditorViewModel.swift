@@ -78,6 +78,10 @@ final class ProductImageEditorViewModel {
         } catch {
             return fail(with: error, message: Localization.imageLoadFailed)
         }
+        // The screen can be left while the image loads, and then there is no one to remove the background for.
+        guard hasCompleted == false else {
+            return
+        }
         state = .removingBackground(original: original)
 
         do {
@@ -121,7 +125,7 @@ private extension ProductImageEditorViewModel {
     }
 
     func fail(with error: Error, message: String) {
-        // Leaving the screen does not stop the work, so a failure after that has nothing left to report to.
+        // Leaving the screen does not stop the step under way, so a failure after that has nothing left to report to.
         guard hasCompleted == false else {
             return
         }

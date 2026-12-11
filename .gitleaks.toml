@@ -8,12 +8,29 @@ gitleaks_version = "8.30.1"
 useDefault = true
 
 [[allowlists]]
-description = "Fake order keys, application password UUIDs, push tokens and auth tokens in unit tests and their fixtures"
+description = "Order keys, alone or in payment URLs, in unit tests and their fixtures: order IDs, not credentials"
 targetRules = ["generic-api-key"]
 paths = [
   '''^Modules/Tests/''',
   '''^WooCommerce/WooCommerceTests/''',
   '''^WooCommerce/WordPressAuthenticatorTests/''',
+]
+condition = "AND"
+regexTarget = "line"
+regexes = ['''"(?:order_key|payment_url)"\s*:''']
+
+[[allowlists]]
+description = "Fake application password UUIDs, push tokens and auth tokens in unit tests, listed by file"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^Modules/Tests/NetworkingTests/ApplicationPassword/ApplicationPasswordOwnershipTests\.swift$''',
+  '''^Modules/Tests/NetworkingTests/ApplicationPassword/CookieNonceAuthenticatorTests\.swift$''',
+  '''^Modules/Tests/NetworkingTests/Mapper/ApplicationPasswordMapperTests\.swift$''',
+  '''^Modules/Tests/NetworkingTests/Mapper/ApplicationPasswordNameAndUUIDMapperTests\.swift$''',
+  '''^WooCommerce/WooCommerceTests/Notifications/PushNotificationBackgroundSynchronizerTests\.swift$''',
+  '''^WooCommerce/WooCommerceTests/Notifications/PushNotificationsManagerTests\.swift$''',
+  '''^WooCommerce/WooCommerceTests/ViewRelated/Dashboard/Settings/Help/MobileStatusReportProviderTests\.swift$''',
+  '''^WooCommerce/WordPressAuthenticatorTests/Credentials/CredentialsTests\.swift$''',
 ]
 
 [[allowlists]]

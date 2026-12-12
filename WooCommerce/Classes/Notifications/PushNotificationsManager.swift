@@ -143,6 +143,7 @@ final class PushNotificationsManager: PushNotesManager {
     private let backgroundSynchronizerFactory: PushNotificationBackgroundSynchronizerFactoryProtocol
     private let selfDriventPNEligiblityChecker: WooPushNotificationEligibilityCheck
     private let pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol
+    private let remoteConfig: RemoteConfigProviding
     private var selfDrivenPushNotificationEnabled: Bool?
     private var pendingTokenData: Data?
     private var selfDrivenPushEligibilityCheck: Task<Void, Never>?
@@ -172,6 +173,7 @@ final class PushNotificationsManager: PushNotesManager {
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol = PluginVersionCheckerFactory(),
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          currentDate: @escaping () -> Date = Date.init) {
         self.configuration = configuration
         self.registrationState = PushNotificationRegistrationState(defaults: configuration.defaults, log: { DDLogInfo($0) })
@@ -179,6 +181,7 @@ final class PushNotificationsManager: PushNotesManager {
         self.analytics = analytics
         self.storageManager = storageManager
         self.pluginVersionCheckerFactory = pluginVersionCheckerFactory
+        self.remoteConfig = remoteConfig
         self.currentDate = currentDate
         self.selfDriventPNEligiblityChecker = WooPushNotificationEligibilityCheck(
             featureFlagService: featureFlagService,
@@ -1155,7 +1158,7 @@ extension PushNotificationsManager {
                 onCompletion(.failure(PushNotificationError.notAuthenticated))
                 return
             }
-            let minimumVersion = WooPluginRequirements.minimumVersion
+            let minimumVersion = remoteConfig.value(for: .pushNotificationsMinWooVersion)
             let pluginVersionChecker = pluginVersionCheckerFactory.makeChecker(
                 siteID: siteID,
                 pluginPath: WooPluginRequirements.pluginPath,

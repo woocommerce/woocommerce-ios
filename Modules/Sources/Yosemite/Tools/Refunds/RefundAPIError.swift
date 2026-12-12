@@ -33,6 +33,10 @@ public enum RefundAPIError: Error, Equatable {
     /// `invalid_refund_amount`: non-positive or otherwise invalid refund total.
     case invalidRefundAmount
 
+    /// `woocommerce_refund_post_payment_error`: the gateway refunded the customer, then a later step
+    /// failed. The store keeps the refund, so submitting the same refund again refunds the customer twice.
+    case refundSentOrderUpdateFailed
+
     /// Maps a refund endpoint failure to a typed rejection, or `nil` when the error does not
     /// carry one of the mapped codes. `rest_no_route` is deliberately not mapped so the
     /// route-availability fallback keeps working unchanged.
@@ -69,7 +73,8 @@ public enum RefundAPIError: Error, Equatable {
         "woocommerce_rest_refund_exceeds_remaining": .refundExceedsRemaining,
         "woocommerce_rest_refund_total_exceeds_remaining": .refundTotalExceedsLine,
         "woocommerce_rest_refund_total_exceeds_line": .refundTotalExceedsLine,
-        "woocommerce_rest_invalid_refund_amount": .invalidRefundAmount
+        "woocommerce_rest_invalid_refund_amount": .invalidRefundAmount,
+        "woocommerce_refund_post_payment_error": .refundSentOrderUpdateFailed
     ]
 }
 
@@ -88,6 +93,18 @@ extension RefundAPIError: LocalizedError {
             return Localization.refundTotalExceedsLine
         case .invalidRefundAmount:
             return Localization.invalidRefundAmount
+        case .refundSentOrderUpdateFailed:
+            return Localization.refundSentOrderUpdateFailedMessage
+        }
+    }
+
+    /// A title for errors that need more than a one-line notice.
+    public var title: String? {
+        switch self {
+        case .refundSentOrderUpdateFailed:
+            return Localization.refundSentOrderUpdateFailedTitle
+        default:
+            return nil
         }
     }
 
@@ -121,6 +138,19 @@ extension RefundAPIError: LocalizedError {
             "refundAPIError.invalidRefundAmount",
             value: "The refund amount isn't valid.",
             comment: "Error shown when a refund is rejected because the refund amount is not valid."
+        )
+        static let refundSentOrderUpdateFailedTitle = NSLocalizedString(
+            "refundAPIError.refundSentOrderUpdateFailed.title",
+            value: "Refund sent but order update failed",
+            comment: "Title shown when the payment provider refunded the customer, " +
+            "but the store failed to finish updating the order afterwards."
+        )
+        static let refundSentOrderUpdateFailedMessage = NSLocalizedString(
+            "refundAPIError.refundSentOrderUpdateFailed.message",
+            value: "The refund was sent to the customer. Don't refund this order again. " +
+            "Check the order details. The customer might not get a refund email.",
+            comment: "Message shown when the payment provider refunded the customer, " +
+            "but the store failed to finish updating the order afterwards."
         )
     }
 }

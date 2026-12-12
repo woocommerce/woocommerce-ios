@@ -570,6 +570,7 @@ public enum WooAnalyticsStat: String {
     case hardwareBarcodeScannerInfoTapped = "hardware_barcode_scanner_info_tapped"
     case hardwareBarcodeScannerTestScanSuccess = "hardware_barcode_scanner_test_scan_success"
     case hardwareBarcodeScannerTestScanFailed = "hardware_barcode_scanner_test_scan_failed"
+    case externalKeyboardHintShown = "external_keyboard_hint_shown"
     case orderProductSearchViaSKUSuccess = "product_search_via_sku_success"
     case orderProductSearchViaGlobalUniqueIdentifierSuccess = "product_search_via_global_unique_identifier_success"
     case orderProductSearchViaSKUFailure = "product_search_via_sku_failure"
@@ -847,6 +848,10 @@ public enum WooAnalyticsStat: String {
     case productImageSettingsAddImagesButtonTapped = "product_image_settings_add_images_button_tapped"
     case productImageSettingsAddImagesSourceTapped = "product_image_settings_add_images_source_tapped"
     case productImageSettingsDeleteImageButtonTapped = "product_image_settings_delete_image_button_tapped"
+    case productImageRemoveBackgroundButtonTapped = "product_image_remove_background_button_tapped"
+    case productImageRemoveBackgroundSaveButtonTapped = "product_image_remove_background_save_button_tapped"
+    case productImageRemoveBackgroundDiscarded = "product_image_remove_background_discarded"
+    case productImageRemoveBackgroundError = "product_image_remove_background_error"
     case productImageUploadFailed = "product_image_upload_failed"
     case productImageUploadRetryButtonTapped = "product_image_upload_retry_button_tapped"
     case savingProductAfterBackgroundImageUploadSuccess = "saving_product_after_background_image_upload_success"
@@ -1025,6 +1030,7 @@ public enum WooAnalyticsStat: String {
     //
     case jetpackTunnelTimeout = "jetpack_tunnel_timeout"
     case apiJSONParsingError = "api_json_parsing_error"
+    case remoteConfigFetchFailed = "remote_config_fetch_failed"
 
     // MARK: In-app Feedback and Survey Events
     //

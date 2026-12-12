@@ -267,7 +267,10 @@ struct POSRefundModalContentView: View {
     }
 
     private var errorTitle: String {
-        isCardPresentRefundError ? Localization.cardPresentCreateErrorTitle : errorStrings.createTitle
+        if isCardPresentRefundError {
+            return Localization.cardPresentCreateErrorTitle
+        }
+        return refundRejection?.title ?? errorStrings.createTitle
     }
 
     private var errorSubtitle: String {
@@ -289,7 +292,7 @@ struct POSRefundModalContentView: View {
     }
 
     private func dismissAfterError() {
-        if isCardPresentRefundError {
+        if isCardPresentRefundError || refundRejection == .refundSentOrderUpdateFailed {
             dismissRefundFlowAndRefreshOrder()
         } else {
             dismissRefundFlow()

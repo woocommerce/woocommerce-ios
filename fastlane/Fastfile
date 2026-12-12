@@ -907,7 +907,10 @@ platform :ios do
     sh('cd .. && rm WooCommerce.app.dSYM.zip')
 
     archive_zip_path = File.join(File.dirname(Dir.pwd), 'WooCommerce.xcarchive.zip')
+    FileUtils.rm_f(archive_zip_path) # zip updates existing archives, including entries removed from the current build.
     zip(path: lane_context[SharedValues::XCODEBUILD_ARCHIVE], output_path: archive_zip_path)
+    ipa_path = lane_context.fetch(SharedValues::IPA_OUTPUT_PATH)
+    sh('scan_shipped_secrets', '--baseline', File.join(PROJECT_ROOT_FOLDER, 'Scripts/secret-scan/baseline.yml'), archive_zip_path, ipa_path)
 
     version = options[:beta_release] ? build_code_current : release_version_current
     create_github_release(
@@ -921,6 +924,7 @@ platform :ios do
     sh("rm #{archive_zip_path}")
 
     upload_to_testflight(
+      ipa: ipa_path,
       api_key: app_store_connect_api_key,
       # Wait 2 hours for the build to process then time out
       wait_processing_timeout_duration: 7200,

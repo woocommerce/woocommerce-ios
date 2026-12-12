@@ -215,6 +215,7 @@ final class SupportDiagnosticsService {
     private let productsRemote: ProductsRemote
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
     private let pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol
+    private let remoteConfig: RemoteConfigProviding
 
     /// Active plugins from site status, cached after site test.
     ///
@@ -237,6 +238,7 @@ final class SupportDiagnosticsService {
          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager,
          pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking = WooPushNotificationEligibilityCheck(),
          pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol = PluginVersionCheckerFactory(),
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          network: Network? = nil) {
         let network = network ?? AlamofireNetwork(credentials: session.defaultCredentials,
                                                    selectedSite: nil,
@@ -252,6 +254,7 @@ final class SupportDiagnosticsService {
         self.pushNotesManager = pushNotesManager
         self.pushNotificationEligibilityChecker = pushNotificationEligibilityChecker
         self.pluginVersionCheckerFactory = pluginVersionCheckerFactory
+        self.remoteConfig = remoteConfig
         self.siteID = session.defaultStoreID ?? .zero
         self.siteURL = session.defaultSite?.url
     }
@@ -446,7 +449,7 @@ final class SupportDiagnosticsService {
         } else {
             // Check requirements for Woo PNs
             do {
-                let minimumVersion = WooPluginRequirements.minimumVersion
+                let minimumVersion = remoteConfig.value(for: .pushNotificationsMinWooVersion)
                 let pluginVersionChecker = pluginVersionCheckerFactory.makeChecker(
                     siteID: siteID,
                     pluginPath: WooPluginRequirements.pluginPath,

@@ -457,7 +457,7 @@ struct SupportDiagnosticsServiceTests {
         #expect(results[1].suggestedAction == Action.enableOrderNotifications(settings: settings))
     }
 
-    @Test func test_testNotifications_when_eligible_for_self_driven_PN_and_plugin_is_outdated_then_returns_failure_with_updatePlugin_action() async {
+    @Test func test_testNotifications_when_plugin_is_below_the_remote_config_min_version_then_returns_failure_with_updatePlugin_action() async {
         // Given
         let mockUserNotificationCenter = MockUserNotificationsCenterAdapter()
         mockUserNotificationCenter.authorizationStatus = .authorized
@@ -465,14 +465,17 @@ struct SupportDiagnosticsServiceTests {
         let eligibilityChecker = MockWooPushNotificationEligibilityChecker()
         eligibilityChecker.isEligible = true
         let pluginVersionChecker = MockPluginVersionChecker()
-        pluginVersionChecker.result = .success(.incompatible(currentVersion: "10.0.0", requiredVersion: WooPluginRequirements.minimumVersion))
+        pluginVersionChecker.result = .success(.incompatible(currentVersion: "10.0.0", requiredVersion: "11.0"))
         let pluginVersionCheckerFactory = MockPluginVersionCheckerFactory(checker: pluginVersionChecker)
+        var remoteConfig = MockRemoteConfig()
+        remoteConfig.values["push_notifications_min_woo_version"] = .string("11.0")
         let network = makeNetworkWithJetpackActive()
         let sut = makeSUT(
             userNotificationCenter: mockUserNotificationCenter,
             pushNotesManager: mockPushNotesManager,
             pushNotificationEligibilityChecker: eligibilityChecker,
             pluginVersionCheckerFactory: pluginVersionCheckerFactory,
+            remoteConfig: remoteConfig,
             network: network,
             isWPCom: false
         )
@@ -485,7 +488,8 @@ struct SupportDiagnosticsServiceTests {
         #expect(results[0].isSuccess == true)
         #expect(results[1].isSuccess == false)
         #expect(results[1].suggestedAction == Action.updateWooCommercePlugin)
-        #expect(results[1].errorMessage?.contains(WooPluginRequirements.minimumVersion) == true)
+        #expect(pluginVersionCheckerFactory.minimumVersions == ["11.0"])
+        #expect(results[1].errorMessage?.contains("11.0") == true)
     }
 
     // MARK: - Sequential Test Execution
@@ -642,6 +646,7 @@ struct SupportDiagnosticsServiceTests {
         pushNotesManager: PushNotesManager? = nil,
         pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking? = nil,
         pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil,
+        remoteConfig: RemoteConfigProviding = MockRemoteConfig(),
         network: MockNetwork? = nil,
         isWPCom: Bool = true,
         siteID: Int64 = 123
@@ -656,6 +661,7 @@ struct SupportDiagnosticsServiceTests {
             pushNotesManager: pushNotesManager ?? MockPushNotificationsManager(),
             pushNotificationEligibilityChecker: pushNotificationEligibilityChecker ?? MockWooPushNotificationEligibilityChecker(),
             pluginVersionCheckerFactory: pluginVersionCheckerFactory ?? MockPluginVersionCheckerFactory(),
+            remoteConfig: remoteConfig,
             network: network
         )
     }
@@ -675,12 +681,14 @@ struct SupportDiagnosticsServiceTests {
 
 private final class MockPluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol {
     private let checker: MockPluginVersionChecker
+    private(set) var minimumVersions: [String] = []
 
     init(checker: MockPluginVersionChecker = MockPluginVersionChecker()) {
         self.checker = checker
     }
 
     func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {
-        checker
+        minimumVersions.append(minimumVersion)
+        return checker
     }
 }

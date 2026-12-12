@@ -1167,6 +1167,31 @@ final class PushNotificationsManagerTests: XCTestCase {
         XCTAssertTrue(storedSiteIDs.contains("\(siteID)"), "Site ID should be marked as registered when plugin version is compatible")
     }
 
+    func test_registerSelfDrivenPushNotificationFlow_when_remote_config_raises_min_Woo_version_then_checks_and_reports_that_version() async {
+        // Given
+        let siteID: Int64 = 99
+        storesManager.authenticate(credentials: SessionSettings.wpcomCredentials)
+        storesManager.sessionManager.setStoreId(siteID)
+        let checker = MockPluginVersionChecker()
+        checker.result = .success(.incompatible(currentVersion: "10.9.2", requiredVersion: "11.0"))
+        let factory = MockPluginVersionCheckerFactory(checker: checker)
+        var remoteConfig = MockRemoteConfig()
+        remoteConfig.values["push_notifications_min_woo_version"] = .string("11.0")
+        manager = makeManager(pluginVersionCheckerFactory: factory, remoteConfig: remoteConfig)
+
+        // When
+        let result = await withCheckedContinuation { continuation in
+            manager.registerSelfDrivenPushNotificationFlow(with: Sample.deviceToken, siteID: siteID) { continuation.resume(returning: $0) }
+        }
+
+        // Then
+        XCTAssertEqual(factory.minimumVersions, ["11.0"])
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected an incompatible plugin failure, got \(result)")
+        }
+        XCTAssertTrue(String(describing: error).contains(#"requiredVersion: "11.0""#))
+    }
+
     func test_registerDeviceToken_when_plugin_version_check_fails_then_proceeds_with_registration() async {
         // Given
         let siteID: Int64 = 99
@@ -3715,6 +3740,7 @@ private extension PushNotificationsManagerTests {
     func makeManager(featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
                      storageManager: MockStorageManager? = nil,
                      pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil,
+                     remoteConfig: RemoteConfigProviding = MockRemoteConfig(),
                      analytics: Analytics = ServiceLocator.analytics) -> PushNotificationsManager {
         // Capture strong local references so the @autoclosure closures in
         // PushNotificationsConfiguration don't go through the test's IUO
@@ -3735,6 +3761,7 @@ private extension PushNotificationsManagerTests {
                                         storageManager: storageManager ?? self.storageManager,
                                         featureFlagService: featureFlagService,
                                         pluginVersionCheckerFactory: pluginVersionCheckerFactory ?? MockPluginVersionCheckerFactory(),
+                                        remoteConfig: remoteConfig,
                                         currentDate: { [weak self] in self?.now ?? Date() })
     }
 
@@ -3952,12 +3979,14 @@ private class MockPushNotificationBackgroundSynchronizerFactory: PushNotificatio
 
 private class MockPluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol {
     let checker: MockPluginVersionChecker
+    private(set) var minimumVersions: [String] = []
 
     init(checker: MockPluginVersionChecker = MockPluginVersionChecker()) {
         self.checker = checker
     }
 
     func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {
+        minimumVersions.append(minimumVersion)
         return checker
     }
 }

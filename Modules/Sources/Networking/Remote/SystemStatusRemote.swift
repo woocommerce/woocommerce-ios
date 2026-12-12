@@ -8,7 +8,9 @@ public class SystemStatusRemote: Remote, @unchecked Sendable {
     public enum Field {
         case activePlugins
         case inactivePlugins
-        case environment
+        /// Only `environment.store_id`. The full `environment` section makes the store run
+        /// outbound connectivity checks to PayPal and WooCommerce.com.
+        case environmentStoreID
         case settings
     }
 
@@ -24,7 +26,7 @@ public class SystemStatusRemote: Remote, @unchecked Sendable {
     ///
     public func loadSystemInformation(for siteID: Int64,
                                       completion: @escaping (Result<SystemStatus, Error>) -> Void) {
-        let request = makeRequest(siteID: siteID, fields: [.environment, .activePlugins, .inactivePlugins])
+        let request = makeRequest(siteID: siteID, fields: [.environmentStoreID, .activePlugins, .inactivePlugins])
         let mapper = SystemStatusMapper(siteID: siteID)
         enqueue(request, mapper: mapper, completion: completion)
     }
@@ -106,8 +108,8 @@ private extension SystemStatusRemote.Field {
             return "active_plugins"
         case .inactivePlugins:
             return "inactive_plugins"
-        case .environment:
-            return "environment"
+        case .environmentStoreID:
+            return "environment.store_id"
         case .settings:
             return "settings"
         }

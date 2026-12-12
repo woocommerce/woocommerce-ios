@@ -31,6 +31,9 @@ extension RefundAPIError {
         case .invalidRefundAmount:
             // The amount we sent is malformed rather than too large, which a fresh list won't fix.
             return .dismiss
+        case .refundSentOrderUpdateFailed:
+            // The customer was already refunded, so any way back into the flow risks a second refund.
+            return .dismiss
         }
     }
 }

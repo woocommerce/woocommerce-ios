@@ -192,7 +192,8 @@ private extension StoreStatsPeriodViewModel {
     func createTimeRangeBarViewModel(orderStatsData: OrderStatsData, selectedIntervalIndex: Int?) -> StatsTimeRangeBarViewModel? {
         let orderStatsIntervals = orderStatsData.intervals
         guard let startDate = orderStatsIntervals.first?.dateStart(timeZone: self.siteTimezone),
-              let endDate = orderStatsIntervals.last?.dateEnd(timeZone: self.siteTimezone) else {
+              let lastInterval = orderStatsIntervals.last,
+              let endDate = lastInterval.dateEnd(timeZone: siteTimezone) ?? lastInterval.dateStart(timeZone: siteTimezone) else {
             if case let .custom(start, end) = timeRange {
                 // Ensure the bar is visible for updating the custom range even when no data is available.
                 return StatsTimeRangeBarViewModel(startDate: start,

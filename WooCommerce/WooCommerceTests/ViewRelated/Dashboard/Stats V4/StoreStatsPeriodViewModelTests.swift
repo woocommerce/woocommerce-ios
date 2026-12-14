@@ -348,6 +348,26 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         XCTAssertEqual(timeRangeTexts, ["Oct 1 – Dec 31"])
     }
 
+    func test_timeRangeBarViewModel_when_last_end_date_is_unparseable_then_still_shows_the_range() {
+        // Given
+        let timeRange: StatsTimeRangeV4 = .thisWeek
+        let viewModel = createViewModel(timeRange: timeRange)
+        var timeRangeTexts: [String] = []
+        viewModel.timeRangeBarViewModel.sink { timeRangeTexts.append($0.timeRangeText) }.store(in: &cancellables)
+
+        // When
+        let orderStats = OrderStatsV4(siteID: siteID,
+                                      granularity: timeRange.intervalGranularity,
+                                      totals: .fake(),
+                                      intervals: [.fake().copy(dateStart: "2022-01-03 00:00:00", dateEnd: "2022-01-03 23:59:59"),
+                                                  .fake().copy(dateStart: "2022-01-05 00:00:00", dateEnd: "not a date")])
+        insertOrderStats(orderStats, timeRange: timeRange)
+
+        // Then
+        // Intervals are only checked for a valid start date, so a bad end date must not hide the range.
+        XCTAssertEqual(timeRangeTexts, ["Jan 3 – Jan 5"])
+    }
+
     func test_timeRangeBarViewModel_for_thisMonth_is_emitted_twice_after_order_and_visitor_stats_updated_and_selecting_interval() {
         // Given
         let timeRange: StatsTimeRangeV4 = .thisMonth

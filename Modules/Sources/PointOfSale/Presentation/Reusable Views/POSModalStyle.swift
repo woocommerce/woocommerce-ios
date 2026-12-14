@@ -85,7 +85,7 @@ private struct POSModalCardFrameModifier: ViewModifier {
         let frame = style.map {
             POSModalCardFrame(size: $0.size, height: $0.height, sizeCategory: sizeCategory, availableSize: availableSize)
         }
-        POSModalHugHeightLayout(hugsHeight: frame.map { $0.height == nil } ?? false) {
+        POSModalHugHeightLayout(hugsHeight: style?.height == .hug) {
             content
         }
         .frame(width: frame?.width, height: frame?.height)

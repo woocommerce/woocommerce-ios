@@ -119,7 +119,8 @@ final class StoreStatsPeriodViewModel {
             // Stored summary stats are keyed by the day in the site time zone (`SiteStatsRemote`).
             // The shared `statsDayFormatter` stays in the device time zone until the first stats request,
             // so on a cold launch with the device ahead of the store it would query the next day and match nothing.
-            return DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: date)
+            let day = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: date)
+            return StatsStoreV4.summaryStatsDate(day: day, quantity: AnalyticsHubTimeRangeSelection.SelectionType(timeRange).quantity)
         }()
         let predicate = NSPredicate(format: "siteID = %ld AND period == %@ AND date == %@",
                                     siteID,

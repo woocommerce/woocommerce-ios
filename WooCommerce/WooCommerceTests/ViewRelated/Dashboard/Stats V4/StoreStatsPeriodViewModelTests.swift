@@ -91,6 +91,27 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         XCTAssertEqual(conversionStatsTextValues, ["-"])
     }
 
+    func test_visitorStatsText_when_a_quarter_and_its_last_month_are_stored_then_each_range_shows_its_own_visitors() {
+        // Given
+        // Both summaries end on 31 Dec 2022, the end of `defaultDate`'s month and quarter.
+        let monthStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: "2022-12-31", period: .month, visitors: 12)
+        let quarterStats = monthStats.copy(date: StatsStoreV4.summaryStatsDate(day: "2022-12-31", quantity: 3), visitors: 243)
+        insertSiteSummaryStats(monthStats, timeRange: .thisMonth)
+        insertSiteSummaryStats(quarterStats, timeRange: .quarterToDate)
+
+        for (timeRange, expectedVisitors) in [(StatsTimeRangeV4.thisMonth, "12"), (.quarterToDate, "243")] {
+            resetStatsEmittedValues()
+
+            // When
+            let viewModel = createViewModel(timeRange: timeRange)
+            observeStatsEmittedValues(viewModel: viewModel)
+            viewModel.loadCachedContent()
+
+            // Then
+            XCTAssertEqual(visitorStatsTextValues.last, expectedVisitors, timeRange.rawValue)
+        }
+    }
+
     func test_visitorStatsText_when_device_timezone_is_ahead_of_site_timezone_then_summary_stats_for_site_day_are_emitted() {
         // Given
         // Before any stats request, the shared day formatter uses the device time zone, here one hour ahead of the store.

@@ -74,6 +74,9 @@ final class ProductImageEditorViewModel {
 
     var edits = ProductImageEdits() {
         didSet {
+            guard edits != oldValue else {
+                return
+            }
             applyEdits()
         }
     }

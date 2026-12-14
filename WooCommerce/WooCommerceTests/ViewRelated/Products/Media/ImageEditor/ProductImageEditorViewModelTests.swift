@@ -318,6 +318,18 @@ struct ProductImageEditorViewModelTests {
                                                     ProductImageEdits(enhanceAmount: 1, shadowOpacity: 0.5)])
     }
 
+    @Test func edits_when_set_to_the_same_value_then_the_image_is_not_rendered_again() async {
+        // Given
+        let sut = await makeSUTWithBackgroundRemoved()
+
+        // When
+        sut.setAmount(0.01, of: .exposure)
+
+        // Then
+        #expect(sut.isSaveEnabled)
+        #expect(backgroundRemover.receivedEdits == [ProductImageEdits()])
+    }
+
     @Test func edits_when_rendering_them_fails_then_the_last_image_is_kept_and_the_error_is_tracked() async {
         // Given
         let sut = await makeSUTWithBackgroundRemoved()

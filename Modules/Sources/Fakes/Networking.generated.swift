@@ -1776,6 +1776,35 @@ extension Networking.ShippingLabelStoreOptions {
         )
     }
 }
+extension Networking.ShippingZone {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> Networking.ShippingZone {
+        .init(
+            siteID: .fake(),
+            zoneID: .fake(),
+            name: .fake(),
+            order: .fake(),
+            methods: .fake()
+        )
+    }
+}
+extension Networking.ShippingZoneMethod {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> Networking.ShippingZoneMethod {
+        .init(
+            siteID: .fake(),
+            zoneID: .fake(),
+            instanceID: .fake(),
+            methodID: .fake(),
+            title: .fake(),
+            order: .fake(),
+            enabled: .fake(),
+            cost: .fake()
+        )
+    }
+}
 extension Networking.SiteAPI {
     /// Returns a "ready to use" type filled with fake values.
     ///

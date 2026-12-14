@@ -148,11 +148,11 @@ struct POSBarcodeScannerSetup: View {
 
 extension POSModalStyle {
     static var barcodeScannerSetup: POSModalStyle {
-        POSModalStyle(size: .medium, height: .hug, compactStyle: .fullScreen(title: NSLocalizedString(
+        POSModalStyle(size: .medium, height: .hug, header: .shown(title: NSLocalizedString(
             "pos.barcodeScannerSetup.modal.title",
             value: "Barcode scanner",
-            comment: "Title in the header of the full-screen barcode scanner setup flow on phone."
-        )))
+            comment: "Title in the header of the barcode scanner setup modal."
+        )), compactStyle: .fullScreen())
     }
 }
 

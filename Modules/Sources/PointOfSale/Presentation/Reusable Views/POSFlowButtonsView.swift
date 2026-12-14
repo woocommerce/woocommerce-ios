@@ -3,18 +3,18 @@ import SwiftUI
 struct POSFlowButtonsView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalHasHeader) private var hasHeader
     @Environment(\.posModalFlowStepNavigation) private var stepNavigation
 
     let configuration: PointOfSaleFlowButtonConfiguration
 
     static func visibleConfiguration(for configuration: PointOfSaleFlowButtonConfiguration,
-                                     isFullScreenFlow: Bool) -> PointOfSaleFlowButtonConfiguration {
-        isFullScreenFlow ? configuration.removingBackButtons() : configuration
+                                     hasHeader: Bool) -> PointOfSaleFlowButtonConfiguration {
+        hasHeader ? configuration.removingBackButtons() : configuration
     }
 
     private var visibleConfiguration: PointOfSaleFlowButtonConfiguration {
-        Self.visibleConfiguration(for: configuration, isFullScreenFlow: isFullScreenFlow)
+        Self.visibleConfiguration(for: configuration, hasHeader: hasHeader)
     }
 
     static func usesStackedLayout(horizontalSizeClass: UserInterfaceSizeClass?) -> Bool {
@@ -36,7 +36,7 @@ struct POSFlowButtonsView: View {
             }
         }
         .geometryGroup()
-        .posModalFlowBackAction(enabled: isFullScreenFlow && configuration.backButton != nil,
+        .posModalFlowBackAction(enabled: hasHeader && configuration.backButton != nil,
                                 actionEnabled: configuration.backButton?.isEnabled ?? true,
                                 accessibilityIdentifier: configuration.backButton?.accessibilityIdentifier) {
             configuration.backButton?.action()
@@ -89,7 +89,6 @@ struct PointOfSaleFlowButtonConfiguration {
         let title: String
         let isEnabled: Bool
         let accessibilityIdentifier: String?
-        /// In a phone full screen flow, the header back arrow replaces it.
         let isBack: Bool
         let stepsBackward: Bool
         let action: () -> Void

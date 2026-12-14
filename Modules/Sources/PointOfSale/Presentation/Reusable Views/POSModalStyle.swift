@@ -16,9 +16,10 @@ enum POSModalHeight: CaseIterable {
 struct POSModalStyle: Equatable {
     let size: POSModalSize
     let height: POSModalHeight
+    let header: POSModalHeaderStyle
     let compactStyle: POSModalCompactStyle
 
-    static let informationSheet = POSModalStyle(size: .large, height: .hug, compactStyle: .bottomSheet)
+    static let informationSheet = POSModalStyle(size: .large, height: .hug, header: .none, compactStyle: .bottomSheet)
 }
 
 struct POSModalCardFrame: Equatable {

@@ -4,18 +4,11 @@ import SwiftUI
 enum POSModalCompactStyle: Equatable {
     case dialog
     case bottomSheet
-    case fullScreen(title: String, preservesOnLock: Bool = false)
+    case fullScreen(preservesOnLock: Bool = false)
 
     var preservesOnLock: Bool {
-        guard case .fullScreen(_, let preservesOnLock) = self else { return false }
+        guard case .fullScreen(let preservesOnLock) = self else { return false }
         return preservesOnLock
-    }
-
-    var fullScreenTitle: String? {
-        guard case .fullScreen(let title, _) = self else {
-            return nil
-        }
-        return title
     }
 }
 
@@ -106,7 +99,7 @@ struct POSRootModalViewModifier: ViewModifier {
                                         .environment(\.posHeaderTopPadding, isFullScreen ? topPadding : nil)
                                         .environment(\.posModalDismissAction, { modalManager.dismiss() })
                                         .environment(\.posModalCompactStyle, activeCompactStyle)
-                                        .posFullScreenFlowHeader(style: activeCompactStyle, dismissAction: dismissActionIfAllowed)
+                                        .posModalHeader(modalManager.style?.header ?? .none, dismissAction: dismissActionIfAllowed)
                                         .posModalCardFrame(style: cardStyle,
                                                            availableSize: CGSize(width: geometry.size.width - 2 * modalPadding,
                                                                                  height: geometry.size.height - 2 * modalPadding))
@@ -432,7 +425,10 @@ extension EnvironmentValues {
     }
 
     var isPOSModalFullScreenFlow: Bool {
-        posModalCompactStyle?.fullScreenTitle != nil
+        guard case .fullScreen = posModalCompactStyle else {
+            return false
+        }
+        return true
     }
 }
 

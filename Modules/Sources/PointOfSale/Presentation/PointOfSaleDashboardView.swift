@@ -427,8 +427,9 @@ struct PointOfSaleDashboardView: View {
                     GeometryReader { proxy in
                         POSBarcodeScannerSetup(isPresented: $phoneShowingBarcodeScannerSetup, analytics: analytics)
                             .environment(\.posModalParentSize, proxy.size)
-                            .posFullScreenFlowHeader(style: POSModalStyle.barcodeScannerSetup.compactStyle,
-                                                     dismissAction: { phoneShowingBarcodeScannerSetup = false })
+                            .posModalHeader(POSModalStyle.barcodeScannerSetup.header,
+                                            dismissAction: { phoneShowingBarcodeScannerSetup = false })
+                            .environment(\.posModalCompactStyle, POSModalStyle.barcodeScannerSetup.compactStyle)
                     }
                     .background(Color.posSurfaceBright.ignoresSafeArea())
                 }

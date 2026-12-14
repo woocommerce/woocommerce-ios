@@ -10,6 +10,7 @@ extension View {
 struct POSModalPadding: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalHasHeader) private var hasHeader
 
     let fillsAvailableSpace: Bool
 
@@ -25,6 +26,9 @@ struct POSModalPadding: ViewModifier {
                 .padding(.horizontal, metrics.padding.xxLarge)
                 .posFooterBottomPadding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if hasHeader {
+            content
+                .padding([.horizontal, .bottom], metrics.padding.xxLarge)
         } else {
             content
                 .padding(metrics.padding.xxLarge)

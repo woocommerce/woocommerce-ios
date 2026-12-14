@@ -47,7 +47,7 @@ struct POSDialog {
 }
 
 extension POSModalStyle {
-    static let dialog = POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog)
+    static let dialog = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .dialog)
 }
 
 extension View {

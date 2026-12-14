@@ -21,7 +21,7 @@ final class POSSecurityPINPresentation {
             switch self {
             case .approval: .pinApproval
             case .editor: .pinSetup
-            case .guidedAccessGuide: POSModalStyle(size: .medium, height: .fixed, compactStyle: .fullScreen(title: ""))
+            case .guidedAccessGuide: POSModalStyle(size: .medium, height: .fixed, header: .shown(title: nil), compactStyle: .fullScreen())
             }
         }
 

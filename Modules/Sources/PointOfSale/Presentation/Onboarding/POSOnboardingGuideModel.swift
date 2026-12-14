@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 import struct WooFoundation.WooAnalyticsEvent
 
 /// Decides once per POS session whether the onboarding guide covers POS, and records the merchant's choice.
@@ -16,18 +16,18 @@ final class POSOnboardingGuideModel {
 
     private let siteID: Int64
     private let featureFlags: POSFeatureFlagProviding
-    private let deviceIdiom: UIUserInterfaceIdiom
+    private let hasOpenedPOSBefore: Bool
     private let preferences: POSOnboardingGuidePreferenceStoring
     private let analytics: POSAnalyticsProviding
 
     init(siteID: Int64,
          featureFlags: POSFeatureFlagProviding,
-         deviceIdiom: UIUserInterfaceIdiom? = nil,
          preferences: POSOnboardingGuidePreferenceStoring = POSOnboardingGuidePreferences(),
          analytics: POSAnalyticsProviding) {
         self.siteID = siteID
         self.featureFlags = featureFlags
-        self.deviceIdiom = deviceIdiom ?? UIDevice.current.userInterfaceIdiom
+        // Read before POS loads and marks itself opened, so this session still sees the value from before.
+        self.hasOpenedPOSBefore = preferences.hasOpenedPOS
         self.preferences = preferences
         self.analytics = analytics
     }
@@ -38,9 +38,9 @@ final class POSOnboardingGuideModel {
         guard visibility == .undetermined else {
             return
         }
-        // The device idiom, not the size class, so iPad split view never shows the guide.
+        // Only merchants new to POS see the guide, so merchants who already sell with it aren't interrupted.
         guard featureFlags.isFeatureFlagEnabled(.pointOfSaleOnboardingGuide),
-              deviceIdiom == .phone,
+              !hasOpenedPOSBefore,
               !preferences.hasCompletedGuide(for: siteID) else {
             visibility = .hidden
             return
@@ -65,6 +65,13 @@ final class POSOnboardingGuideModel {
         analytics.track(event: WooAnalyticsEvent.POSOnboardingGuide.startSellingTapped(step: step))
         preferences.markGuideCompleted(for: siteID)
         visibility = .hidden
+    }
+
+    /// POS counts as opened once its items load, so leaving from the guide or the ineligible screen
+    /// still shows the guide next time, like on Android. Start selling hides the guide for the store
+    /// on its own, even if POS then fails to load.
+    func posLoaded() {
+        preferences.markPOSOpened()
     }
 
     func exitTapped(on step: POSOnboardingGuideStep) {

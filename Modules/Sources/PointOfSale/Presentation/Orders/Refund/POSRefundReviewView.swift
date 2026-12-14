@@ -105,7 +105,7 @@ private extension POSRefundReviewView {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityLabel(refundReason != nil ? Localization.editReasonAccessibilityLabel : Localization.addReasonAccessibilityLabel)
         .accessibilityValue(refundReason ?? "")
     }

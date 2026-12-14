@@ -28,6 +28,7 @@ struct POSPageHeaderActionButton: View {
                 }
                 .frame(width: constrainedButtonSize, height: constrainedButtonSize)
         }
+        .buttonStyle(.posPlain)
         .fixedSize()
         .accessibilityLabel(title)
         .accessibilityShowsLargeContentViewer {

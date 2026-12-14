@@ -4,14 +4,11 @@ import struct WooFoundation.SafariView
 struct POSSettingsHelpDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     @State private var showProductRestrictions = false
     @State private var showDocumentation = false
     @State private var showSupport = false
-
-    private var backgroundColor: Color {
-        Color.posSurface
-    }
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {

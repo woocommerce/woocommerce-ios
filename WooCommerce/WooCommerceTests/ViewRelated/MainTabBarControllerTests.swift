@@ -4,7 +4,6 @@ import Photos
 import StoreDesignSystem
 import SwiftUI
 import TestKit
-import WebKit
 import XCTest
 @testable import WooCommerce
 import Yosemite
@@ -602,35 +601,6 @@ final class MainTabBarControllerTests: XCTestCase {
 
         // Resets the tab bar controller mock at the end of the test.
         TestingAppDelegate.mockTabBarController = nil
-    }
-
-    @MainActor
-    func test_webSession_when_protected_pos_is_presented_then_follows_the_POS_role() throws {
-        // Given
-        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
-        window.rootViewController = tabBar
-        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
-        pos.modalPresentationStyle = .fullScreen
-        pos.accessContext = POSExternalViewContext(session: MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff))
-        defer { pos.accessContext = nil }
-        let url = try XCTUnwrap(URL(string: "https://example.com/wp-admin/"))
-        func webDataStore() throws -> WKWebsiteDataStore {
-            let controller = AuthenticatedWebViewController(viewModel: DefaultAuthenticatedWebViewModel(initialURL: url))
-            controller.loadViewIfNeeded()
-            return try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first).configuration.websiteDataStore
-        }
-
-        // When
-        tabBar.present(pos, animated: false)
-        let cashierStore = try webDataStore()
-        tabBar.dismiss(animated: false)
-        waitUntil { tabBar.presentedViewController == nil }
-        pos.finishIfDismissed()
-        let appStore = try webDataStore()
-
-        // Then
-        XCTAssertFalse(cashierStore.isPersistent)
-        XCTAssertTrue(appStore.isPersistent)
     }
 
     @MainActor

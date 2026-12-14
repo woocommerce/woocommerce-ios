@@ -7,7 +7,7 @@ struct PointOfSaleCardPresentPaymentCaptureFailedView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
-            POSErrorExclamationMark(size: .large)
+            POSErrorExclamationMark()
                 .accessibilityAddTraits(.isHeader)
 
             Spacer()

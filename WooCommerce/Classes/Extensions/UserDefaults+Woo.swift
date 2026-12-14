@@ -72,9 +72,6 @@ extension UserDefaults {
         // Hide stores from store picker
         case hiddenStoreIDs
 
-        // Application passwords experiment remote FF cached value
-        case applicationPasswordsExperimentRemoteFFValue
-
         /// Whether WPCom connection suggestion for Woo-driven push notifications is hidden
         case hideWPComConnectionOnDashboard
 
@@ -83,9 +80,6 @@ extension UserDefaults {
 
         /// Pending flow for magic link: notification setup or Jetpack setup
         case pendingMagicLinkFlow
-
-        /// Debug override for the minimum WooCommerce plugin version required for WPCom connection setup
-        case debugMinWooVersionForSelfDrivenPushNotifications
 
         /// Debug override: id of a simulated manual significant change for the age-gate consent flow
         case debugManualSignificantChangeID

@@ -1,6 +1,6 @@
 # WooAIAssistant
 
-An in-app conversational agent for WooCommerce merchants. The agentic loop runs client-side: it streams turns from a remote chat endpoint, dispatches local tools, and renders rich entity cards. Entry is a dismissible dashboard card; tap presents the chat as a full-screen cover. The feature is gated by `FeatureFlag.wooAIAssistant`, a remote kill switch, and site-type eligibility; see `AIAssistantEligibilityChecker` for the wiring.
+An in-app conversational agent for WooCommerce merchants. The agentic loop runs client-side: it streams turns from a remote chat endpoint, dispatches local tools, and renders rich entity cards. Entry is a dismissible dashboard card; tap presents the chat as a full-screen cover. The feature is gated by a remote kill switch (`RemoteFeatureFlag.wooAIAssistant`) and site-type eligibility; see `AIAssistantEligibilityChecker` for the wiring.
 
 ## Design goals
 

@@ -283,7 +283,7 @@ private extension POSRefundConfirmationView {
     }
 }
 
-private enum POSRefundCardPresentPresentationError: LocalizedError {
+enum POSRefundCardPresentPresentationError: LocalizedError {
     case unableToConfirmRefund
 
     var errorDescription: String? {

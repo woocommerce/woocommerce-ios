@@ -24,7 +24,7 @@ struct PointOfSaleOrderSyncErrorMessageView: View {
     var body: some View {
         POSStatusScreenLayout(buttonsWidth: .capped) {
             VStack(alignment: .center, spacing: metrics.spacing.none) {
-                POSErrorExclamationMark(size: .large)
+                POSErrorExclamationMark()
                 Spacer().frame(height: metrics.spacing.large)
                 VStack(alignment: .center, spacing: metrics.spacing.small) {
                     Text(title)

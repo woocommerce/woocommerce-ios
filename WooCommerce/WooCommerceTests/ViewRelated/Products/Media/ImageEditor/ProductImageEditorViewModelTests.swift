@@ -119,6 +119,24 @@ struct ProductImageEditorViewModelTests {
         #expect(analyticsProvider.receivedEvents == ["product_image_remove_background_discarded"])
     }
 
+    @Test func removeBackground_when_the_screen_is_left_while_the_image_loads_then_background_is_not_removed() async {
+        // Given
+        imageLoader.requestImageStubbedResponse = originalImage
+        backgroundRemover.result = .success(processedImage)
+        let sut = makeSUT()
+        sut.cancelTapped()
+
+        // When
+        await sut.removeBackground()
+
+        // Then
+        #expect(imageLoader.imageRequestedForProductImage == productImage)
+        #expect(backgroundRemover.receivedImages.isEmpty)
+        #expect(sut.image == nil)
+        #expect(sut.isSaveEnabled == false)
+        #expect(isDiscarded)
+    }
+
     // MARK: - toolTapped
 
     @Test(arguments: [ProductImageEditorTool.enhance, .shadow])

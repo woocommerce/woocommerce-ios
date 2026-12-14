@@ -48,6 +48,36 @@ struct POSAutoLockActivityControllerTests {
         #expect(session.lockCallCount == 0)
     }
 
+    @Test func test_handleTimerFire_when_card_refund_is_active_then_waits_a_full_interval_after_completion() {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: makeStaff())
+        let clock = ClockHandle()
+        var refundIsActive = true
+        let sut = POSAutoLockActivityController(
+            session: session,
+            paymentStateProvider: { .idle },
+            isCardPresentRefundActive: { refundIsActive },
+            timeout: 60,
+            now: clock.now
+        )
+        defer { sut.stop() }
+
+        // When
+        clock.advance(by: 61)
+        sut.handleTimerFire()
+        #expect(session.lockCallCount == 0)
+        refundIsActive = false
+        sut.noteActivity()
+        clock.advance(by: 59)
+        sut.handleTimerFire()
+        #expect(session.lockCallCount == 0)
+        clock.advance(by: 1)
+        sut.handleTimerFire()
+
+        // Then
+        #expect(session.lockCallCount == 1)
+    }
+
     @Test func test_handleTimerFire_when_activity_landed_within_timeout_then_does_not_lock() {
         // Given
         let session = MockPOSAccessSession(currentStaff: makeStaff())

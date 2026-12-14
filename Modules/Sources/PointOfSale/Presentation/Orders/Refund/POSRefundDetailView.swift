@@ -56,6 +56,7 @@ private extension POSRefundDetailView {
                 Text(Image(systemName: "xmark"))
                     .font(.posButtonSymbolLarge)
             }
+            .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.closeButtonAccessibilityLabel)
         }
         .foregroundColor(Color.posOnSurface)

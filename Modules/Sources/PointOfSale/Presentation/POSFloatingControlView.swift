@@ -7,6 +7,7 @@ struct POSFloatingControlView: View {
     @Environment(\.posAccessSession) private var session
     @Environment(\.posAnalytics) private var analytics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(POSOrderListModel.self) private var orderListModel: POSOrderListModel?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding private var showSupport: Bool
     @Binding private var showDocumentation: Bool
@@ -108,7 +109,7 @@ private extension POSFloatingControlView {
             if canLockPOS {
                 POSMenuButton {
                     // The menu can stay open while a payment starts.
-                    guard !paymentModel.paymentState.isAutoLockSuppressing else { return }
+                    guard !paymentModel.paymentState.isAutoLockSuppressing, orderListModel?.isCardPresentRefundInProgress != true else { return }
                     session.lock()
                 } label: {
                     Label(
@@ -116,7 +117,7 @@ private extension POSFloatingControlView {
                         icon: { Image(systemName: "lock") }
                     )
                 }
-                .disabled(paymentModel.paymentState.isAutoLockSuppressing)
+                .disabled(paymentModel.paymentState.isAutoLockSuppressing || orderListModel?.isCardPresentRefundInProgress == true)
                 .accessibilityIdentifier("pos-lock-menu-item")
             }
         }

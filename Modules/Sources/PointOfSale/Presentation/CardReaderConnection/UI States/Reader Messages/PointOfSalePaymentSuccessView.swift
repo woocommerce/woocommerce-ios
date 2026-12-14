@@ -70,6 +70,7 @@ struct PointOfSalePaymentSuccessView: View {
 
     private var printCoordinator: POSPrintReceiptCoordinator {
         POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: { await posModel.refreshReceiptStoreInformation() },
                                    printReceipt: { try await posModel.printReceipt() },
                                    presentPrinterSetup: { showPrinterSetupModal = true },
                                    presentEmailReceipt: { router.pushEmailReceipt() },

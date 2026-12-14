@@ -22,7 +22,7 @@ struct POSMenu<Content: View, Label: View>: View {
                        minHeight: POSHeaderLayoutConstants.compactBackButtonSize)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .background {
             POSMenuPopover(isPresented: $isPresented, pointer: $pointer) {
                 menuPanel

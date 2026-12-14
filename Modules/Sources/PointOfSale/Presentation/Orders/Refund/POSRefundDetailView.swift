@@ -9,7 +9,6 @@ struct POSRefundDetailView: View {
     let paymentMethodDescription: String
     let onClose: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
 
@@ -33,7 +32,7 @@ struct POSRefundDetailView: View {
             }
         }
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         // `.posModalFullScreen(horizontalSizeClass == .compact)` removed —
         // `POSRootModalViewModifier` auto-detects compact width. See #17067 review.
     }

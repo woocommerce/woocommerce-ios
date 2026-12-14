@@ -4,6 +4,7 @@
 26.4
 -----
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
+- [*] Login: When a store gives an unexpected response while loading its login page or right after accepting your site credentials, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18606]
 
 
 26.3

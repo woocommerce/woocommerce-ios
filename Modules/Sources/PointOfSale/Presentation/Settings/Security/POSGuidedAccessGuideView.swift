@@ -7,7 +7,6 @@ struct POSGuidedAccessGuideView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.posModalParentSize) private var parentSize
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     private let guide: POSGuidedAccessGuide
     private let close: () -> Void
     private let openSettings: () -> Void
@@ -20,11 +19,6 @@ struct POSGuidedAccessGuideView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.medium) {
-            if !isFullScreenFlow {
-                POSModalCloseButton(accessibilityLabel: Localization.close,
-                                    accessibilityIdentifier: "pos-guided-access-guide-close",
-                                    closeAction: close)
-            }
             if dynamicTypeSize.isAccessibilitySize {
                 scrollablePage
             } else {
@@ -34,6 +28,7 @@ struct POSGuidedAccessGuideView: View {
                 }
             }
         }
+        .posModalFlowCloseAction(accessibilityIdentifier: "pos-guided-access-guide-close", action: close)
         .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
         .accessibilityIdentifier("pos-guided-access-guide")
@@ -261,8 +256,6 @@ extension POSGuidedAccessGuideView {
         static let openSettings = NSLocalizedString("pos.guidedAccessGuide.openSettings", value: "Open Settings",
                                                     comment: "Button in the Guided Access guide that opens the iOS Settings app.")
         static let done = NSLocalizedString("pos.guidedAccessGuide.done", value: "Done", comment: "Button that closes the Guided Access guide.")
-        static let close = NSLocalizedString("pos.guidedAccessGuide.close", value: "Close",
-                                             comment: "Accessibility label of the button that closes the Guided Access guide.")
         static let previous = NSLocalizedString("pos.guidedAccessGuide.previous", value: "Previous step",
                                                 comment: "Accessibility label of the arrow that shows the previous step of the Guided Access guide.")
         static let next = NSLocalizedString("pos.guidedAccessGuide.next", value: "Next step",

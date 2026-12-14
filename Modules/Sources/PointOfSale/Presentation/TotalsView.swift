@@ -192,7 +192,7 @@ struct TotalsView: View {
                 releasePaymentStartGate()
             }
         }
-        .posModal(isPresented: $isShowingOtherPaymentMethodsSheet, compactStyle: .bottomSheet) {
+        .posModal(isPresented: $isShowingOtherPaymentMethodsSheet, style: .paymentMethodsSheet) {
             POSOtherPaymentMethodsSheet(
                 isTapToPayAvailable: isTapToPayRowAvailableInOtherMethodsSheet,
                 isTapToPayEnabled: isTapToPayRowEnabledInOtherMethodsSheet,

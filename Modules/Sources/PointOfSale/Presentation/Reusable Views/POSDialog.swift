@@ -46,12 +46,16 @@ struct POSDialog {
     }
 }
 
+extension POSModalStyle {
+    static let dialog = POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog)
+}
+
 extension View {
     func posDialog(isPresented: Binding<Bool>,
                    onDismiss: (() -> Void)? = nil,
                    onAppear: (() -> Void)? = nil,
                    dialog: @escaping () -> POSDialog) -> some View {
-        posModal(isPresented: isPresented, compactStyle: .dialog, onDismiss: onDismiss) {
+        posModal(isPresented: isPresented, style: .dialog, onDismiss: onDismiss) {
             POSDialogView(dialog: dialog())
                 .onAppear(perform: onAppear)
         }
@@ -61,7 +65,7 @@ extension View {
                                                    onDismiss: (() -> Void)? = nil,
                                                    onDismissCompleted: ((Item) -> Void)? = nil,
                                                    dialog: @escaping (Item) -> POSDialog) -> some View {
-        posModal(item: item, compactStyle: .dialog, onDismiss: onDismiss, onDismissCompleted: onDismissCompleted) { item in
+        posModal(item: item, style: .dialog, onDismiss: onDismiss, onDismissCompleted: onDismissCompleted) { item in
             POSDialogView(dialog: dialog(item))
         }
     }
@@ -99,7 +103,6 @@ struct POSDialogView: View {
             POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.secondaryAction))
         }
         .padding(metrics.padding.medium)
-        .frame(maxWidth: metrics.dialogMaxWidth)
         .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
     }
 
@@ -115,12 +118,6 @@ struct POSDialogView: View {
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-    }
-}
-
-extension POSMetrics {
-    var dialogMaxWidth: CGFloat {
-        900
     }
 }
 

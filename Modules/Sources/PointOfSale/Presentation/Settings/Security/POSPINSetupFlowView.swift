@@ -61,7 +61,7 @@ struct POSPINSetupFlowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .posModalFlowBackAction(enabled: isFullScreenFlow && flow.canGoBack) { flow.goBack() }
-        .posModalSizing(fillsAvailableSpace: usesAccessibilityFullScreen)
+        .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
         .posInteractiveDismissDisabled(flow.step == .saving || !flow.canClose)
         .onChange(of: controller.isVisible) { _, isVisible in

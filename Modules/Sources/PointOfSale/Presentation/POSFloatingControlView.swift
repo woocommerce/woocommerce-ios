@@ -62,10 +62,10 @@ struct POSFloatingControlView: View {
                     .disabled(horizontalSizeClass != .regular)
             }
         }
-        .posModal(isPresented: $showProductRestrictionsModal, compactStyle: .bottomSheet) {
+        .posModal(isPresented: $showProductRestrictionsModal, style: .informationSheet) {
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictionsModal)
         }
-        .posModal(isPresented: $showBarcodeScanningModal, compactStyle: .barcodeScannerSetup) {
+        .posModal(isPresented: $showBarcodeScanningModal, style: .barcodeScannerSetup) {
             POSBarcodeScannerSetup(isPresented: $showBarcodeScanningModal, analytics: analytics)
         }
         .frame(height: Constants.size)

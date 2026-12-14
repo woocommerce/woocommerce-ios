@@ -81,7 +81,7 @@ struct POSSecuritySettingsView: View {
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
         }
         .posModal(item: presentationBinding,
-                  compactStyle: presentation.destination?.compactStyle ?? .pinEntry,
+                  style: presentation.destination?.modalStyle ?? .pinApproval,
                   onDismissCompleted: { destination in
                       guard controller.isVisible else { endEditing(); return }
                       presentation.dismissalCompleted(for: destination)

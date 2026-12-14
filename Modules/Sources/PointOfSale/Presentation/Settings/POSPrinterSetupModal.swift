@@ -40,12 +40,9 @@ struct POSPrinterSetupModal: View {
             }
     }
 
-    // In regular width the modal hugs its content up to a share of the parent.
+    // In regular width `posModal` sets the width and the modal hugs its content up to a share of the parent height.
     private var modalMaxWidth: CGFloat {
-        if isFullScreenFlow {
-            return .infinity
-        }
-        return isCompactWidth ? parentSize.width : parentSize.width * Constants.parentWidthRatio
+        isCompactWidth && !isFullScreenFlow ? parentSize.width : .infinity
     }
 
     private var modalMaxHeight: CGFloat {
@@ -70,7 +67,7 @@ struct POSPrinterSetupModal: View {
 
             if isFullScreenFlow {
                 // Same padding as the other phone flows, so the buttons line up.
-                core.posModalSizing()
+                core.posModalPadding()
             } else {
                 core.padding(metrics.padding.xLarge)
             }
@@ -395,13 +392,13 @@ private extension POSPrinterSetupModal {
     }
 }
 
-extension POSModalCompactStyle {
-    static var receiptPrinterSetup: POSModalCompactStyle {
-        .fullScreen(title: NSLocalizedString(
+extension POSModalStyle {
+    static var receiptPrinterSetup: POSModalStyle {
+        POSModalStyle(size: .medium, height: .hug, compactStyle: .fullScreen(title: NSLocalizedString(
             "pos.printerSetup.modal.title",
             value: "Receipt printer",
             comment: "Title in the header of the full-screen receipt printer setup flow on phone."
-        ), preservesOnLock: true)
+        ), preservesOnLock: true))
     }
 }
 
@@ -424,7 +421,6 @@ private extension PrinterDiscoveryState {
 private extension POSPrinterSetupModal {
     enum Constants {
         static let maxParentHeightRatio: CGFloat = 0.9
-        static let parentWidthRatio: CGFloat = 0.75
     }
 
     enum Localization {

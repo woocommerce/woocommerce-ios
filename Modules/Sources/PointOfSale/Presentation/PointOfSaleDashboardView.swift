@@ -220,7 +220,10 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
+        // Lock dismissal skips onDismiss, so only the merchant's choice acknowledges the reminder.
+        .posDialog(isPresented: $showsPINSetupReminder,
+                   onDismiss: { pinRecovery.acknowledgePINSetupReminder() },
+                   onAppear: trackPINSetupReminder) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
@@ -777,9 +780,12 @@ struct PointOfSaleDashboardView: View {
             isSecurityVisible: securityController?.isVisible == true,
             isPresentationBlocked: isPresentationBlocked
         )
-        guard action != .none else { return }
-        pinRecovery.acknowledgePINSetupReminder()
-        if action == .show {
+        switch action {
+        case .none:
+            break
+        case .acknowledge:
+            pinRecovery.acknowledgePINSetupReminder()
+        case .show:
             showsPINSetupReminder = true
         }
     }

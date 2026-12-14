@@ -319,8 +319,13 @@ private extension WooShippingServiceViewModel {
     /// Without a selection the purchase button stays disabled, and merchants may not realize they need to pick a rate.
     /// Not tracked as a rate selection, since the merchant did not pick it.
     func preselectFirstRateIfNeeded() {
-        guard selectedRate == nil,
-              let carrier = (serviceTabs[safe: selectedTabIndex] ?? serviceTabs.first)?.id,
+        guard selectedRate == nil else {
+            return
+        }
+        if serviceTabs[safe: selectedTabIndex] == nil {
+            selectedTabIndex = 0
+        }
+        guard let carrier = serviceTabs[safe: selectedTabIndex]?.id,
               let firstRate = sorted(standardRates.filter { $0.carrierID == carrier.rawValue }).first else {
             return
         }

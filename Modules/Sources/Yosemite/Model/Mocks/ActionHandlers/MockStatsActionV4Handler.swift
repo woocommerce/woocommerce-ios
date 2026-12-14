@@ -64,7 +64,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
             case .thisYear:
                 success(onCompletion)
-            case .custom:
+            default:
                 success(onCompletion)
         }
     }
@@ -82,7 +82,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
             case .thisYear:
                 success(onCompletion)
-            case .custom:
+            default:
                 success(onCompletion)
         }
     }
@@ -101,7 +101,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
         case .thisYear:
             onCompletion(.success(objectGraph.thisMonthTopProducts))
-        case .custom:
+        default:
             onCompletion(.success(objectGraph.thisMonthTopProducts))
         }
     }

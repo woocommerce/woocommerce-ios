@@ -1,3 +1,4 @@
+import TestKit
 import XCTest
 @testable import Yosemite
 
@@ -317,5 +318,100 @@ final class StatsTimeRangeTests: XCTestCase {
 
         // Then
         XCTAssertEqual(range.rawValue, "custom_\(fromDateString)_\(toDateString)")
+    }
+
+    // MARK: Options shared with the Analytics Hub
+
+    func test_rawValue_when_restored_then_returns_the_same_option_for_every_option() {
+        // Given
+        let ranges: [StatsTimeRangeV4] = [.today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth,
+                                          .quarterToDate, .lastQuarter, .thisYear, .lastYear]
+
+        // When
+        let restored = ranges.map { StatsTimeRangeV4(rawValue: $0.rawValue) }
+
+        // Then
+        XCTAssertEqual(restored, ranges)
+        XCTAssertEqual(Set(ranges.map(\.rawValue)).count, ranges.count)
+        // Selections saved by earlier versions must still load after the to-date options were relabelled.
+        XCTAssertEqual(ranges.prefix(5).map(\.rawValue), ["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"])
+        XCTAssertEqual(StatsTimeRangeV4.thisYear.rawValue, "thisYear")
+    }
+
+    func test_dates_when_option_covers_a_past_period_then_spans_that_whole_period() throws {
+        // Given
+        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
+        let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
+        let expectedDates: [(range: StatsTimeRangeV4, earliest: String, latest: String)] = [
+            (.yesterday, "2026-02-14T00:00:00", "2026-02-14T23:59:59"),
+            (.lastMonth, "2026-01-01T00:00:00", "2026-01-31T23:59:59"),
+            (.quarterToDate, "2026-01-01T00:00:00", "2026-03-31T23:59:59"),
+            (.lastQuarter, "2025-10-01T00:00:00", "2025-12-31T23:59:59"),
+            (.lastYear, "2025-01-01T00:00:00", "2025-12-31T23:59:59")
+        ]
+
+        for expected in expectedDates {
+            // When
+            let dates = dates(for: expected.range, currentDate: currentDate, timezone: timezone)
+
+            // Then
+            XCTAssertEqual(dates.earliest, DateFormatter.dateFromString(with: expected.earliest), expected.range.rawValue)
+            XCTAssertEqual(dates.latest, DateFormatter.dateFromString(with: expected.latest), expected.range.rawValue)
+        }
+    }
+
+    func test_dates_for_lastWeek_then_spans_the_week_before_this_week() throws {
+        // Given
+        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
+        let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
+        let thisWeek = dates(for: .thisWeek, currentDate: currentDate, timezone: timezone)
+
+        // When
+        let lastWeek = dates(for: .lastWeek, currentDate: currentDate, timezone: timezone)
+
+        // Then
+        XCTAssertEqual(lastWeek.earliest, thisWeek.earliest.addingDays(-7))
+        XCTAssertEqual(lastWeek.latest, thisWeek.earliest.addingTimeInterval(-1))
+    }
+
+    func test_siteVisitStatsQuantity_for_past_periods_then_counts_every_interval_of_the_period() throws {
+        // Given
+        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
+        let currentDate = Date(timeIntervalSince1970: 1_710_504_000) // 15 Mar 2024, 12:00 GMT, after a leap February
+        let expectedQuantities: [(range: StatsTimeRangeV4, quantity: Int)] = [
+            (.yesterday, 1), (.lastWeek, 7), (.lastMonth, 29), (.lastYear, 12),
+            (.quarterToDate, 13), // 1 Jan to 31 Mar 2024 in weeks
+            (.lastQuarter, 14) // 1 Oct to 31 Dec 2023 in weeks
+        ]
+
+        for expected in expectedQuantities {
+            // When
+            let latestDate = expected.range.latestDate(currentDate: currentDate, siteTimezone: timezone)
+            let quantity = expected.range.siteVisitStatsQuantity(date: latestDate, siteTimezone: timezone)
+
+            // Then
+            XCTAssertEqual(quantity, expected.quantity, expected.range.rawValue)
+        }
+    }
+
+    func test_buildDateString_for_quarters_then_differs_from_the_month_ending_on_the_same_day() {
+        // Given
+        let endOfQuarter = DateFormatter.dateFromString(with: "2025-12-31T23:59:59")
+
+        // When
+        let quarterDates = [StatsTimeRangeV4.quarterToDate, .lastQuarter].map { StatsStoreV4.buildDateString(from: endOfQuarter, timeRange: $0) }
+        let monthDates = [StatsTimeRangeV4.thisMonth, .lastMonth].map { StatsStoreV4.buildDateString(from: endOfQuarter, timeRange: $0) }
+
+        // Then
+        // Top performers are stored by granularity and date, so a shared key would show a month's products for a quarter.
+        XCTAssertEqual(StatsTimeRangeV4.quarterToDate.topEarnerStatsGranularity, StatsTimeRangeV4.thisMonth.topEarnerStatsGranularity)
+        XCTAssertTrue(Set(quarterDates).isDisjoint(with: monthDates))
+    }
+}
+
+private extension StatsTimeRangeTests {
+    func dates(for range: StatsTimeRangeV4, currentDate: Date, timezone: TimeZone) -> (earliest: Date, latest: Date) {
+        let latest = range.latestDate(currentDate: currentDate, siteTimezone: timezone)
+        return (range.earliestDate(latestDate: latest, siteTimezone: timezone), latest)
     }
 }

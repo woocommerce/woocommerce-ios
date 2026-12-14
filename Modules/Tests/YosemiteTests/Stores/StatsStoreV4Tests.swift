@@ -692,6 +692,34 @@ final class StatsStoreV4Tests: XCTestCase {
         XCTAssertEqual(readOnlySiteSummaryStats, sampleSiteSummaryStats())
     }
 
+    func test_retrieveSiteSummaryStats_when_saving_a_quarter_then_keeps_the_month_ending_on_the_same_day() throws {
+        // Given
+        let store = StatsStoreV4(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "sites/\(sampleSiteID)/stats/visits/", filename: "site-visits-quarter")
+        let monthStats = SiteSummaryStats(siteID: sampleSiteID, date: "2022-12-31", period: .month, visitors: 12, views: 24)
+        store.upsertStoredSiteSummaryStats(readOnlyStats: monthStats)
+
+        // When
+        let result: Result<Networking.SiteSummaryStats, Error> = try waitForStats { promise in
+            let action = StatsActionV4.retrieveSiteSummaryStats(siteID: self.sampleSiteID,
+                                                                siteTimezone: TimeZone(identifier: "GMT") ?? .current,
+                                                                period: .month,
+                                                                quantity: 3,
+                                                                latestDateToInclude: DateFormatter.dateFromString(with: "2022-12-31T23:59:59"),
+                                                                saveInStorage: true) { result in
+                promise(result)
+            }
+            store.onAction(action)
+        }
+
+        // Then
+        XCTAssertEqual(try result.get(), sampleSiteSummaryStatsQuarter())
+        let quarterDate = StatsStoreV4.summaryStatsDate(day: "2022-12-31", quantity: 3)
+        // Quarters are read back across launches, but must not replace the last month's visitors.
+        XCTAssertEqual(viewStorage.loadSiteSummaryStats(date: quarterDate, period: StatGranularity.month.rawValue)?.visitors, 243)
+        XCTAssertEqual(viewStorage.loadSiteSummaryStats(date: "2022-12-31", period: StatGranularity.month.rawValue)?.toReadOnly(), monthStats)
+    }
+
     /// Verifies that `upsertStoredSiteSummaryStats` does not produce duplicate entries.
     ///
     func test_upsertStoredSiteSummaryStats_effectively_updates_preexistant_SiteSummaryStats() {

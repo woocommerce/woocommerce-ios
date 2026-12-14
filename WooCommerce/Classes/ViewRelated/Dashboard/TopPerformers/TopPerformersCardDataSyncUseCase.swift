@@ -11,14 +11,20 @@ struct TopPerformersCardDataSyncUseCase {
     let siteTimezone: TimeZone
     let timeRange: StatsTimeRangeV4?
     let stores: StoresManager
+    let timestampStore: UserDefaults
 
     /// The provided `timeRange` will be used. If non is provided, the last used one(stored in settings) will be used.
     ///
-    init(siteID: Int64, siteTimezone: TimeZone, timeRange: StatsTimeRangeV4? = nil, stores: StoresManager = ServiceLocator.stores) {
+    init(siteID: Int64,
+         siteTimezone: TimeZone,
+         timeRange: StatsTimeRangeV4? = nil,
+         stores: StoresManager = ServiceLocator.stores,
+         timestampStore: UserDefaults = .standard) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.timeRange = timeRange
         self.stores = stores
+        self.timestampStore = timestampStore
     }
 
     /// Sync all stats needed for the performance card.
@@ -69,6 +75,6 @@ struct TopPerformersCardDataSyncUseCase {
             }))
         }
 
-        DashboardTimestampStore.saveTimestamp(.now, for: .topPerformers, at: timeRange.timestampRange)
+        DashboardTimestampStore.saveTimestamp(.now, for: .topPerformers, at: timeRange.timestampRange, store: timestampStore)
     }
 }

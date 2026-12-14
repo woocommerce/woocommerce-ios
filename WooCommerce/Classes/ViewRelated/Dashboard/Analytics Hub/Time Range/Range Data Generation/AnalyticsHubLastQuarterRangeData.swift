@@ -18,15 +18,12 @@ struct AnalyticsHubLastQuarterRangeData: AnalyticsHubTimeRangeData {
     let formattedPreviousRange: String?
 
     init(referenceDate: Date, timezone: TimeZone, calendar: Calendar) {
-        // Quarters are Gregorian, so step back in Gregorian months whatever the device calendar is.
-        var gregorianCalendar = Calendar(identifier: .gregorian)
-        gregorianCalendar.timeZone = timezone
-        let oneQuarterAgo = gregorianCalendar.date(byAdding: .month, value: -3, to: referenceDate)
+        let oneQuarterAgo = referenceDate.startOfQuarter(timezone: timezone)?.addingTimeInterval(-1)
         self.currentDateEnd = oneQuarterAgo?.endOfQuarter(timezone: timezone)
         self.currentDateStart = oneQuarterAgo?.startOfQuarter(timezone: timezone)
         self.formattedCurrentRange = currentDateStart?.formatAsRange(with: currentDateEnd, timezone: timezone, calendar: calendar)
 
-        let twoQuartersAgo = gregorianCalendar.date(byAdding: .month, value: -6, to: referenceDate)
+        let twoQuartersAgo = oneQuarterAgo?.startOfQuarter(timezone: timezone)?.addingTimeInterval(-1)
         self.previousDateEnd = twoQuartersAgo?.endOfQuarter(timezone: timezone)
         self.previousDateStart = twoQuartersAgo?.startOfQuarter(timezone: timezone)
         self.formattedPreviousRange = previousDateStart?.formatAsRange(with: previousDateEnd, timezone: timezone, calendar: calendar)

@@ -792,6 +792,11 @@ private extension TotalsView {
                 cardReaderButton
                 cashAndOtherPaymentMethodsButtons
             }
+        case .readerAndCash:
+            bottomStrip {
+                cardReaderButton
+                cashPaymentButton()
+            }
         case .cashAndOtherMethods:
             bottomStrip {
                 if useTapToPayHeroLayout {

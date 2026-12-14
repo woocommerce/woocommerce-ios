@@ -45,6 +45,11 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     private let initialMethodID: String
     private let initialAmount: Decimal?
     private let initialMethodTitle: String
+    private let initialInstanceID: String?
+
+    /// Whether the picker lists shipping zone methods.
+    ///
+    let showsZoneMethods: Bool
 
     /// Returns true when existing shipping line is edited.
     ///
@@ -75,7 +80,9 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
          shippingID: Int64?,
          initialMethodID: String,
          initialMethodTitle: String,
+         initialInstanceID: String? = nil,
          shippingTotal: String,
+         showsZoneMethods: Bool = false,
          locale: Locale = Locale.autoupdatingCurrent,
          storeCurrencySettings: CurrencySettings = ServiceLocator.currencySettings,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
@@ -89,6 +96,8 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         self.isExistingShippingLine = shippingID != nil
         self.initialMethodID = initialMethodID
         self.initialMethodTitle = initialMethodTitle
+        self.initialInstanceID = initialInstanceID
+        self.showsZoneMethods = showsZoneMethods
         self.methodTitle = initialMethodTitle
         placeholderMethod = ShippingMethod(siteID: siteID, methodID: "", title: Localization.placeholderMethodTitle)
         selectedMethod = placeholderMethod
@@ -117,6 +126,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
 
     convenience init(siteID: Int64,
                      shippingLine: ShippingLine?,
+                     showsZoneMethods: Bool = false,
                      locale: Locale = Locale.autoupdatingCurrent,
                      storeCurrencySettings: CurrencySettings = ServiceLocator.currencySettings,
                      storageManager: StorageManagerType = ServiceLocator.storageManager,
@@ -127,7 +137,9 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
                   shippingID: shippingLine?.shippingID,
                   initialMethodID: shippingLine?.methodID ?? "",
                   initialMethodTitle: shippingLine?.methodTitle ?? "",
+                  initialInstanceID: shippingLine?.instanceID,
                   shippingTotal: shippingLine?.total ?? "",
+                  showsZoneMethods: showsZoneMethods,
                   locale: locale,
                   storeCurrencySettings: storeCurrencySettings,
                   storageManager: storageManager,

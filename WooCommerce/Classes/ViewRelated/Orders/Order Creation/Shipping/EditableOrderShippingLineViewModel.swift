@@ -51,6 +51,10 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     ///
     private var allShippingMethods: [ShippingMethod] = []
 
+    /// Whether the picker lists shipping zone methods. Set from the remote kill switch.
+    ///
+    @Published private(set) var isZoneMethodsEnabled = false
+
     // MARK: Payment data
 
     /// Payment data related to shipping lines.
@@ -147,6 +151,7 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     func addShippingLine() {
         shippingLineDetails = ShippingLineSelectionDetailsViewModel(siteID: siteID,
                                                                     shippingLine: nil,
+                                                                    showsZoneMethods: isZoneMethodsEnabled,
                                                                     storeCurrencySettings: currencySettings,
                                                                     didSelectSave: saveShippingLine,
                                                                     didSelectRemove: removeShippingLine)
@@ -177,6 +182,7 @@ private extension EditableOrderShippingLineViewModel {
     func configureShippingLineRowViewModels() {
         updateShippingMethodsResultsController()
         syncShippingMethods()
+        syncShippingZonesIfEnabled()
 
         orderSynchronizer.orderPublisher
             .map { $0.shippingLines }
@@ -199,7 +205,9 @@ private extension EditableOrderShippingLineViewModel {
                                                                                     shippingID: shippingLine.shippingID,
                                                                                     initialMethodID: shippingLine.methodID ?? "",
                                                                                     initialMethodTitle: shippingLine.methodTitle,
+                                                                                    initialInstanceID: shippingLine.instanceID,
                                                                                     shippingTotal: shippingLine.total,
+                                                                                    showsZoneMethods: isZoneMethodsEnabled,
                                                                                     storeCurrencySettings: currencySettings,
                                                                                     didSelectSave: saveShippingLine,
                                                                                     didSelectRemove: removeShippingLine)
@@ -245,6 +253,29 @@ private extension EditableOrderShippingLineViewModel {
                 }
             case let .failure(error):
                 DDLogError("⛔️ Error retrieving available shipping methods: \(error)")
+            }
+        }
+        stores.dispatch(action)
+    }
+
+    /// Synchronizes shipping zones with their methods, unless the remote kill switch turns the feature off.
+    ///
+    func syncShippingZonesIfEnabled() {
+        let featureFlagService = RemoteFeatureFlagService(stores: stores)
+        Task { @MainActor [weak self] in
+            // On by default, so the feature works when flags can't be fetched or the key isn't set remotely.
+            let isEnabled = await featureFlagService.isEnabled(.orderShippingZoneMethods, defaultValue: true)
+            guard let self else { return }
+            isZoneMethodsEnabled = isEnabled
+            guard isEnabled else { return }
+            syncShippingZones()
+        }
+    }
+
+    func syncShippingZones() {
+        let action = ShippingZoneAction.synchronizeShippingZones(siteID: siteID) { result in
+            if case let .failure(error) = result {
+                DDLogError("⛔️ Error retrieving shipping zones: \(error)")
             }
         }
         stores.dispatch(action)

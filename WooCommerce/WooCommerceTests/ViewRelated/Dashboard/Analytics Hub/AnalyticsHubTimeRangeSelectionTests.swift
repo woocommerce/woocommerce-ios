@@ -114,6 +114,24 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         }
     }
 
+    func test_quarter_ranges_when_calendar_is_not_gregorian_then_step_back_whole_gregorian_quarters() throws {
+        // Given
+        // Three Hebrew months before 31 Mar 2000 is 2 Jan 2000, still in the current Gregorian quarter.
+        var hebrewCalendar = Calendar(identifier: .hebrew)
+        hebrewCalendar.timeZone = testTimezone
+        let today = currentDate(from: "2000-03-31")
+
+        // When
+        let lastQuarter = AnalyticsHubTimeRangeSelection(selectionType: .lastQuarter, currentDate: today, timezone: testTimezone, calendar: hebrewCalendar)
+        let quarterToDate = AnalyticsHubTimeRangeSelection(selectionType: .quarterToDate, currentDate: today, timezone: testTimezone, calendar: hebrewCalendar)
+
+        // Then
+        XCTAssertEqual(try lastQuarter.unwrapCurrentTimeRange().start, startDate(from: "1999-10-01"))
+        XCTAssertEqual(try lastQuarter.unwrapCurrentTimeRange().end, endDate(from: "1999-12-31"))
+        XCTAssertEqual(try lastQuarter.unwrapPreviousTimeRange().start, startDate(from: "1999-07-01"))
+        XCTAssertEqual(try quarterToDate.unwrapPreviousTimeRange().start, startDate(from: "1999-10-01"))
+    }
+
     func test_lastQuarter_uses_store_timezone_when_calendar_has_different_timezone() throws {
         // Given
         let storeTimezone = try XCTUnwrap(TimeZone(secondsFromGMT: 3600))

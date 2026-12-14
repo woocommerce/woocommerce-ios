@@ -33,7 +33,10 @@ struct AnalyticsHubQuarterToDateRangeData: AnalyticsHubTimeRangeData {
         self.currentDateStart = referenceDate.startOfQuarter(timezone: timezone)
         self.formattedCurrentRange = currentDateStart?.formatAsRange(with: referenceDate, timezone: timezone, calendar: calendar)
 
-        let previousDateEnd = calendar.date(byAdding: .month, value: -3, to: referenceDate)
+        // Quarters are Gregorian, so step back in Gregorian months whatever the device calendar is.
+        var gregorianCalendar = Calendar(identifier: .gregorian)
+        gregorianCalendar.timeZone = timezone
+        let previousDateEnd = gregorianCalendar.date(byAdding: .month, value: -3, to: referenceDate)
         self.previousDateEnd = previousDateEnd
         self.previousDateStart = previousDateEnd?.startOfQuarter(timezone: timezone)
         self.formattedPreviousRange = previousDateStart?.formatAsRange(with: previousDateEnd, timezone: timezone, calendar: calendar)

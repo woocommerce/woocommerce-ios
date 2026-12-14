@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderUpdateFailedAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentReaderUpdateFailedAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -18,12 +17,6 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedView: View {
                 Image(decorative: viewModel.imageName, bundle: .module)
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-                Text(viewModel.title)
-                    .font(POSFontStyle.posHeadingBold)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -40,9 +33,6 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedView: View {
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

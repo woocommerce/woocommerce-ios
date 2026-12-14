@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -24,13 +23,6 @@ struct PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressView: View {
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
                 VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
                     VStack(spacing: metrics.spacing.medium) {
                         Text(viewModel.progressTitle)
                             .font(POSFontStyle.posBodyLargeRegular())
@@ -59,9 +51,6 @@ struct PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressView: View {
         }
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

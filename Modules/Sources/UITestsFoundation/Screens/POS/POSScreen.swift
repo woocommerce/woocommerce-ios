@@ -451,8 +451,8 @@ public final class POSScreen: ScreenObject {
         let locationContinueButton = app.buttons["pos-reader-location-continue-button"]
         let locationRequiredSettingsButton = app.buttons["pos-reader-location-settings-button"]
         let connectionSuccessDoneButton = app.buttons["pos-reader-connection-success-close-button"]
-        let connectionFailedTitle = app.staticTexts["pos-reader-connection-failed-title"]
-        let connectionFailedNonRetryableTitle = app.staticTexts["pos-reader-connection-failed-non-retryable-title"]
+        let connectionFailedTitle = app.descendants(matching: .any)["pos-reader-connection-failed-title"]
+        let connectionFailedNonRetryableTitle = app.descendants(matching: .any)["pos-reader-connection-failed-non-retryable-title"]
 
         let deadline = Date().addingTimeInterval(timeout)
 

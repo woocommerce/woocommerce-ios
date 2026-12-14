@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedNonRetryableView: View {
     @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentConnectingFailedNonRetryableAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     var body: some View {
         VStack(spacing: metrics.spacing.large) {
@@ -12,14 +11,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedNonRetryableView: View {
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
             VStack(spacing: metrics.spacing.medium) {
-                Text(viewModel.title)
-                    .font(POSFontStyle.posHeadingBold)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-                    .accessibilityIdentifier("pos-reader-connection-failed-non-retryable-title")
-                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
                 Text(viewModel.errorDetails)
                     .font(POSFontStyle.posBodyLargeRegular())
                     .fixedSize(horizontal: false, vertical: true)
@@ -30,9 +21,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedNonRetryableView: View {
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

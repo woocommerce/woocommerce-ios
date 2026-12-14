@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentBluetoothRequiredAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentBluetoothRequiredAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -19,12 +18,6 @@ struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertView: View {
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
                 VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
                     Text(viewModel.errorDetails)
                         .font(POSFontStyle.posBodyLargeRegular())
                         .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
@@ -46,9 +39,6 @@ struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertView: View {
                              accessibilityLabel: viewModel.dismissButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

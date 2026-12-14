@@ -16,7 +16,7 @@ Write the description from the diff in the `.github/PULL_REQUEST_TEMPLATE.md` se
 
 ```bash
 git push -u origin HEAD
-gh pr create --base trunk --title "<concise title>" --body "$(cat <<'EOF'
+gh pr create --base trunk  # stacked PR: --base <branch of the PR below> --title "<concise title>" --body "$(cat <<'EOF'
 ## Description
 <why and what>
 
@@ -39,4 +39,6 @@ Non-draft PRs need labels and a milestone. Add all labels in one `gh pr edit <nu
 
 Milestone: list open ones with `gh api repos/woocommerce/woocommerce-ios/milestones --jq '.[] | "\(.title)\t\(.description)"'`; each description has a `Code Freeze:` date. For `trunk`, pick the earliest milestone whose code freeze has not passed. For a `release/X.Y` base, use milestone `X.Y`. Apply with `gh pr edit <number> --milestone "<title>"`.
 
-Report the PR URL.
+For a stacked PR, link the stack from the bottom PR to the top so reviewers see every layer: `gh stack link <bottom-pr> ... <this-pr>` (one-time `gh extension install github/gh-stack`). To add a PR to an existing stack, pass the stack number first: `gh stack link <stack-number> <new-pr>`. Linking does not push, rebase or change bases. Other `gh stack` commands such as `sync` rebase and force-push, so use them only when the PR author agrees.
+
+Report the PR URL, and the stack URL for a stacked PR.

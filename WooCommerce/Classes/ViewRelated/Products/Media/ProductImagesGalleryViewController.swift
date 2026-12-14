@@ -7,6 +7,7 @@ import Photos
 final class ProductImagesGalleryViewController: UIViewController {
 
     typealias Deletion = (_ productImage: ProductImage) -> Void
+    typealias Editing = (_ productImage: ProductImage) -> Void
 
     @IBOutlet private weak var collectionView: UICollectionView!
 
@@ -18,6 +19,7 @@ final class ProductImagesGalleryViewController: UIViewController {
     private var selectedIndex: Int?
     private let productUIImageLoader: ProductUIImageLoader
     private let onDeletion: Deletion
+    private let onEditing: Editing?
 
     private var previousBarTintColor: UIColor?
 
@@ -31,12 +33,14 @@ final class ProductImagesGalleryViewController: UIViewController {
          selectedIndex: Int? = nil,
          isDeletionEnabled: Bool,
          productUIImageLoader: ProductUIImageLoader,
-         onDeletion: @escaping Deletion) {
+         onDeletion: @escaping Deletion,
+         onEditing: Editing? = nil) {
         self.productImages = images
         self.selectedIndex = selectedIndex
         self.isDeletionEnabled = isDeletionEnabled
         self.productUIImageLoader = productUIImageLoader
         self.onDeletion = onDeletion
+        self.onEditing = onEditing
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -87,10 +91,20 @@ private extension ProductImagesGalleryViewController {
         guard isDeletionEnabled else {
             return
         }
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: .trashImage,
-                                                            style: .plain,
-                                                            target: self,
-                                                            action: #selector(deleteProductImage))
+        let deleteItem = UIBarButtonItem(image: .trashImage,
+                                         style: .plain,
+                                         target: self,
+                                         action: #selector(deleteProductImage))
+        guard onEditing != nil else {
+            navigationItem.rightBarButtonItem = deleteItem
+            return
+        }
+        let editItem = UIBarButtonItem(image: .sparklesImage,
+                                       style: .plain,
+                                       target: self,
+                                       action: #selector(editImage))
+        editItem.accessibilityLabel = Localization.editPhoto
+        navigationItem.rightBarButtonItems = [deleteItem, editItem]
     }
 
     func configureCollectionView() {
@@ -153,6 +167,13 @@ private extension ProductImagesGalleryViewController {
 
         present(alert, animated: true, completion: nil)
     }
+
+    @objc func editImage() {
+        guard let index = currentImageIndex, let productImage = productImages[safe: index] else {
+            return
+        }
+        onEditing?(productImage)
+    }
 }
 
 // MARK: CollectionView DataSource
@@ -210,5 +231,15 @@ private extension ProductImagesGalleryViewController {
         } catch {
             assertionFailure(error.localizedDescription)
         }
+    }
+}
+
+private extension ProductImagesGalleryViewController {
+    enum Localization {
+        static let editPhoto = NSLocalizedString(
+            "productImagesGallery.editPhoto",
+            value: "Edit photo",
+            comment: "Accessibility label of the button to edit the product image on screen."
+        )
     }
 }

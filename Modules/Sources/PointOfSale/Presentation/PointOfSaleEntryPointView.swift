@@ -1,4 +1,5 @@
 import SwiftUI
+import class WooFoundation.WaitingTimeTracker
 import UIKit
 import protocol Storage.GRDBManagerProtocol
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
@@ -30,8 +31,12 @@ public struct PointOfSaleEntryPointView: View {
     @StateObject private var posCoverManager = POSFullScreenCoverManager()
     @State private var orderListModel: POSOrderListModel
     @State private var posEntryPointController: POSEntryPointController
-    @State private var accessSession: POSAccessSession
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posAccessSession) private var accessSession
+    @Environment(\.posLaunchLockSettings) private var lockSettings
+    @Environment(\.posLayoutScale) private var layoutScale
+    @Environment(\.posRequestExit) private var requestExit
+    @State private var onboardingGuideModel: POSOnboardingGuideModel
+    @State private var posOpenedLoadTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -42,7 +47,7 @@ public struct PointOfSaleEntryPointView: View {
     private let cardPresentPaymentService: CardPresentPaymentFacade
     private let refundSubmissionProcessor: POSRefundSubmissionProcessing
     private let orderController: PointOfSaleOrderControllerProtocol
-    private let settingsController: POSSettingsControllerProtocol
+    @State private var settingsController: PointOfSaleSettingsController
     private let collectOrderPaymentAnalyticsTracker: POSCollectOrderPaymentAnalyticsTracking
     private let searchHistoryService: POSSearchHistoryProviding
     private let popularPurchasableItemsController: PointOfSaleItemsControllerProtocol
@@ -87,20 +92,13 @@ public struct PointOfSaleEntryPointView: View {
          receiptSettingsAdminURL: String,
          tapToPayAvailabilityChecker: POSTapToPayAvailabilityChecking? = nil,
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
-         staffFetcher: POSStaffFetching,
          receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
-         staffSettingsService: POSStaffSettingsService? = nil,
          services: POSDependencyProviding,
          httpsConfigurationNotice: POSHTTPSConfigurationNotice? = nil,
          itemProvider: PointOfSaleItemServiceProtocol? = nil,
          registerOnDismiss: @escaping (@escaping () -> Void) -> Bool = { _ in true }) {
         self.registerOnDismiss = registerOnDismiss
         self.onPointOfSaleModeActiveStateChange = onPointOfSaleModeActiveStateChange
-        self._accessSession = State(initialValue: POSAccessSessionFactory.make(
-            siteID: siteID,
-            featureFlags: services.featureFlags,
-            fetcher: staffFetcher
-        ))
 
         let selectedItemProvider = itemProvider ?? PointOfSaleItemService(currencySettings: services.currency.currencySettings)
 
@@ -159,8 +157,7 @@ public struct PointOfSaleEntryPointView: View {
                                                                 isLocalCatalogEligible: isLocalCatalogEligible,
                                                                 receiptSettingsAdminURL: receiptSettingsAdminURL,
                                                                 analytics: services.analytics,
-                                                                printerConnectionController: printerConnectionController,
-                                                                staffSettingsService: staffSettingsService)
+                                                                printerConnectionController: printerConnectionController)
         self.collectOrderPaymentAnalyticsTracker = collectOrderPaymentAnalyticsTracker
         self.searchHistoryService = searchHistoryService
         self.popularPurchasableItemsController = PointOfSaleItemsController(
@@ -195,39 +192,61 @@ public struct PointOfSaleEntryPointView: View {
         self.preferredConnectionMethod = preferredConnectionMethod
         self.receiptPrinter = receiptPrinter
         self.httpsConfigurationNotice = httpsConfigurationNotice
+        self._onboardingGuideModel = State(initialValue: POSOnboardingGuideModel(
+            siteID: siteID,
+            featureFlags: services.featureFlags,
+            analytics: services.analytics
+        ))
+    }
+
+    private var isCompactLayout: Bool {
+        layoutScale == .compact
     }
 
     public var body: some View {
-        GeometryReader { geometry in
-            // Keep native compact windows compact; collapse regular windows that cannot fit two panes.
-            let isCompactLayout = horizontalSizeClass == .compact || geometry.size.width < Constants.minimumSplitWidth
-            content(isCompactLayout: isCompactLayout)
-                .environment(\.posHeaderTopPadding, geometry.safeAreaInsets.top > Constants.maximumTopClearance ? 0 : nil)
-                .environment(\.horizontalSizeClass, isCompactLayout ? .compact : .regular)
-        }
-    }
-
-    private func content(isCompactLayout: Bool) -> some View {
         Group {
-            if let posModel {
-                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice)
+            if let posModel, let lockSettings {
+                PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
+                                         // After the guide, time loading from Start selling rather than from POS open.
+                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker,
+                                         onLoaded: onboardingGuideModel.posLoaded)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     .posAutoLockActivityTracking(
                         session: accessSession,
                         paymentModel: posModel.paymentModel,
-                        aggregateModel: posModel
+                        aggregateModel: posModel,
+                        orderListModel: orderListModel,
+                        settings: lockSettings
                     )
             } else {
                 PointOfSaleLoadingView()
             }
         }
-        .task {
+        .overlay {
+            if onboardingGuideModel.visibility == .visible {
+                POSOnboardingGuideView(model: onboardingGuideModel, onExit: requestExit)
+                    // VoiceOver stays in the guide while it covers POS.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
+            }
+        }
+        .onChange(of: posEntryPointController.eligibilityState, initial: true) { _, eligibilityState in
+            onboardingGuideModel.resolveVisibility(eligibilityState: eligibilityState)
+        }
+        // POS waits behind the guide, so its catalog sync starts only once the guide is gone.
+        .task(id: onboardingGuideModel.visibility) {
+            guard onboardingGuideModel.visibility == .hidden else { return }
             // We create the posModel in a task, not init, to avoid creating multiple copies during the view's lifecycle.
             // Confusingly, init can be called more than once, but `task` matches the lifecycle.
             // See https://developer.apple.com/documentation/swiftui/state#Store-observable-objects for details.
             // Check for nil because returning from the full-screen Tap to Pay payment simulation can restart this task.
-            guard posModel == nil else { return }
+            guard posModel == nil, let lockSettings else { return }
+            let session = accessSession
+            if services.featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) {
+                settingsController.configureSecurity(store: POSLocalPINStore(siteID: siteID), session: session, lockSettings: lockSettings)
+            }
             posModel = PointOfSaleAggregateModel(
                 entryPointController: posEntryPointController,
                 itemsController: itemsController,
@@ -253,7 +272,8 @@ public struct PointOfSaleEntryPointView: View {
                 },
                 receiptPrinter: receiptPrinter,
                 preferredConnectionMethod: preferredConnectionMethod,
-                cardPaymentSelectionMode: isCompactLayout ? .compact : .large)
+                cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
+                isPOSLocked: { session.isLocked })
 
             let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in
                 onPointOfSaleModeActiveStateChange(false)
@@ -283,32 +303,35 @@ public struct PointOfSaleEntryPointView: View {
         .environment(orderListModel.refundSubmissionModel)
         .environment(\.siteTimezone, siteTimezone)
         .injectKeyboardObserver()
-        .posLockScreenOverlay()
-        .environment(\.posLayoutScale, isCompactLayout ? .compact : .regular)
-        .environment(\.posAccessSession, accessSession)
         .onChange(of: isCompactLayout) { _, isCompactLayout in
             posModel?.paymentModel.updateCardPaymentSelectionMode(isCompactLayout ? .compact : .large)
         }
-        .task {
-            await accessSession.refreshPINStatus()
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-            // Active app switch, not idle - lock even mid-payment.
-            guard accessSession.hasAnyPINs, accessSession.currentStaff != nil else { return }
-            accessSession.lock()
+            Task { @MainActor in
+                posModel?.paymentModel.cancelCardPaymentForLock()
+                if accessSession.isLocked || (accessSession.isPINProtectionEnabled && lockSettings?.preferences.locksInBackground == true) {
+                    interruptRefundForLock()
+                }
+            }
+        }
+        .onChange(of: accessSession.isLocked) { _, isLocked in
+            if isLocked {
+                interruptRefundForLock()
+                return
+            }
+            guard let paymentModel = posModel?.paymentModel else { return }
+            Task { await paymentModel.restartCardPaymentAfterUnlock() }
         }
     }
 
-    private enum Constants {
-        static let minimumSplitWidth: CGFloat = 700
-        // Preserve usual phone and tablet padding; a taller system bar supplies the top clearance.
-        static let maximumTopClearance: CGFloat = 64
+    private func interruptRefundForLock() {
+        if orderListModel.interruptRefundForLock() {
+            refundSubmissionProcessor.interruptCardPresentRefundForLock()
+        }
     }
 }
 
 #if DEBUG
-import struct Yosemite.POSStaffMember
-
 #Preview {
     PointOfSaleEntryPointView(
         siteID: 1,
@@ -335,13 +358,9 @@ import struct Yosemite.POSStaffMember
         catalogSyncCoordinator: nil,
         isLocalCatalogEligible: false,
         receiptSettingsAdminURL: "",
-        staffFetcher: POSPreviewStaffFetcher(),
         services: POSPreviewServices()
     )
-}
-
-private struct POSPreviewStaffFetcher: POSStaffFetching {
-    func fetchStaff(siteID: Int64) async throws(POSStaffFetchError) -> [POSStaffMember] { [] }
+    .environment(\.posLaunchLockSettings, POSLockSettings(siteID: 1))
 }
 
 #endif

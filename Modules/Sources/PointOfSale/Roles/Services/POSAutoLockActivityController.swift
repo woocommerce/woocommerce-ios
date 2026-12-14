@@ -1,16 +1,13 @@
 import Foundation
 
-/// Owns the POS auto-lock timer. Decoupled from the view modifier so the timer-fire
-/// decision is unit-testable.
 @MainActor
 final class POSAutoLockActivityController {
-    nonisolated static let defaultTimeout: TimeInterval = 5 * 60
-
     nonisolated private static let activityThrottle: TimeInterval = 1
 
     private let session: any POSAccessSession
     private let paymentStateProvider: () -> PointOfSalePaymentState
-    private let timeout: TimeInterval
+    private let isCardPresentRefundActive: () -> Bool
+    private var timeout: TimeInterval?
     private let now: () -> Date
 
     private var lastActivityAt: Date
@@ -18,10 +15,12 @@ final class POSAutoLockActivityController {
 
     init(session: any POSAccessSession,
          paymentStateProvider: @escaping () -> PointOfSalePaymentState,
-         timeout: TimeInterval = POSAutoLockActivityController.defaultTimeout,
+         isCardPresentRefundActive: @escaping () -> Bool = { false },
+         timeout: TimeInterval?,
          now: @escaping () -> Date = Date.init) {
         self.session = session
         self.paymentStateProvider = paymentStateProvider
+        self.isCardPresentRefundActive = isCardPresentRefundActive
         self.timeout = timeout
         self.now = now
         self.lastActivityAt = now()
@@ -30,6 +29,12 @@ final class POSAutoLockActivityController {
     func noteActivity() {
         lastActivityAt = now()
         restartTimer()
+    }
+
+    func updateTimeout(_ timeout: TimeInterval?) {
+        guard timeout != self.timeout else { return }
+        self.timeout = timeout
+        noteActivity()
     }
 
     func noteActivityThrottled() {
@@ -44,12 +49,24 @@ final class POSAutoLockActivityController {
         timer = nil
     }
 
+    func handlePaymentStateChange(from oldState: PointOfSalePaymentState,
+                                  to newState: PointOfSalePaymentState,
+                                  locksAfterSale: Bool) {
+        guard !newState.isAutoLockSuppressing else { return }
+        let leftCompletedSale = oldState.isSuccess && !newState.isSuccess
+        if locksAfterSale, leftCompletedSale, hasUnlockedStaff {
+            session.lock(reason: .afterSale)
+        } else {
+            noteActivity()
+        }
+    }
+
     func handleTimerFire() {
-        guard session.hasAnyPINs, session.currentStaff != nil else {
+        guard let timeout, hasUnlockedStaff else {
             stop()
             return
         }
-        if paymentStateProvider().isAutoLockSuppressing {
+        if paymentStateProvider().isAutoLockSuppressing || isCardPresentRefundActive() {
             restartTimer()
             return
         }
@@ -58,13 +75,21 @@ final class POSAutoLockActivityController {
             restartTimer()
             return
         }
-        session.lock()
+        session.lock(reason: .inactivity)
     }
 }
 
 private extension POSAutoLockActivityController {
+    var hasUnlockedStaff: Bool {
+        session.isPINProtectionEnabled && session.currentStaff != nil
+    }
+
     func restartTimer() {
         timer?.invalidate()
+        guard let timeout else {
+            timer = nil
+            return
+        }
         let scheduled = Timer(timeInterval: timeout, repeats: false) { [weak self] _ in
             Task { @MainActor in self?.handleTimerFire() }
         }

@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-03 10:55:52+0000 */
+/* Translation-Revision-Date: 2026-12-01 09:54:45+0000 */
 /* Plural-Forms: nplurals=2; plural=n > 1; */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: id */
@@ -538,7 +538,7 @@ which should be translated separately and considered part of this sentence. */
 /* Country option for a site address. */
 "Algeria" = "Aljazair";
 
-/* Header bar label on top of order list when no filters are applied */
+/* Header title on the Orders list when no filters are applied. */
 "All Orders" = "Semua Pesanan";
 
 /* Button indicating that coupon can be applied to all products in the view for adding or editing a coupon.
@@ -824,8 +824,7 @@ which should be translated separately and considered part of this sentence. */
 "Azerbaijan" = "Azerbaijan";
 
 /* Accessibility label for Back button in the navigation bar
-   Alert button title - dismisses alert, which cancels the log out attempt
-   Previous web page */
+   Alert button title - dismisses alert, which cancels the log out attempt */
 "Back" = "Kembali";
 
 /* Accessibility announcement message when device goes back online */
@@ -2036,7 +2035,8 @@ which should be translated separately and considered part of this sentence. */
 /* A clickable text link that willredirect the user to a website */
 "DHL Express" = "DHL Express";
 
-/* Navigation title of the orders filter selector screen for date range
+/* Accessibility label for the date range selection menu on a Dashboard card.
+   Navigation title of the orders filter selector screen for date range
    Title describing the possible date range selections of the Analytics Hub
    Title of the range selection list */
 "Date Range" = "Rentang Tanggal";
@@ -2794,9 +2794,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title in the navigation bar when the survey is completed */
 "Feedback Sent!" = "Umpan balik terkirim!";
 
-/* Line description for 'Fees' cart total on the receipt. Only shown when non-zero. */
-"Fees" = "Biaya";
-
 /* Blocking indicator text when fetching existing variations prior generating them. */
 "Fetching Variations..." = "Mengambil Variasi…";
 
@@ -2814,14 +2811,15 @@ which should be translated separately and considered part of this sentence. */
 /* Subtitle of the cell Customs inside Create Shipping Label form */
 "Fill out customs form" = "Isi formulir bea cukai";
 
-/* Title of the button to select all products on the Select Product screen
-   Title of the toolbar button to filter orders without filters applied.
+/* Accessibility label for the filter menu on a Dashboard card.
+   Title of the button that opens order filters when no filters are applied.
+   Title of the button to select all products on the Select Product screen
    Title of the toolbar button to filter products by different attributes.
    Title of the toolbar button to filter products without any filters applied. */
 "Filter" = "Penyaring";
 
-/* Title of the button to filter products with filters applied on the Select Product screen
-   Title of the toolbar button to filter orders with filters applied.
+/* Title of the button that opens order filters. %ld is the number of active filters.
+   Title of the button to filter products with filters applied on the Select Product screen
    Title of the toolbar button to filter products with filters applied. */
 "Filter (%ld)" = "Saring (%ld)";
 
@@ -2831,11 +2829,10 @@ which should be translated separately and considered part of this sentence. */
 /* Placeholder on the search field to search for a specific state */
 "Filter States" = "Saring Negara Bagian";
 
-/* Header bar label on top of order list when filters are applied */
+/* Header title on the Orders list when one or more filters are applied. */
 "Filtered Orders" = "Pesanan Disaring";
 
-/* Filters button text on header bar on top of order list
-   Navigation bar title format for filtering a list of products without filters applied. */
+/* Navigation bar title format for filtering a list of products without filters applied. */
 "Filters" = "Penyaring";
 
 /* Navigation bar title format for filtering a list of products with filters applied. */
@@ -2885,9 +2882,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button to see instructions for resetting password of a WPCom account. */
 "Forgot password?" = "Lupa kata sandi?";
-
-/* Next web page */
-"Forward" = "Teruskan";
 
 /* Country option for a site address. */
 "France" = "Prancis";
@@ -3604,9 +3598,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Section title for last sold products on the Select Product screen. */
 "Last Sold" = "Terakhir Terjual";
 
-/* Time for when the orders were last updated
-   Time for when the performance card was last updated
-   Time for when the top performers card was last updated */
+/* Time for when the performance card was last updated
+   Time for when the top performers card was last updated
+   Time when the orders were last updated. %@ is a localized time or date and time. */
 "Last Updated: %@" = "Pembaruan Terakhir: %@";
 
 /* Title of the Analytics Hub Last Week selection range */
@@ -3746,9 +3740,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Accessibility label for placeholder rows while products are loading */
 "Loading products" = "Memuat produk";
-
-/* Loading. Verb */
-"Loading..." = "Memuat...";
 
 /* Button title.  Tapping takes the user to the login form.
    Button title. Takes the user to the login by store address flow.
@@ -4043,7 +4034,8 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Tappable text in the instructions of store onboarding payments setup screen that opens a webview. */
 "More details here" = "Detail selengkapnya di sini";
 
-/* Accessibility label for the Edit Product More Options action sheet
+/* Accessibility label for an overflow menu.
+   Accessibility label for the Edit Product More Options action sheet
    Accessibility label to show the More Options action sheet */
 "More options" = "Pilihan lainnya";
 
@@ -4461,9 +4453,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Accessibility hint for selecting a product in an order form */
 "Opens product detail." = "Membuka detail produk.";
-
-/* Accessibility hint to open web page in Safari */
-"Opens the web page in Safari" = "Buka halaman web di Safari";
 
 /* Placeholder of cell presenting the title of the new attribute option. */
 "Option name" = "Nama pilihan";
@@ -5342,8 +5331,7 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Title of receipt. Reads like Receipt from WooCommerce, Inc. */
 "Receipt from %1$@" = "Tanda terima dari %1$@";
 
-/* Button label to refresh a web page
-   Button to refresh the state of the in-person payments setup */
+/* Button to refresh the state of the in-person payments setup */
 "Refresh" = "Muat ulang";
 
 /* Button to reload plugin data after updating a Card Present Payments extension plugin
@@ -5604,9 +5592,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* One Time Code has been sent via SMS */
 "SMS Sent" = "SMS Terkirim";
-
-/* Button label to open web page in Safari */
-"Safari" = "Safari";
 
 /* Country option for a site address. */
 "Saint Barthélemy" = "Saint Barthélemy";
@@ -5918,7 +5903,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Action button to share the generated message on the product sharing message generation screen
    Action for sharing a product from the product details screen
-   Button label to share a web page
    Button title Share in Edit Product More Options Action Sheet */
 "Share" = "Bagikan";
 
@@ -7066,8 +7050,7 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Title of the badge shown when promoting an existing feature */
 "Tip" = "Tips";
 
-/* Accessibility label for web page preview title
-   Add Product Category. Placeholder of cell presenting the title of the category.
+/* Add Product Category. Placeholder of cell presenting the title of the category.
    Placeholder in the Product Title row on Product form screen. */
 "Title" = "Judul";
 
@@ -8475,10 +8458,12 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Label for the selected metric on an analytics card in the Analytics Hub. */
 "analyticsHub.statSelectionBar.metricLabel" = "Metrik";
 
-/* Description shown below the title of the analytics updates bottom sheet on the dashboard. */
+/* Description of the analytics updates sheet
+   Description shown below the title of the analytics updates bottom sheet on the dashboard. */
 "analyticsUpdateModeBottomSheet.description" = "Pilih kapan data analitik diperbarui.";
 
-/* Clarification text shown below the analytics update options on the dashboard bottom sheet. The placeholder is a link for Learn more, please ensure to keep the trailing period. */
+/* Clarification text shown below the analytics update options on the dashboard bottom sheet. The placeholder is a link for Learn more, please ensure to keep the trailing period.
+   Footer of the analytics updates sheet */
 "analyticsUpdateModeBottomSheet.footerWithLearnMoreLink" = "Ini adalah pengaturan yang berlaku di seluruh toko, yang juga mengontrol pilihan \"Pembaruan\" di pengaturan analitik admin WooCommerce. %1$@.";
 
 /* Description of the Immediately analytics update option. */
@@ -8487,7 +8472,8 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Analytics update option that imports analytics data as soon as new data is available. */
 "analyticsUpdateModeBottomSheet.immediateTitle" = "Segera";
 
-/* Link text in the analytics updates bottom sheet footer that opens WooCommerce Analytics documentation. */
+/* Link text in the analytics updates bottom sheet footer that opens WooCommerce Analytics documentation.
+   Link to WooCommerce Analytics documentation */
 "analyticsUpdateModeBottomSheet.learnMore" = "Baca selengkapnya";
 
 /* Navigation title for the WooCommerce Analytics documentation web view. */
@@ -8499,10 +8485,12 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Analytics update option that imports analytics data on a schedule. */
 "analyticsUpdateModeBottomSheet.scheduledTitle" = "Terjadwal";
 
-/* Title of the bottom sheet that explains and lets the merchant choose how WooCommerce Analytics imports update data. */
+/* Title of the analytics updates sheet
+   Title of the bottom sheet that explains and lets the merchant choose how WooCommerce Analytics imports update data. */
 "analyticsUpdateModeBottomSheet.title" = "Pembaruan analitik";
 
-/* Notice shown when saving the analytics update mode setting fails. */
+/* Notice shown when saving Analytics updates fails
+   Notice shown when saving the analytics update mode setting fails. */
 "analyticsUpdateModeBottomSheet.updateErrorNotice" = "Tidak dapat memperbarui pengaturan. Coba lagi.";
 
 /* Alert confirmation button displayed when user identified as underage and taken to force logout. */
@@ -10193,7 +10181,10 @@ which should be translated separately and considered part of this sentence. */
 /* Info message when there are no connection issues in the connectivity tool screen */
 "connectivityToolViewModel.message.noIssuesMessage" = "Jika data Anda masih belum dimuat, hubungi tim dukungan untuk mendapatkan bantuan.";
 
-/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. */
+/* Accessibility hint for an applied coupon card in the coupon list. Activating the card removes the coupon from the cart. */
+"couponCardView.appliedAccessibilityHint" = "Menghapus kupon dari keranjang belanja";
+
+/* Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. Also shown on the card at large text sizes. */
 "couponCardView.appliedAccessibilityValue" = "Diterapkan";
 
 /* Expiration date for a given coupon, displayed in the coupon card. Reads as 'Expired · 18 April 2025'. */
@@ -10526,7 +10517,8 @@ which should be translated separately and considered part of this sentence. */
 /* Button to dismiss the support form from the Dashboard generic error card. */
 "dashboardCardErrorView.dismissSupport" = "Selesai";
 
-/* The info of the error view when failed to load store statistics on the Dashboard screen. The placeholder is a link to contact support. Reads as: Try reloading this card. If the issue persists, please contact us. */
+/* The info of the error view when failed to load store statistics on the Dashboard screen.
+   The info of the error view when failed to load store statistics on the Dashboard screen. The placeholder is a link to contact support. Reads as: Try reloading this card. If the issue persists, please contact us. */
 "dashboardCardErrorView.errorMessage" = "Coba muat ulang kartu ini. Jika masalah berlanjut, %1$@.";
 
 /* The title of the error view when failed to load a Dashboard card */
@@ -11019,6 +11011,39 @@ which should be translated separately and considered part of this sentence. */
 /* Error message when the reader's IP address is unknown. */
 "hardware.cardReader.underlyingError.unknownReaderIpAddress" = "Perangkat pembaca ditemukan, tetapi tidak memiliki alamat IP dan tidak dapat terhubung.";
 
+/* Notice shown when a barcode scanner sends a code without Enter at the end. */
+"hardwareBarcodeScanner.missingEnterSuffix" = "Pemindaian tidak selesai. Atur pemindai agar mengirimkan Enter setelah setiap barcode.";
+
+/* Explains how to connect an external barcode scanner. */
+"hardwareBarcodeScannerInfo.setup" = "Pasangkan pemindai di pengaturan Bluetooth perangkat Anda, atau hubungkan dengan USB. Atur ke mode keyboard (HID).";
+
+/* Accessibility label of the barcode to scan when testing an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testBarcode.accessibilityLabel" = "Barcode uji";
+
+/* Asks the merchant to scan the test barcode with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testInstruction" = "Pindai barcode ini menggunalan pemindai.";
+
+/* Shown when the test barcode was scanned correctly with an external barcode scanner. */
+"hardwareBarcodeScannerInfo.testSuccess" = "Pemindai berfungsi";
+
+/* Heading of the test scan section in the external barcode scanner sheet. */
+"hardwareBarcodeScannerInfo.testTitle" = "Uji pemindai";
+
+/* Title of the sheet that explains how to use an external barcode scanner. */
+"hardwareBarcodeScannerInfo.title" = "Gunakan pemindai Bluetooth atau USB";
+
+/* Explains where an external barcode scanner can be used. */
+"hardwareBarcodeScannerInfo.usage" = "Pindai di layar Pesanan dan Produk, atau saat membuat pesanan. Anda tidak perlu membuka kamera.";
+
+/* Shown when an external barcode scanner sends a different code than the test barcode. */
+"hardwareBarcodeScannerInfo.wrongValue" = "Kode yang dipindai tidak cocok. Setel pemindai agar cocok dengan tata letak keyboard perangkat.";
+
+/* Separates scanning with the camera from using an external barcode scanner. Shown in uppercase. */
+"hardwareBarcodeScannerOffer.or" = "atau";
+
+/* Button on the camera barcode scanner that explains how to use a Bluetooth or USB barcode scanner. */
+"hardwareBarcodeScannerOffer.useExternalScanner" = "Gunakan pemindai eksternal";
+
 /* Subtitle for the AI support chat history row on the Help screen */
 "helpAndSupport.chatHistory.aiChatsSubtitle" = "Kunjungi kembali obrolan dukungan AI sebelumnya";
 
@@ -11179,6 +11204,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Error when loading refund history before a new refund. */
 "issueRefund.fetchRefunds.failed" = "Tidak dapat memuat pengembalian dana sebelumnya.";
 
+/* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
+"issueRefund.preview.failed" = "Tidak dapat menghitung pengembalian dana. Coba lagi.";
+
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "Sambungkan ke Jetpack";
 
@@ -11253,6 +11281,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the local notification to inform the user that product images are uploading in the background. */
 "localNotification.ProductImageUploader.title" = "Pengunggahan Gambar Sedang Berlangsung";
+
+/* Error message when the application password approval page belongs to a different site than the store being logged into */
+"login.applicationPassword.siteMismatch" = "Halaman persetujuan ini milik situs lain. Demi keamanan Anda, kami menghentikan login.";
+
+/* Button to contact support from the alert shown when the application password approval page belongs to a different site */
+"login.applicationPassword.siteMismatch.contactSupport" = "Hubungi Dukungan";
 
 /* Description text for the magic link request form. */
 "login.magicLinkRequest.description" = "Kami akan mengirimkan email berisi tautan yang bisa Anda gunakan untuk login dalam sekejap, tanpa kata sandi.";
@@ -11920,6 +11954,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the banner shown on the Orders list when the store's currency couldn't be loaded. */
 "orderList.currencyUnavailable.banner.title" = "Mata uang toko tidak tersedia";
 
+/* Accessibility status announced for an error banner on the Orders list. */
+"orderList.error.banner.accessibilityStatus" = "Error";
+
+/* Accessibility status announced for a warning banner on the Orders list. */
+"orderList.warning.banner.accessibilityStatus" = "Peringatan";
+
 /* Discount label for payment view */
 "orderPaymentDetails.discount.title" = "Diskon";
 
@@ -12030,6 +12070,162 @@ which should be translated separately and considered part of this sentence. */
 
 /* Note added to order when Scan to Pay is used. */
 "paymentMethods.scanToPayNoteText.note" = "Tautan pembayaran dibagikan melalui Pindai untuk Membayar. Lakukan verifikasi pembayaran sebelum memenuhi pesanan.";
+
+/* Headline of the payment setup check result when WordPress refuses the request because of the login or its permissions */
+"paymentSupportDiagnostics.accessDenied.headline" = "Login ini tidak dapat membaca pengaturan pembayaran";
+
+/* Payment setup check result when WordPress refuses the request because of the login or its permissions */
+"paymentSupportDiagnostics.accessDenied.message" = "Toko Anda tidak mengizinkan login ini membaca pengaturan pembayaran. Login ulang dengan akun administrator atau manajer toko, lalu ketuk Coba Lagi.";
+
+/* Headline of the payment setup check result when the payment account does not support the store currency */
+"paymentSupportDiagnostics.accountCurrency.headline" = "Akun tidak mendukung mata uang toko";
+
+/* Payment setup check result when the payment account does not support the store currency */
+"paymentSupportDiagnostics.accountCurrency.message" = "Akun pembayaran Anda tidak dapat menerima pembayaran dalam mata uang toko Anda. Pengubahan mata uang toko tidak mengonversi harga produk. Oleh karena itu, lanjutkan ke obrolan sebelum mengubahnya.";
+
+/* Headline of the payment setup check result when the payment account is not live and not in test mode */
+"paymentSupportDiagnostics.accountNotLiveYet.headline" = "Akun pembayaran tidak aktif";
+
+/* Payment setup check result when the payment account is not live and not in test mode */
+"paymentSupportDiagnostics.accountNotLiveYet.message" = "Pembayaran langsung dengan kartu dapat gagal hingga akun aktif. Periksa status akun di pengaturan pembayaran.";
+
+/* Headline of the payment setup check result when the payment account is restricted without pending or overdue requirements */
+"paymentSupportDiagnostics.accountUnderReview.headline" = "Akun pembayaran dibatasi";
+
+/* Payment setup check result when the payment account is restricted without pending or overdue requirements */
+"paymentSupportDiagnostics.accountUnderReview.message" = "Tidak ada yang perlu Anda kirimkan saat ini. Lanjutkan ke obrolan jika Anda memerlukan bantuan terkait akun.";
+
+/* Headline of the payment setup check result when the store blocks a request with HTTP 401 or 403 without a WordPress error code */
+"paymentSupportDiagnostics.blocked.headline" = "Situs Anda memblokir pemeriksaan penyiapan";
+
+/* Payment setup check result when the store blocks a request with HTTP 401 or 403 without a WordPress error code */
+"paymentSupportDiagnostics.blocked.message" = "Penyiapan pembayaran Anda tidak diketahui. Biasanya hal ini disebabkan oleh plugin keamanan atau firewall di situs Anda. Izinkan permintaan dari aplikasi WooCommerce dalam plugin tersebut, atau minta penyedia hosting Anda untuk mengizinkannya. Anda tidak perlu menonaktifkan plugin.";
+
+/* Headline of the payment setup check result when the payment provider reports that the live account cannot accept charges */
+"paymentSupportDiagnostics.chargesDisabled.headline" = "Akun tidak dapat menerima pembayaran langsung";
+
+/* Payment setup check result when the payment provider reports that the live account cannot accept charges */
+"paymentSupportDiagnostics.chargesDisabled.message" = "Penyedia pembayaran Anda melaporkan bahwa akun Anda tidak dapat menerima pembayaran langsung dengan kartu. Selesaikan penyiapan akun di pengaturan pembayaran.";
+
+/* Headline of the payment setup check result when WooPayments and Stripe are both active and no provider is chosen in the app */
+"paymentSupportDiagnostics.chooseGateway.headline" = "Pilih penyedia pembayaran";
+
+/* Payment setup check result when WooPayments and Stripe are both active and no provider is chosen in the app */
+"paymentSupportDiagnostics.chooseGateway.message" = "WooPayments dan Stripe aktif. Dalam aplikasi, buka Menu > Pembayaran, ketuk Lanjutkan penyiapan, dan pilih penyedia. Anda tidak perlu menonaktifkan plugin mana pun.";
+
+/* Headline of the payment setup check result when the payment account country does not match the store country */
+"paymentSupportDiagnostics.countryMismatch.headline" = "Negara akun tidak cocok dengan negara toko";
+
+/* Payment setup check result when the payment account country does not match the store country */
+"paymentSupportDiagnostics.countryMismatch.message" = "Pastikan alamat toko Anda sudah benar. Negara akun pembayaran Anda tidak dapat diubah. Jadi, lanjutkan ke obrolan sebelum Anda mengubah pengaturan lain.";
+
+/* Payment setup check result when a store hosted on WordPress.com blocks, fails or times out a request */
+"paymentSupportDiagnostics.hostedSite.message" = "Aplikasi tidak dapat memeriksa penyiapan pembayaran Anda. Lanjutkan ke obrolan agar kami dapat memeriksa situs Anda.";
+
+/* Headline of the payment setup check result when a supported payment plugin is installed but not active */
+"paymentSupportDiagnostics.inactivePlugin.headline" = "Plugin pembayaran tidak aktif";
+
+/* Payment setup check result when a supported payment plugin is installed but not active */
+"paymentSupportDiagnostics.inactivePlugin.message" = "Aktifkan plugin pembayaran, lalu selesaikan penyiapannya.";
+
+/* Headline of the payment setup check result when the store address is missing the street address, city or postcode */
+"paymentSupportDiagnostics.incompleteAddress.headline" = "Alamat toko tidak lengkap";
+
+/* Payment setup check result when the store address is missing the street address, city or postcode */
+"paymentSupportDiagnostics.incompleteAddress.message" = "Pembaca kartu dan Ketuk untuk Bayar memerlukan alamat jalan, kota, dan kode pos. Tambahkan di pengaturan toko Anda.";
+
+/* Headline of the payment setup check result when the store country is empty */
+"paymentSupportDiagnostics.missingCountry.headline" = "Negara toko belum diatur";
+
+/* Payment setup check result when the store country is empty */
+"paymentSupportDiagnostics.missingCountry.message" = "Atur negara toko di pengaturan toko Anda.";
+
+/* Headline of the payment setup check result when the store currency is empty */
+"paymentSupportDiagnostics.missingCurrency.headline" = "Mata uang toko belum diatur";
+
+/* Payment setup check result when the store currency is empty */
+"paymentSupportDiagnostics.missingCurrency.message" = "Atur mata uang toko di pengaturan toko Anda.";
+
+/* Headline of the payment setup check result when neither WooPayments nor Stripe is active for the store country */
+"paymentSupportDiagnostics.noActivePlugin.headline" = "Tidak ada plugin pembayaran langsung yang aktif";
+
+/* Payment setup check result when neither WooPayments nor Stripe is active for the store country */
+"paymentSupportDiagnostics.noActivePlugin.message" = "Instal dan aktifkan WooPayments, lalu selesaikan penyiapannya.";
+
+/* Headline of the payment setup check result when the payment plugin version is too old for card reader payments */
+"paymentSupportDiagnostics.oldPlugin.headline" = "Plugin pembayaran memerlukan pembaruan";
+
+/* Payment setup check result when the payment plugin version is too old for card reader payments */
+"paymentSupportDiagnostics.oldPlugin.message" = "Versi plugin pembayaran Anda terlalu lama untuk pembayaran langsung. Perbarui plugin.";
+
+/* Headline of the payment setup check result when the payment account is restricted with overdue requirements */
+"paymentSupportDiagnostics.overdueRequirements.headline" = "Ada persyaratan yang terlambat dipenuhi di akun ini";
+
+/* Payment setup check result when the payment account is restricted with overdue requirements */
+"paymentSupportDiagnostics.overdueRequirements.message" = "Pembayaran dan pencairan dana dapat berhenti hingga Anda mengirimkan informasi yang diminta. Kirim di pengaturan pembayaran.";
+
+/* Note on a payment setup check result when the payment account has pending requirements */
+"paymentSupportDiagnostics.pendingRequirements.note" = "Penyedia pembayaran Anda memerlukan informasi lebih lanjut sebelum tenggat. Kirim agar pencairan dana tetap aktif.";
+
+/* Headline of the payment setup check result when the active payment provider does not support card reader payments in the store country */
+"paymentSupportDiagnostics.providerNotSupported.headline" = "Penyedia tidak tersedia di negara Anda";
+
+/* Payment setup check result when the active payment provider does not support card reader payments in the store country */
+"paymentSupportDiagnostics.providerNotSupported.message" = "Penyedia pembayaran tidak mendukung pembayaran langsung di negara toko Anda. Instal dan aktifkan WooPayments, lalu buka Menu > Pembayaran dan ketuk Lanjutkan penyiapan.";
+
+/* Headline of the payment setup check result when the payment provider rejected the account */
+"paymentSupportDiagnostics.rejectedAccount.headline" = "Akun pembayaran ditolak";
+
+/* Payment setup check result when the payment provider rejected the account */
+"paymentSupportDiagnostics.rejectedAccount.message" = "Pembayaran langsung tidak tersedia dengan akun pembayaran ini. Lanjutkan ke obrolan untuk mempelajari pilihan Anda. Anda masih dapat menerima pembayaran tunai di aplikasi.";
+
+/* Headline of the payment setup check result when a request to the store fails for another reason */
+"paymentSupportDiagnostics.requestFailed.headline" = "Tidak dapat memeriksa penyiapan pembayaran";
+
+/* Payment setup check result when a request to the store fails for another reason */
+"paymentSupportDiagnostics.requestFailed.message" = "Penyiapan pembayaran Anda tidak diketahui. Periksa koneksi internet Anda, lalu ketuk Coba Lagi.";
+
+/* Headline of the payment setup check result when the payment provider reports no account for the store */
+"paymentSupportDiagnostics.setupIncomplete.headline" = "Tidak ada akun pembayaran yang terhubung";
+
+/* Payment setup check result when the payment provider reports no account for the store */
+"paymentSupportDiagnostics.setupIncomplete.message" = "Toko Anda tidak terhubung dengan akun pembayaran. Selesaikan penyiapan akun di pengaturan pembayaran.";
+
+/* Headline of the payment setup check result when the store times out, fails, or sends an unreadable reply */
+"paymentSupportDiagnostics.siteError.headline" = "Toko tidak merespons dengan benar";
+
+/* Payment setup check result when the store times out, fails, or sends an unreadable reply */
+"paymentSupportDiagnostics.siteError.message" = "Penyiapan pembayaran Anda tidak diketahui. Minta penyedia hosting Anda untuk memeriksa log error server.";
+
+/* Headline of the payment setup check result when a live payment account is in test mode */
+"paymentSupportDiagnostics.testMode.headline" = "Mode uji coba aktif";
+
+/* Payment setup check result when a live payment account is in test mode */
+"paymentSupportDiagnostics.testMode.message" = "Plugin pembayaran Anda sedang dalam mode uji coba. Jadi, pembayaran menggunakan kartu secara riil tidak akan berfungsi. Nonaktifkan mode uji coba di pengaturan pembayaran. Pada salinan staging toko Anda, terima pembayaran dari toko aktif sebagai gantinya.";
+
+/* Headline of the payment setup check result when the payment account is not live and is in test mode */
+"paymentSupportDiagnostics.testPaymentsOnly.headline" = "Hanya uji coba pembayaran";
+
+/* Payment setup check result when the payment account is not live and is in test mode */
+"paymentSupportDiagnostics.testPaymentsOnly.message" = "Akun pembayaran Anda sedang dalam mode uji coba. Jadi, pembayaran menggunakan kartu secara riil tidak akan berfungsi. Selesaikan penyiapan akun aktif di pengaturan pembayaran. Di situs staging, gunakan toko aktif Anda sebagai gantinya.";
+
+/* Headline of the payment setup check result when the payment account status is unknown */
+"paymentSupportDiagnostics.unknownAccount.headline" = "Status akun tidak diketahui";
+
+/* Payment setup check result when the payment account status is unknown */
+"paymentSupportDiagnostics.unknownAccount.message" = "Aplikasi tidak mengenali status akun pembayaran Anda. Periksa akun di pengaturan pembayaran, atau lanjutkan ke obrolan.";
+
+/* Headline of the payment setup check result when the store country does not support card reader payments */
+"paymentSupportDiagnostics.unsupportedCountry.headline" = "Negara toko ini tidak didukung";
+
+/* Payment setup check result when the store country does not support card reader payments */
+"paymentSupportDiagnostics.unsupportedCountry.message" = "Pembayaran langsung dengan kartu tidak tersedia di negara toko Anda. Jika negara di alamat toko Anda salah, silakan perbaiki. Anda masih dapat menerima pembayaran tunai di aplikasi.";
+
+/* Headline of the payment setup check result when the store currency is not supported for card reader payments in the store country */
+"paymentSupportDiagnostics.unsupportedCurrency.headline" = "Mata uang toko tidak didukung";
+
+/* Payment setup check result when the store currency is not supported for card reader payments in the store country */
+"paymentSupportDiagnostics.unsupportedCurrency.message" = "Pembayaran langsung tidak mendukung mata uang toko Anda di negara ini. Pengubahan mata uang tidak mengonversi harga produk. Oleh karena itu, lanjutkan ke obrolan sebelum mengubahnya.";
 
 /* This is a comma separated list of keywords used for spotlight indexing of the 'Payments' screen. */
 "payments, tap to pay, woocommerce, woo, in-person payments, in person paymentscollect payment, payments, reader, card reader, order card reader" = "pembayaran, ketuk untuk membayar, woocommerce, woo, pembayaran langsung, pembayaran langsung, terima pembayaran, pembayaran, pembaca, pembaca kartu, pesan pembaca kartu";
@@ -12526,6 +12722,9 @@ which should be translated separately and considered part of this sentence. */
 /* Note shown on a custom amount row in the Point of Sale cart at checkout when a coupon is applied, since coupons never discount custom amounts. */
 "pointOfSale.customAmountRow.discountNotApplied" = "Diskon tidak digunakan";
 
+/* Accessibility hint for a custom amount row in the Point of Sale cart. Activating the row opens the edit form. */
+"pointOfSale.customAmountRow.edit.accessibilityHint" = "Edit jumlah kustom";
+
 /* The title of the menu button to cancel an ongoing card reader reconnection attempt. */
 "pointOfSale.floatingButtons.cancelReconnection.button.title" = "Batalkan penyambungan ulang";
 
@@ -12562,12 +12761,6 @@ which should be translated separately and considered part of this sentence. */
 /* The title of the menu button to access Point of Sale settings. */
 "pointOfSale.floatingButtons.settings.button.title" = "Pengaturan";
 
-/* Format for the signed-in POS staff member shown in the menu: name, then role, e.g. \"Thomas - Cashier\". %1$@ is the staff name, %2$@ is the role. */
-"pointOfSale.floatingButtons.staff.labelFormat" = "%1$@ - %2$@";
-
-/* The accessibility label for the pencil button next to a custom amount in the Point of Sale cart. The button opens the edit form. The translation should be short, to make it quick to navigate by voice. */
-"pointOfSale.item.edit.button.accessibilityLabel" = "Edit";
-
 /* The accessibility label for the `x` button next to each item in the Point of Sale cart.The button removes the item. The translation should be short, to make it quick to navigate by voice. */
 "pointOfSale.item.removeFromCart.button.accessibilityLabel" = "Hapus";
 
@@ -12597,6 +12790,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Error shown on the Point of Sale Mark as paid confirmation when the network call fails. */
 "pointOfSale.markAsPaid.failureMessage" = "Tidak dapat menandai pesanan ini sebagai dibayar. Coba lagi.";
+
+/* Accessibility label for the ellipsis button that opens a Point of Sale action menu. */
+"pointOfSale.menu.moreActions.accessibilityLabel" = "Tindakan lainnya";
 
 /* Error displayed in Point of Sale checkout when the created order does not match the cart contents. */
 "pointOfSale.orderController.orderDoesNotMatchCart2" = "Ada masalah saat membuat pesanan ini, item tidak cocok dengan pilihan Anda. Periksa isi keranjang dan coba lagi.";
@@ -12772,9 +12968,6 @@ which should be translated separately and considered part of this sentence. */
 /* Phone-only overflow menu item to open Point of Sale settings. */
 "pointOfSaleDashboard.phone.menu.settings" = "Pengaturan";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the view-settings permission tries to open Point of Sale settings. */
-"pointOfSaleDashboard.settings.overrideReason" = "Membuka pengaturan memerlukan persetujuan";
-
 /* Button to dismiss the support form from the POS dashboard. */
 "pointOfSaleDashboard.support.cancel" = "Batal";
 
@@ -12940,12 +13133,6 @@ which should be translated separately and considered part of this sentence. */
 /* Navigation title for the store details in POS settings. */
 "pointOfSaleSettingsStoreDetailView.storeTitle" = "Toko";
 
-/* Message shown in the manager-override PIN prompt when a staff member without the edit-settings permission tries to change a Point of Sale setting. */
-"pointOfSaleSettingsView.editOverrideReason" = "Mengubah pengaturan memerlukan persetujuan";
-
-/* Message shown in the manager-override PIN prompt when a staff member without the manage-staff permission tries to open staff management. */
-"pointOfSaleSettingsView.manageStaffOverrideReason" = "Mengelola staf memerlukan persetujuan";
-
 /* Title of the Point of Sale settings view. */
 "pointOfSaleSettingsView.navigationTitle" = "Pengaturan";
 
@@ -12973,12 +13160,6 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Payments section within Point of Sale settings. */
 "pointOfSaleSettingsView.sidebarNavigationPaymentsTitle" = "Pembayaran";
 
-/* Description of the settings to be found within the Staff section. */
-"pointOfSaleSettingsView.sidebarNavigationStaffSubtitle.m1" = "Lihat staf dan akses PIN";
-
-/* Title of the Staff section within Point of Sale settings. */
-"pointOfSaleSettingsView.sidebarNavigationStaffTitle" = "Staf";
-
 /* Description of the settings to be found within the Store section. */
 "pointOfSaleSettingsView.sidebarNavigationStoreSubtitle" = "Konfigurasi dan pengaturan toko";
 
@@ -12997,20 +13178,44 @@ which should be translated separately and considered part of this sentence. */
 /* Default name used for a Point of Sale custom amount when the merchant leaves the name field empty. */
 "pos.addCustomAmount.defaultName" = "Jumlah kustom";
 
-/* Title of the full-screen Point of Sale form when editing an existing custom amount on the order. */
-"pos.addCustomAmount.editTitle" = "Sunting jumlah kustom";
-
-/* Label above the name field in the Point of Sale add custom amount form. */
-"pos.addCustomAmount.nameLabel" = "Nama";
-
 /* Placeholder for the name field in the Point of Sale add custom amount form. */
 "pos.addCustomAmount.namePlaceholder" = "Jumlah kustom";
 
-/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
-"pos.addCustomAmount.title" = "Jumlah kustom";
-
 /* Primary button in the Point of Sale custom amount form when editing, that saves the changes to the order. */
 "pos.addCustomAmount.updateButton" = "Hapus Jumlah kustom";
+
+/* Accessibility label of the button that returns to choosing the admin PIN. */
+"pos.adminPINOnboarding.back" = "Kembali";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.adminPINOnboarding.choose.title" = "Pilih PIN admin";
+
+/* Accessibility label of the button that closes admin PIN setup. */
+"pos.adminPINOnboarding.close" = "Tutup";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.adminPINOnboarding.confirm.title" = "Konfirmasi PIN admin";
+
+/* Button that skips the Guided Access offer and returns to Security. */
+"pos.adminPINOnboarding.guidedAccess.maybeLater" = "Mungkin nanti";
+
+/* Explains the optional iOS Guided Access feature after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.message" = "Aktifkan Akses Berpemandu untuk mencegah pengguna beralih ke aplikasi lain.";
+
+/* Button that starts setting up iOS Guided Access. */
+"pos.adminPINOnboarding.guidedAccess.setUp" = "Siapkan Akses Berpemandu";
+
+/* Title of the optional Guided Access offer after admin PIN setup. */
+"pos.adminPINOnboarding.guidedAccess.title" = "Biarkan POS terus terbuka di layar perangkat";
+
+/* Button after the admin PIN is saved. Shows the Guided Access offer. */
+"pos.adminPINOnboarding.saved.continue" = "Lanjutkan";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.message" = "Gunakan PIN admin untuk membuka kunci Point of Sale dengan akses penuh.";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.adminPINOnboarding.saved.title" = "PIN admin telah diatur";
 
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "Pemindaian barcode";
@@ -13114,6 +13319,9 @@ which should be translated separately and considered part of this sentence. */
 /* Instruction for scanning the Bluetooth HID barcode during scanner setup */
 "pos.barcodeScannerSetup.hidSetup.instruction" = "Gunakan pemindai barcode untuk memindai kode di bawah ini dan mengaktifkan mode HID Bluetooth.";
 
+/* Title in the header of the full-screen barcode scanner setup flow on phone. */
+"pos.barcodeScannerSetup.modal.title" = "Pemindai barcode";
+
 /* Title for Netum 1228BC scanner option in barcode scanner setup */
 "pos.barcodeScannerSetup.netum1228BC.title" = "Netum 1228BC";
 
@@ -13183,8 +13391,14 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the scanner testing step */
 "pos.barcodeScannerSetup.test.title" = "Uji pemindai Anda";
 
+/* Title in the header of the full-screen card payments onboarding flow on phone. */
+"pos.cardPaymentsOnboarding.modal.title" = "Pembayaran dengan kartu";
+
 /* Navigation title for the webview shown when the merchant needs to update their store address for card reader connection */
 "pos.cardReader.updateAddress.webview.title" = "Pengaturan WooCommerce";
+
+/* Title in the header of the full-screen card reader connection flow on phone. */
+"pos.cardReaderConnection.modal.title" = "Pembaca kartu";
 
 /* Number of items in the cart when there are multiple items. %1$d is the number of items. */
 "pos.cart.itemCount.plural" = "%1$d item";
@@ -13237,8 +13451,29 @@ which should be translated separately and considered part of this sentence. */
 /* A title for the view that selects the type of coupon to create */
 "pos.couponCreationSheet.selectCoupon.title" = "Buat kupon";
 
-/* Button on the exit Point of Sale modal that dismisses it without exiting Point of Sale. */
-"pos.exitPOSModal.cancelButton" = "Batalkan";
+/* Button on the Point of Sale custom amount entry screen that goes to the next step of the flow. */
+"pos.customAmount.amountStep.continueButton" = "Lanjutkan";
+
+/* Button that saves an edited custom amount and returns to its details. */
+"pos.customAmount.amountStep.saveButton" = "Simpan";
+
+/* Title of the Point of Sale screen where the merchant enters the value of a new custom amount. */
+"pos.customAmount.amountStep.title" = "Jumlah";
+
+/* Title of the POS custom amount editor and accessibility label for the Amount card that opens it. */
+"pos.customAmount.details.editAmount" = "Edit jumlah";
+
+/* Accessibility label for the name card in POS custom amount details. */
+"pos.customAmount.details.editName" = "Edit nama";
+
+/* Label above the name field in the Point of Sale add custom amount form. */
+"pos.customAmount.details.nameLabel" = "Nama (opsional)";
+
+/* Title of the full-screen Point of Sale form for adding a custom amount to the order. */
+"pos.customAmount.details.title" = "Detail jumlah kustom";
+
+/* Title of the editor for the optional POS custom amount name. */
+"pos.customAmount.nameStep.title" = "Nama";
 
 /* Accessibility label for the button to close the exit Point of Sale modal alert. */
 "pos.exitPOSModal.closeButton.accessibilityLabel" = "Tutup";
@@ -13251,6 +13486,51 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the exit Point of Sale modal alert */
 "pos.exitPOSModal.exitTitle" = "Keluar dari mode Point of Sale?";
+
+/* Accessibility label of the button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.close" = "Tutup";
+
+/* Button that closes the Guided Access guide. */
+"pos.guidedAccessGuide.done" = "Selesai";
+
+/* Name of the Accessibility section of the iOS Settings app, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.accessibility" = "Aksesibilitas";
+
+/* Message that confirms a Guided Access session has started, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.active" = "Akses Berpemandu Aktif";
+
+/* Header of the group that lists Guided Access in iOS Accessibility settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.general" = "Umum";
+
+/* Name of the passcode row in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.passcodeSettings" = "Pengaturan Kode Sandi";
+
+/* Name of the row that sets the passcode in iOS Guided Access settings, shown in an illustration. */
+"pos.guidedAccessGuide.illustration.setPasscode" = "Atur Kode Sandi Akses Berpemandu";
+
+/* Accessibility label of the arrow that shows the next step of the Guided Access guide. */
+"pos.guidedAccessGuide.next" = "Langkah berikutnya";
+
+/* Button in the Guided Access guide that opens the iOS Settings app. */
+"pos.guidedAccessGuide.openSettings" = "Buka Pengaturan";
+
+/* Accessibility label of the arrow that shows the previous step of the Guided Access guide. */
+"pos.guidedAccessGuide.previous" = "Langkah sebelumnya";
+
+/* Second step of the Guided Access guide. */
+"pos.guidedAccessGuide.separatePasscode.caption" = "Aktifkan Akses Berpemandu dan atur kode sandinya. Kode sandi ini tidak sama dengan PIN POS.";
+
+/* Explains that Settings may open this app's page, requiring Back navigation first. */
+"pos.guidedAccessGuide.settingsDestinationHint" = "Buka Pengaturan. Kembali ke layar utama jika perlu.";
+
+/* First step of the Guided Access guide. Names the path in the iOS Settings app. */
+"pos.guidedAccessGuide.settingsPath.caption" = "Di Pengaturan, buka Aksesibilitas → Akses Berpemandu.";
+
+/* Last step of the Guided Access guide. */
+"pos.guidedAccessGuide.startSession.caption" = "Kembali ke POS. Klik tiga kali tombol samping, atas, atau Beranda, pilih Akses Berpemandu jika diminta, lalu ketuk Mulai.";
+
+/* Title of the guide that explains how to turn on iOS Guided Access. */
+"pos.guidedAccessGuide.title" = "Siapkan Akses Berpemandu";
 
 /* Button title to dismiss POS ineligible view */
 "pos.ineligible.dismiss.button.title" = "Keluar dari POS";
@@ -13351,6 +13631,12 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the button at the top of Point of Sale to switch to Coupons list. */
 "pos.itemlistview.couponsTitle" = "Kupon";
 
+/* Accessibility label of the button at the top of the Point of Sale coupon list that creates a new coupon, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.createCouponButton.title" = "Buat kupon";
+
+/* Accessibility label of the search button at the top of the Point of Sale item list, also shown when the button is long pressed at large text sizes. */
+"pos.itemlistview.searchButton.title" = "Cari";
+
 /* Message shown when the product catalog hasn't synced in the specified number of days. %1$ld will be replaced with the number of days. Reads like: The catalog hasn't been synced in the last 7 days. */
 "pos.itemlistview.staleSyncWarning.description" = "Katalog belum disinkronisasi dalam %1$ld hari terakhir. Pastikan Anda telah terhubung ke internet dan sinkronisasikan lagi di Pengaturan POS.";
 
@@ -13360,8 +13646,11 @@ which should be translated separately and considered part of this sentence. */
 /* Title at the top of the point of sale product selector screen. */
 "pos.itemlistview.title" = "Produk";
 
-/* Text shown when there's nothing to show before a search term is typed in POS */
-"pos.itemsearch.before.search.emptyListText" = "Cari di toko Anda";
+/* Subtitle shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptySubtitle" = "Ketik kode kupon untuk mencari.";
+
+/* Title shown on the coupon search screen in POS before a search term is typed, when there are no recent searches */
+"pos.itemsearch.before.search.coupons.emptyTitle" = "Cari kupon";
 
 /* Title for the list of popular products shown before a search term is typed in POS */
 "pos.itemsearch.before.search.popularProducts.title" = "Produk populer";
@@ -13373,7 +13662,7 @@ which should be translated separately and considered part of this sentence. */
 "pos.listError.exitButton" = "Keluar dari POS";
 
 /* Title shown on the POS lock screen. */
-"pos.lockScreen.enterYourPIN.title" = "Masukkan PIN";
+"pos.lockScreen.unlockPOS.title" = "Masukkan PIN untuk membuka kunci POS";
 
 /* Title shown on the POS manager approval modal. */
 "pos.managerOverride.approvalRequired.title" = "Persetujuan dibutuhkan";
@@ -13381,8 +13670,47 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for dismissing the POS manager approval screen. */
 "pos.managerOverride.close" = "Tutup";
 
+/* Accessibility label for the grabber at the top of a POS bottom sheet on phone. Activating it closes the sheet. */
+"pos.modal.bottomSheet.grabber.accessibilityLabel" = "Tutup";
+
+/* Accessibility label of the back arrow in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.backButton.accessibilityLabel" = "Kembali";
+
+/* Accessibility label of the X in the header of a full-screen POS flow on phone. */
+"pos.modalFlowHeader.closeButton.accessibilityLabel" = "Tutup";
+
 /* Accessibility label for button to dismiss a notice banner */
 "pos.noticeView.dismiss.button.accessibiltyLabel" = "Abaikan";
+
+/* Secondary button in the POS onboarding guide. Leaves POS. */
+"pos.onboardingGuide.exitButton" = "Keluar dari POS";
+
+/* Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale. */
+"pos.onboardingGuide.learnMore.accessibilityLabel" = "Pelajari selengkapnya: tonton video transaksi";
+
+/* Link on the last step of the POS onboarding guide that opens a video of a sale. */
+"pos.onboardingGuide.learnMore.title" = "Pelajari selengkapnya";
+
+/* Message of the second step of the POS onboarding guide shown on iPhone. \"in‑person\" uses a non-breaking hyphen so it doesn't split across lines. */
+"pos.onboardingGuide.sameStore.message" = "Satu sumber data untuk produk, harga, stok, dan pesanan di seluruh jalur penjualan online dan langsung.";
+
+/* Title of the second step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sameStore.title" = "Satu toko, beragam cara berjualan";
+
+/* Message of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.message" = "Terima pembayaran dengan Ketuk untuk Bayar di iPhone, pembaca kartu, atau tunai.";
+
+/* Title of the first step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.sellInPerson.title" = "Berjualan secara langsung dengan Point of Sale";
+
+/* Message of the third step of the POS onboarding guide shown on iPhone. Check out is the name of the button that starts the payment. */
+"pos.onboardingGuide.simpleSale.message" = "Tambahkan item ke keranjang, ketuk Checkout, dan pilih metode pembayaran.";
+
+/* Title of the third step of the POS onboarding guide shown on iPhone. */
+"pos.onboardingGuide.simpleSale.title" = "Berjualan secara langsung itu mudah";
+
+/* Primary button in the POS onboarding guide. Closes the guide and opens POS. */
+"pos.onboardingGuide.startSellingButton" = "Mulai berjualan secara langsung";
 
 /* Accessibility label for order status badge. %1$@ is the status name (e.g., Completed, Failed, Processing). */
 "pos.orderBadgeView.accessibilityLabel" = "Status pesanan: %1$@";
@@ -13487,7 +13815,7 @@ which should be translated separately and considered part of this sentence. */
 "pos.orderListView.emptyOrdersButtonTitle.3" = "Segarkan";
 
 /* Subtitle appearing when order search returns no results. */
-"pos.orderListView.emptyOrdersSearchSubtitle.2" = "Kami tidak menemukan pesanan dengan nama tersebut. Coba ganti istilah pencarian.";
+"pos.orderListView.emptyOrdersSearchSubtitle.3" = "Coba pencarian lain.";
 
 /* Title appearing when order search returns no results. */
 "pos.orderListView.emptyOrdersSearchTitle" = "Tidak ada pesanan";
@@ -13567,6 +13895,15 @@ which should be translated separately and considered part of this sentence. */
 /* Row title in the Other Payment Methods sheet for switching card payments to Tap to Pay. */
 "pos.otherPaymentMethods.tapToPay.title" = "Ketuk untuk Bayar";
 
+/* Accessibility label of the page dots in POS. */
+"pos.pageIndicator.label" = "Halaman";
+
+/* Accessibility value of the page dots in POS when pages have names. %1$@ is the page name, %2$@ is its position, e.g. \"2 of 3\". Example: One store for every sale, 2 of 3 */
+"pos.pageIndicator.namedPosition" = "%1$@, %2$@";
+
+/* Accessibility value of the page dots in POS. %1$d is the current page number, %2$d is the number of pages. Example: 1 of 3 */
+"pos.pageIndicator.position" = "%1$d dari %2$d";
+
 /* Text indicating that there are options available for a parent product */
 "pos.parentProductCard.optionsAvailable" = "Pilihan tersedia";
 
@@ -13582,14 +13919,35 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility value for the PIN dots. %1$d is the entered count, %2$d the total. */
 "pos.pinEntry.dots.accessibilityValue" = "%1$d dari %2$d digit yang dimasukkan";
 
-/* VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
+/* VoiceOver announcement on a POS PIN screen when a wait or temporary problem ends and the keypad is enabled again. */
+"pos.pinEntry.entryAvailable.accessibilityAnnouncement" = "Anda bisa masukkan PIN sekarang.";
+
+/* Error message and VoiceOver announcement when validating the entered POS PIN fails unexpectedly. */
 "pos.pinEntry.error.generic" = "Terjadi masalah. Coba lagi.";
 
-/* VoiceOver announcement when an entered POS PIN is incorrect. */
+/* Error message and VoiceOver announcement when an entered POS PIN is incorrect. */
 "pos.pinEntry.error.invalidPIN" = "PIN Salah. Coba lagi.";
 
-/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration such as 30s or 1m 30s. */
-"pos.pinEntry.lockout.countdown" = "Terlalu banyak upaya. Coba lagi dalam %1$@.";
+/* Lock-out message on the POS PIN numpad. %1$@ is a localized duration, such as 0:30 on screen or 30 seconds for VoiceOver. */
+"pos.pinEntry.lockout.incorrectAttemptsCountdown" = "Terlalu banyak upaya gagal.\nCoba lagi setelah %1$@.";
+
+/* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
+"pos.pinEntry.unavailable.retrying" = "Terjadi masalah. Mencoba lagi...";
+
+/* Title while choosing a Cashier PIN in POS. */
+"pos.pinSetup.cashier.choose.title" = "Pilih PIN Kasir";
+
+/* Title while confirming a Cashier PIN in POS. */
+"pos.pinSetup.cashier.confirm.title" = "Konfirmasi PIN Kasir";
+
+/* Explains what the saved Cashier PIN permits in POS. */
+"pos.pinSetup.cashier.saved.message" = "Tim Anda dapat menggunakan PIN ini untuk membuka kunci Point of Sale dan memproses penjualan. Membuat kupon, menerbitkan pengembalian dana, dan keluar dari Point of Sale memerlukan persetujuan admin.";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.saved.title" = "PIN kasir telah siap";
+
+/* Closes Cashier PIN setup or an Admin PIN change after saving. */
+"pos.pinSetup.saved.done" = "Selesai";
 
 /* Text appearing on the coupons list screen as subtitle when there's no coupons found. */
 "pos.pointOfSaleItemListEmptyView.emptyCouponSearchSubtitle.3" = "Kami tidak dapat menemukan kupon dengan nama tersebut. Coba sesuaikan istilah pencarian Anda.";
@@ -13607,10 +13965,10 @@ which should be translated separately and considered part of this sentence. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsHint.1" = "Untuk menambahkan produk, keluar dari POS dan buka Produk.";
 
 /* Text providing additional search tips when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint" = "Nama variasi tidak dapat dicari, maka gunakan nama produk induk.";
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2" = "Untuk menemukan variasi, cari produk induknya.";
 
 /* Subtitle text suggesting to modify search terms when no products are found in the POS product search. */
-"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.3" = "Kami tidak dapat menemukan produk yang cocok. Coba sesuaikan istilah pencarian Anda.";
+"pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4" = "Coba pencarian lain.";
 
 /* Text appearing on screen when a POS product search returns no results. */
 "pos.pointOfSaleItemListEmptyView.emptyProductsSearchTitle.2" = "Produk tidak ditemukan";
@@ -13636,20 +13994,56 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the OK button on the pos information modal */
 "pos.posInformationModal.ok.button.title" = "Oke";
 
+/* Accessibility label of the button that closes the POS print failure dialog. */
+"pos.printReceiptFailure.closeButton.accessibilityLabel" = "Tutup";
+
+/* Message of the modal shown when a POS receipt can't print because the printer cover is open. */
+"pos.printReceiptFailure.coverOpen.message" = "Tutup penutup printer, lalu coba lagi.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer cover is open. */
+"pos.printReceiptFailure.coverOpen.title" = "Penutup printer terbuka";
+
+/* Button to email the receipt instead of printing it, from the POS print failure modal. */
+"pos.printReceiptFailure.emailButton" = "Email tanda terima";
+
+/* Message of the modal shown when a POS receipt fails to print for an unknown reason. */
+"pos.printReceiptFailure.generic.message" = "Terjadi masalah saat mencetak. Coba lagi.";
+
+/* Title of the modal shown when a POS receipt fails to print for an unknown reason. */
+"pos.printReceiptFailure.generic.title" = "Tidak dapat mencetak tanda terima";
+
+/* Message of the modal shown when a POS receipt can't print because the printer detects no paper. The roll may be empty or loaded incorrectly. */
+"pos.printReceiptFailure.paperEmpty.checkPaperMessage" = "Pastikan gulungan kertas terpasang dan diletakkan dengan benar, lalu coba lagi.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer detects no paper. The roll may be empty or loaded incorrectly. */
+"pos.printReceiptFailure.paperEmpty.checkPaperTitle" = "Periksa kertas printer";
+
+/* Message of the modal shown when a POS receipt can't print because the printer connection was lost. */
+"pos.printReceiptFailure.printerOffline.message" = "Pastikan printer menyala, jaraknya tidak jauh, dan Bluetooth-nya aktif, lalu coba lagi.";
+
+/* Title of the modal shown when a POS receipt can't print because the printer connection was lost. */
+"pos.printReceiptFailure.printerOffline.title" = "Tidak dapat menjangkau printer Anda";
+
+/* Button to print the receipt again from the POS print failure modal. */
+"pos.printReceiptFailure.retryButton" = "Coba lagi";
+
 /* Button to start printer discovery after pairing in POS settings. */
 "pos.printerSetup.connectButton" = "Hubungkan printer";
 
 /* Message shown while connecting to a receipt printer. %1$@ is the printer name. */
 "pos.printerSetup.connecting.format" = "Menghubungkan ke %1$@...";
 
+/* Message shown when the receipt printer search fails to run in POS settings, most often because the device's Bluetooth is switched off. */
+"pos.printerSetup.discoveryFailed.message" = "Pastikan Bluetooth telah aktif, lalu cari lagi.";
+
+/* Title shown when the receipt printer search fails to run in POS settings. */
+"pos.printerSetup.discoveryFailed.title" = "Tidak dapat mencari printer";
+
 /* Message shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.message" = "Tidak dapat menghubungkan ke printer Anda. Coba lagi.";
 
 /* Title shown when receipt printer setup fails in POS settings. */
 "pos.printerSetup.error.title" = "Terjadi kesalahan";
-
-/* Button to close the receipt printer setup without connecting in POS settings. */
-"pos.printerSetup.foundMultiple.cancelButton" = "Batalkan";
 
 /* Button in a printer row to connect to that receipt printer in POS settings. */
 "pos.printerSetup.foundMultiple.connectButton" = "Hubungkan";
@@ -13675,6 +14069,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title shown when a single receipt printer is discovered in POS settings. %1$@ is the printer name. */
 "pos.printerSetup.foundOne.titleFormat" = "Ditemukan %1$@";
 
+/* Title in the header of the full-screen receipt printer setup flow on phone. */
+"pos.printerSetup.modal.title" = "Printer tanda terima";
+
 /* Message shown when no receipt printers are discovered in POS settings. */
 "pos.printerSetup.noPrinters.pairInSettingsMessage" = "Pastikan printer Anda telah aktif dan telah terpasang di aplikasi Pengaturan dalam menu Bluetooth, lalu cari lagi.";
 
@@ -13683,6 +14080,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Instruction shown on the receipt printer pairing step when the app's Bluetooth permission is disabled, telling the merchant to enable it in the iOS Settings app. */
 "pos.printerSetup.pair.enableBluetoothInstruction" = "Akses Bluetooth dinonaktifkan. Ketuk Buka Pengaturan untuk mengaktifkannya, lalu pasangkan printer dalam menu Bluetooth.";
+
+/* Title for the receipt printer pairing step in POS settings when the app's Bluetooth permission is disabled. */
+"pos.printerSetup.pair.enableBluetoothTitle" = "Aktifkan akses Bluetooth";
 
 /* Instruction for pairing a receipt printer in POS settings. Tells the user to pair the printer in the iOS Settings app under Bluetooth before searching in the app. */
 "pos.printerSetup.pair.pairInSettingsInstruction" = "Aktifkan printer tanda terima Star Micronics, lalu pasangkan di aplikasi Pengaturan dalam menu Bluetooth. Setelah dipasangkan, ketuk Hubungkan printer untuk menemukannya.";
@@ -14006,6 +14406,123 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label for the clear button in the Point of Sale search screen. */
 "pos.searchview.searchField.clearButton.accessibilityLabel" = "Hapus Pencarian";
 
+/* Button on POS Security that starts setting the admin PIN. */
+"pos.security.accessControl.getStarted" = "Mulai sekarang";
+
+/* Explanation on POS Security before any PIN is set. */
+"pos.security.accessControl.message" = "Gunakan PIN untuk mengelola apa yang dapat dilakukan tim Anda dalam aplikasi.";
+
+/* Title on POS Security before any PIN is set. */
+"pos.security.accessControl.title" = "Siapkan kontrol akses";
+
+/* Explains what the Admin PIN allows. */
+"pos.security.adminPIN.detail" = "Akses penuh ke POS dan pengaturannya.";
+
+/* Explains what the Cashier PIN allows. */
+"pos.security.cashierPIN.detail" = "Buka kunci POS tanpa akses ke pengaturan yang diproteksi.";
+
+/* Button to change an existing PIN. */
+"pos.security.change" = "Ubah";
+
+/* Explains the fresh approval required before changing the Admin PIN. */
+"pos.security.changeAdminPINReason" = "Masukkan PIN Admin saat ini untuk mengubahnya.";
+
+/* Change PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.changeRolePIN" = "Ubah PIN %1$@";
+
+/* Menu action that deletes a PIN. */
+"pos.security.deletePINAction" = "Hapus";
+
+/* Delete PIN accessibility label. %1$@ is the Cashier role. */
+"pos.security.deleteRolePIN" = "Hapus PIN %1$@";
+
+/* Title of the Security card with device-level protections. */
+"pos.security.deviceSecurity" = "Keamanan perangkat";
+
+/* Explains the action requiring Admin approval before PIN protection is turned off. */
+"pos.security.disableProtectionReason" = "Penonaktifan perlindungan PIN akan menghapus kedua PIN. POS tidak akan meminta PIN lagi.";
+
+/* Error shown when Admin and Cashier PINs match. */
+"pos.security.distinctPINs" = "PIN Admin dan Kasir tidak boleh sama.";
+
+/* Label of the switch that turns off PIN protection. */
+"pos.security.enableProtection" = "Aktifkan perlindungan PIN";
+
+/* Explains the PIN protection switch. */
+"pos.security.enableProtection.detail" = "Wajibkan PIN untuk membuka kunci POS dan mengakses pengaturan terproteksi.";
+
+/* Name of the iOS Guided Access feature. */
+"pos.security.guidedAccess" = "Akses Berpemandu";
+
+/* Badge shown while a Guided Access session is running. */
+"pos.security.guidedAccess.active" = "Aktif";
+
+/* Explains what Guided Access does. */
+"pos.security.guidedAccess.detail" = "Cegah pengguna meninggalkan POS atau beralih ke aplikasi lain.";
+
+/* Inactivity lock option. %1$d is a number of minutes greater than one. */
+"pos.security.inactivity.minutes" = "%1$d menit";
+
+/* Inactivity lock option that never locks POS after inactivity. */
+"pos.security.inactivity.never" = "Tidak pernah";
+
+/* Inactivity lock option of one minute. */
+"pos.security.inactivity.oneMinute" = "1 menit";
+
+/* Link to more information about POS roles. */
+"pos.security.learnMoreAboutRoles" = "Pelajari lebih lanjut tentang peran";
+
+/* Label of the menu that selects how long POS can be inactive before it locks. */
+"pos.security.lockAfterInactivity" = "Kunci POS setelah";
+
+/* Switch that locks POS when a new order starts after a completed sale. */
+"pos.security.lockAfterSale" = "Kunci POS setelah setiap penjualan";
+
+/* Switch that locks POS when the app goes to the background. */
+"pos.security.lockInBackground" = "Kunci POS ketika aplikasi memasuki latar belakang";
+
+/* Title of the Security card with automatic lock settings. */
+"pos.security.lockSettings" = "Kunci pengaturan";
+
+/* Switch that locks POS whenever it opens. */
+"pos.security.lockWhenPOSOpens" = "Wajibkan PIN untuk meluncurkan POS";
+
+/* PIN confirmation mismatch. */
+"pos.security.pinMismatchRetry" = "PIN tidak cocok. Coba lagi.";
+
+/* Title of the Security card with the PIN protection switch and PINs. */
+"pos.security.pinProtection" = "Perlindungan PIN";
+
+/* Security settings subtitle. */
+"pos.security.pinsAndLockSubtitle" = "Kelola PIN dan kunci pengaturan";
+
+/* Button to retry loading PIN settings. */
+"pos.security.retry" = "Coba lagi";
+
+/* PIN label. %1$@ is the Admin or Cashier role. */
+"pos.security.rolePIN" = "PIN %1$@";
+
+/* Accessibility label of the menu with PIN actions. %1$@ is the Cashier role. */
+"pos.security.rolePINActions" = "Tindakan PIN %1$@";
+
+/* Set PIN accessibility label. %1$@ is the Admin or Cashier role. */
+"pos.security.setRolePIN" = "Atur PIN %1$@";
+
+/* Accessibility label of the button that sets up Guided Access. */
+"pos.security.setUpGuidedAccess" = "Siapkan Akses Berpemandu";
+
+/* Label of the Guided Access setup button in POS Security. */
+"pos.security.setUpGuidedAccess.button" = "Siapkan";
+
+/* Button to create a PIN. */
+"pos.security.setUpPIN" = "Siapkan";
+
+/* POS Security settings title. */
+"pos.security.title" = "Keamanan";
+
+/* Error shown when PIN settings cannot be read or saved. */
+"pos.security.updatePINsError" = "Tidak dapat memperbarui PIN. Coba lagi.";
+
 /* Action text in the simple products information modal in POS */
 "pos.simpleProductsModal.action" = "Buat pesanan di manajemen toko";
 
@@ -14026,9 +14543,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Display name for the cashier POS staff role. */
 "pos.staffPreset.cashier" = "Kasir";
-
-/* Display name for the manager POS staff role. */
-"pos.staffPreset.manager" = "Manajer";
 
 /* Title for the Point of Sale tab. */
 "pos.tab.title" = "POS";
@@ -14198,6 +14712,9 @@ which should be translated separately and considered part of this sentence. */
 /* Text shown when catalog size cannot be determined. */
 "posSettingsLocalCatalogViewModel.catalogSizeUnavailable" = "Ukuran katalog tidak tersedia";
 
+/* Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data. */
+"posSettingsLocalCatalogViewModel.cellularSync.approvalReason" = "Berganti penggunaan data seluler memerlukan persetujuan";
+
 /* Text shown when no update has been performed yet. */
 "posSettingsLocalCatalogViewModel.neverSynced" = "Tidak diperbarui";
 
@@ -14212,42 +14729,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Navigation title for the payments settings in Point of Sale settings. */
 "posSettingsPaymentsDetailView.title" = "Pembayaran";
-
-/* Footer text explaining how POS locking works, including auto-lock timeout. */
-"posStaffSettingsView.autoLockFooter" = "POS akan terkunci jika Anda mengetuk Kunci POS dari menu, atau secara otomatis setelah 5 menit tidak aktif.";
-
-/* Button to open the WordPress admin staff management page in a web view. */
-"posStaffSettingsView.manageStaffWebButton" = "Kelola staf di web";
-
-/* Navigation title for the web view showing WordPress admin staff management. */
-"posStaffSettingsView.manageStaffWebTitle" = "Kelola Staf";
-
-/* Status label shown next to a staff member who does not have a PIN configured. */
-"posStaffSettingsView.noPINLabel" = "Tanpa PIN";
-
-/* Status label shown next to a staff member who has a PIN configured. */
-"posStaffSettingsView.pinSetLabel" = "PIN sudah ditentukan";
-
-/* Display name for the administrator role in the POS staff list. */
-"posStaffSettingsView.role.admin" = "Administrator";
-
-/* Display name for the POS cashier role in the POS staff list. */
-"posStaffSettingsView.role.posCashier" = "Kasir POS";
-
-/* Display name for the POS manager role in the POS staff list. */
-"posStaffSettingsView.role.posManager" = "Manajer POS";
-
-/* Badge label shown next to the currently signed-in staff member in the POS staff list. */
-"posStaffSettingsView.signedInBadge" = "Sudah masuk";
-
-/* Error message shown when the staff list fails to load from the server. */
-"posStaffSettingsView.staffLoadError" = "Tidak dapat memuat staf. Periksa koneksi Anda dan coba lagi.";
-
-/* Button to retry loading the staff list after a failure. */
-"posStaffSettingsView.staffLoadRetry" = "Coba lagi";
-
-/* Navigation title for the staff settings detail view in POS settings. */
-"posStaffSettingsView.staffTitle" = "Staf";
 
 /* Error message when REST API discovery fails in the pre-login connectivity tool */
 "preLoginConnectivityTool.error.apiDiscoveryFailed" = "REST API endpoint tidak ditemukan.";
@@ -14741,6 +15222,9 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the Products tab — plural form of Product */
 "productsTab.tabTitle" = "Produk";
 
+/* Title of the error notice shown on the products list when the product for a scanned barcode cannot be loaded. */
+"productsViewController.scanProducts.errorNoticeTitle" = "Tidak dapat memuat produk.";
+
 /* Button to submit selected products to the order, when some product has been selected. */
 "productselectorview.doneButtonTitle.addProductsText" = "Tambahkan Produk";
 
@@ -15061,6 +15545,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Label above the payment date on a printed receipt. */
 "receipt.datePaid" = "Tanggal Dibayar";
+
+/* Line description on the receipt for a fee or custom amount whose name is missing or blank. Only shown when non-zero. */
+"receipt.defaultFeeLineDescription" = "Jumlah kustom";
 
 /* A purchased line item on a printed receipt. %1$@ is the item title, %2$@ is the quantity. */
 "receipt.itemTitleAndQuantity" = "%1$@ x%2$@";
@@ -15387,7 +15874,8 @@ which should be translated separately and considered part of this sentence. */
 /* Title of the warning shown when the app cannot reach the merchant's store. */
 "storeConnectionError.title" = "Toko Anda tidak dapat dijangkau";
 
-/* Default accessibility label for dismissing a store notice banner. */
+/* Accessibility label for dismissing a view.
+   Default accessibility label for dismissing a store notice banner. */
 "storeNoticeBanner.dismiss.accessibilityLabel" = "Tutup";
 
 /* Button when tapped will show a screen with all the store setup tasks.%1$d represents the total number of tasks. */
@@ -15455,6 +15943,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Store Picker's Section Title: Displayed whenever there are multiple Stores. The content inside the bracket indicates the number of stores hidden from the store picker. The placeholder is a number. Reads as: 'Pick Store to Connect (3 hidden)' */
 "storePickerViewModel.pickStoreWithHiddenStoreCount" = "Pilih Toko yang akan Dihubungkan (%1$d disembunyikan)";
+
+/* Accessibility label for the star rating on a review in the Dashboard card */
+"storeReviewDashboardRow.rating" = "%1$d bintang dari 5";
 
 /* VoiceOver label of the control that empties the text of a search field. */
 "storeSearchField.clear" = "Hapus";
@@ -15664,6 +16155,9 @@ which should be translated separately and considered part of this sentence. */
 /* VoiceOver label for a user chat message that failed to send. %1$@ is the message text. */
 "supportChatMessageRow.failedAccessibilityLabel" = "Tidak terkirim. %1$@";
 
+/* Line fixed at the top of the AI support chat that tells the merchant the replies come from an AI acting for Woo Support */
+"supportChatView.aiDisclosure" = "Anda sedang mengobrol dengan AI dari Dukungan Woo.";
+
 /* Message shown when all diagnostic checks pass */
 "supportChatView.allChecksPassed" = "Semua pemeriksaan selesai tanpa kendala.";
 
@@ -15727,6 +16221,12 @@ which should be translated separately and considered part of this sentence. */
 /* Initial greeting message from the AI support bot */
 "supportChatViewModel.greetingMessage" = "Halo! Saya adalah Bot Dukungan Seluler Woo. Ada yang bisa kami bantu hari ini?";
 
+/* Shown in support chat under the headline when the Payments troubleshooting checks find no problem */
+"supportChatViewModel.paymentChecksPassed" = "Jika pembayaran gagal, lanjutkan ke obrolan dan bagikan nomor pesanannya.";
+
+/* Headline shown in support chat when the Payments troubleshooting checks find no problem */
+"supportChatViewModel.paymentChecksPassedHeadline" = "Lolos pemeriksaan penyiapan pembayaran";
+
 /* Message prompting user to describe their issue after diagnostics */
 "supportChatViewModel.postDiagnosticsGreeting" = "Jelaskan masalahnya secara lebih terperinci agar saya bisa membantu.";
 
@@ -15742,11 +16242,20 @@ which should be translated separately and considered part of this sentence. */
 /* Action button to enable order notifications */
 "supportDiagnosticsService.action.enableOrderNotifications" = "Aktifkan Pemberitahuan Pesanan";
 
+/* Action button that opens the WooPayments or Stripe settings page in the store admin */
+"supportDiagnosticsService.action.openPaymentSettings" = "Buka Pengaturan Pembayaran";
+
+/* Action button that opens the Plugins page in the store admin */
+"supportDiagnosticsService.action.openPlugins" = "Buka Plugin";
+
 /* Action button to open the store push notification preferences screen */
 "supportDiagnosticsService.action.openPushNotificationPreferences" = "Preferensi Pemberitahuan";
 
 /* Action button to open device notification settings */
 "supportDiagnosticsService.action.openSettings" = "Buka Pengaturan";
+
+/* Action button that opens WooCommerce General settings in the store admin */
+"supportDiagnosticsService.action.openStoreSettings" = "Buka Pengaturan Toko";
 
 /* Action button to register the device for push notifications */
 "supportDiagnosticsService.action.registerDevice" = "Daftarkan Perangkat";
@@ -15816,6 +16325,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title for the notification settings diagnostic test */
 "supportDiagnosticsService.test.notifications" = "Memeriksa pengaturan pemberitahuan";
+
+/* Progress step in support chat while the app checks the store's payment setup for card readers and Tap to Pay */
+"supportDiagnosticsService.test.paymentConfiguration" = "Memeriksa penyiapan pembayaran toko Anda";
 
 /* Title for the site connection diagnostic test */
 "supportDiagnosticsService.test.site" = "Menyambungkan ke situs Anda";
@@ -15922,6 +16434,9 @@ which should be translated separately and considered part of this sentence. */
 /* Support issue type for other problems not listed */
 "supportIssueType.other" = "Lainnya";
 
+/* Support issue type for problems with taking payments in person: card readers, Tap to Pay and the payment provider. Matches the Payments menu. */
+"supportIssueType.payments" = "Pembayaran";
+
 /* Support issue type for problems receiving push notifications */
 "supportIssueType.receivingNotifications" = "Menerima pemberitahuan push";
 
@@ -15942,6 +16457,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* A description of the contactless limit, shown on the About Tap to Pay screen. This string is for the UK specifically. %1$@ will be replaced with the limit amount in £ formatted correctly for the locale. */
 "tapToPay.aboutTapToPay.contactlessLimit.gb" = "Di Inggris, Anda dapat menerima pembayaran kartu dengan Ketuk untuk Bayar untuk transaksi hingga %1$@. Untuk pembayaran lebih dari %1$@, sejumlah kartu memungkinkan pelanggan memasukkan PIN-nya langsung dari ponsel, sedangkan beberapa yang lain memerlukan pembaca kartu untuk menyelesaikan pembayaran.";
+
+/* A description of the contactless limit, shown on the About Tap to Pay screen for countries other than the UK. %1$@ will be replaced with the limit amount in the store currency, formatted correctly for the locale. */
+"tapToPay.aboutTapToPay.contactlessLimit.pin" = "Untuk pembayaran dengan kartu di atas %1$@, pelanggan mungkin harus memasukkan PIN-nya di iPhone. Jika kartu tidak dapat menyelesaikan pembayaran dengan PIN, minta kartu lain atau gunakan metode pembayaran lain.";
 
 /* A suggestion to buy a hardware card reader to handle transactions above the contactless limit, shown on the About Tap to Pay screen */
 "tapToPay.aboutTapToPay.overLimitSuggestion" = "Untuk menerima semua pembayaran di atas batas ini, Anda mungkin perlu membeli pembaca kartu.";
@@ -16007,7 +16525,7 @@ which should be translated separately and considered part of this sentence. */
 "tapToPay.education.step.contactlessCard.title" = "Cara menerima kartu nirsentuh dengan fitur Ketuk untuk Bayar di iPhone.";
 
 /* Message displayed when a contactless transaction fails due to PIN issues. Provides steps to retry using another contactless payment method or alternative payment options. */
-"tapToPay.education.step.fallbackMethod.description" = "Ada beberapa kartu yang tidak bisa menyelesaikan transaksi nirsentuh dengan PIN sehingga pembayaran bisa gagal.\n\n Minta pelanggan untuk menggunakan kartu nirsentuh atau dompet digital lainnya, lalu pilih Coba Ulangi Pengumpulan untuk melanjutkan transaksi melalui fitur Ketuk untuk Bayar di iPhone.\n\nJika tidak, pilih Coba Metode Pembayaran Lain, lalu pilih metode alternatif yang tersedia seperti Tunai, Bagikan Tautan Pembayaran, Pembaca Uang Tunai, atau Pindai untuk Bayar.";
+"tapToPay.education.step.fallbackMethod.descriptionWithCardReader" = "Ada beberapa kartu yang tidak bisa menyelesaikan transaksi nirsentuh dengan PIN sehingga pembayaran bisa gagal.\n\nMinta pelanggan untuk menggunakan kartu nirsentuh atau dompet digital lainnya, lalu pilih Coba Ulangi Penerimaan untuk melanjutkan transaksi melalui fitur Ketuk untuk Bayar di iPhone.\n\nAtau, pilih Coba Metode Pembayaran Lain, lalu pilih metode lain yang tersedia seperti Tunai, Bagikan Tautan Pembayaran, Pembaca Kartu, atau Pindai untuk Bayar.";
 
 /* Title for the 'Fallback payment method' Tap to Pay merchant education step */
 "tapToPay.education.step.fallbackMethod.title" = "Cara menerima metode pembayaran alternatif.";
@@ -16290,9 +16808,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Button title to dismiss the authenticated web view */
 "wcAuthenticatedWebView.done.button.title" = "Selesai";
-
-/* Verb. Dismiss the web view screen. */
-"webKit.button.dismiss" = "Tutup";
 
 /* Display label for a product's subscription period when it is a single week. */
 "week" = "minggu";

@@ -10,6 +10,8 @@ import os
 public enum POSAnalyticsEntryPoint: String, Sendable {
     case posTab = "pos_tab"
     case autoReopen = "auto_reopen"
+
+    static let propertyKey = "entry_point"
 }
 
 public final class TracksProvider: NSObject, AnalyticsProvider {
@@ -153,8 +155,8 @@ extension TracksProvider {
         var decoratedProperties = properties ?? [:]
         decoratedProperties[Constants.deviceTypeKey] = deviceType
 
-        if let entryPoint {
-            decoratedProperties[Constants.entryPointKey] = entryPoint.rawValue
+        if let entryPoint, decoratedProperties[POSAnalyticsEntryPoint.propertyKey] == nil {
+            decoratedProperties[POSAnalyticsEntryPoint.propertyKey] = entryPoint.rawValue
         }
 
         return decoratedProperties
@@ -306,6 +308,8 @@ private extension TracksProvider {
             WooAnalyticsStat.pointOfSaleItemsPullToRefresh,
             WooAnalyticsStat.pointOfSaleAddItemToCart,
             WooAnalyticsStat.pointOfSaleItemRemovedFromCart,
+            WooAnalyticsStat.pointOfSaleCustomAmountEntryRowTapped,
+            WooAnalyticsStat.pointOfSaleCustomAmountSubmitted,
             WooAnalyticsStat.pointOfSaleCheckoutTapped,
             WooAnalyticsStat.pointOfSaleBackToCartTapped,
             WooAnalyticsStat.pointOfSaleBackToCheckoutFromCashTapped,
@@ -541,7 +545,6 @@ private extension TracksProvider {
         static let pointOfSaleEventNamePrefix = "pos_"
         static let horizontalSizeClassKey = "horizontal_size_class"
         static let deviceTypeKey = "device_type"
-        static let entryPointKey = "entry_point"
     }
 
     enum UserProperties {

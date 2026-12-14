@@ -28,10 +28,14 @@ struct StorePerformanceDashboardCard: View {
         StoreDashboardCardSurface {
             VStack(alignment: .leading, spacing: StoreSpacing.s0) {
                 header
-                if viewModel.loadingError != nil {
-                    errorState
-                } else if viewModel.analyticsEnabled {
-                    performanceContent
+                if viewModel.analyticsEnabled {
+                    StoreDashboardRangedCardContent(cardType: .performance,
+                                                    hasError: viewModel.loadingError != nil,
+                                                    reload: { await viewModel.reloadDataIfNeeded(forceRefresh: true) }) {
+                        dateRangeHeader
+                    } content: {
+                        performanceContent
+                    }
                 } else {
                     StoreDashboardUnavailableAnalyticsView(title: Localization.unavailableAnalytics)
                 }
@@ -62,19 +66,23 @@ private extension StorePerformanceDashboardCard {
         }
     }
 
+    var dateRangeHeader: some View {
+        StoreDashboardDateRangeHeader(
+            timeRange: viewModel.timeRange,
+            dateText: displayedDateText,
+            customTitle: Localization.custom,
+            isDisabled: viewModel.syncingData,
+            accessibilityPrefix: "performance",
+            onSelect: selectTimeRange,
+            onEditCustom: editCustomRange
+        )
+        .padding(.horizontal, StorePadding.p5)
+        .redacted(reason: viewModel.showRedactedState ? .placeholder : [])
+        .shimmering(active: viewModel.showRedactedState)
+    }
+
     var performanceContent: some View {
         VStack(alignment: .leading, spacing: StoreSpacing.s0) {
-            StoreDashboardDateRangeHeader(
-                timeRange: viewModel.timeRange,
-                dateText: displayedDateText,
-                customTitle: Localization.custom,
-                isDisabled: viewModel.syncingData,
-                accessibilityPrefix: "performance",
-                onSelect: selectTimeRange,
-                onEditCustom: editCustomRange
-            )
-            .padding(.horizontal, StorePadding.p5)
-            StoreDivider()
             revenueTypeSelector
                 .padding(.horizontal, StorePadding.p5)
                 .padding(.top, StorePadding.p4)
@@ -124,11 +132,28 @@ private extension StorePerformanceDashboardCard {
     }
 
     var statItems: some View {
-        HStack(alignment: .bottom, spacing: StoreSpacing.s0) {
-            ordersStat.frame(maxWidth: .infinity)
-            statItem(Localization.visitors, value: viewModel.visitorStatsText, redactMode: .withIcon).frame(maxWidth: .infinity)
-            statItem(Localization.conversion, value: viewModel.conversionStatsText, redactMode: .withoutIcon).frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: StoreSpacing.s0) {
+                statColumns
+            }
+            VStack(spacing: StoreSpacing.s5) {
+                statColumns
+            }
         }
+    }
+
+    @ViewBuilder var statColumns: some View {
+        ordersStat.frame(maxWidth: .infinity)
+        statItem(
+            Localization.visitors,
+            value: viewModel.visitorStatsText,
+            redactMode: .withIcon
+        ).frame(maxWidth: .infinity)
+        statItem(
+            Localization.conversion,
+            value: viewModel.conversionStatsText,
+            redactMode: .withoutIcon
+        ).frame(maxWidth: .infinity)
     }
 
     var ordersStat: some View {
@@ -237,13 +262,6 @@ private extension StorePerformanceDashboardCard {
             }
         } else if !viewModel.hasRevenue {
             emptyStats
-        }
-    }
-
-    var errorState: some View {
-        StoreDashboardCardErrorView {
-            ServiceLocator.analytics.track(event: .DynamicDashboard.cardRetryTapped(type: .performance))
-            Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
         }
     }
 

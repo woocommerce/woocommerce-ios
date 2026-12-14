@@ -82,14 +82,14 @@ public struct DefaultRequestAuthenticator: RequestAuthenticator {
                     siteAddress: siteAddress,
                     authenticationEndpoints: cookieNonceAuthenticationEndpoints
                 )
-            case .some(.applicationPassword(_, _, let siteAddress)):
-                return OneTimeApplicationPasswordUseCase(siteAddress: siteAddress)
+            case let .some(.applicationPassword(username, _, siteAddress)):
+                return OneTimeApplicationPasswordUseCase(username: username, siteAddress: siteAddress)
             case .some(.wpcom):
                 guard let network, let selectedSite else {
                     return nil
                 }
                 return DefaultApplicationPasswordUseCase(
-                    type: .wpcom(siteID: selectedSite.siteID),
+                    type: .wpcom(siteID: selectedSite.siteID, siteAddress: selectedSite.siteAddress),
                     network: network
                 )
             default:

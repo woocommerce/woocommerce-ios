@@ -33,7 +33,7 @@ extension Alamofire.MultipartFormData: MultipartFormData {
 // subscriptions, kept in `subscriptions`. The state requests read is in `routing`.
 /// AlamofireWrapper: Encapsulates all of the Alamofire OP's
 ///
-public final class AlamofireNetwork: Network, @unchecked Sendable {
+public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked Sendable {
 
     /// What the site and app password subscriptions change while requests read it from any thread.
     ///
@@ -196,20 +196,22 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
     ///     - Yes. We do the above because the Jetpack Tunnel endpoint doesn't properly relay the correct statusCode.
     ///
     public func responseData(for request: URLRequestConvertible, completion: @escaping (Data?, Error?) -> Void) {
-        let convertedRequest = convertRequestIfNeeded(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let convertedRequest = convertRequestIfNeeded(sentRequest.originalResponseRequest)
         performAfterDiscovery(for: convertedRequest) { [weak self] in
             self?.alamofireSession.request(convertedRequest)
                 .validateIfRestRequest(for: convertedRequest)
                 .responseData { [weak self] response in
                     self?.errorHandler.handleFailureForDirectRequestIfNeeded(
-                        originalRequest: request.originalResponseRequest,
+                        originalRequest: sentRequest.originalResponseRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
                         onRetry: {
                             self?.responseData(for: request, completion: completion)
                         },
                         onCompletion: {
-                            let unexpectedError = response.unexpectedResponseError(for: request, tunneled: convertedRequest is JetpackRequest)
+                            routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
+                            let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
                             completion(unexpectedError == nil ? response.value : nil, unexpectedError ?? response.networkingError)
                         }
                     )
@@ -227,20 +229,22 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
     ///     - completion: Closure to be executed upon completion.
     ///
     public func responseData(for request: URLRequestConvertible, completion: @escaping (Swift.Result<Data, Error>) -> Void) {
-        let convertedRequest = convertRequestIfNeeded(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let convertedRequest = convertRequestIfNeeded(sentRequest.originalResponseRequest)
         performAfterDiscovery(for: convertedRequest) { [weak self] in
             self?.alamofireSession.request(convertedRequest)
                 .validateIfRestRequest(for: convertedRequest)
                 .responseData { [weak self] response in
                     self?.errorHandler.handleFailureForDirectRequestIfNeeded(
-                        originalRequest: request.originalResponseRequest,
+                        originalRequest: sentRequest.originalResponseRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
                         onRetry: {
                             self?.responseData(for: request, completion: completion)
                         },
                         onCompletion: {
-                            let unexpectedError = response.unexpectedResponseError(for: request, tunneled: convertedRequest is JetpackRequest)
+                            routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
+                            let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
                             if let error = unexpectedError ?? response.networkingError {
                                 completion(.failure(error))
                             } else {
@@ -254,7 +258,8 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
 
     public func responseDataAndHeaders(for request: URLRequestConvertible,
                                        isolation: isolated (any Actor)?) async throws -> (Data, ResponseHeaders?) {
-        let convertedRequest = convertRequestIfNeeded(request.originalResponseRequest)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let convertedRequest = convertRequestIfNeeded(sentRequest.originalResponseRequest)
         await withDiscoveryIfNeeded(for: convertedRequest, isolation: isolation)
         let sessionRequest = alamofireSession.request(convertedRequest)
             .validateIfRestRequest(for: convertedRequest)
@@ -262,15 +267,16 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
         let failure = response.networkingError
 
         if errorHandler.shouldRetryJetpackRequest(
-            originalRequest: request.originalResponseRequest,
+            originalRequest: sentRequest.originalResponseRequest,
             convertedRequest: convertedRequest,
             failure: failure
         ) {
             return try await responseDataAndHeaders(for: request, isolation: isolation)
         }
 
-        errorHandler.flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: request.originalResponseRequest, failure: failure)
-        let unexpectedError = response.unexpectedResponseError(for: request, tunneled: convertedRequest is JetpackRequest)
+        errorHandler.flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: sentRequest.originalResponseRequest, failure: failure)
+        routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
+        let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
 
         if let error = unexpectedError ?? response.networkingError {
             throw error
@@ -286,14 +292,10 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
     /// A Jetpack request that the converter leaves alone goes through the tunnel; one it turns into a
     /// `RESTRequest` goes directly to the site with an application password.
     ///
-    /// Answered from the converter's current state, which `Remote` consults once the response is in.
-    /// Two kinds of response are therefore reported as direct even though they came from the tunnel,
-    /// and are skipped by the recorder rather than misattributed: a direct request that failed and was
-    /// retried through the tunnel, because the retry marker is cleared before the response reaches the
-    /// caller; and a request in flight when the converter was swapped on a site change or on the site
-    /// being marked unsupported for application passwords. The first stops once that mark lands, which
-    /// is immediate for a 401, 403, 429 or an application-passwords-disabled code and takes ten such
-    /// fallbacks otherwise.
+    /// Answered from the converter's current state, so it describes the next request rather than one
+    /// already answered: a direct request can fall back to the tunnel, and the converter can be swapped
+    /// while a request is in flight. The route of an answered request is recorded on the
+    /// `RouteReportingRequest` that `Remote` sends instead.
     ///
     public func usesJetpackTunnel(for request: URLRequestConvertible) -> Bool {
         guard request.originalResponseRequest is JetpackRequest else {
@@ -313,14 +315,15 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
     public func responseDataPublisher(for request: URLRequestConvertible) -> AnyPublisher<Swift.Result<Data, Error>, Never> {
         return Future() { [weak self] promise in
             guard let self else { return }
-            let convertedRequest = self.convertRequestIfNeeded(request)
+            let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+            let convertedRequest = self.convertRequestIfNeeded(sentRequest)
             self.performAfterDiscovery(for: convertedRequest) { [weak self] in
                 self?.alamofireSession
                     .request(convertedRequest)
                     .validateIfRestRequest(for: convertedRequest)
                     .responseData { [weak self] response in
                         self?.errorHandler.handleFailureForDirectRequestIfNeeded(
-                            originalRequest: request,
+                            originalRequest: sentRequest,
                             convertedRequest: convertedRequest,
                             failure: response.networkingError,
                             onRetry: {
@@ -329,6 +332,7 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
                                 }
                             },
                             onCompletion: {
+                                routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
                                 if let error = response.networkingError {
                                     promise(.success(.failure(error)))
                                 } else {
@@ -344,19 +348,21 @@ public final class AlamofireNetwork: Network, @unchecked Sendable {
     public func uploadMultipartFormData(multipartFormData: @escaping (MultipartFormData) -> Void,
                                         to request: URLRequestConvertible,
                                         completion: @escaping (Data?, Error?) -> Void) {
-        let convertedRequest = self.convertRequestIfNeeded(request)
+        let (sentRequest, routeReport) = RouteReportingRequest.unwrap(request)
+        let convertedRequest = self.convertRequestIfNeeded(sentRequest)
         performAfterDiscovery(for: convertedRequest) { [weak self] in
             self?.alamofireSession
                 .upload(multipartFormData: multipartFormData, with: convertedRequest)
                 .responseData { [weak self] response in
                     self?.errorHandler.handleFailureForDirectRequestIfNeeded(
-                        originalRequest: request,
+                        originalRequest: sentRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
                         onRetry: {
                             self?.uploadMultipartFormData(multipartFormData: multipartFormData, to: request, completion: completion)
                         },
                         onCompletion: {
+                            routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
                             completion(response.value, response.error)
                         }
                     )

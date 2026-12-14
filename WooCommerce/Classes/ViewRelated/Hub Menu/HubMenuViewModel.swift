@@ -53,6 +53,8 @@ final class HubMenuViewModel: ObservableObject {
 
     @Published private(set) var storeURL = WooConstants.URLs.blog.asURL()
 
+    @Published private(set) var storeURLToShare: URL?
+
     @Published private(set) var woocommerceAdminURL = WooConstants.URLs.blog.asURL()
 
     /// Settings Elements
@@ -219,6 +221,10 @@ final class HubMenuViewModel: ObservableObject {
         analytics.track(.hubMenuOptionTapped, withProperties: [AnalyticsKeys.trackingOption: menu.trackingOption])
     }
 
+    func trackViewStoreShareButtonTapped() {
+        analytics.track(.viewStoreShareButtonTapped)
+    }
+
     func createGoogleAdsCampaignCoordinator(with navigationController: UINavigationController) -> GoogleAdsCampaignCoordinator {
         GoogleAdsCampaignCoordinator(
             siteID: siteID,
@@ -326,6 +332,10 @@ private extension HubMenuViewModel {
                 return url
             }
             .assign(to: &$storeURL)
+
+        $currentSite
+            .map { $0?.urlToShare }
+            .assign(to: &$storeURLToShare)
 
         $currentSite
             .compactMap { $0?.name }

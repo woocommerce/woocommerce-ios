@@ -4,14 +4,11 @@ import struct WooFoundation.SafariView
 struct POSSettingsHelpDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     @State private var showProductRestrictions = false
     @State private var showDocumentation = false
     @State private var showSupport = false
-
-    private var backgroundColor: Color {
-        Color.posSurface
-    }
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
@@ -48,7 +45,7 @@ struct POSSettingsHelpDetailView: View {
             }
         }
         .background(backgroundColor)
-        .posModal(isPresented: $showProductRestrictions) {
+        .posModal(isPresented: $showProductRestrictions, compactStyle: .bottomSheet) {
             // TODO: Remove copy on POSFloatingControlView.documentationView
             // WOOMOB-1168
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictions)

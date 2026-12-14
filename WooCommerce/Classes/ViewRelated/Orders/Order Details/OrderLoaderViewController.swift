@@ -292,6 +292,7 @@ private extension OrderLoaderViewController {
     func didEnter(state: State) {
         switch state {
         case .loading:
+            configureNavigationItem()
             startSpinner()
         case .success(let order):
             presentOrderDetails(for: order)
@@ -300,6 +301,7 @@ private extension OrderLoaderViewController {
             }
             onOrderLoaded?(order)
         case .failure:
+            title = nil
             displayFailureOverlay()
         }
     }

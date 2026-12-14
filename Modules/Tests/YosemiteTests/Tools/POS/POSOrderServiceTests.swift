@@ -336,6 +336,21 @@ struct POSOrderServiceTests {
     }
 
     @Test
+    func markOrderAsCompletedWithCashPayment_returns_the_order_from_the_remote() async throws {
+        // Given
+        let order = OrderFactory.newOrder(currency: .USD)
+        let remoteOrder = Order.fake().copy(orderID: 42, paymentMethodTitle: "Pay in Person")
+        mockOrdersRemote.updatePOSOrderResult = .success(remoteOrder)
+
+        // When
+        let paidOrder = try await sut.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: nil)
+
+        // Then
+        #expect(paidOrder.orderID == 42)
+        #expect(paidOrder.paymentMethodTitle == "Pay in Person")
+    }
+
+    @Test
     func markOrderAsCompletedWithCashPayment_passes_change_due_amount() async throws {
         // Given
         let order = OrderFactory.newOrder(currency: .USD)
@@ -375,7 +390,7 @@ struct POSOrderServiceTests {
         let updatedOrder = try #require(mockOrdersRemote.spyUpdatePOSOrder)
         #expect(updatedOrder.status == .completed)
         #expect(updatedOrder.paymentMethodID == "other")
-        #expect(updatedOrder.paymentMethodTitle == "Order marked as paid")
+        #expect(updatedOrder.paymentMethodTitle == "Other")
 
         let fields = try #require(mockOrdersRemote.spyUpdatePOSOrderFields)
         #expect(fields.contains(.status))

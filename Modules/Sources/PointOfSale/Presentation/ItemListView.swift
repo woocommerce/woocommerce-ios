@@ -8,6 +8,7 @@ struct ItemListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posFeatureFlags) private var featureFlags
+    @Environment(\.posAccessSession) private var session
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posCurrencyProvider) private var currencyProvider
     @EnvironmentObject var modalManager: POSModalManager
@@ -75,10 +76,6 @@ struct ItemListView: View {
 
     private var isBarcodeScanningEnabled: Binding<Bool> {
         Binding(
-            // Also gated on `isAddingCustomAmount` — that form is pushed via NavigationStack
-            // (not a sheet/cover) so none of the manager flags flip, and typing in its text
-            // field would otherwise feed each character to the HID barcode listener and add
-            // bogus rows to the cart.
             get: {
                 // The iPad item list stays mounted off-screen during checkout, where cash
                 // and note fields must not feed the raw keyboard scanner.
@@ -87,7 +84,7 @@ struct ItemListView: View {
                 && !modalManager.isPresented
                 && !sheetManager.isPresented
                 && !coverManager.isPresented
-                && !isAddingCustomAmount
+                && posModel.customAmountFlow == nil
             },
             set: { _ in }
         )
@@ -114,23 +111,8 @@ struct ItemListView: View {
     @State private var showCouponCreationModal: Bool = false
     @State private var couponOverrideHandler = POSManagerOverrideHandler()
 
-    /// Drives the navigation push to `AddCustomAmountView` from the entry row in the products list.
-    ///
-    /// Add lives in local view state because the push is scoped to this view's `NavigationStack`
-    /// (left pane). Edit, by contrast, can be triggered from the cart pane and is a modal cover,
-    /// so it lives on the aggregate model as `editingCustomAmount` for cross-pane reach.
-    @State private var isAddingCustomAmount: Bool = false
-
     var body: some View {
         navigationContainer
-            // The phone cart button and the iPad floating control are suppressed while the
-            // add-custom-amount form is pushed. Emit that request from this always-present view,
-            // keyed on the push flag, so it reverts the instant the form is popped: a preference
-            // set inside the pushed navigationDestination can stay stuck at its hidden value after
-            // dismissal, leaving the phone cart button hidden until an unrelated re-render.
-            .posHidesFloatingControl(isAddingCustomAmount)
-            .preference(key: POSItemListBackgroundPreferenceKey.self,
-                        value: isAddingCustomAmount ? .posSurfaceBright : .posSurface)
     }
 
     @ViewBuilder
@@ -141,6 +123,20 @@ struct ItemListView: View {
                 // The regular pane is already inside the dashboard's horizontal safe bounds.
                 .ignoresSafeArea(.container, edges: horizontalSizeClass == .regular ? .horizontal : [])
         }
+        // Root screens report here, not in each error view: hidden tabs and the list under search stay mounted.
+        // Transform instead of set, so a pushed ChildItemList can still report its own status screen.
+        .transformPreference(POSHidesCompactCartButtonPreferenceKey.self) { hides in
+            hides = hides || rootHidesCompactCartButton
+        }
+    }
+
+    private var rootHidesCompactCartButton: Bool {
+        guard posModel.viewStateCoordinatorForView.itemNavigationPath.isEmpty else {
+            return false
+        }
+        return ItemListViewHelper().hidesCompactCartButton(rootState: itemListState(selectedItemListType),
+                                                           isSearching: isSearching,
+                                                           isShowingPreSearch: isSearching && searchTerm.isEmpty)
     }
 
     var content: some View {
@@ -160,16 +156,14 @@ struct ItemListView: View {
             childListView(parentItem: item)
                 .posIgnoresHiddenKeyboardSafeArea()
         })
-        .modifier(CustomAmountFormPushModifier(
-            isPresented: $isAddingCustomAmount,
-            destination: { addCustomAmountFormDestination }
-        ))
         .background(Color.posSurface)
         .accessibilityElement(children: .contain)
         .posCouponCreationSheet(isPresented: $showCouponCreationModal,
                                 currencySettings: currencyProvider.currencySettings,
                                 onSuccess: { couponItem in
+            let scope = session.accessScope
             Task { @MainActor in
+                guard session.isCurrent(scope) else { return }
                 posModel.addToCart(couponItem)
                 await posModel.couponsController.refreshItems(base: .root)
             }
@@ -177,14 +171,6 @@ struct ItemListView: View {
         .posManagerOverrideModal(handler: couponOverrideHandler)
         .barcodeScanning(enabled: isBarcodeScanningEnabled) { scannedCode in
             posModel.barcodeScanned(scannedCode)
-        }
-        // The add-custom-amount form is pushed onto this pane's own NavigationStack. On iPad the pane
-        // doesn't dismiss when checkout starts — the dashboard just slides it off-screen — so a form
-        // left pushed would still be there when the merchant returns to the product list. Pop it as the
-        // order leaves the building stage so returning always lands on the product list.
-        .onChange(of: posModel.orderStage) { _, stage in
-            guard stage != .building else { return }
-            isAddingCustomAmount = false
         }
         // Product drill-down lives in the coordinator: a new cart clears it, while returning to
         // edit the current cart preserves the merchant's place in the selector.
@@ -213,12 +199,13 @@ struct ItemListView: View {
                                                      itemsController: searchItemsController,
                                                      searchHistoryProvider: posModel.searchHistoryService),
                     itemListType: selectedItemListType,
-                    searchTerm: $searchTerm
+                    searchTerm: $searchTerm,
+                    onItemSelected: dismissSearchKeyboardIfNeeded
                 ) { _ in
                     itemListContent(selectedItemListType)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.posSurface)
+                .background(Color.posSurface.ignoresSafeArea())
                 .scrollDismissesKeyboard(.immediately)
                 .zIndex(1)
             }
@@ -267,13 +254,14 @@ struct ItemListView: View {
                 itemsController: itemsController(itemListType),
                 node: .root,
                 itemActionHandler: actionHandler(itemListType),
+                onItemSelected: itemListType.isSearching ? { dismissSearchKeyboardIfNeeded() } : nil,
                 willLoadMore: {
                     analyticsTracker.trackNextPageWillLoad()
                 },
                 headerView: {
                     if shouldShowCustomAmountEntryRow(itemListType) {
                         CustomAmountEntryRow(onTap: {
-                            isAddingCustomAmount = true
+                            posModel.startAddingCustomAmount()
                         })
                     }
                 }
@@ -384,35 +372,6 @@ struct ItemListView: View {
             EmptyView()
         }
     }
-
-    @ViewBuilder
-    private var addCustomAmountFormDestination: some View {
-        AddCustomAmountView(
-            currencySettings: currencyProvider.currencySettings,
-            backButtonStyle: .back,
-            onDismiss: { isAddingCustomAmount = false },
-            onSubmit: { customAmount in
-                posModel.upsertCustomAmount(customAmount, mode: .add)
-            }
-        )
-        // Hide the system nav bar so only the form's own POSPageHeaderView is visible
-        // (matches how `ChildItemList` handles the variations push).
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .posEdgeSwipeBackAction(onBack: { isAddingCustomAmount = false })
-    }
-}
-
-/// Pushes a destination from a `Bool` flag.
-private struct CustomAmountFormPushModifier<Destination: View>: ViewModifier {
-    @Binding var isPresented: Bool
-    let destination: () -> Destination
-
-    func body(content: Content) -> some View {
-        content.navigationDestination(isPresented: $isPresented) {
-            destination()
-        }
-    }
 }
 
 /// Header view
@@ -440,7 +399,7 @@ private extension ItemListView {
                             createCouponButton
                         }
 
-                        POSPageHeaderActionButton(systemName: "magnifyingglass") {
+                        POSPageHeaderActionButton(systemName: "magnifyingglass", title: Localization.searchButtonTitle) {
                             analyticsTracker.trackSearchTapped(itemListType: selectedItemListType)
                             setSearch(true)
                         }
@@ -501,7 +460,7 @@ private extension ItemListView {
 private extension ItemListView {
     @ViewBuilder
     private var createCouponButton: some View {
-        POSPageHeaderActionButton(systemName: "plus") {
+        POSPageHeaderActionButton(systemName: "plus", title: Localization.createCouponButtonTitle) {
             analytics.track(.pointOfSaleCouponsCreateTapped)
             requestCouponCreationPermission()
         }
@@ -606,6 +565,10 @@ private extension ItemListView {
         searchTerm = ""
         setSearch(false)
     }
+
+    private func dismissSearchKeyboardIfNeeded() {
+        UIApplication.shared.posDismissSearchKeyboardOnResultSelection(isCompactLayout: horizontalSizeClass == .compact)
+    }
 }
 
 /// Constants
@@ -626,6 +589,20 @@ private extension ItemListView {
             "pos.itemlistview.couponsTitle",
             value: "Coupons",
             comment: "Title of the button at the top of Point of Sale to switch to Coupons list."
+        )
+
+        static let searchButtonTitle = NSLocalizedString(
+            "pos.itemlistview.searchButton.title",
+            value: "Search",
+            comment: "Accessibility label of the search button at the top of the Point of Sale item list, " +
+            "also shown when the button is long pressed at large text sizes."
+        )
+
+        static let createCouponButtonTitle = NSLocalizedString(
+            "pos.itemlistview.createCouponButton.title",
+            value: "Create coupon",
+            comment: "Accessibility label of the button at the top of the Point of Sale coupon list that creates a new coupon, " +
+            "also shown when the button is long pressed at large text sizes."
         )
 
         static let couponOverrideDescription = NSLocalizedString(

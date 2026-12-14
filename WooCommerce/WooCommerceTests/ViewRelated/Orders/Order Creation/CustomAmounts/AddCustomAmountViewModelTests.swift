@@ -157,7 +157,150 @@ final class AddCustomAmountViewModelTests: XCTestCase {
         viewModel.percentageViewModel?.updatePercentageCalculatedAmount("\(percentage)")
 
         // Then
-        XCTAssertEqual(viewModel.percentageViewModel?.percentageCalculatedAmount, currencyFormatter.formatAmount(amountString))
+        XCTAssertEqual(viewModel.percentageViewModel?.formattedAmount, currencyFormatter.formatAmount(amountString))
+    }
+
+    func test_doneButtonPressed_when_percentage_amount_has_thousands_then_passes_plain_number_not_display_string() throws {
+        // Given
+        let usStoreSettings = CurrencySettings()
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .orderTotalPercentage(baseAmount: 12345),
+                                                 storeCurrencySettings: usStoreSettings,
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        viewModel.percentageViewModel?.updatePercentageCalculatedAmount("10")
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        // The order sync parses "$1,234.50" as 1.234, so the fee total must be a plain number.
+        let amount = try XCTUnwrap(enteredAmount)
+        XCTAssertFalse(amount.contains("$") || amount.contains(","))
+        XCTAssertEqual(CurrencyFormatter(currencySettings: usStoreSettings).convertToDecimal(amount), 1234.5)
+    }
+
+    func test_doneButtonPressed_when_store_uses_dot_thousands_separator_then_passes_plain_number_rounded_to_store_decimals() {
+        // Given
+        let dotThousandsSettings = CurrencySettings(currencyCode: .USD,
+                                                    currencyPosition: .left,
+                                                    thousandSeparator: ".",
+                                                    decimalSeparator: ",",
+                                                    numberOfDecimals: 0)
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .orderTotalPercentage(baseAmount: 12345),
+                                                 storeCurrencySettings: dotThousandsSettings,
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        viewModel.percentageViewModel?.updatePercentageCalculatedAmount("10")
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        // The sheet shows "$1.235", so the fee total must be 1235, not 1234.5 or 1.
+        XCTAssertEqual(enteredAmount, "1235")
+    }
+
+    func test_doneButtonPressed_when_fixed_amount_has_eastern_arabic_digits_then_passes_ascii_digits() {
+        // Given
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .fixedAmount,
+                                                 locale: Locale(identifier: "ar_SA"),
+                                                 storeCurrencySettings: CurrencySettings(),
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        // ar_SA types "٫" as the decimal separator; the field swaps it for the store's ".".
+        viewModel.formattableAmountTextFieldViewModel?.updateAmount("١٠٫٥٠")
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        XCTAssertEqual(viewModel.formattableAmountTextFieldViewModel?.amount, "١٠.٥٠")
+        XCTAssertEqual(enteredAmount, "10.50")
+    }
+
+    func test_doneButtonPressed_when_fixed_amount_has_persian_digits_then_passes_ascii_digits() {
+        // Given
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .fixedAmount,
+                                                 locale: Locale(identifier: "fa_IR"),
+                                                 storeCurrencySettings: CurrencySettings(),
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        viewModel.formattableAmountTextFieldViewModel?.updateAmount("۱۰")
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        XCTAssertEqual(enteredAmount, "10")
+    }
+
+    func test_doneButtonPressed_when_percentage_amount_has_eastern_arabic_digits_then_passes_ascii_digits() {
+        // Given
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .orderTotalPercentage(baseAmount: 12345),
+                                                 storeCurrencySettings: CurrencySettings(),
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        viewModel.preset(with: OrderFeeLine.fake().copy(feeID: 1, total: "١٢٣٤.٥٠"))
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        XCTAssertEqual(viewModel.percentageViewModel?.amount, "١٢٣٤.٥٠")
+        XCTAssertEqual(enteredAmount, "1234.50")
+    }
+
+    func test_updatePercentageCalculatedAmount_when_percentage_has_persian_digits_then_calculates_that_percentage() {
+        // Given
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .orderTotalPercentage(baseAmount: 12345),
+                                                 storeCurrencySettings: CurrencySettings(),
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+
+        // When
+        viewModel.percentageViewModel?.updatePercentageCalculatedAmount("۱۰")
+        viewModel.doneButtonPressed()
+
+        // Then
+        XCTAssertEqual(viewModel.percentageViewModel?.amount, "1234.50")
+        XCTAssertEqual(enteredAmount, "1234.50")
+    }
+
+    func test_updateAmount_when_fixed_amount_has_persian_digits_below_one_then_enables_done_and_passes_amount() {
+        // Given
+        let inputs = ["۰٫۵۰", "۰.۵۰"]
+
+        for input in inputs {
+            var enteredAmount: String?
+            let viewModel = AddCustomAmountViewModel(inputType: .fixedAmount,
+                                                     locale: Locale(identifier: "fa_IR"),
+                                                     storeCurrencySettings: CurrencySettings(),
+                                                     onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+
+            // When
+            viewModel.formattableAmountTextFieldViewModel?.updateAmount(input)
+            viewModel.doneButtonPressed()
+
+            // Then
+            XCTAssertEqual(viewModel.formattableAmountTextFieldViewModel?.amount, "۰.۵۰", input)
+            XCTAssertTrue(viewModel.shouldEnableDoneButton, input)
+            XCTAssertEqual(enteredAmount, "0.50", input)
+        }
+    }
+
+    func test_doneButtonPressed_when_fixed_amount_has_a_numeral_that_is_not_a_decimal_digit_then_does_not_convert_it() {
+        // Given
+        var enteredAmount: String?
+        let viewModel = AddCustomAmountViewModel(inputType: .fixedAmount,
+                                                 storeCurrencySettings: CurrencySettings(),
+                                                 onCustomAmountEntered: { amount, _, _, _ in enteredAmount = amount })
+        viewModel.formattableAmountTextFieldViewModel?.updateAmount("Ⅻ")
+
+        // When
+        viewModel.doneButtonPressed()
+
+        // Then
+        XCTAssertEqual(enteredAmount, "Ⅻ")
     }
 
     func test_clearInputFocus_when_fixed_amount_then_clears_focused_field() {

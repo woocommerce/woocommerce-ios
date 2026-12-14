@@ -10,7 +10,6 @@ struct TotalsView: View {
     @Environment(\.posFeatureFlags) private var featureFlags
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posAccessSession) private var session
     @Environment(\.floatingControlAreaSize) private var floatingControlAreaSize: CGSize
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
@@ -20,17 +19,22 @@ struct TotalsView: View {
     /// It allows for a simultaneous transition from the shimmering effect to the text fields,
     /// and movement from the center of the VStack to their respective positions.
     @Namespace private var totalsFieldAnimation
+    @Namespace private var paymentMessageNamespace
 
     // The source of truth for whether totals _are_ showing; separate from whether they
     // _should be_ showing, so that we can animate the change.
     // Default true so totals fields would be included in the view hiearchy on first render and animate with TotalsView
     @State private var isShowingTotalsFields: Bool = true
     @State private var isShowingOtherPaymentMethodsSheet: Bool = false
-    /// True between the merchant tapping a hero / bottom-strip button and the
+    /// Closed between the merchant tapping a hero / bottom-strip button and the
     /// payment state machine actually leaving idle. Disables the hero CTA and
     /// the bottom-strip buttons during that brief async window so a quick
     /// double-tap can't kick off two payment flows.
-    @State private var isStartingPayment: Bool = false
+    @State private var paymentStartGate = POSPaymentStartGate()
+
+    private var isStartingPayment: Bool {
+        paymentStartGate.isClosed(isCardStartPending: paymentModel.isCardPaymentStartPending)
+    }
 
     @State private var checkoutHeight: CGFloat = .infinity
 
@@ -59,6 +63,16 @@ struct TotalsView: View {
     var body: some View {
         HStack {
             switch posModel.orderState {
+            case .loaded where isShowingPaymentStatusScreen:
+                VStack(spacing: 0) {
+                    paymentViewContent
+                        .id(displayPaymentState.isSuccess)
+                        .environment(\.floatingControlAreaSize,
+                                     bottomControlState == .hidden ? floatingControlAreaSize : .zero)
+
+                    scrollableBottomControls
+                }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { checkoutHeight = $0 }
             case .idle, .syncing, .loaded:
                 VStack(spacing: 0) {
                     VStack(alignment: .center) {
@@ -74,7 +88,8 @@ struct TotalsView: View {
                                 cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
                                 cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
                                 connectCardReaderAction: paymentModel.connectCardReader,
-                                cancelReconnectionAction: posModel.cancelReconnection
+                                cancelReconnectionAction: posModel.cancelReconnection,
+                                paymentMessageNamespace: paymentMessageNamespace
                             )
                         } else if useTapToPayHeroLayout {
                             POSTapToPayHeroView()
@@ -88,7 +103,8 @@ struct TotalsView: View {
                                 cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
                                 cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
                                 connectCardReaderAction: paymentModel.connectCardReader,
-                                cancelReconnectionAction: posModel.cancelReconnection
+                                cancelReconnectionAction: posModel.cancelReconnection,
+                                paymentMessageNamespace: paymentMessageNamespace
                             )
                         }
 
@@ -108,13 +124,11 @@ struct TotalsView: View {
 
                         Spacer()
                     }
-                    .scrollVerticallyIfNeeded()
+                    .posScaleToFitHeight()
                     // A completed payment replaces the checkout content. Start the new screen at its top.
                     .id(displayPaymentState.isSuccess)
 
-                    bottomControls
-                        .scrollVerticallyWhenTaller(than: checkoutHeight * Constants.bottomControlsMaxHeightRatio)
-                        .layoutPriority(1)
+                    scrollableBottomControls
                 }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { checkoutHeight = $0 }
                 .animation(.default, value: isShowingPaymentView)
@@ -145,32 +159,15 @@ struct TotalsView: View {
         .environment(\.floatingControlAreaSize, posModel.orderState.isError ? .zero : floatingControlAreaSize)
         .posIgnoresHiddenKeyboardSafeArea()
         .animation(.default, value: posModel.orderState.isError)
+        .animation(.default, value: isShowingPaymentStatusScreen)
         .onAppear {
             isShowingTotalsFields = shouldShowTotalsFields
         }
         .onChange(of: shouldShowTotalsFields) {
             hideTotalsFieldsWithDelay(shouldShowTotalsFields)
         }
-        .onChange(of: paymentModel.paymentState.card) {
-            // Any card state change means the payment state machine has reacted
-            // to the merchant's tap (preparingReader, error, idle after cancel,
-            // etc.). Release the double-tap gate so the buttons become
-            // tappable again whenever the layout decides to show them.
-            isStartingPayment = false
-        }
-        .onChange(of: paymentModel.paymentState.cash) {
-            isStartingPayment = false
-        }
-        .onChange(of: paymentModel.paymentState.scanToPay) {
-            // Scan to Pay transitions out of `.idle` when the QR flow starts —
-            // release the gate so the merchant can interact with the next state.
-            isStartingPayment = false
-        }
-        .onChange(of: paymentModel.paymentState.markAsPaid) {
-            // Mark as Paid transitions out of `.idle` when the confirmation push
-            // happens — release the gate so the merchant can interact with the
-            // next state.
-            isStartingPayment = false
+        .onChange(of: paymentModel.paymentState) {
+            releasePaymentStartGate()
         }
         .onChange(of: paymentModel.isPaymentSessionActive) { _, isActive in
             // The card-state onChange above doesn't always fire when a flow
@@ -179,7 +176,7 @@ struct TotalsView: View {
             // cancel-on-reader, this signals "session ended" — release the
             // double-tap lock so the merchant can tap the hero CTA again.
             if !isActive {
-                isStartingPayment = false
+                releasePaymentStartGate()
             }
         }
         .onChange(of: paymentModel.cardPresentPaymentAlertViewModel == nil) { _, becameNil in
@@ -192,42 +189,24 @@ struct TotalsView: View {
             // merchant has stepped out of a connect flow that never reached
             // collect.
             if becameNil && paymentModel.paymentState.card == .idle {
-                isStartingPayment = false
+                releasePaymentStartGate()
             }
         }
-        .posSheet(isPresented: $isShowingOtherPaymentMethodsSheet) {
+        .posModal(isPresented: $isShowingOtherPaymentMethodsSheet, compactStyle: .bottomSheet) {
             POSOtherPaymentMethodsSheet(
                 isTapToPayAvailable: isTapToPayRowAvailableInOtherMethodsSheet,
                 isTapToPayEnabled: isTapToPayRowEnabledInOtherMethodsSheet,
-                onTapToPay: {
-                    guard !isStartingPayment else { return }
-                    isStartingPayment = true
-                    Task { @MainActor in
-                        await paymentModel.startCardPayment(with: .tapToPay)
-                    }
-                },
+                onTapToPay: handleTapToPayTapped,
                 isCardReaderAvailable: isCardReaderRowAvailableInOtherMethodsSheet,
                 isCardReaderEnabled: isCardReaderRowEnabledInOtherMethodsSheet,
                 onCardReader: {
-                    guard !isStartingPayment else { return }
-                    isStartingPayment = true
-                    Task { @MainActor in
-                        await paymentModel.startCardPayment(with: .bluetoothReader)
-                    }
+                    startCardPayment(with: .bluetoothReader)
                 },
                 isScanToPayAvailable: featureFlags.isFeatureFlagEnabled(.pointOfSaleScanToPay),
                 onScanToPay: handleScanToPaySelected,
                 isMarkOrderAsPaidAvailable: featureFlags.isFeatureFlagEnabled(.pointOfSaleMarkOrderAsPaid),
                 onMarkOrderAsPaid: handleMarkAsPaidSelected
             )
-            .presentationDetents([.medium])
-            .presentationDragIndicator(.visible)
-        }
-        .onChange(of: session.isLocked) { _, isLocked in
-            // POSSheet presents at the UIWindow level, so it sits above the view-level
-            // lock overlay. Dismiss on lock so the PIN screen isn't obscured.
-            guard isLocked else { return }
-            isShowingOtherPaymentMethodsSheet = false
         }
     }
 
@@ -281,6 +260,29 @@ private extension TotalsView {
                                                                       paymentState: displayPaymentState)
             }
         }
+    }
+
+    private var paymentViewContent: some View {
+        PaymentViewContent(
+            paymentState: displayPaymentState,
+            cardReaderViewLayout: PaymentViewLayout(topPadding: metrics.padding.none,
+                                                    bottomPadding: metrics.padding.none,
+                                                    sidePadding: metrics.padding.none),
+            isShowingTotalsFields: false,
+            backgroundColor: backgroundColor,
+            orderState: posModel.orderState,
+            cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
+            cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
+            connectCardReaderAction: paymentModel.connectCardReader,
+            cancelReconnectionAction: posModel.cancelReconnection,
+            paymentMessageNamespace: paymentMessageNamespace
+        )
+    }
+
+    private var isShowingPaymentStatusScreen: Bool {
+        totalsViewHelper.showsPaymentStatusScreen(paymentState: displayPaymentState,
+                                                  readerConnectionStatus: paymentModel.cardReaderConnectionStatus,
+                                                  inlineMessage: paymentModel.cardPresentPaymentInlineMessage)
     }
 
     private var primaryLayout: PaymentViewLayout {
@@ -368,7 +370,11 @@ fileprivate extension View {
     func scrollVerticallyWhenTaller(than maxHeight: CGFloat) -> some View {
         MaxHeightProposalLayout(maxHeight: maxHeight) {
             ViewThatFits(in: .vertical) {
-                self
+                // An empty `self` leaves `ViewThatFits` without a first candidate, and it would pick the scroll view,
+                // which takes all of `maxHeight`. The stack is a candidate of zero height in that case.
+                VStack(spacing: 0) {
+                    self
+                }
                 ScrollView(.vertical) {
                     self
                 }
@@ -392,6 +398,16 @@ private struct MaxHeightProposalLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Shared with the order details totals so both breakdowns use the same label.
+extension TotalsView {
+    enum SharedLocalization {
+        static let customAmountsTotal = NSLocalizedString(
+            "pos.totalsView.customAmountsTotal",
+            value: "Custom amounts",
+            comment: "Title for the custom amounts total amount field in the Point of Sale totals breakdown")
     }
 }
 
@@ -434,10 +450,6 @@ private extension TotalsView {
             "pos.totalsView.discountTotal2",
             value: "Discount total",
             comment: "Title for discount total amount field")
-        static let customAmountsTotal = NSLocalizedString(
-            "pos.totalsView.customAmountsTotal",
-            value: "Custom amounts",
-            comment: "Title for the custom amounts total amount field in the Point of Sale totals breakdown")
         static let connectCardReaderButtonTitle = NSLocalizedString(
             "pos.totalsView.connectCardReader.button.title.1",
             value: "Connect card reader",
@@ -508,7 +520,7 @@ private struct TotalsFieldsContent: View {
 
             if viewHelper.shouldShowCustomAmountsField(cart: cart, orderTotals: orderTotals) {
                 SubtotalFieldView(
-                    title: TotalsView.Localization.customAmountsTotal,
+                    title: TotalsView.SharedLocalization.customAmountsTotal,
                     formattedPrice: orderTotals?.customAmountsTotal,
                     shimmeringActive: totalsLoading
                 )
@@ -650,7 +662,7 @@ private struct PaymentViewContent: View {
     let cardPresentPaymentInlineMessage: PointOfSaleCardPresentPaymentMessageType?
     let connectCardReaderAction: () -> Void
     let cancelReconnectionAction: () -> Void
-    @Namespace private var paymentMessageNamespace
+    let paymentMessageNamespace: Namespace.ID
 
     private let viewHelper = POSPaymentViewHelper()
 
@@ -694,7 +706,8 @@ private struct PaymentViewContent: View {
                 paymentState: paymentState,
                 cardPresentPaymentInlineMessage: cardPresentPaymentInlineMessage,
                 connectCardReaderAction: connectCardReaderAction,
-                cancelReconnectionAction: cancelReconnectionAction)
+                cancelReconnectionAction: cancelReconnectionAction,
+                messageNamespace: paymentMessageNamespace)
         }
     }
 }
@@ -706,16 +719,14 @@ private extension TotalsView {
             handleTapToPayTapped()
         case .cardReader:
             guard paymentModel.isCompactCardPaymentSelectionEnabled else {
-                paymentModel.connectCardReader()
+                startPayment {
+                    paymentModel.connectCardReader()
+                }
                 return
             }
-            guard !isStartingPayment else { return }
-            isStartingPayment = true
-            Task { @MainActor in
-                await paymentModel.startCardPayment(with: .bluetoothReader)
-            }
+            startCardPayment(with: .bluetoothReader)
         case .cashPayment:
-            paymentModel.startCashPayment()
+            handleCashPaymentTapped()
         }
     }
 
@@ -764,6 +775,16 @@ private extension TotalsView {
     }
 
     @ViewBuilder
+    var scrollableBottomControls: some View {
+        // ViewThatFits drops EmptyView, leaving its fallback ScrollView to reserve space for hidden controls.
+        if bottomControlState != .hidden {
+            bottomControls
+                .scrollVerticallyWhenTaller(than: checkoutHeight * Constants.bottomControlsMaxHeightRatio)
+                .layoutPriority(1)
+        }
+    }
+
+    @ViewBuilder
     var bottomControls: some View {
         switch bottomControlState {
         case .readerAndOtherMethods:
@@ -795,12 +816,12 @@ private extension TotalsView {
             content()
         }
         .if(horizontalSizeClass == .compact) {
-            $0.posPhoneBottomButtonPadding()
+            $0.posBottomButtonPadding()
         }
         .if(horizontalSizeClass != .compact) {
             $0
                 .posContentPadding(.horizontal, metrics.padding.medium)
-                .padding(.bottom, metrics.padding.small)
+                .posFooterBottomPadding()
         }
     }
 
@@ -844,18 +865,31 @@ private extension TotalsView {
         paymentModel.currentPaymentMethod != .bluetooth
     }
 
-    func handleTapToPayTapped() {
-        guard !isStartingPayment else { return }
-        isStartingPayment = true
-        Task { @MainActor in
-            await paymentModel.startCardPayment(with: .tapToPay)
+    /// Runs a payment start behind the double-tap gate.
+    func startPayment(_ start: @escaping @MainActor () async -> Void) {
+        paymentStartGate.run(start, isCardStartPending: paymentModel.isCardPaymentStartPending)
+    }
+
+    /// Opens the gate unless the model is still starting a card payment, e.g. a reader scan alert
+    /// can go away while its connection is still running.
+    func releasePaymentStartGate() {
+        paymentStartGate.release(isStillPending: paymentModel.isCardPaymentStartPending)
+    }
+
+    func startCardPayment(with rail: POSCardPaymentRail) {
+        startPayment {
+            await paymentModel.startCardPayment(with: rail)
         }
     }
 
+    func handleTapToPayTapped() {
+        startCardPayment(with: .tapToPay)
+    }
+
     func handleCashPaymentTapped() {
-        guard !isStartingPayment else { return }
-        isStartingPayment = true
-        paymentModel.startCashPayment()
+        startPayment {
+            paymentModel.startCashPayment()
+        }
     }
 
     func handleOtherPaymentMethodsTapped() {
@@ -863,17 +897,15 @@ private extension TotalsView {
     }
 
     func handleScanToPaySelected() {
-        guard !isStartingPayment else { return }
-        isStartingPayment = true
-        Task { @MainActor in
+        startPayment {
             await paymentModel.startScanToPayPayment()
         }
     }
 
     func handleMarkAsPaidSelected() {
-        guard !isStartingPayment else { return }
-        isStartingPayment = true
-        paymentModel.startMarkAsPaidPayment()
+        startPayment {
+            paymentModel.startMarkAsPaidPayment()
+        }
     }
 
     @ViewBuilder

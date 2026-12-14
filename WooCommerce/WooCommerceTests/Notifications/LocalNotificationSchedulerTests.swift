@@ -32,7 +32,7 @@ final class LocalNotificationSchedulerTests: XCTestCase {
 
         // When
         let notification = LocalNotification(scenario: .unknown(siteID: 123))
-        await scheduler.schedule(notification: notification, trigger: nil, remoteFeatureFlag: .storeCreationCompleteNotification)
+        await scheduler.schedule(notification: notification, trigger: nil, remoteFeatureFlag: .qrCodeLogin)
 
         // Then
         XCTAssertEqual(pushNotesManager.requestedLocalNotifications, [notification])
@@ -54,7 +54,7 @@ final class LocalNotificationSchedulerTests: XCTestCase {
 
         // When
         let notification = LocalNotification(scenario: .unknown(siteID: 123))
-        await scheduler.schedule(notification: notification, trigger: nil, remoteFeatureFlag: .storeCreationCompleteNotification)
+        await scheduler.schedule(notification: notification, trigger: nil, remoteFeatureFlag: .qrCodeLogin)
 
         // Then
         XCTAssertEqual(pushNotesManager.requestedLocalNotifications, [])
@@ -91,7 +91,7 @@ final class LocalNotificationSchedulerTests: XCTestCase {
         let notification = LocalNotification(scenario: .unknown(siteID: 123))
         await scheduler.schedule(notification: notification,
                                  trigger: nil,
-                                 remoteFeatureFlag: .storeCreationCompleteNotification,
+                                 remoteFeatureFlag: .qrCodeLogin,
                                  shouldSkipIfScheduled: true)
 
         // Then

@@ -32,7 +32,7 @@ struct CustomAmountRowView: View {
                 Button(action: onEdit) {
                     rowContent
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.posPlain)
                 .accessibilityHint(Localization.editAccessibilityHint)
                 .accessibilityIdentifier("pos-custom-amount-row")
             } else {

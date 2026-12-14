@@ -59,6 +59,8 @@ For a mock server on another port, omit `mocked-wpcom-api` (it pins the API to 8
 `SIMCTL_CHILD_wpcom-api-base-url=http://localhost:<port>/` through `env` on each launch, because the name has hyphens.
 `-mocks-port` alone changes resource URLs, not the WordPress.com API endpoint.
 
+In DEBUG, `-fake-receipt-printer <scenario>` replaces the Star printer with a scripted fake (scenarios in `FakePrinterScenario`). Other launch arguments are in `WooCommerce/Classes/System/ProcessConfiguration.swift`.
+
 ## Drive and check
 
 Read the connected mobile-mcp tool schemas; names vary by server version. Before tapping, capture

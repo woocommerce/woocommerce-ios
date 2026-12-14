@@ -41,6 +41,7 @@ private enum Localization {
     PointOfSaleItemListFullscreenView(
         content: {
             POSListErrorView(
-                error: .init(errorType: .productsLoadError, title: "Error", subtitle: "Something went wrong", buttonText: "Fix it"))
+                error: .init(errorType: .productsLoadError, title: "Error", subtitle: "Something went wrong", buttonText: "Fix it"),
+                iconSize: .fullScreen)
         })
 }

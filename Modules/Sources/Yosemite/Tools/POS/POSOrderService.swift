@@ -14,12 +14,15 @@ public protocol POSOrderServiceProtocol: Sendable {
     func syncOrder(cart: POSCart, currency: CurrencyCode) async throws -> Order
     func loadOrder(orderID: Int64) async throws -> Order
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws
+    /// Returns the updated order from the server, with its payment method title.
+    @discardableResult
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order
     /// Marks an order as completed when payment was collected out-of-band (external reader,
     /// gift card, account credit, etc.) and the merchant confirms it via the "Mark order as
     /// paid" flow. The order's `paymentMethodID` is set to `"other"` so reporting can
-    /// distinguish it from cash and card-present payments.
-    func markOrderAsCompletedManually(order: Order) async throws
+    /// distinguish it from cash and card-present payments. Returns the updated order from the server.
+    @discardableResult
+    func markOrderAsCompletedManually(order: Order) async throws -> Order
     /// Promotes an `autoDraft` order to `.pending` so the WC backend will populate `paymentURL`
     /// (the order becomes payable via the gateway's customer-facing checkout page). Used by the
     /// Scan to Pay flow to obtain a QR-encodeable URL for the order. Idempotent: if the order
@@ -30,8 +33,9 @@ public protocol POSOrderServiceProtocol: Sendable {
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws
     /// Records the Scan to Pay flow as the order's visible payment method title.
     /// This does not change status or gateway identity; the gateway/webhook remains
-    /// responsible for the actual paid state.
-    func recordScanToPayPaymentMethod(order: Order) async throws
+    /// responsible for the actual paid state. Returns the updated order from the server.
+    @discardableResult
+    func recordScanToPayPaymentMethod(order: Order) async throws -> Order
 }
 
 public final class POSOrderService: POSOrderServiceProtocol {
@@ -160,10 +164,11 @@ public final class POSOrderService: POSOrderServiceProtocol {
         }
     }
 
-    public func recordScanToPayPaymentMethod(order: Order) async throws {
+    @discardableResult
+    public func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
         let updatedOrder = order.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
         do {
-            _ = try await ordersRemote.updatePOSOrder(
+            return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
@@ -174,7 +179,8 @@ public final class POSOrderService: POSOrderServiceProtocol {
         }
     }
 
-    public func markOrderAsCompletedManually(order: Order) async throws {
+    @discardableResult
+    public func markOrderAsCompletedManually(order: Order) async throws -> Order {
         let fieldsToUpdate: [OrderUpdateField] = [
             .status,
             .paymentMethodID,
@@ -184,7 +190,7 @@ public final class POSOrderService: POSOrderServiceProtocol {
                                       paymentMethodID: PaymentGateway.Constants.manualPaymentMethodID,
                                       paymentMethodTitle: Localization.manualPaymentMethodTitle)
         do {
-            _ = try await ordersRemote.updatePOSOrder(
+            return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
@@ -195,7 +201,8 @@ public final class POSOrderService: POSOrderServiceProtocol {
         }
     }
 
-    public func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {
+    @discardableResult
+    public func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order {
         let fieldsToUpdate: [OrderUpdateField] = [
             .status,
             .paymentMethodID,
@@ -205,7 +212,7 @@ public final class POSOrderService: POSOrderServiceProtocol {
                                       paymentMethodID: PaymentGateway.Constants.cashOnDeliveryGatewayID,
                                       paymentMethodTitle: Localization.cashPaymentMethodTitle)
         do {
-            let _ = try await ordersRemote.updatePOSOrder(
+            return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: changeDueAmount,
@@ -394,9 +401,10 @@ private extension POSOrderService {
             comment: "Title for the payment method used when collecting cash payment in Point of Sale."
         )
         static let manualPaymentMethodTitle = NSLocalizedString(
-            "pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.1",
-            value: "Order marked as paid",
-            comment: "Title for the payment method used when manually marking an order as paid in Point of Sale."
+            "pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.2",
+            value: "Other",
+            comment: "Title for the payment method used when manually marking an order as paid in Point of Sale. " +
+            "Matches the Other payment method in the WooCommerce admin order screen."
         )
         static let scanToPayPaymentMethodTitle = NSLocalizedString(
             "pointOfSaleOrderController.scanToPay.paymentMethodTitle",

@@ -32,6 +32,12 @@ final class FormattableAmountTextFieldViewModel: ObservableObject {
         priceFieldFormatter.formattedAmount
     }
 
+    /// The amount in the format WooCommerce reads.
+    ///
+    var normalizedAmount: String {
+        priceFieldFormatter.normalizedAmount(amount)
+    }
+
     var numericTextSeparators: Set<Character> {
         priceFieldFormatter.numericTextSeparators
     }

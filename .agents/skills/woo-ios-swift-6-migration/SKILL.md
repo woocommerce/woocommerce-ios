@@ -38,6 +38,10 @@ This does not compile the Xcode targets that consume the module, so finish with 
 
 Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
 
+The app's SwiftLint build phase also lints Swift files under `.agent-artifacts/` and `Modules/build/` (compiler probes, generated resource accessors). `compare-baseline.sh` reports their warnings as regressions, but they do not exist on CI and are not part of the change. Do not merge the logs of several incremental builds: an earlier log keeps diagnostics for sources you have changed since, with old line numbers.
+
+For a standalone compiler probe of a region-isolation diagnostic, use `swiftc -emit-sil -o /dev/null` with the same SDK, target, language mode and concurrency flags; on Xcode 27.2, `-typecheck` misses some of these warnings. The workspace build is still the measurement.
+
 ## Choose isolation
 
 Start at the warning and decide which actor owns each value or operation:

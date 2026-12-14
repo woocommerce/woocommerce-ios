@@ -1,5 +1,4 @@
 import UIKit
-import Experiments
 import protocol WooFoundation.Analytics
 
 enum AppAccessDecision: Equatable {
@@ -62,7 +61,6 @@ final class AgeRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProt
         onResult: (AppAccessDecision, AgeRangeVerificationResult) -> Void
     )
 
-    private let featureFlagService: FeatureFlagService
     private let ageRangeVerificationService: AgeRangeVerificationServiceProtocol
     private let significantChangeConsentCoordinator: SignificantChangeConsentCoordinator
     private let ageRatingChangeDetector: AgeRatingChangeDetecting
@@ -75,7 +73,6 @@ final class AgeRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProt
     private var queuedTrigger: QueuedVerification?
 
     init(
-        featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
         ageRangeVerificationService: AgeRangeVerificationServiceProtocol = ServiceLocator.ageRangeVerificationService,
         significantChangeConsentCoordinator: SignificantChangeConsentCoordinator = SignificantChangeConsentCoordinator(),
         ageRatingChangeDetector: AgeRatingChangeDetecting = AgeRatingChangeDetector(),
@@ -84,7 +81,6 @@ final class AgeRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProt
         },
         analytics: Analytics = ServiceLocator.analytics
     ) {
-        self.featureFlagService = featureFlagService
         self.ageRangeVerificationService = ageRangeVerificationService
         self.significantChangeConsentCoordinator = significantChangeConsentCoordinator
         self.ageRatingChangeDetector = ageRatingChangeDetector
@@ -103,11 +99,6 @@ final class AgeRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProt
         trigger: AgeVerificationTrigger,
         onResult: @escaping (AppAccessDecision, AgeRangeVerificationResult) -> Void
     ) {
-        guard featureFlagService.isFeatureFlagEnabled(.ageRangeRequirementsCompliance) else {
-            onResult(.allow, .featureUnavailable)
-            return
-        }
-
         // Never run two decision flows concurrently: racing flows can send duplicate consent
         // questions and fight over the blocker presentation. A trigger that lands mid-flow is
         // not dropped, though — it may carry news the running flow read too early (e.g. a
@@ -218,7 +209,6 @@ private extension AgeRangeVerificationCoordinator {
             case .ineligible:
                 finish(.denyAndLogout, result, nil)
             case .declinedSharing,
-                 .featureUnavailable,
                  .ineligibleForAgeFeatures,
                  .invalidUIState,
                  .sdkError,
@@ -266,7 +256,7 @@ private extension AgeRangeVerificationResult {
                 return false
             }
             return true
-        case .featureUnavailable, .ineligibleForAgeFeatures:
+        case .ineligibleForAgeFeatures:
             return false
         }
     }

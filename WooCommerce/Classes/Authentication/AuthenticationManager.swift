@@ -74,6 +74,11 @@ class AuthenticationManager: Authentication {
     /// Keeps a reference to the QR-login coordinator while the flow is active.
     private var qrLoginCoordinator: QRLoginCoordinator?
 
+    @MainActor
+    var isShowingQRLogin: Bool {
+        qrLoginCoordinator?.isNavigationStackShowingQRFlow ?? false
+    }
+
     /// Whether site discovery was entered from the login epilogue rather than from an
     /// in-app store switch. Only the former is part of a login journey.
     private var isSiteDiscoveryFromLogin = false
@@ -601,7 +606,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
             credentials.authenticationEndpoints,
             false
         )
-        useCase.setupHandlers(onLoginSuccess: onSuccess, onLoginFailure: { [weak self] error, _, _ in
+        useCase.setupHandlers(onLoginSuccess: { _ in onSuccess() }, onLoginFailure: { [weak self] error, _, _ in
             guard let self else { return }
             onLoading(false)
             onFailure(error, false)
@@ -672,15 +677,16 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
                 finishRetry(true)
             }
         }
-        useCase.setupHandlers(onLoginSuccess: { [weak self] in
+        useCase.setupHandlers(onLoginSuccess: { [weak self] provenEndpoints in
             guard self?.credentialAttemptID == attemptID else {
                 return
             }
+            finishRetry(true)
             // Deliberately no `onLoading(false)` here, unlike the failure branch below. The credential
             // transaction succeeding only starts the sign-in: `onSuccess` goes on to run the application
             // password, role eligibility and WooCommerce installation checks, and the form has to stay
             // disabled until one of those navigates away.
-            onSuccess(credentials.replacingAuthenticationEndpoints(with: endpoints))
+            onSuccess(credentials.replacingAuthenticationEndpoints(with: provenEndpoints))
         }, onLoginFailure: { [weak self] error, loginEntryVerified, offersBrowserAlternative in
             guard let self, credentialAttemptID == attemptID else {
                 return
@@ -698,7 +704,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
                 loginEntryVerified && failure.step == .dashboardVerification:
                 _ = onRecovery(.admin(verifiedLoginURL: normalizedLoginURL, draftURL: normalizedAdminURL, error: .notFound))
             case .unexpectedResponse:
-                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, false)
+                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, offersBrowserAlternative)
                 trackSiteCredentialLoginFailure(error)
             case .inaccessibleLoginPage where endpointUnderVerification != .admin:
                 let inlineError: SiteCredentialRecoveryError? = endpointUnderVerification == .login ? .notFound : nil
@@ -733,17 +739,19 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
     }
 
     /// Presents the failure without ever navigating to the browser flow on its own. The browser alternative
-    /// is only ever offered as a button the merchant has to tap.
+    /// is only ever offered as a button the merchant has to tap: on the credentials form after an unexpected
+    /// response, matching Android, or in the alert for other errors.
     ///
     @MainActor
+    @discardableResult
     func presentSiteCredentialLoginFailure(error: Error,
                                            offersBrowserAlternative: Bool,
                                            for siteURL: String,
                                            in viewController: UIViewController,
-                                           onRetry: @escaping (@escaping (Bool) -> Void) -> Void = { _ in }) {
+                                           onRetry: @escaping (@escaping (Bool) -> Void) -> Void = { _ in }) -> Bool {
         if case .unexpectedResponse(let failure) = error as? SiteCredentialLoginError {
             unexpectedResponsePresenter.present(failure: failure, flow: .siteCredentials, from: viewController, siteURL: siteURL, onRetry: onRetry)
-            return
+            return offersBrowserAlternative
         }
         let browserAction: (() -> Void)? = offersBrowserAlternative ? { [weak self, weak viewController] in
             guard let self, let viewController else { return }
@@ -754,6 +762,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
             defaultAction: browserAction,
             in: viewController
         )
+        return false
     }
 
     @MainActor
@@ -938,6 +947,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
 
     /// Synchronizes the specified WordPress Account.
     ///
+    @MainActor
     func sync(credentials: AuthenticatorCredentials, onCompletion: @escaping () -> Void) {
         if let wporg = credentials.wporg {
             stores.authenticate(

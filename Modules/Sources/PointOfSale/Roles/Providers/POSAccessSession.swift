@@ -1,30 +1,45 @@
-import struct Yosemite.POSStaffMember
-
 @MainActor
-protocol POSAccessSession: AnyObject {
+protocol POSAccessSession: AnyObject, Sendable {
     var currentStaff: POSStaff? { get }
     var isLocked: Bool { get }
-    /// Whether the cached staff list has at least one member with a PIN — i.e. POS access is
-    /// PIN-gated. Gating is cache-driven, not connection-driven: an existing cache still locks while
-    /// offline. Reports `false` whenever no cached member has a PIN — whether the cache is empty
-    /// (never fetched, or cleared on logout / when roles are disabled server-side) or it holds staff
-    /// who simply have no PINs — meaning no gating and no lock screen.
-    var hasAnyPINs: Bool { get }
+    /// Whether an Admin PIN protects POS for this store on this device. Stays `true` when the stored
+    /// PINs can't be read, so POS remains locked instead of opening with every action allowed.
+    var isPINProtectionEnabled: Bool { get }
+    var accessControlMode: String? { get }
+    /// Whether the local Cashier PIN slot is set, from the last successful credentials read; `nil` when unknown.
+    var isCashierPINConfigured: Bool? { get }
+    var rolesAnalytics: POSAnalyticsProviding { get }
+    /// Remains current through a lock and becomes stale when the session ends or PIN storage is cleared.
+    var isCurrentPINSession: Bool { get }
+    /// Changes when the operator or PIN protection changes, including lock and session end, so an approval
+    /// requested before can't act after.
+    var accessScope: POSPINSessionTokens.Token { get }
+
+    func refreshPINProtection() throws(POSPINStoreError)
+    func beginPINChange() -> POSPINChangeRegistration
 
     func allows(_ capability: POSCapability) -> Bool
     func signIn(withPIN pin: String) async throws(POSAuthError)
     /// Verifies the manager PIN and confirms the approver holds `capability`; throws if the PIN is
     /// invalid or the holder lacks it.
-    func requestManagerApproval(withPIN pin: String, for capability: POSCapability) async throws(POSAuthError)
-    func lock()
-    func checkLockoutState() throws(POSAuthError)
-    func refreshPINStatus() async
-    /// Refreshes PIN gating from an already-loaded staff list, so a caller that just fetched staff
-    /// (e.g. the staff settings screen) can sync the session without hitting the staff endpoint again.
-    func refreshPINStatus(using staff: [POSStaffMember]) async
+    func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError)
+    func lock(reason: POSLockReason)
+    func lockScreenPresented()
+    func endSession()
+    func saveElapsedTime() async
+    func checkLockoutState() async throws(POSAuthError)
+}
 
-    /// Clears the staff cache for the current site on a live session, dropping any in-flight
-    /// refresh's write so a clear that lands mid-fetch can't resurrect stale staff. Logout — where
-    /// no session is alive — wipes the persisted cache through `POSRolesPersistence` instead.
-    func clearStaffCache()
+extension POSAccessSession {
+    var accessControlMode: String? { isPINProtectionEnabled ? "local" : "none" }
+    var isCashierPINConfigured: Bool? { nil }
+    var rolesAnalytics: POSAnalyticsProviding { EmptyPOSAnalytics() }
+    var isCurrentPINSession: Bool { false }
+
+    func lock() { lock(reason: .manual) }
+    func lockScreenPresented() {}
+
+    func isCurrent(_ scope: POSPINSessionTokens.Token) -> Bool {
+        !isLocked && accessScope == scope
+    }
 }

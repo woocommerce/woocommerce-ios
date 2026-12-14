@@ -13,6 +13,21 @@ final class RefundConfirmationViewModel {
         currencyFormatter.formatAmount(details.amount, with: details.order.currency) ?? ""
     }()
 
+    var refundActionTitle: String {
+        shouldShowManualRefund ? Localization.recordRefund : Localization.refund
+    }
+
+    var refundConfirmationTitle: String {
+        if shouldShowManualRefund {
+            return String(format: Localization.recordRefundConfirmationTitle, refundAmount)
+        }
+        return "\(Localization.refund) \(refundAmount)"
+    }
+
+    var refundConfirmationMessage: String {
+        shouldShowManualRefund ? Localization.recordRefundConfirmationMessage : Localization.refundConfirmationMessage
+    }
+
     /// Struct with all refund details needed to create a `Refund` object.
     ///
     private let details: Details
@@ -25,6 +40,8 @@ final class RefundConfirmationViewModel {
     /// StoresManager to dispatch the "Create Refund" action.
     ///
     private let actionProcessor: StoresManager
+
+    private let refundService: RefundServiceProtocol?
 
     /// Contains the current value of the Reason for Refund text field.
     ///
@@ -62,9 +79,11 @@ final class RefundConfirmationViewModel {
     init(details: Details,
          actionProcessor: StoresManager = ServiceLocator.stores,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
-         analytics: Analytics = ServiceLocator.analytics) {
+         analytics: Analytics = ServiceLocator.analytics,
+         refundService: RefundServiceProtocol? = nil) {
         self.details = details
         self.actionProcessor = actionProcessor
+        self.refundService = refundService
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
         self.numberOfDecimals = currencySettings.fractionDigits
         self.analytics = analytics
@@ -98,7 +117,9 @@ final class RefundConfirmationViewModel {
             details: .init(order: details.order,
                            charge: details.charge,
                            amount: details.amount,
-                           paymentGatewayAccount: details.paymentGatewayAccount),
+                           paymentGatewayAccount: details.paymentGatewayAccount,
+                           serverLineItems: details.serverLineItems,
+                           pinsCardReaderRefundAmount: details.serverLineItems != nil),
             rootViewController: rootViewController,
             alerts: OrderDetailsPaymentAlerts(transactionType: .refund,
                                               presentingController: rootViewController),
@@ -109,7 +130,8 @@ final class RefundConfirmationViewModel {
                 currencyFormatter: currencyFormatter,
                 cardPresentPaymentsOnboardingPresenter: cardPresentPaymentsOnboardingPresenter,
                 stores: actionProcessor,
-                analytics: analytics))
+                analytics: analytics,
+                refundService: refundService))
 
         self.submissionUseCase = submissionUseCase
         submissionUseCase.submitRefund(refund,
@@ -123,11 +145,43 @@ final class RefundConfirmationViewModel {
                 self.updateOrder { _ in
                     onCompletion(.success(()))
                 }
+            case .failure(RefundAPIError.refundSentOrderUpdateFailed):
+                // The store kept the refund, so the order details must show it before the merchant can act again.
+                self.updateOrderAndRefunds {
+                    onCompletion(result)
+                }
             default:
                 onCompletion(result)
             }
             self.submissionUseCase = nil
         })
+    }
+
+    /// Reloads the order and its refunds. The failed request returned no refund to store locally,
+    /// so the order details would otherwise list the refund without its amount.
+    @MainActor
+    private func updateOrderAndRefunds(onCompletion: @escaping () -> Void) {
+        let finish: @MainActor @Sendable () -> Void = { onCompletion() }
+        let reloadRefunds: @MainActor @Sendable (Order?) -> Void = { [weak self] order in
+            guard let self, let order, order.refunds.isNotEmpty else {
+                return finish()
+            }
+            let refundsAction = RefundAction.retrieveRefunds(siteID: order.siteID,
+                                                             orderID: order.orderID,
+                                                             refundIDs: order.refunds.map { $0.refundID },
+                                                             deleteStaleRefunds: false) { @Sendable _ in
+                Task { @MainActor in
+                    finish()
+                }
+            }
+            self.actionProcessor.dispatch(refundsAction)
+        }
+        let action = OrderAction.retrieveOrderRemotely(siteID: details.order.siteID, orderID: details.order.orderID) { result in
+            Task { @MainActor in
+                reloadRefunds(try? result.get())
+            }
+        }
+        actionProcessor.dispatch(action)
     }
 
     /// Updates the order associated with the refund to reflect the latest refund status.
@@ -189,6 +243,8 @@ extension RefundConfirmationViewModel {
         ///
         let paymentGatewayAccount: PaymentGatewayAccount?
 
+        let serverLineItems: [ComputedRefundLineItem]?
+
         init(order: Order,
              charge: WCPayCharge?,
              amount: String,
@@ -198,7 +254,8 @@ extension RefundConfirmationViewModel {
              paymentGateway: PaymentGateway?,
              paymentGatewayAccount: PaymentGatewayAccount?,
              shippingLines: [ShippingLine]? = nil,
-             fees: [OrderFeeLine]? = nil) {
+             fees: [OrderFeeLine]? = nil,
+             serverLineItems: [ComputedRefundLineItem]? = nil) {
             self.order = order
             self.charge = charge
             self.amount = amount
@@ -209,6 +266,7 @@ extension RefundConfirmationViewModel {
             self.items = items
             self.paymentGateway = paymentGateway
             self.paymentGatewayAccount = paymentGatewayAccount
+            self.serverLineItems = serverLineItems
         }
     }
 }
@@ -223,28 +281,30 @@ private extension RefundConfirmationViewModel {
         return TwoColumnRow(title: Localization.previouslyRefunded, value: totalRefundedFormatted, isHeadline: false)
     }
 
-    /// Returns a row with different formatting depending if the payment gateway supports automatic refunds, does not,
-    /// and if the payment gateway is known, or it is not.
-    ///
     func makeRefundViaRow() -> RefundConfirmationViewModelRow {
-        if gatewaySupportsAutomaticRefunds() {
-            switch details.charge?.paymentMethodDetails {
-            case .some(.cardPresent(let cardDetails)), .some(.interacPresent(let cardDetails)):
-                return PaymentDetailsRow(cardIcon: cardDetails.brand.icon,
-                                         paymentGateway: details.order.paymentMethodTitle,
-                                         paymentMethodDescription: cardDetails.brand.cardDescription(last4: cardDetails.last4),
-                                         accessibilityDescription: cardDetails.brand.cardAccessibilityDescription(last4: cardDetails.last4))
-            default:
-                return SimpleTextRow(text: details.order.paymentMethodTitle)
-            }
-        } else {
-            if details.order.paymentMethodTitle.isEmpty {
-                return TitleAndBodyRow(title: Localization.manualRefund, body: Localization.refundWillNotBeIssued)
-            } else {
-                return SimpleTextRow(text: details.order.paymentMethodTitle)
-            }
+        if shouldShowManualRefund {
+            let gatewayTitle = details.paymentGateway?.title ?? ""
+            let title = gatewayTitle.isEmpty ? Localization.manualRefund : Localization.manualRefundVia(gatewayTitle)
+            return TitleAndBodyRow(title: title, body: Localization.manualRefundInstructions)
+        }
+
+        switch details.charge?.paymentMethodDetails {
+        case .some(.cardPresent(let cardDetails)), .some(.interacPresent(let cardDetails)):
+            return PaymentDetailsRow(cardIcon: cardDetails.brand.icon,
+                                     paymentGateway: details.order.paymentMethodTitle,
+                                     paymentMethodDescription: cardDetails.brand.cardDescription(last4: cardDetails.last4),
+                                     accessibilityDescription: cardDetails.brand.cardAccessibilityDescription(last4: cardDetails.last4))
+        default:
+            return SimpleTextRow(text: details.order.paymentMethodTitle)
         }
     }
+
+    var shouldShowManualRefund: Bool {
+        !Self.cashPaymentMethodIDs.contains(details.order.paymentMethodID) &&
+            !gatewaySupportsAutomaticRefunds() && details.charge?.requiresCardReaderForRefund != true
+    }
+
+    static let cashPaymentMethodIDs: Set<String> = [PaymentGateway.Constants.cashOnDeliveryGatewayID, "bacs", "cheque"]
 }
 
 // MARK: Helpers
@@ -318,6 +378,22 @@ extension RefundConfirmationViewModel {
 
 private extension RefundConfirmationViewModel {
     enum Localization {
+        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
+        static let recordRefund = NSLocalizedString("orderDetails.refundConfirmation.recordRefund",
+                                                   value: "Record refund",
+                                                   comment: "Button that records a refund without sending money to the customer.")
+        static let refundConfirmationMessage = NSLocalizedString("Are you sure you want to issue a refund? This can't be undone.",
+                                                                 comment: "The text on the confirmation alert before issuing a refund.")
+        static let recordRefundConfirmationTitle = NSLocalizedString(
+            "orderDetails.refundConfirmation.recordRefundConfirmationTitle",
+            value: "Record refund of %1$@?",
+            comment: "Title of the alert for recording a refund. The placeholder is the formatted total."
+        )
+        static let recordRefundConfirmationMessage = NSLocalizedString(
+            "orderDetails.refundConfirmation.recordRefundConfirmationMessage",
+            value: "WooCommerce will save the refund on this order. No money will be sent to the customer.",
+            comment: "Message on the confirmation alert for recording a refund without sending money."
+        )
         static let previouslyRefunded = NSLocalizedString("Previously Refunded",
                                                           comment: "A label representing the amount that was previously refunded for the order.")
         static let refundAmount =
@@ -336,12 +412,18 @@ private extension RefundConfirmationViewModel {
             NSLocalizedString("Manual Refund",
                               comment: "In Refund Confirmation, The title shown to the user to inform them that"
                               + " they have to issue the refund manually.")
-        static let refundWillNotBeIssued =
-            NSLocalizedString(
-                "The payment method does not support automatic refunds."
-                    + " Complete the refund by transferring the money to the customer manually.",
-                comment: "In Refund Confirmation, The message shown to the user to inform them that"
-                    + " they have to issue the refund manually.")
+        static func manualRefundVia(_ paymentMethod: String) -> String {
+            let format = NSLocalizedString("orderDetails.refundConfirmation.manualRefundVia",
+                                           value: "Manual refund via %1$@",
+                                           comment: "Title for a manual refund. The placeholder is the payment method name.")
+            return String(format: format, paymentMethod)
+        }
+
+        static let manualRefundInstructions = NSLocalizedString(
+            "orderDetails.refundConfirmation.manualRefundInstructions",
+            value: "If you still owe a refund, complete it outside the app using the original payment method.",
+            comment: "Instructions for refunding the original payment when the app can only record the refund."
+        )
     }
 }
 

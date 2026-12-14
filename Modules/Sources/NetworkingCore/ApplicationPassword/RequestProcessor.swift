@@ -13,10 +13,14 @@ final class RequestProcessor: RequestInterceptor, @unchecked Sendable {
 
     private let state: RequestProcessorState
 
+    private let creationGate: ApplicationPasswordCreationGate
+
     init(requestAuthenticator: RequestAuthenticator,
-         notificationCenter: NotificationCenter = .default) {
+         notificationCenter: NotificationCenter = .default,
+         creationGate: ApplicationPasswordCreationGate = .shared) {
         self.notificationCenter = notificationCenter
         self.state = RequestProcessorState(requestAuthenticator: requestAuthenticator)
+        self.creationGate = creationGate
     }
 
     weak var delegate: RequestProcessorDelegate? {
@@ -94,6 +98,15 @@ extension RequestProcessor: RequestRetrier {
     }
 }
 
+extension RequestProcessor {
+    /// Creations that save the same site's password for the same account share one request.
+    static func creationKey(for authenticator: RequestAuthenticator) -> String {
+        [authenticator.jetpackSiteID.map { String($0) } ?? "",
+         authenticator.credentials?.siteAddress ?? "",
+         authenticator.credentials?.username ?? ""].joined(separator: "|")
+    }
+}
+
 // MARK: Helpers
 //
 private extension RequestProcessor {
@@ -110,28 +123,53 @@ private extension RequestProcessor {
             // The attempt can end after a logout and a new login, so observers need to know whose credentials it used.
             userInfo[ApplicationPasswordGenerationUserInfoKey.siteAddress] = authenticator.credentials?.siteAddress
             userInfo[ApplicationPasswordGenerationUserInfoKey.username] = authenticator.credentials?.username
-            do {
-                let _ = try await authenticator.generateApplicationPassword()
+            let creationKey = Self.creationKey(for: authenticator)
+            // Whether this processor ran the creation, so it alone tracks the outcome and reports failures.
+            var ranCreation = false
+            var createdPassword = false
+            var result: Result<Void, Error> = .success(())
+            if let sharedResult = await self.creationGate.join(key: creationKey) {
+                result = sharedResult
+            } else if !generation.isRegeneration && self.creationGate.hasSucceeded(key: creationKey, since: generation.startedAt) {
+                // A creation for the same site and account saved a password after these requests found none,
+                // so they can retry with it.
+                self.creationGate.finish(key: creationKey, with: result)
+            } else {
+                ranCreation = true
+                // The gate stays held while a same-named password is deleted and creation is tried again,
+                // so joined processors get the final result and no other creation starts meanwhile.
+                for attempt in 0..<2 {
+                    do {
+                        try await authenticator.generateApplicationPassword()
+                        result = .success(())
+                        createdPassword = true
+                        break
+                    } catch {
+                        result = .failure(error)
+                        // Post a notification for tracking
+                        self.notificationCenter.post(name: .ApplicationPasswordsGenerationFailed, object: error, userInfo: userInfo)
+                        guard attempt == 0, await self.checkIfRetryingGenerationIsNeeded(for: error) else {
+                            break
+                        }
+                    }
+                }
+                self.creationGate.finish(key: creationKey, with: result)
+            }
+            switch result {
+            case .success:
                 let finished = self.state.finishGeneration(failure: nil)
 
                 // Post a notification for tracking
-                self.notificationCenter.post(name: .ApplicationPasswordsNewPasswordCreated, object: nil, userInfo: userInfo)
+                if createdPassword {
+                    self.notificationCenter.post(name: .ApplicationPasswordsNewPasswordCreated, object: nil, userInfo: userInfo)
+                }
 
                 self.completeGeneration(finished, with: .retryWithDelay(0))
-            } catch {
-
-                // Post a notification for tracking
-                self.notificationCenter.post(name: .ApplicationPasswordsGenerationFailed, object: error, userInfo: userInfo)
-
-                let shouldRetry = await self.checkIfRetryingGenerationIsNeeded(for: error)
-                if shouldRetry {
-                    self.generateApplicationPassword()
-                } else {
-                    let finished = self.state.finishGeneration(failure: error)
-                    self.completeGeneration(finished, with: .doNotRetryWithError(error))
-                    if let siteID = generation.siteID {
-                        self.notifyFailureIfNeeded(error, for: siteID)
-                    }
+            case .failure(let error):
+                let finished = self.state.finishGeneration(failure: error)
+                self.completeGeneration(finished, with: .doNotRetryWithError(error))
+                if ranCreation, let siteID = generation.siteID {
+                    self.notifyFailureIfNeeded(error, for: siteID)
                 }
             }
         }
@@ -278,6 +316,7 @@ private extension RequestProcessor {
             let authenticator: RequestAuthenticator
             let path: String
             let isRegeneration: Bool
+            let startedAt: ContinuousClock.Instant = .now
             var completions: [(RetryResult) -> Void] = []
         }
 

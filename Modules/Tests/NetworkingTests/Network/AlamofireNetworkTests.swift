@@ -464,6 +464,69 @@ final class AlamofireNetworkTests: XCTestCase {
         XCTAssertEqual(responseDict?["product"], "created")
     }
 
+    // MARK: - Reported route
+
+    func test_responseData_with_completion_when_direct_request_succeeds_then_reports_the_direct_route() throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "products")
+        let restRequest = createRESTRequest(path: "products")
+        MockURLProtocol.Mocks.mockResponse(["success": "data"], statusCode: 200, for: try restRequest.asURLRequest())
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        waitForExpectation { expectation in
+            network.responseData(for: route) { _, _ in
+                expectation.fulfill()
+            }
+        }
+
+        // Then
+        XCTAssertEqual(route.tunneled, false)
+    }
+
+    /// A 500 does not mark the site unsupported, so the converter still sends the next request directly
+    /// while this one was answered by the tunnel.
+    ///
+    func test_responseData_with_completion_when_direct_request_fails_with_500_and_falls_back_then_reports_the_tunnel_route() throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "orders")
+        let restRequest = createRESTRequest(path: "orders")
+        try setupMockForDirectRequestFailure(jetpackRequest: jetpackRequest, restRequest: restRequest, failureStatusCode: 500)
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        waitForExpectation { expectation in
+            network.responseData(for: route) { _, _ in
+                expectation.fulfill()
+            }
+        }
+
+        // Then
+        XCTAssertEqual(route.tunneled, true)
+        XCTAssertFalse(network.usesJetpackTunnel(for: jetpackRequest))
+    }
+
+    func test_responseDataAndHeaders_when_direct_request_fails_with_500_and_falls_back_then_reports_the_tunnel_route() async throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "orders")
+        let restRequest = createRESTRequest(path: "orders")
+        try setupMockForDirectRequestFailure(jetpackRequest: jetpackRequest, restRequest: restRequest, failureStatusCode: 500)
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        _ = try await network.responseDataAndHeaders(for: route)
+
+        // Then
+        XCTAssertEqual(route.tunneled, true)
+        XCTAssertFalse(network.usesJetpackTunnel(for: jetpackRequest))
+    }
+
     // MARK: - Retry Logic Tests
 
     func test_responseData_with_completion_retries_direct_request_when_converted_request_fails() throws {

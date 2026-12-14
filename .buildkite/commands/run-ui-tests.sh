@@ -1,9 +1,5 @@
 #!/bin/bash -eu
 
-if .buildkite/commands/should-skip-job.sh --job-type validation; then
-  exit 0
-fi
-
 TEST_NAME=$1
 DEVICE=$2
 
@@ -13,7 +9,8 @@ echo "--- 📦 Downloading Build Artifacts"
 download_artifact build-products.tar
 tar -xf build-products.tar
 
-"$(dirname "${BASH_SOURCE[0]}")/shared-set-up.sh"
+echo "--- :rubygems: Setting up Gems"
+install_gems
 
 echo "--- :keyboard: Connecting Hardware Keyboard"
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true

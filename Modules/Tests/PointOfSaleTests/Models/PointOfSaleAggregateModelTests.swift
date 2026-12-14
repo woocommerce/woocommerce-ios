@@ -13,6 +13,7 @@ import struct Yosemite.OrderItem
 import struct Yosemite.POSReceiptInformation
 import protocol Yosemite.PointOfSaleSettingsServiceProtocol
 import protocol Yosemite.POSSearchHistoryProviding
+import enum Hardware.HIDBarcodeParserError
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
 import enum Yosemite.POSCatalogSyncState
 import protocol Yosemite.ReceiptPrinterServiceProtocol
@@ -199,6 +200,104 @@ struct PointOfSaleAggregateModelTests {
             #expect(sut.cart.isEmpty)
         }
 
+        @Test(arguments: [true, false])
+        func test_upsertCustomAmount_when_confirmed_then_saves_tax_choice_for_current_store(isTaxable: Bool) {
+            // Given
+            let preferences = MockPOSCustomAmountTaxPreferences()
+            let sut = makePointOfSaleAggregateModel(siteID: 123, customAmountTaxPreferences: preferences)
+            let original = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: !isTaxable)
+            sut.upsertCustomAmount(original, mode: .add)
+            #expect(preferences.values[123] == !isTaxable)
+
+            // When
+            let updated = POSCustomAmount(id: original.id, name: original.name, amount: "25.00", isTaxable: isTaxable)
+            sut.upsertCustomAmount(updated, mode: .edit)
+
+            // Then
+            #expect(preferences.savedSiteIDs == [123, 123])
+            #expect(preferences.values[123] == isTaxable)
+            #expect(sut.defaultCustomAmountIsTaxable == isTaxable)
+            #expect(sut.cart.customAmounts == [updated])
+        }
+
+        @Test func test_defaultCustomAmountIsTaxable_when_stores_differ_then_reads_each_stores_preference() {
+            // Given
+            let preferences = MockPOSCustomAmountTaxPreferences()
+            preferences.values[123] = true
+            let firstStore = makePointOfSaleAggregateModel(siteID: 123, customAmountTaxPreferences: preferences)
+            let secondStore = makePointOfSaleAggregateModel(siteID: 456, customAmountTaxPreferences: preferences)
+
+            // When, Then
+            #expect(firstStore.defaultCustomAmountIsTaxable)
+            #expect(secondStore.defaultCustomAmountIsTaxable == false)
+            #expect(preferences.savedSiteIDs.isEmpty)
+        }
+
+        @Test func test_customAmountFlow_when_cancelled_then_does_not_save_tax_preference() {
+            // Given
+            let preferences = MockPOSCustomAmountTaxPreferences()
+            preferences.values[123] = true
+            let sut = makePointOfSaleAggregateModel(siteID: 123, customAmountTaxPreferences: preferences)
+            sut.customAmountFlow = .add
+
+            // When
+            sut.customAmountFlow = nil
+
+            // Then
+            #expect(preferences.savedSiteIDs.isEmpty)
+            #expect(sut.defaultCustomAmountIsTaxable)
+            #expect(sut.cart.customAmounts.isEmpty)
+        }
+
+        @Test func test_startAddingCustomAmount_when_entry_row_is_tapped_then_tracks_once_and_opens_empty_draft() throws {
+            // Given
+            let sut = makePointOfSaleAggregateModel(analytics: analytics)
+
+            // When
+            sut.startAddingCustomAmount()
+            sut.startAddingCustomAmount()
+
+            // Then
+            let events = analytics.events.filter { $0.eventName == "custom_amount_entry_row_tapped" }
+            #expect(events.count == 1)
+            #expect(try #require(events.first).properties.isEmpty)
+            #expect(sut.customAmountFlow == .add)
+            #expect(sut.cart.customAmounts.isEmpty)
+            #expect(analytics.events.contains { $0.eventName == "custom_amount_submitted" } == false)
+        }
+
+        @Test func test_startAddingCustomAmount_when_reopened_after_cancelling_then_tracks_each_entry_without_submission() {
+            // Given
+            let sut = makePointOfSaleAggregateModel(analytics: analytics)
+            sut.startAddingCustomAmount()
+            sut.customAmountFlow = nil
+
+            // When
+            sut.startAddingCustomAmount()
+            sut.customAmountFlow = nil
+
+            // Then
+            #expect(analytics.events.filter { $0.eventName == "custom_amount_entry_row_tapped" }.count == 2)
+            #expect(analytics.events.contains { $0.eventName == "custom_amount_submitted" } == false)
+            #expect(analytics.events.contains { $0.eventName == "item_removed_from_cart" } == false)
+            #expect(sut.cart.customAmounts.isEmpty)
+        }
+
+        @Test func test_customAmountFlow_when_editing_cart_item_then_does_not_track_entry_row_tap() {
+            // Given
+            let sut = makePointOfSaleAggregateModel(analytics: analytics)
+            let item = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)
+            sut.upsertCustomAmount(item, mode: .add)
+
+            // When
+            sut.customAmountFlow = .edit(item)
+            sut.customAmountFlow = nil
+
+            // Then
+            #expect(analytics.events.contains { $0.eventName == "custom_amount_entry_row_tapped" } == false)
+            #expect(analytics.events.filter { $0.eventName == "custom_amount_submitted" }.count == 1)
+        }
+
         @Test func upsertCustomAmount_adds_a_new_custom_amount_to_cart() async throws {
             // Given
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
@@ -213,34 +312,43 @@ struct PointOfSaleAggregateModelTests {
             #expect(sut.cart.customAmounts.first == customAmount)
         }
 
-        @Test func upsertCustomAmount_with_add_mode_tracks_pointOfSaleCustomAmountSubmitted() async throws {
+        @Test(arguments: [true, false])
+        func upsertCustomAmount_with_add_mode_tracks_pointOfSaleCustomAmountSubmitted(isTaxable: Bool) async throws {
             // Given
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
-            let customAmount = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)
+            let customAmount = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: isTaxable)
 
             // When
             sut.upsertCustomAmount(customAmount, mode: .add)
 
             // Then
-            let event = try #require(analytics.events.first(where: { $0.eventName == "custom_amount_submitted" }))
+            let submissions = analytics.events.filter { $0.eventName == "custom_amount_submitted" }
+            #expect(submissions.count == 1)
+            let event = try #require(submissions.first)
             #expect(event.properties["mode"] as? String == "add")
-            #expect(event.properties["is_taxable"] as? Bool == true)
+            #expect(event.properties["is_taxable"] as? Bool == isTaxable)
+            #expect(event.properties.count == 2)
         }
 
-        @Test func upsertCustomAmount_with_edit_mode_tracks_pointOfSaleCustomAmountSubmitted() async throws {
+        @Test(arguments: [true, false])
+        func upsertCustomAmount_with_edit_mode_tracks_pointOfSaleCustomAmountSubmitted(isTaxable: Bool) async throws {
             // Given - first add, then edit
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
-            let original = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)
+            let original = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: !isTaxable)
             sut.upsertCustomAmount(original, mode: .add)
 
             // When
-            let updated = POSCustomAmount(id: original.id, name: "Tip", amount: "12.50", isTaxable: false)
+            let updated = POSCustomAmount(id: original.id, name: "Tip", amount: "12.50", isTaxable: isTaxable)
             sut.upsertCustomAmount(updated, mode: .edit)
 
             // Then
-            let editEvent = try #require(analytics.events.last(where: { $0.eventName == "custom_amount_submitted" }))
+            let submissions = analytics.events.filter { $0.eventName == "custom_amount_submitted" }
+            #expect(submissions.count == 2)
+            #expect(submissions.filter { $0.properties["mode"] as? String == "edit" }.count == 1)
+            let editEvent = try #require(submissions.last)
             #expect(editEvent.properties["mode"] as? String == "edit")
-            #expect(editEvent.properties["is_taxable"] as? Bool == false)
+            #expect(editEvent.properties["is_taxable"] as? Bool == isTaxable)
+            #expect(editEvent.properties.count == 2)
         }
 
         @Test func upsertCustomAmount_replaces_existing_custom_amount_by_id() async throws {
@@ -277,43 +385,60 @@ struct PointOfSaleAggregateModelTests {
             #expect(sut.cart.customAmounts.first?.id == second.id)
         }
 
-        @Test func editingCustomAmount_starts_nil() async throws {
+        @Test func customAmountFlow_starts_nil() async throws {
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
 
-            #expect(sut.editingCustomAmount == nil)
+            #expect(sut.customAmountFlow == nil)
         }
 
-        @Test func editingCustomAmount_set_to_value_then_nil_drives_modal_lifecycle() async throws {
+        @Test func customAmountFlow_set_to_add_then_nil_drives_cover_lifecycle() async throws {
+            // Given
+            let sut = makePointOfSaleAggregateModel(analytics: analytics)
+
+            // When set to a value
+            sut.customAmountFlow = .add
+
+            // Then
+            #expect(sut.customAmountFlow == .add)
+
+            // When cleared
+            sut.customAmountFlow = nil
+
+            // Then
+            #expect(sut.customAmountFlow == nil)
+        }
+
+        @Test func customAmountFlow_set_to_edit_then_nil_drives_cover_lifecycle() async throws {
             // Given
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
             let customAmount = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: false)
 
             // When set to a value
-            sut.editingCustomAmount = customAmount
+            sut.customAmountFlow = .edit(customAmount)
 
             // Then
-            #expect(sut.editingCustomAmount == customAmount)
+            #expect(sut.customAmountFlow == .edit(customAmount))
 
             // When cleared
-            sut.editingCustomAmount = nil
+            sut.customAmountFlow = nil
 
             // Then
-            #expect(sut.editingCustomAmount == nil)
+            #expect(sut.customAmountFlow == nil)
         }
 
-        @Test func upsertCustomAmount_does_not_mutate_editingCustomAmount() async throws {
-            // Given - the cart-edit modal is open on one entry
+        @Test func upsertCustomAmount_does_not_mutate_customAmountFlow() async throws {
+            // Given - the edit flow is open on one entry
             let sut = makePointOfSaleAggregateModel(analytics: analytics)
             let original = POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: false)
             sut.upsertCustomAmount(original, mode: .add)
-            sut.editingCustomAmount = original
+            sut.customAmountFlow = .edit(original)
 
             // When the merchant submits an updated value
             let updated = POSCustomAmount(id: original.id, name: "Service fee", amount: "12.00", isTaxable: false)
             sut.upsertCustomAmount(updated, mode: .edit)
 
-            // Then upsert leaves editingCustomAmount alone — dismissal is the caller's responsibility
-            #expect(sut.editingCustomAmount == original)
+            // Then upsert leaves the flow alone — dismissal is the caller's responsibility
+            #expect(sut.customAmountFlow == .edit(original))
         }
 
         @Test func removeAllItemsFromCart_clears_custom_amounts_too() async throws {
@@ -616,7 +741,7 @@ struct PointOfSaleAggregateModelTests {
             #expect(printer.printedStoreInformation != nil)
         }
 
-        @Test func printReceipt_refreshes_store_information_before_printing() async throws {
+        @Test func printReceipt_after_refreshReceiptStoreInformation_prints_fresh_store_information() async throws {
             // Given a connected printer, a current order, and store settings that changed this session
             let printer = MockReceiptPrinterService()
             let order = Order.fake().copy(orderID: 42)
@@ -654,6 +779,7 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // When
+            await sut.refreshReceiptStoreInformation()
             try await sut.printReceipt()
 
             // Then the settings are re-fetched and the fresh values reach the printout
@@ -1889,7 +2015,8 @@ private func makePointOfSaleAggregateModel(
     siteID: Int64 = 123,
     catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol? = nil,
     isLocalCatalogEligible: Bool = false,
-    receiptPrinter: ReceiptPrinterServiceProtocol? = nil
+    receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
+    customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = MockPOSCustomAmountTaxPreferences()
 ) -> PointOfSaleAggregateModel {
     let cardPresentPaymentService = cardPresentPaymentService ?? MockCardPresentPaymentService()
 
@@ -1913,7 +2040,8 @@ private func makePointOfSaleAggregateModel(
         siteID: siteID,
         catalogSyncCoordinator: catalogSyncCoordinator,
         isLocalCatalogEligible: isLocalCatalogEligible,
-        receiptPrinter: receiptPrinter
+        receiptPrinter: receiptPrinter,
+        customAmountTaxPreferences: customAmountTaxPreferences
     )
 }
 

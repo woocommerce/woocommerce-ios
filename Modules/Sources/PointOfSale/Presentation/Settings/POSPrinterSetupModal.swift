@@ -13,6 +13,7 @@ struct POSPrinterSetupModal: View {
     let source: POSPrinterSetupSource
     @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     @State private var setupSessionID = UUID()
 
     private var isCompactWidth: Bool {
@@ -20,12 +21,12 @@ struct POSPrinterSetupModal: View {
     }
 
     var body: some View {
-        // Size a single `modalCore` via these bounds so it keeps one view identity across size-class
-        // changes on iPad, preserving any state internal to the modal.
+        // Size `modalCore` via these bounds so the outer frame and the setup session hooks keep one view
+        // identity across size-class changes on iPad. `modalCore` itself is rebuilt when the flow style flips.
         modalCore
-            .frame(minWidth: modalMinWidth, maxWidth: modalMaxWidth,
-                   minHeight: modalMinHeight, maxHeight: modalMaxHeight)
+            .frame(maxWidth: modalMaxWidth, maxHeight: modalMaxHeight)
             .fixedSize(horizontal: false, vertical: !isCompactWidth)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .onChange(of: controller.isConnected) { _, isConnected in
                 if isConnected {
                     isPresented = false
@@ -39,44 +40,59 @@ struct POSPrinterSetupModal: View {
             }
     }
 
-    // In compact width the modal fills the screen to avoid the cramped iPad-tuned card, so its bounds
-    // are pinned to the parent. In regular width it hugs its content up to a share of the parent.
-    private var modalMinWidth: CGFloat? {
-        isCompactWidth ? parentSize.width : nil
-    }
-
+    // In regular width the modal hugs its content up to a share of the parent.
     private var modalMaxWidth: CGFloat {
-        isCompactWidth ? parentSize.width : parentSize.width * Constants.parentWidthRatio
-    }
-
-    private var modalMinHeight: CGFloat? {
-        isCompactWidth ? parentSize.height : nil
+        if isFullScreenFlow {
+            return .infinity
+        }
+        return isCompactWidth ? parentSize.width : parentSize.width * Constants.parentWidthRatio
     }
 
     private var modalMaxHeight: CGFloat {
-        isCompactWidth ? parentSize.height : parentSize.height * Constants.maxParentHeightRatio
+        if isFullScreenFlow {
+            return .infinity
+        }
+        return isCompactWidth ? parentSize.height : parentSize.height * Constants.maxParentHeightRatio
     }
 
     private var modalCore: some View {
-        VStack(spacing: metrics.spacing.xLarge) {
-            ScrollView(showsIndicators: false) {
-                HStack {
-                    Spacer()
-                    POSPrinterSetupContent(controller: controller)
-                    Spacer()
+        POSModalFlowSteps(step: controller.discoveryState.step) {
+            let core = VStack(spacing: metrics.spacing.xLarge) {
+                stepContent
+
+                if let buttonConfiguration {
+                    POSFlowButtonsView(configuration: buttonConfiguration)
                 }
             }
-            .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
+            .posModalCloseButton(action: {
+                isPresented = false
+            })
 
-            if let buttonConfiguration {
-                POSFlowButtonsView(configuration: buttonConfiguration)
+            if isFullScreenFlow {
+                // Same padding as the other phone flows, so the buttons line up.
+                core.posModalSizing()
+            } else {
+                core.padding(metrics.padding.xLarge)
             }
         }
-        .posModalCloseButton(action: {
-            isPresented = false
-        })
-        .padding(metrics.padding.xLarge)
         .background(Color.posSurfaceBright)
+    }
+
+    @ViewBuilder
+    private var stepContent: some View {
+        let step = HStack {
+            Spacer()
+            POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
+            Spacer()
+        }
+        if isFullScreenFlow {
+            step.scrollVerticallyIfNeeded()
+        } else {
+            ScrollView(showsIndicators: false) {
+                step
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
+        }
     }
 }
 
@@ -86,22 +102,25 @@ struct POSPrinterSetupModal: View {
 /// to present pairing guidance, progress, results, or errors.
 private struct POSPrinterSetupContent: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     let controller: POSPrinterConnectionController
+    // Passed in, not read from the controller, so the page sliding out keeps showing its own state.
+    let state: PrinterDiscoveryState
 
     var body: some View {
-        switch controller.discoveryState {
+        switch state {
         case .idle:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
-                           title: Localization.pairTitle,
-                           message: pairMessage)
+            messageContent(icon: printerIcon,
+                           title: pairContent.title,
+                           message: pairContent.message)
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
                            message: Localization.noPrintersMessage)
         case .foundOne(let device):
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: String(format: Localization.foundPrinterFormat, device.name),
                            message: Localization.foundPrinterMessage)
         case .foundMultiple(let devices):
@@ -109,11 +128,11 @@ private struct POSPrinterSetupContent: View {
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -121,22 +140,26 @@ private struct POSPrinterSetupContent: View {
 
     /// On the pairing step, call out the disabled Bluetooth permission when that's the blocker;
     /// otherwise show the standard pair-in-Settings guidance.
-    private var pairMessage: String {
+    private var pairContent: (title: String, message: String) {
         switch controller.bluetoothAuthorization {
         case .denied:
-            return Localization.enableBluetoothInstruction
+            return (Localization.enableBluetoothTitle, Localization.enableBluetoothInstruction)
         case .notDetermined, .allowed:
-            return Localization.pairInstruction
+            return (Localization.pairTitle, Localization.pairInstruction)
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
+    private var printerIcon: some View {
+        PointOfSaleAssets.printer.decorativeImage
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .foregroundStyle(Color.posOnSurface)
+    }
+
+    private func messageContent(icon: some View, title: String, message: String) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
-                .foregroundStyle(Color.posOnSurface)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(title)
@@ -147,8 +170,8 @@ private struct POSPrinterSetupContent: View {
                 Text(message)
                     .font(.posBodyLargeRegular())
                     .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
             }
+            .multilineTextAlignment(.center)
         }
     }
 
@@ -167,10 +190,13 @@ private struct POSPrinterSetupContent: View {
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
-            Text(Localization.severalPrintersTitle)
-                .font(.posHeadingBold)
-                .foregroundColor(.posOnSurface)
-                .accessibilityAddTraits(.isHeader)
+            if !isFullScreenFlow {
+                Text(Localization.severalPrintersTitle)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
             if controller.isDiscovering {
                 scanningIndicator
@@ -193,6 +219,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
+        .posModalFlowHeaderTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {
@@ -224,6 +251,12 @@ private extension POSPrinterSetupContent {
             "pos.printerSetup.pair.title",
             value: "Pair your printer",
             comment: "Title for the printer pairing step in POS settings.")
+
+        static let enableBluetoothTitle = NSLocalizedString(
+            "pos.printerSetup.pair.enableBluetoothTitle",
+            value: "Turn on Bluetooth access",
+            comment: "Title for the receipt printer pairing step in POS settings when the app's Bluetooth "
+                + "permission is disabled.")
 
         static let pairInstruction = NSLocalizedString(
             "pos.printerSetup.pair.pairInSettingsInstruction",
@@ -333,13 +366,7 @@ private extension POSPrinterSetupModal {
                 secondaryButton: .init(title: Localization.keepSearchingButton, action: {
                     controller.keepSearching(skipping: device)
                 }))
-        case .foundMultiple:
-            return .init(
-                primaryButton: nil,
-                secondaryButton: .init(title: Localization.cancelButton, action: {
-                    isPresented = false
-                }))
-        case .searching, .connecting:
+        case .foundMultiple, .searching, .connecting:
             return nil
         }
     }
@@ -347,27 +374,17 @@ private extension POSPrinterSetupModal {
     func setupButtons(primaryTitle: String) -> PointOfSaleFlowButtonConfiguration {
         // While the app's Bluetooth permission is off, discovery can't run, so Open Settings is the
         // only action worth offering.
+        let primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig
         if controller.bluetoothAuthorization == .denied {
-            return .init(primaryButton: .init(title: Localization.settingsButton, action: {
+            primaryButton = .init(title: Localization.settingsButton, action: {
                 openDeviceSettings()
-            }),
-                         secondaryButton: cancelButton)
+            })
+        } else {
+            primaryButton = .init(title: primaryTitle, action: {
+                controller.startDiscovery()
+            })
         }
-        return .init(primaryButton: .init(title: primaryTitle, action: {
-            controller.startDiscovery()
-        }),
-                     secondaryButton: cancelButton)
-    }
-
-    /// Compact width pairs the primary action with a stacked Cancel. Regular width keeps the
-    /// single-button modal, where the close button in the corner is the way out.
-    var cancelButton: PointOfSaleFlowButtonConfiguration.ButtonConfig? {
-        guard isCompactWidth else {
-            return nil
-        }
-        return .init(title: Localization.cancelButton, action: {
-            isPresented = false
-        })
+        return .init(primaryButton: primaryButton, secondaryButton: nil)
     }
 
     func openDeviceSettings() {
@@ -375,6 +392,31 @@ private extension POSPrinterSetupModal {
             return
         }
         UIApplication.shared.open(url)
+    }
+}
+
+extension POSModalCompactStyle {
+    static var receiptPrinterSetup: POSModalCompactStyle {
+        .fullScreen(title: NSLocalizedString(
+            "pos.printerSetup.modal.title",
+            value: "Receipt printer",
+            comment: "Title in the header of the full-screen receipt printer setup flow on phone."
+        ), preservesOnLock: true)
+    }
+}
+
+private extension PrinterDiscoveryState {
+    /// The printer list grows in place while the search continues, so it stays one step.
+    /// The modal opens idle and starts searching at once, so these two share a step and nothing slides on open.
+    var step: PrinterDiscoveryState {
+        switch self {
+        case .foundMultiple:
+            return .foundMultiple([])
+        case .idle:
+            return .searching
+        default:
+            return self
+        }
     }
 }
 
@@ -405,11 +447,6 @@ private extension POSPrinterSetupModal {
             "pos.printerSetup.foundOne.keepSearchingButton",
             value: "Keep Searching",
             comment: "Button to skip the discovered receipt printer and keep searching in POS settings.")
-
-        static let cancelButton = NSLocalizedString(
-            "pos.printerSetup.foundMultiple.cancelButton",
-            value: "Cancel",
-            comment: "Button to close the receipt printer setup without connecting in POS settings.")
 
         static let searchAgainButton = NSLocalizedString(
             "pos.printerSetup.searchAgainButton",

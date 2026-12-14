@@ -409,6 +409,68 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         // Then
         assertEqual(existingShippingLine.shippingID, removedShippingLine?.shippingID)
     }
+
+    func test_saveData_when_amount_has_eastern_arabic_digits_then_saves_ascii_digits() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let viewModel = ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
+                                                              shippingLine: nil,
+                                                              locale: Locale(identifier: "ar_SA"),
+                                                              storeCurrencySettings: usStoreSettings,
+                                                              didSelectSave: { savedShippingLine = $0 },
+                                                              didSelectRemove: { _ in })
+        // ar_SA types "٫" as the decimal separator; the field swaps it for the store's ".".
+        viewModel.formattableAmountViewModel.updateAmount("١٠٫٥٠")
+
+        // When
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "١٠.٥٠")
+        XCTAssertEqual(savedShippingLine?.total, "10.50")
+    }
+
+    func test_saveData_when_amount_has_persian_digits_then_saves_ascii_digits() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let viewModel = ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
+                                                              shippingLine: nil,
+                                                              locale: Locale(identifier: "fa_IR"),
+                                                              storeCurrencySettings: usStoreSettings,
+                                                              didSelectSave: { savedShippingLine = $0 },
+                                                              didSelectRemove: { _ in })
+        viewModel.formattableAmountViewModel.updateAmount("۱۰")
+
+        // When
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(savedShippingLine?.total, "10")
+    }
+
+    func test_saveData_when_store_uses_comma_decimal_separator_then_saves_dot_decimal_total() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let commaStoreSettings = CurrencySettings(currencyCode: .EUR,
+                                                  currencyPosition: .rightSpace,
+                                                  thousandSeparator: ".",
+                                                  decimalSeparator: ",",
+                                                  numberOfDecimals: 2)
+        let viewModel = ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
+                                                              shippingLine: nil,
+                                                              locale: usLocale,
+                                                              storeCurrencySettings: commaStoreSettings,
+                                                              didSelectSave: { savedShippingLine = $0 },
+                                                              didSelectRemove: { _ in })
+        viewModel.formattableAmountViewModel.updateAmount("10.50")
+
+        // When
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "10,50")
+        XCTAssertEqual(savedShippingLine?.total, "10.50")
+    }
 }
 
 private extension ShippingLineSelectionDetailsViewModelTests {

@@ -12,7 +12,7 @@ final class POSSettingsStoreViewModel: ObservableObject {
     @Published var receiptInformation = POSReceiptInformation.empty
     @Published var shouldShowReceiptInformation: Bool = false
 
-    let receiptSettingsAdminURL: String
+    let receiptSettingsAdminURL: URL?
 
     private let siteID: Int64
     private let settingsService: PointOfSaleSettingsServiceProtocol
@@ -31,7 +31,7 @@ final class POSSettingsStoreViewModel: ObservableObject {
         self.pluginsService = pluginsService
         self.defaultSiteName = defaultSiteName
         self.siteSettings = siteSettings
-        self.receiptSettingsAdminURL = receiptSettingsAdminURL
+        self.receiptSettingsAdminURL = receiptSettingsAdminURL.isEmpty ? nil : URL(string: receiptSettingsAdminURL)
     }
 
     var storeName: String {

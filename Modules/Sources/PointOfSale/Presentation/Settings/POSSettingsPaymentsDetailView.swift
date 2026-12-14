@@ -2,14 +2,11 @@ import SwiftUI
 
 struct POSSettingsPaymentsDetailView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     private let viewModel: POSSettingsPaymentsViewModel
-    /// Gates an edit action on `editPOSSettings`. Defaults to running it directly (previews / no host gate).
-    private let requestEditPermission: POSPermissionRequest
 
-    init(viewModel: POSSettingsPaymentsViewModel,
-         requestEditPermission: @escaping POSPermissionRequest = { $0() }) {
+    init(viewModel: POSSettingsPaymentsViewModel) {
         self.viewModel = viewModel
-        self.requestEditPermission = requestEditPermission
     }
 
     var body: some View {
@@ -31,16 +28,14 @@ struct POSSettingsPaymentsDetailView: View {
                 .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
     }
 
-    /// Toggling the sound is an edit, so route changes through `editPOSSettings`:
-    /// the value only flips once the operator holds the cap or a manager approves the override.
     private var paymentSuccessSoundBinding: Binding<Bool> {
         Binding(
             get: { viewModel.isPaymentSuccessSoundEnabled },
             set: { newValue in
-                requestEditPermission { viewModel.setPaymentSuccessSoundEnabled(newValue) }
+                viewModel.setPaymentSuccessSoundEnabled(newValue)
             }
         )
     }

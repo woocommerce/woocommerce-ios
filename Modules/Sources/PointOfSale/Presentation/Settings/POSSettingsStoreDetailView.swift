@@ -6,21 +6,11 @@ struct POSSettingsStoreDetailView: View {
     @State private var showingWebView: Bool = false
 
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posAccessSession) private var session
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     let viewModel: POSSettingsStoreViewModel
-    /// Gates an edit action on `editPOSSettings`. Defaults to running it directly (previews / no host gate).
-    private let requestEditPermission: POSPermissionRequest
-
-    init(viewModel: POSSettingsStoreViewModel,
-         requestEditPermission: @escaping POSPermissionRequest = { $0() }) {
-        self.viewModel = viewModel
-        self.requestEditPermission = requestEditPermission
-    }
-
-    private var backgroundColor: Color {
-        Color.posSurface
-    }
 
     private var cardBackgroundColor: Color {
         Color.posSurfaceContainerLowest
@@ -82,11 +72,12 @@ struct POSSettingsStoreDetailView: View {
             }
         }
         .posFullScreenCover(isPresented: $showingWebView) {
-            if let adminURL = URL(string: viewModel.receiptSettingsAdminURL) {
+            if let adminURL = viewModel.receiptSettingsAdminURL {
                 externalViews.createAuthenticatedWebView(
                     url: adminURL,
                     title: Localization.editReceiptWebViewTitle) {
                         showingWebView = false
+                        guard POSExternalViewContext(session: session).canOpenAuthenticatedStorePage else { return }
                         Task {
                             isLoading = true
                             await viewModel.retrievePOSReceiptSettings()
@@ -108,15 +99,17 @@ struct POSSettingsStoreDetailView: View {
 
                 Spacer()
 
-                if !viewModel.receiptSettingsAdminURL.isEmpty {
+                if viewModel.receiptSettingsAdminURL != nil {
                     Button {
                         analytics.track(.pointOfSaleEditReceiptTapped)
-                        requestEditPermission { showingWebView = true }
+                        showingWebView = true
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .font(.posBodyLargeBold)
                             .foregroundStyle(Color.posOnSurface)
                     }
+                    .buttonStyle(.posPlain)
+                    .accessibilityLabel(Localization.editReceiptWebViewTitle)
                     .disabled(isLoading)
                 }
             }

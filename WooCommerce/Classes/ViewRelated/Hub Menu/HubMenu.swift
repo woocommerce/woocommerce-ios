@@ -181,6 +181,13 @@ private extension HubMenu {
                 webView(url: viewModel.storeURL,
                         title: HubMenuViewModel.Localization.viewStore,
                         shouldAuthenticate: false)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if let url = viewModel.storeURLToShare {
+                            ShareStoreButton(url: url, onTap: viewModel.trackViewStoreShareButtonTapped)
+                        }
+                    }
+                }
             case .inbox:
                 Inbox(viewModel: viewModel.inboxViewModel)
             case .reviews:

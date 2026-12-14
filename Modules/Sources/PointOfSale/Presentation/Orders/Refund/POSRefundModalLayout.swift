@@ -6,8 +6,7 @@ enum POSRefundModalLayout {
     static let cornerRadius: CGFloat = POSCornerRadiusStyle.extraLarge.value
     static let fullScreenContentMaxWidth: CGFloat = 520
     static let fullScreenSummaryContentMaxWidth: CGFloat = 640
-    static let fullScreenActionMaxWidth: CGFloat = 520
-    static let fullScreenCompletionActionMaxWidth: CGFloat = 420
+    static let fullScreenActionMaxWidth: CGFloat = POSStatusButtonsLayout.maxWidth
 
     /// Phone uses 0 horizontal padding so the modal can fill the narrow screen instead of
     /// shrinking the content to a thin strip with the iPad-tuned 148pt insets.
@@ -29,19 +28,24 @@ struct POSRefundNavigationHeader: View {
     let title: String?
     let backAction: (() -> Void)?
     let backAccessibilityLabel: String
+    let backAccessibilityIdentifier: String?
 
     init(title: String? = nil,
          backAction: (() -> Void)?,
-         backAccessibilityLabel: String) {
+         backAccessibilityLabel: String,
+         backAccessibilityIdentifier: String? = nil) {
         self.title = title
         self.backAction = backAction
         self.backAccessibilityLabel = backAccessibilityLabel
+        self.backAccessibilityIdentifier = backAccessibilityIdentifier
     }
 
     var body: some View {
         HStack(alignment: horizontalSizeClass == .compact ? .center : .top, spacing: metrics.spacing.medium) {
             if let backAction {
-                POSPageHeaderBackButton(configuration: .init(state: .enabled, action: backAction))
+                POSPageHeaderBackButton(configuration: .init(state: .enabled,
+                                                             action: backAction,
+                                                             accessibilityIdentifier: backAccessibilityIdentifier))
                     .accessibilityLabel(backAccessibilityLabel)
             }
 
@@ -121,8 +125,7 @@ extension View {
     }
 }
 
-/// Refund actions share the horizontal and top padding of other compact POS actions.
-/// They retain bottom padding inside the safe area; the cart measures its bottom inset separately.
+/// Full-screen refund actions share the padding of other POS bottom actions.
 /// Regular-width sheets keep their existing in-card padding.
 struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
     @Environment(\.posMetrics) private var metrics
@@ -135,19 +138,11 @@ struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
             content
                 .frame(maxWidth: .infinity)
                 .frame(maxWidth: maxWidth)
-                .if(horizontalSizeClass == .compact) {
-                    $0.posPhoneBottomButtonPadding()
-                }
-                .if(horizontalSizeClass != .compact) {
-                    $0
-                        .padding(.horizontal, metrics.padding.medium)
-                        .padding(.top, metrics.padding.medium)
-                        .padding(.bottom, metrics.padding.medium)
-                }
+                .posBottomButtonPadding()
                 .frame(maxWidth: .infinity)
         } else if horizontalSizeClass == .compact {
             content
-                .posPhoneBottomButtonPadding()
+                .posBottomButtonPadding()
         } else {
             content
                 .padding(metrics.padding.xLarge)

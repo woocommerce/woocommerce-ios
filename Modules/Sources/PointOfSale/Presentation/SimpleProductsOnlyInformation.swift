@@ -27,6 +27,7 @@ struct SimpleProductsOnlyInformation: View {
                     Label(Localization.modalAction, systemImage: "plus")
                         .font(.posBodySmallRegular())
                 }
+                .buttonStyle(.posPlain)
                 .foregroundStyle(Color.posPrimary)
             }
         }

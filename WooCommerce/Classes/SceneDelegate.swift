@@ -7,13 +7,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private(set) var appCoordinator: AppCoordinator?
     var universalLinkRouter: UniversalLinkRouter?
+    private var externalKeyboardHintObserver: ExternalKeyboardHintEventObserver?
     var tabBarController: MainTabBarController? { appCoordinator?.tabBarController }
 
     // MARK: - Scene lifecycle
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
-        let window = UIWindow(windowScene: windowScene)
+        let window = OverlayKeepingWindow(windowScene: windowScene)
         if ProcessConfiguration.shouldDisableAnimations {
             // AppDelegate runs before the scene creates its window, so configure Core Animation here for UI-test quiescence.
             window.layer.speed = 100
@@ -28,6 +29,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Scene-scoped initializations that need UI
         setupNoticePresenter()
         setupUniversalLinkRouter()
+        setupExternalKeyboardHint(window: window)
 
         // Cold-start deep links / activities
         if let urlContext = connectionOptions.urlContexts.first {
@@ -78,6 +80,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    func sceneDidDisconnect(_ scene: UIScene) {
+        externalKeyboardHintObserver?.stop()
+        externalKeyboardHintObserver = nil
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) {
         // Cache onboarding state to speed IPP process, then silently connect to Tap to Pay if previously connected, to speed up IPP
         AppDelegate.shared.refreshCardPresentPaymentsOnboardingIfNeeded()
@@ -85,6 +92,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Heartbeat for Woo push tokens: stores not re-registered within the last day are registered again.
         Task { @MainActor in
             await ServiceLocator.pushNotesManager.refreshWooPushRegistrationsIfNeeded()
+        }
+
+        // Also runs on cold launch: UIKit calls this for a newly connected scene too.
+        Task { @MainActor in
+            await refreshRemoteConfig()
         }
     }
 
@@ -97,9 +109,20 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         AppDelegate.shared.appRefreshHandler.scheduleAppRefresh()
     }
 
+    private func refreshRemoteConfig() async {
+        guard let failure = await ServiceLocator.remoteConfigService.refresh() else {
+            return
+        }
+        DDLogInfo("Remote config fetch failed: \(failure)")
+        guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure) else {
+            return
+        }
+        ServiceLocator.analytics.track(event: event)
+    }
+
     // MARK: - URL / Activity Handling
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let url = URLContexts.first?.url else { return }
+        guard !POSContainment.blocksExternalRoutes, let url = URLContexts.first?.url else { return }
         if let universalLinkRouter, universalLinkRouter.canHandle(url: url) {
             universalLinkRouter.handle(url: url)
             return
@@ -112,6 +135,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        guard !POSContainment.blocksExternalRoutes else { return }
         if userActivity.activityType == NSUserActivityTypeBrowsingWeb {
             handleWebActivity(userActivity)
         }
@@ -133,7 +157,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func handle(shortcutItem: UIApplicationShortcutItem, completion: ((Bool) -> Void)?) {
         guard let quickAction = QuickAction(rawValue: shortcutItem.type),
-              let tabBarController else {
+              let tabBarController, !POSContainment.blocksExternalRoutes else {
             completion?(false)
             return
         }
@@ -162,6 +186,27 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func setupUniversalLinkRouter() {
         guard let tabBarController else { return }
         universalLinkRouter = UniversalLinkRouter.defaultUniversalLinkRouter(tabBarController: tabBarController)
+    }
+
+    private func setupExternalKeyboardHint(window: OverlayKeepingWindow) {
+        // iPad has system controls to show the on-screen keyboard with a keyboard connected; iPhone doesn't.
+        // The simulator counts the Mac keyboard as connected, so the button would get in the way of tests and screenshots.
+        let isAutomatedRun = NSClassFromString("XCTestCase") != nil
+            || CommandLine.arguments.contains("-ui_testing")
+            || ProcessConfiguration.shouldUseScreenshotsNetworkLayer
+        guard UIDevice.current.userInterfaceIdiom == .phone, !isAutomatedRun else { return }
+
+        let model = ExternalKeyboardHintModel(isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning },
+                                              announceHint: {
+            UIAccessibility.post(notification: .announcement, argument: ExternalKeyboardHintView.voiceOverAnnouncement)
+        })
+        // On iPhone the window fills the screen, whose coordinates the keyboard frame is reported in.
+        let observer = ExternalKeyboardHintEventObserver(model: model, screenBounds: { [weak window] in
+            window?.bounds ?? .zero
+        })
+        observer.start()
+        externalKeyboardHintObserver = observer
+        window.overlayView = ExternalKeyboardHintOverlayView(model: model)
     }
 
     // MARK: - Analytics & Widgets

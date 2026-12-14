@@ -1,7 +1,6 @@
 import Foundation
 
-/// Utility class to encode the stored application password.
-/// By default it uses the stored application password.
+/// Utility class to encode an application password.
 ///
 public struct ApplicationPasswordEncoder {
 
@@ -9,8 +8,8 @@ public struct ApplicationPasswordEncoder {
     ///
     private let passwordEnvelope: ApplicationPassword?
 
-    public init(passwordEnvelope: ApplicationPassword? = nil) {
-        self.passwordEnvelope = passwordEnvelope ?? ApplicationPasswordStorage().applicationPassword
+    public init(passwordEnvelope: ApplicationPassword?) {
+        self.passwordEnvelope = passwordEnvelope
     }
 
     /// Returns the application password on a base64 encoded format.

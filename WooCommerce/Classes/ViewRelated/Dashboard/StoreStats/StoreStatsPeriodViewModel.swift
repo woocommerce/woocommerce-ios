@@ -116,7 +116,10 @@ final class StoreStatsPeriodViewModel {
     private lazy var summaryStatsResultsController: ResultsController<StorageSiteSummaryStats> = {
         let formattedDateString: String = {
             let date = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
-            return StatsStoreV4.buildDateString(from: date, timeRange: .today)
+            // Stored summary stats are keyed by the day in the site time zone (`SiteStatsRemote`).
+            // The shared `statsDayFormatter` stays in the device time zone until the first stats request,
+            // so on a cold launch with the device ahead of the store it would query the next day and match nothing.
+            return DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: date)
         }()
         let predicate = NSPredicate(format: "siteID = %ld AND period == %@ AND date == %@",
                                     siteID,

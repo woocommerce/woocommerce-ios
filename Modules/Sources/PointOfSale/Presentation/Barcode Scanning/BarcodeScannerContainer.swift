@@ -1,4 +1,7 @@
 import SwiftUI
+import class Hardware.GameControllerBarcodeObserver
+import struct Hardware.HIDBarcodeParserConfiguration
+import enum Hardware.HIDBarcodeParserError
 
 /// A SwiftUI view that provides barcode scanning functionality by capturing keyboard input.
 /// This container is designed to be invisible and non-interactive, serving as a bridge between
@@ -14,6 +17,7 @@ struct BarcodeScannerContainer: View {
     let isScanningEnabled: () -> Bool
 
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posAccessSession) private var session
 
     init(
         configuration: HIDBarcodeParserConfiguration = .default,
@@ -29,7 +33,7 @@ struct BarcodeScannerContainer: View {
         BarcodeScannerContainerRepresentable(
             configuration: configuration,
             analytics: analytics,
-            isScanningEnabled: isScanningEnabled,
+            isScanningEnabled: { !session.isLocked && isScanningEnabled() },
             onScan: onScan
         )
         .frame(width: 0, height: 0)
@@ -133,11 +137,14 @@ final class GameControllerBarcodeScannerHostingController: UIHostingController<E
                 onScan: onScan
             )
         } else {
+            let analyticsTracker = BarcodeAnalyticsTracker(analytics: analytics)
             gameControllerObserver = GameControllerBarcodeObserver(
                 configuration: configuration,
-                analytics: analytics,
                 isScanningEnabled: { [weak self] in self?.isScanningEnabled() ?? false },
-                onScan: onScan
+                onScan: { [onScan] result in
+                    analyticsTracker.track(result: result)
+                    onScan(result.asResult)
+                }
             )
         }
     }

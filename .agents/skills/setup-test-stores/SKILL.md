@@ -14,7 +14,7 @@ It waits for provisioning to finish, connects Jetpack, creates API keys, tops th
 100 completed orders, one customer and a `maestro10` coupon, backs up the old `.maestro/.env.local` outside the
 repository, and writes the new one.
 
-Prerequisites: app credentials at `~/.configure/woocommerce-ios/secrets/woo_app_credentials.json` (run
+Prerequisites: app credentials at `~/.a8c-secrets/woocommerce-ios@github.com@woocommerce/woo_app_credentials.json` (run
 `rake dependencies` if missing), `expect` on PATH, and a WordPress.com **test** account with two-factor
 authentication off, because the OAuth password grant cannot answer a 2FA challenge. Never use a personal or
 production account: destructive flows publish and delete real data.

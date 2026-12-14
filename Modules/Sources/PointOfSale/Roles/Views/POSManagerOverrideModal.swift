@@ -1,11 +1,5 @@
 import SwiftUI
 
-/// A view-facing request to perform a capability-gated action. Called with the action to run, it either
-/// runs it immediately (the operator holds the capability) or presents the manager-override modal and runs
-/// it once an authorized staff member approves. Views default it to running the action directly, which keeps
-/// previews and ungated hosts working without a real gate.
-typealias POSPermissionRequest = (_ perform: @escaping () -> Void) -> Void
-
 private struct POSManagerOverrideModalModifier: ViewModifier {
     @Environment(\.posAccessSession) private var session
 
@@ -16,7 +10,11 @@ private struct POSManagerOverrideModalModifier: ViewModifier {
             .onAppear {
                 handler.configure(session: session)
             }
-            .posModal(item: requestBinding) { request in
+            .onDisappear { handler.cancel() }
+            .onChange(of: session.isLocked) { _, isLocked in
+                if isLocked { handler.cancel() }
+            }
+            .posModal(item: requestBinding, compactStyle: .pinEntry) { request in
                 modalContent(for: request)
             }
     }
@@ -25,7 +23,7 @@ private struct POSManagerOverrideModalModifier: ViewModifier {
         Binding(
             get: { handler.request },
             set: { newValue in
-                if newValue == nil {
+                if newValue == nil, handler.request != nil {
                     handler.cancel()
                 }
             }
@@ -47,7 +45,7 @@ extension View {
     }
 }
 
-private extension View {
+extension View {
     func posManagerOverrideModalSizing() -> some View {
         modifier(POSManagerOverrideModalSizing())
     }
@@ -56,13 +54,13 @@ private extension View {
 private struct POSManagerOverrideModalSizing: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
-            .frame(width: frameWidth)
+            .frame(maxWidth: frameWidth)
     }
 }
 
@@ -76,14 +74,12 @@ private extension POSManagerOverrideModalSizing {
     }
 
     var verticalPadding: CGFloat {
-        isCompactWidth ? metrics.padding.none : metrics.padding.xxLarge
+        if isCompactWidth { return metrics.padding.none }
+        return verticalSizeClass == .compact ? metrics.padding.small : metrics.padding.xLarge
     }
 
     var frameWidth: CGFloat? {
-        guard !isCompactWidth else {
-            return nil
-        }
-        return min(parentSize.width, POSPINEntryView.contentWidth + metrics.padding.xxLarge * 2)
+        isCompactWidth ? nil : POSPINEntryView.contentWidth + horizontalPadding * 2
     }
 }
 

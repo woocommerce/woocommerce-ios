@@ -558,6 +558,66 @@ final class RemoteTests: XCTestCase {
         XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
     }
 
+    /// A direct request that failed and was retried through the tunnel is answered by the tunnel, even
+    /// though the network would still send the next request directly.
+    ///
+    func test_enqueue_when_the_network_reports_the_tunnel_route_then_the_tunnel_reply_is_recorded() throws {
+        // Given
+        let responseBody = try XCTUnwrap(#"{"code":"rest_invalid_signature","message":"The request is not signed correctly."}"#.data(using: .utf8))
+        let network = SuccessfulNetwork(data: responseBody, reportedTunneledRoute: true, currentlyUsesJetpackTunnel: false)
+        let recorder = MockStoreConnectionErrorRecorder()
+        let remote = Remote(network: network, storeConnectionErrorRecorder: recorder)
+
+        let expectationForRequest = expectation(description: "Request")
+
+        // When
+        remote.enqueue(request, mapper: DummyMapper()) { _, _ in
+            expectationForRequest.fulfill()
+        }
+        wait(for: [expectationForRequest], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertEqual(recorder.invalidSignatureSiteIDs, [123])
+    }
+
+    /// A network that does not record routes may decide how to send a request from its type, so it has
+    /// to receive the request it was built with.
+    ///
+    func test_enqueue_when_the_network_does_not_report_routes_then_it_receives_the_original_request() {
+        // Given
+        let network = MockNetwork()
+        let remote = Remote(network: network)
+        network.simulateResponse(requestUrlSuffix: "something", filename: "generic_success_data")
+
+        let expectationForRequest = expectation(description: "Request")
+
+        // When
+        remote.enqueue(request, mapper: DummyMapper()) { _, _ in
+            expectationForRequest.fulfill()
+        }
+        wait(for: [expectationForRequest], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertTrue(network.requestsForResponseData.first is JetpackRequest)
+    }
+
+    /// A request sent directly before the network switched to the tunnel must not clear a store whose
+    /// tunnel may still be broken.
+    ///
+    func test_enqueueWithResponseHeaders_when_the_network_reports_the_direct_route_then_the_store_is_not_recorded_as_reachable() async throws {
+        // Given
+        let responseBody = try XCTUnwrap("{}".data(using: .utf8))
+        let network = SuccessfulNetwork(data: responseBody, reportedTunneledRoute: false, currentlyUsesJetpackTunnel: true)
+        let recorder = MockStoreConnectionErrorRecorder()
+        let remote = Remote(network: network, storeConnectionErrorRecorder: recorder)
+
+        // When
+        _ = try await remote.enqueueWithResponseHeaders(request)
+
+        // Then
+        XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
+    }
+
     /// The `(Output?, Error?)` overload parses the body even when the request failed, because the Jetpack
     /// tunnel returns a body worth reading alongside an error status. A body the validator has nothing to
     /// say about must not be mistaken for the store being reachable.
@@ -1709,6 +1769,75 @@ final class RemoteTests: XCTestCase {
             XCTAssertEqual(headers[key], value, "Header \(key) should match expected value")
         }
     }
+
+    // MARK: - DotcomError log message
+
+    func test_dotcomErrorLogMessage_when_request_is_tunneled_then_names_code_site_path_and_jetpack_tunnel() {
+        // Given
+        let error = DotcomError.jetpackNotConnected(code: "unknown_token")
+
+        // When
+        let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: true)
+
+        // Then
+        XCTAssertTrue(message.contains("case=jetpackNotConnected"))
+        XCTAssertTrue(message.contains("code=unknown_token"))
+        XCTAssertTrue(message.contains("site_id=123"))
+        XCTAssertTrue(message.contains("path=something"))
+        XCTAssertTrue(message.contains("connection=jetpack_tunnel"))
+    }
+
+    func test_dotcomErrorLogMessage_when_jetpack_request_is_not_tunneled_then_names_application_password() {
+        // Given
+        let error = DotcomError.jetpackNotConnected(code: "invalid_blog")
+
+        // When
+        let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: false)
+
+        // Then
+        XCTAssertTrue(message.contains("code=invalid_blog"))
+        XCTAssertTrue(message.contains("site_id=123"))
+        XCTAssertTrue(message.contains("connection=application_password"))
+    }
+
+    func test_dotcomErrorLogMessage_when_request_is_dotcom_then_has_no_site_and_names_wpcom() {
+        // Given
+        let error = DotcomError.jetpackNotConnected(code: "unknown_token")
+        let request = DotcomRequest(wordpressApiVersion: .mark1_1, method: .get, path: "mock")
+
+        // When
+        let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: false)
+
+        // Then
+        XCTAssertTrue(message.contains("site_id=none"))
+        XCTAssertTrue(message.contains("path=mock"))
+        XCTAssertTrue(message.contains("connection=wpcom"))
+    }
+
+    func test_dotcomErrorLogMessage_when_error_is_unknown_then_names_case_and_code_without_message() {
+        // Given
+        let error = DotcomError.unknown(code: "invalid_device_token", message: "Invalid device token.", data: nil)
+
+        // When
+        let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: true)
+
+        // Then
+        XCTAssertTrue(message.contains("case=unknown"))
+        XCTAssertTrue(message.contains("code=invalid_device_token"))
+        XCTAssertFalse(message.contains("Invalid device token."))
+    }
+
+    func test_dotcomErrorLogMessage_when_error_has_no_raw_code_then_logs_code_none() {
+        // Given
+        let error = DotcomError.jetpackNotConnected(code: nil)
+
+        // When
+        let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: true)
+
+        // Then
+        XCTAssertTrue(message.contains("case=jetpackNotConnected"))
+        XCTAssertTrue(message.contains("code=none"))
+    }
 }
 
 private extension RemoteTests {
@@ -1811,34 +1940,51 @@ private final class BodyAndErrorNetwork: Network {
 
 /// Reports a successful response for every path, for exercising the self-healing clear.
 ///
-private final class SuccessfulNetwork: Network {
+private final class SuccessfulNetwork: RouteReportingNetwork {
     private let data: Data
     private let headers: Network.ResponseHeaders?
+    private let reportedTunneledRoute: Bool?
+    private let currentlyUsesJetpackTunnel: Bool
 
-    init(data: Data, headers: Network.ResponseHeaders? = [:]) {
+    /// - Parameters:
+    ///   - reportedTunneledRoute: The route recorded for each answered call, or `nil` to record none.
+    ///   - currentlyUsesJetpackTunnel: Where a Jetpack request would go if it were sent now.
+    init(data: Data, headers: Network.ResponseHeaders? = [:], reportedTunneledRoute: Bool? = nil, currentlyUsesJetpackTunnel: Bool = true) {
         self.data = data
         self.headers = headers
+        self.reportedTunneledRoute = reportedTunneledRoute
+        self.currentlyUsesJetpackTunnel = currentlyUsesJetpackTunnel
     }
 
     var session: URLSession { URLSession(configuration: .default) }
 
-    /// Stands in for a store reached through the tunnel.
+    /// Stands in for a store reached through the tunnel, unless told otherwise.
     ///
     func usesJetpackTunnel(for request: URLRequestConvertible) -> Bool {
-        request is JetpackRequest
+        currentlyUsesJetpackTunnel && request is JetpackRequest
     }
 
     func responseData(for request: URLRequestConvertible, completion: @escaping (Data?, Error?) -> Void) {
+        reportRoute(for: request)
         completion(data, nil)
     }
 
     func responseData(for request: URLRequestConvertible, completion: @escaping (Swift.Result<Data, Error>) -> Void) {
+        reportRoute(for: request)
         completion(.success(data))
     }
 
     func responseDataAndHeaders(for request: URLRequestConvertible,
                                 isolation: isolated (any Actor)?) async throws -> (Data, ResponseHeaders?) {
-        (data, headers)
+        reportRoute(for: request)
+        return (data, headers)
+    }
+
+    private func reportRoute(for request: URLRequestConvertible) {
+        guard let reportedTunneledRoute else {
+            return
+        }
+        RouteReportingRequest.unwrap(request).report?.recordRoute(tunneled: reportedTunneledRoute)
     }
 
     func responseDataPublisher(for request: URLRequestConvertible) -> AnyPublisher<Swift.Result<Data, Error>, Never> {

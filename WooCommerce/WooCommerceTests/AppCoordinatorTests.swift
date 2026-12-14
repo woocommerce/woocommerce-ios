@@ -333,6 +333,45 @@ final class AppCoordinatorTests: XCTestCase {
         assertThat(window.rootViewController, isAnInstanceOf: LoginNavigationController.self)
     }
 
+    @MainActor
+    func test_logging_out_when_QR_login_is_showing_then_keeps_the_login_UI() throws {
+        // Given
+        let mockAuthentication = MockAuthentication()
+        let appCoordinator = makeCoordinator(window: window,
+                                             stores: stores,
+                                             authenticationManager: mockAuthentication,
+                                             loggedOutAppSettings: MockLoggedOutAppSettings(hasFinishedOnboarding: true))
+        appCoordinator.start()
+        let loginUI = try XCTUnwrap(window.rootViewController)
+        mockAuthentication.isShowingQRLogin = true
+
+        // When
+        stores.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+        stores.deauthenticate()
+
+        // Then
+        XCTAssertTrue(window.rootViewController === loginUI)
+    }
+
+    @MainActor
+    func test_logging_out_when_QR_login_is_not_showing_then_replaces_the_login_UI() throws {
+        // Given
+        let mockAuthentication = MockAuthentication()
+        let appCoordinator = makeCoordinator(window: window,
+                                             stores: stores,
+                                             authenticationManager: mockAuthentication,
+                                             loggedOutAppSettings: MockLoggedOutAppSettings(hasFinishedOnboarding: true))
+        appCoordinator.start()
+        let loginUI = try XCTUnwrap(window.rootViewController)
+
+        // When
+        stores.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+        stores.deauthenticate()
+
+        // Then
+        XCTAssertFalse(window.rootViewController === loginUI)
+    }
+
     // MARK: - Age verification timing
 
     @MainActor
@@ -341,7 +380,7 @@ final class AppCoordinatorTests: XCTestCase {
         stores.authenticate(credentials: SessionSettings.wpcomCredentials)
         stubEligibleRoleCheck()
         sessionManager.defaultStoreID = 134
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -364,7 +403,7 @@ final class AppCoordinatorTests: XCTestCase {
         sessionManager.defaultStoreID = 134
         let notificationCenter = NotificationCenter()
         var applicationState = UIApplication.State.background
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -395,7 +434,7 @@ final class AppCoordinatorTests: XCTestCase {
         sessionManager.defaultStoreID = 134
         let notificationCenter = NotificationCenter()
         var applicationState = UIApplication.State.background
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -423,7 +462,7 @@ final class AppCoordinatorTests: XCTestCase {
         sessionManager.defaultStoreID = 134
         let notificationCenter = NotificationCenter()
         var applicationState = UIApplication.State.background
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -446,7 +485,7 @@ final class AppCoordinatorTests: XCTestCase {
     @MainActor
     func test_consent_response_listener_when_app_is_active_then_starts_on_launch() {
         // Given
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -465,7 +504,7 @@ final class AppCoordinatorTests: XCTestCase {
         // Given
         let notificationCenter = NotificationCenter()
         var applicationState = UIApplication.State.background
-        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .featureUnavailable)
+        let ageRangeVerificationCoordinator = MockAgeRangeVerificationCoordinator(decision: .allow, result: .ineligibleForAgeFeatures)
         let appCoordinator = makeCoordinator(window: window,
                                              stores: stores,
                                              authenticationManager: authenticationManager,
@@ -742,7 +781,7 @@ final class AppCoordinatorTests: XCTestCase {
 
         // When the gate stops applying (e.g. Age Assurance turned off) and the app comes back to the foreground
         ageRangeVerificationCoordinator.decision = .allow
-        ageRangeVerificationCoordinator.result = .featureUnavailable
+        ageRangeVerificationCoordinator.result = .ineligibleForAgeFeatures
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
 
         // Then both the wall and what it presented are gone, and the store UI is reachable again.
@@ -985,7 +1024,7 @@ private extension AppCoordinatorTests {
                          themeInstaller: ThemeInstaller = DefaultThemeInstaller(),
                          ageRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProtocol = MockAgeRangeVerificationCoordinator(
                             decision: .allow,
-                            result: .featureUnavailable
+                            result: .ineligibleForAgeFeatures
                          ),
                          notificationCenter: NotificationCenter = .default,
                          applicationStateProvider: @escaping () -> UIApplication.State = { .active },

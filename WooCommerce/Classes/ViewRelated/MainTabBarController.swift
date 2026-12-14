@@ -9,7 +9,6 @@ import Experiments
 import enum WooFoundationCore.BuildConfiguration
 import protocol WooFoundation.Analytics
 import protocol PointOfSale.POSEntryPointEligibilityCheckerProtocol
-import enum PointOfSale.POSLockStateKey
 import struct PointOfSale.POSHTTPSConfigurationNotice
 
 
@@ -181,10 +180,11 @@ final class MainTabBarController: UITabBarController {
     private let posContainerController = TabContainerController()
     private var posTabCoordinator: POSTabCoordinator?
 
-    /// One-shot signal that the POS tab should auto-reopen at cold launch if the persisted
-    /// lock state for the active site is true. Flipped to false after the first attempt so
-    /// subsequent site switches don't keep yanking the user back into POS.
-    private var needsPOSAutoReopenCheck = true
+    private(set) lazy var posContainment = POSContainment(host: self,
+                                                         stores: stores,
+                                                         featureFlags: featureFlagService,
+                                                         userDefaults: userDefaults,
+                                                         coordinator: { [weak self] in self?.posTabCoordinator })
 
     private let bookingsContainerController = TabContainerController()
 
@@ -324,11 +324,13 @@ final class MainTabBarController: UITabBarController {
         ///
 
         startListeningToOrdersBadge()
+        posContainment.updateLaunchCover()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
+        posContainment.reopenIfNeeded()
         viewModel.onViewDidAppear()
         httpsConfigurationWarningPresenter.update()
     }
@@ -385,7 +387,7 @@ final class MainTabBarController: UITabBarController {
     ///   - animated: Whether the tab switch is animated.
     ///   - completion: Invoked when switching to the tab's root screen is complete with the root view controller.
     func navigateToTabWithViewController(_ tab: WooTab, animated: Bool = false, completion: ((UIViewController) -> Void)? = nil) {
-        dismiss(animated: animated) { [weak self] in
+        posContainment.dismissPresentation(animated: animated) { [weak self] in
             guard let self else { return }
             httpsConfigurationWarningPresenter.update(for: tab)
             selectedIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
@@ -501,7 +503,7 @@ extension MainTabBarController: UITabBarControllerDelegate {
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
         let isSelectingPOSTab = viewController == posContainerController
         if isSelectingPOSTab {
-            posTabCoordinator?.openPOS(entryPoint: .posTab)
+            posContainment.openPOS(entryPoint: .posTab)
         }
         return !isSelectingPOSTab
     }
@@ -686,24 +688,35 @@ extension MainTabBarController {
     }
 
     private static func showStore(with siteID: Int64, onCompletion: @escaping (Bool) -> Void) {
-        let stores = ServiceLocator.stores
-
-        // Already showing that store, do nothing
-        guard siteID != stores.sessionManager.defaultStoreID else {
-            onCompletion(true)
-            return
+        AppDelegate.shared.tabBarController?.performStoreSwitch(to: siteID, storedSiteOnly: true) { result in
+            if let result { onCompletion(result) }
         }
+    }
 
-        SwitchStoreUseCase(stores: stores).switchToStoreIfSiteIsStored(with: siteID) { siteChanged in
-            guard siteChanged else {
-                return onCompletion(false)
+    private func performStoreSwitch(to siteID: Int64, storedSiteOnly: Bool, onCompletion: @escaping (Bool?) -> Void) {
+        guard !posContainment.blocksExit else { return onCompletion(nil) }
+        guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
+
+        let generation = posContainment.presentationGeneration
+        let proceed = { [weak self] in
+            guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+            let switcher = SwitchStoreUseCase(stores: stores)
+            let completed: (Bool) -> Void = { [weak self] siteChanged in
+                guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+                if siteChanged {
+                    let presenter = SwitchStoreNoticePresenter(siteID: siteID, stores: stores, noticePresenter: noticePresenter)
+                    presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
+                }
+                onCompletion(siteChanged)
             }
-
-            let presenter = SwitchStoreNoticePresenter(siteID: siteID)
-            presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
-
-            onCompletion(true)
+            if storedSiteOnly {
+                switcher.switchToStoreIfSiteIsStored(with: siteID, onCompletion: completed)
+            } else {
+                switcher.switchStore(with: siteID, onCompletion: completed)
+            }
         }
+
+        posContainment.leavePOS(then: proceed)
     }
 
     static func presentAddProductFlow() {
@@ -1191,7 +1204,7 @@ private extension MainTabBarController {
             }
         )
         posTabCoordinator = coordinator
-        autoReopenPOSIfNeeded(siteID: siteID)
+        posContainment.reopenIfNeeded()
 
         // Setup bookings wrapped view controller
         let bookingsViewController = createBookingsViewController(siteID: siteID)
@@ -1238,11 +1251,10 @@ private extension MainTabBarController {
                            storesManager: stores,
                            httpsConfigurationWarningViewModel: httpsConfigurationWarningViewModel,
                            tapToPayBadgePromotionChecker: viewModel.tapToPayBadgePromotionChecker,
-                           willPresentReviewDetailsFromPushNotification: { [weak self] in
-            await withCheckedContinuation { [weak self] continuation in
-                self?.navigateTo(.hubMenu) {
-                    continuation.resume(returning: ())
-                }
+                           openHubMenu: { [weak self] siteID, completion in
+            self?.performStoreSwitch(to: siteID, storedSiteOnly: false) { [weak self] result in
+                guard result != nil else { return }
+                self?.navigateTo(.hubMenu, completion: completion)
             }
         })
     }
@@ -1399,14 +1411,15 @@ private extension MainTabBarController {
 
     func showProductDetails(for error: ProductImageUploadErrorInfo) async {
         // Switches to the correct store first if needed.
-        let switchStoreUseCase = SwitchStoreUseCase(stores: stores)
-        let siteChanged = await switchStoreUseCase.switchStore(with: error.siteID)
-        if siteChanged {
-            let presenter = SwitchStoreNoticePresenter(siteID: error.siteID,
-                                                       noticePresenter: self.noticePresenter)
-            presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
+        await withCheckedContinuation { continuation in
+            performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
+                if result != nil { self?.presentProductUploadError(error) }
+                continuation.resume()
+            }
         }
+    }
 
+    private func presentProductUploadError(_ error: ProductImageUploadErrorInfo) {
         if let productsSplitViewWrapperController = productsContainerController.wrappedController as? ProductsSplitViewWrapperController,
            let productForm = productsSplitViewWrapperController.currentProductForm(for: error.productOrVariationID.id) {
             // Ask the product form to display an alert about the error
@@ -1435,24 +1448,6 @@ private extension MainTabBarController {
     }
 }
 
-private extension MainTabBarController {
-    /// Reopen POS on cold launch if the active site's persisted key says it was locked.
-    func autoReopenPOSIfNeeded(siteID: Int64) {
-        guard featureFlagService.isFeatureFlagEnabled(.pointOfSaleRoles) else { return }
-        guard needsPOSAutoReopenCheck else { return }
-        // Consume the one-shot only when the active site is the locked one.
-        guard userDefaults.bool(forKey: POSLockStateKey.key(for: siteID)) else { return }
-        needsPOSAutoReopenCheck = false
-
-        // Capture the just-created coordinator weakly so a site change between
-        // scheduling and execution can't redirect this auto-reopen at a different
-        // coordinator. If the active site changes mid-flight the old coordinator
-        // is released and the closure no-ops.
-        DispatchQueue.main.async { [weak coordinator = posTabCoordinator] in
-            coordinator?.openPOS(entryPoint: .autoReopen)
-        }
-    }
-}
 
 private extension MainTabBarController {
     enum Constants {

@@ -12,12 +12,18 @@ struct POSPageHeaderBackButtonConfiguration {
     let action: () -> Void
     let buttonIcon: String?
     let accessibilityIdentifier: String?
+    let accessibilityLabel: String?
 
-    init(state: State, action: @escaping () -> Void, buttonIcon: String? = nil, accessibilityIdentifier: String? = nil) {
+    init(state: State,
+         action: @escaping () -> Void,
+         buttonIcon: String? = nil,
+         accessibilityIdentifier: String? = nil,
+         accessibilityLabel: String? = nil) {
         self.state = state
         self.action = action
         self.buttonIcon = buttonIcon
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.accessibilityLabel = accessibilityLabel
     }
 }
 
@@ -112,20 +118,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
-                leadingContent
-
-                if shouldShowItemsContent {
-                    itemsContent
-                }
-
-                if items.isNotEmpty {
-                    Spacer(minLength: 0)
-                }
-
-                trailingContent
-                    .frame(minHeight: navigationRowMinHeight)
-            }
+            navigationRow
 
             bottomContent
         }
@@ -133,6 +126,23 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         .posContentPadding(.horizontal, metrics.padding.medium)
         .padding(.top, topPadding ?? (horizontalSizeClass == .compact ? metrics.padding.medium : metrics.padding.large))
         .padding(.bottom, metrics.padding.large)
+    }
+
+    private var navigationRow: some View {
+        HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
+            leadingContent
+
+            if shouldShowItemsContent {
+                itemsContent
+            }
+
+            if items.isNotEmpty {
+                Spacer(minLength: 0)
+            }
+
+            trailingContent
+                .frame(minHeight: navigationRowMinHeight)
+        }
     }
 
     /// Try full-size tabs, then smaller tabs, before allowing horizontal scrolling.
@@ -206,6 +216,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     private func titleText(_ title: String, isSelected: Bool, font: Font?) -> some View {
         titleLabel(title, font: font)
+            .multilineTextAlignment(.leading)
             // Single titles can shrink by up to 20% and wrap to two lines;
             // selectable titles keep their natural width for the horizontal scroll fallback.
             .lineLimit(hasSelectableTitles ? 1 : 2)
@@ -460,10 +471,10 @@ extension View {
             bottomContent: {
                 HStack {
                     Button("Print Receipt") {}
-                        .buttonStyle(.bordered)
+                        .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                     Spacer()
                     Button("Refund") {}
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(POSFilledButtonStyle(size: .extraSmall))
                 }
                 .padding(.horizontal, POSMetrics.regular.padding.medium)
                 .padding(.top, POSMetrics.regular.spacing.medium)

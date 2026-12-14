@@ -17,12 +17,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
                 .performanceMonitoringUserInteraction:
             // Disabled by default to avoid costs spikes, unless in internal testing builds.
             return buildConfig == .alpha
-        case .tapToPayOnIPhone:
-            // It is not possible to get the TTPoI entitlement for an enterprise certificate,
-            // so we should not enable this for alpha builds.
-            return buildConfig == .localDeveloper || buildConfig == .appStore
-        case .customLoginUIForAccountCreation:
-            return buildConfig == .localDeveloper || buildConfig == .alpha
         case .pointOfSale:
             return buildConfig == .localDeveloper || buildConfig == .alpha
         case .backgroundProductImageUpload:
@@ -30,9 +24,9 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         case .ciabBookings:
             return false
         case .pointOfSaleRoles:
-            return false
+            return true
         case .pointOfSaleCustomAmounts:
-            return buildConfig == .localDeveloper
+            return true
         case .pointOfSaleScanToPay:
             return buildConfig == .localDeveloper
         case .pointOfSaleMarkOrderAsPaid:
@@ -41,21 +35,15 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .clientSideDashboardBanner:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ageRangeRequirementsCompliance:
-            return true
         case .ciabBookingReschedule:
             return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
-        case .wooAIAssistant:
-            return true
-        case .arParcelFitting:
-            return true
-        case .smarterNotifications:
-            return true
         case .storeDesignSystem:
-            return buildConfig == .localDeveloper
+            return true
         case .starReceiptPrinterSupport:
+            return true
+        case .productImageEditor:
             return buildConfig == .localDeveloper || buildConfig == .alpha
         default:
             return true

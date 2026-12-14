@@ -624,15 +624,15 @@ final class POSOrderServicePreview: POSOrderServiceProtocol {
 
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {}
 
-    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws {}
+    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws -> Yosemite.Order { order }
 
-    func markOrderAsCompletedManually(order: Yosemite.Order) async throws {}
+    func markOrderAsCompletedManually(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func promoteOrderToPending(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws {}
+    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 }
 
 final class POSRefundsServicePreview: POSRefundsServiceProtocol {
@@ -730,6 +730,7 @@ final class POSPreviewServices: POSDependencyProviding {
     var connectivity: POSConnectivityProviding = EmptyPOSConnectivityProvider()
     var externalNavigation: POSExternalNavigationProviding = EmptyPOSExternalNavigation()
     var externalViews: POSExternalViewProviding = EmptyPOSExternalView()
+    var pinRecovery: POSPINRecoveryProviding = EmptyPOSPINRecovery()
 
     /// Main actor isolated because `externalNavigation` and `externalViews` are main actor requirements.
     @MainActor init() {}
@@ -853,12 +854,24 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
 extension POSPreviewHelpers {
     /// iPad landscape space for POS modal content in previews, where no `POSRootModalViewModifier` measures it.
     static let modalParentSize = CGSize(width: 1192, height: 822)
+
+    /// Portrait safe area of the iPhone SE, the smallest phone POS runs on.
+    static let smallestPhoneSize = CGSize(width: 375, height: 647)
 }
 
 extension View {
     /// Gives modal content in a preview the space `POSRootModalViewModifier` measures at runtime.
     func posPreviewModalParentSize() -> some View {
         environment(\.posModalParentSize, POSPreviewHelpers.modalParentSize)
+    }
+
+    /// Lays the preview out as POS does on the smallest phone: compact width, phone type scale,
+    /// and the modal space measured there.
+    func posPreviewSmallestPhone() -> some View {
+        frame(width: POSPreviewHelpers.smallestPhoneSize.width, height: POSPreviewHelpers.smallestPhoneSize.height)
+            .environment(\.posModalParentSize, POSPreviewHelpers.smallestPhoneSize)
+            .environment(\.horizontalSizeClass, .compact)
+            .environment(\.posLayoutScale, .compact)
     }
 }
 

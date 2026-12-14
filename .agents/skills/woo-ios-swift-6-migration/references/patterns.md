@@ -33,7 +33,7 @@ Check whether the compiler and deployment target support `isolated deinit` (SE-0
 - A token written once in init and read only in cleanup can take a temporary unsafe annotation, after checking aliases and removal behavior.
 - To compare and clear shared state synchronously, consider `Synchronization.Mutex`; an async cleanup task changes when cleanup takes effect.
 - For a UI change with only `Sendable` inputs, a main-actor task works if delay is acceptable; test ordering when a new instance replaces the old one.
-- If an observer only needs release, stored-property destruction may be enough; confirm cancellation before removing explicit cleanup.
+- If an observer only needs release, stored-property destruction may be enough; confirm cancellation before removing explicit cleanup. A `deinit` that only cancels a `Set<AnyCancellable>` can go, because each `AnyCancellable` cancels on release; this also removes the "add '@preconcurrency'" warning for `Combine`.
 
 ## Isolation placement
 
@@ -56,6 +56,10 @@ Check whether the compiler and deployment target support `isolated deinit` (SE-0
 - If a `@Sendable` closure captures a generic SwiftUI view, capture only the `Sendable` dependencies. For Combine callbacks, check the scheduler.
 - When a remote strengthens a completion to `@MainActor @Sendable`, propagate `@Sendable` through action cases and forwarding helpers; declaration-level `@preconcurrency` does not suppress the warning when a Swift 5 caller forwards a non-`Sendable` closure. Keep main-actor isolation at the delivery boundary only.
 
+- Isolation spreads from a view model to its owners, not to the types it creates. A nonisolated owner that creates a main-actor view model in a lazy property or factory, or calls its members, fails to compile. Before the first build, find the owners of each type you isolate and isolate them in the same change; then remove member-level `@MainActor` that the type-level attribute makes redundant.
+- A main-actor view calling an async requirement on a generic view model (`try await viewModel.confirmAcceptance()` in `CarrierTermsView`) warns `sending 'self.viewModel' risks causing data races`. If only views use the protocol, isolate it and mark its conformers `@MainActor`. For a feature-local delegate protocol (`ShippingLabelPackageSelectionDelegate`), isolate the protocol and its caller. Use an isolated conformance only when the protocol is shared outside the change.
+- Do not pass a main-actor method reference through a ternary into an optional plain closure (`onTap: flag ? learnMore : nil`). The default build accepts it, but under complete checking Xcode 27.2 stops with `failed to produce diagnostic for expression`, which fails the Strict Concurrency Baseline Guard measurement for every branch containing it. Write `flag ? { learnMore() } : nil` (`ItemListView`, `POSOnboardingGuideView`).
+
 ## Initializers and default arguments
 
 - A view model constructed by nonisolated coordinators cannot be `@MainActor` at the type, because a synchronous call to its isolated init is an error. Isolate the members views call. Type factory closures `@MainActor @Sendable` so the default stays a `static let` (`AuthenticationManager.SiteCredentialLoginUseCaseFactory`).
@@ -68,6 +72,7 @@ Check whether the compiler and deployment target support `isolated deinit` (SE-0
 ## Framework callbacks and payloads
 
 - Check each UIKit lifecycle or Objective-C callback separately. Use `MainActor.assumeIsolated` only if the framework guarantees main delivery, such as a documented main-queue notification. For app-owned protocols, declare compiler-checked isolation. `assumeIsolated` reached from a nonisolated requirement adds a `sending` warning per captured value.
+- If a nonisolated requirement on the main thread must call main-actor methods on its non-`Sendable` owner before the owner can be isolated, alias it in a local `nonisolated(unsafe) let manager = self` and capture the alias in the `assumeIsolated` closure (`weak let` only where the code captured `[weak self]`). Comment on the missing contract and the issue that removes it. Do not add a wrapper type that holds the owner: it still needs unsafe storage, adds an initialization-order rule and hides each unchecked use (`StatsStoreV4`, `DefaultStoresManager`).
 - Inside a callback, extract the `Sendable` IDs, values or validated `Data` before crossing actors or creating child tasks. Keep non-`Sendable` models and type-erased containers where they are. Use `RequestParameterValue` for network parameters; `[String: Any]` is not safe to send.
 
 ## Test isolation
@@ -94,7 +99,7 @@ Check whether the compiler and deployment target support `isolated deinit` (SE-0
   1. A `@MainActor` class, when every requirement is `async` with `Sendable` arguments and results. Make its suites `@MainActor` unless they test an actor or run parallel work.
   2. An `actor`, when tests can `await` reads; tests set stubs through methods.
   3. A `Mutex<State>`, for synchronous requirements, non-`Sendable` arguments or results (`POSCart`, `OrderNote` warn as `NonSendableInAsyncConformanceOrOverride` on isolated witnesses), or suites that must stay nonisolated.
-- With a lock, protect whole operations (a locked getter plus setter does not make a dictionary update atomic), return snapshots, and invoke copied callbacks after releasing the lock. A spy can keep state in `Mutex<State>` behind `@dynamicMemberLookup` constrained to `T: Sendable`; recorded arguments must be `Sendable` (`MockPOSOrderService`, `MockPOSOrdersRemote`; main-actor examples `MockPOSStaffFetcher`, `MockReceiptService`, `MockPOSReceiptsRemote`).
+- With a lock, protect whole operations (a locked getter plus setter does not make a dictionary update atomic), return snapshots, and invoke copied callbacks after releasing the lock. A spy can keep state in `Mutex<State>` behind `@dynamicMemberLookup` constrained to `T: Sendable`; recorded arguments must be `Sendable` (`MockPOSOrderService`, `MockPOSOrdersRemote`; main-actor examples `MockPOSPINAuthenticator`, `MockReceiptService`, `MockPOSReceiptsRemote`).
 - To check intermediate state of a main-actor `@Observable` property, use the mock callback hook from `Modules/Tests/AGENTS.md`, and assert the hook ran. Do not use `withObservationTracking` with `assumeIsolated` or a `@Sendable` helper; a `Task`-based recorder misses states (`PointOfSaleOrderControllerTests`).
 - When you replace test coordination, keep operations overlapping so duplicate requests, progress and cancellation are still tested. A main-actor annotation alone does not prove a concurrent mock is safe.
 - `StorageManagerType` refines `Sendable`, so `any StorageManagerType & Sendable` is the same type. A `Store` subclass init with either spelling overrides `Store.init` and needs `override` (`StatsStoreV4`). When a slice strengthens a widely used protocol, search for compositions such as `& Sendable` and rebuild on latest trunk before merging.

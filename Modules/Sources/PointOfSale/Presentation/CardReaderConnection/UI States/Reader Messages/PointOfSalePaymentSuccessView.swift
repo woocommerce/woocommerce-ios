@@ -1,4 +1,5 @@
 import SwiftUI
+import enum Hardware.HIDBarcodeParserError
 
 struct PointOfSalePaymentSuccessView: View {
     @Environment(\.posMetrics) private var metrics
@@ -37,7 +38,7 @@ struct PointOfSalePaymentSuccessView: View {
                 isTitleFocused = true
             }
         }
-        .posModal(isPresented: $showPrinterSetupModal) {
+        .posModal(isPresented: $showPrinterSetupModal, compactStyle: .receiptPrinterSetup) {
             if let controller = posModel.settingsController.printerConnectionController {
                 POSPrinterSetupModal(isPresented: $showPrinterSetupModal, controller: controller, source: .printReceipt)
             }
@@ -51,13 +52,13 @@ struct PointOfSalePaymentSuccessView: View {
                     isPrinterConnected: posModel.isReceiptPrinterConnected)
             }
         }
-        .posModal(item: $printFailure, onDismiss: handlePrintFailureDismissed) { failure in
-            POSPrintReceiptFailureModal(failure: failure,
-                                        selectAction: { action in
-                                            selectedFailureAction = action
-                                            printFailure = nil
-                                        },
-                                        close: { printFailure = nil })
+        .posDialog(item: $printFailure, onDismiss: handlePrintFailureDismissed) { failure in
+            .printReceiptFailure(failure,
+                                 selectAction: { action in
+                                     selectedFailureAction = action
+                                     printFailure = nil
+                                 },
+                                 close: { printFailure = nil })
         }
         .task(id: printButtonState) {
             guard printButtonState == .success else { return }
@@ -69,6 +70,7 @@ struct PointOfSalePaymentSuccessView: View {
 
     private var printCoordinator: POSPrintReceiptCoordinator {
         POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: { await posModel.refreshReceiptStoreInformation() },
                                    printReceipt: { try await posModel.printReceipt() },
                                    presentPrinterSetup: { showPrinterSetupModal = true },
                                    presentEmailReceipt: { router.pushEmailReceipt() },
@@ -95,10 +97,8 @@ struct PointOfSalePaymentSuccessView: View {
     }
 
     private var successView: some View {
-        ZStack {
+        POSStatusScreenLayout(buttonsWidth: .capped) {
             VStack(alignment: .center, spacing: metrics.spacing.none) {
-                Spacer()
-
                 POSSuccessIcon()
                     .renderedIf(!dynamicTypeSize.isAccessibilitySize)
                     .scaleEffect(isViewLoaded ? 1 : 0)
@@ -124,7 +124,6 @@ struct PointOfSalePaymentSuccessView: View {
                             .opacity(isViewLoaded ? 1 : 0)
                     }
                 }
-                .padding(.horizontal, metrics.padding.medium)
 
                 if let customerEmail, customerEmail.isNotEmpty {
                     Spacer().frame(height: metrics.spacing.small)
@@ -132,25 +131,19 @@ struct PointOfSalePaymentSuccessView: View {
                     Text(String(format: Localization.receiptSentFormat, customerEmail))
                         .font(.posBodyLargeRegular())
                         .foregroundStyle(Color.posOnSurface)
-                        .padding(.horizontal, metrics.padding.medium)
                         .offset(y: isViewLoaded ? 0 : Constants.animationOffset)
                         .opacity(isViewLoaded ? 1 : 0)
                 }
-
-                Spacer().frame(height: metrics.spacing.xxLarge)
-
-                PaymentsActionButtons(successAction: successAction,
-                                      showsPrintReceipt: posModel.receiptPrinter != nil,
-                                      printButtonState: printButtonState,
-                                      printReceiptAction: handlePrintReceiptTap)
-                    .posStatusButtonsWidth()
-                    .offset(y: isViewLoaded ? 0 : -Constants.animationOffset)
-                    .opacity(isViewLoaded ? 1 : 0)
-
-                Spacer()
             }
-            .multilineTextAlignment(.center)
+        } buttons: {
+            PaymentsActionButtons(successAction: successAction,
+                                  showsPrintReceipt: posModel.receiptPrinter != nil,
+                                  printButtonState: printButtonState,
+                                  printReceiptAction: handlePrintReceiptTap)
+                .offset(y: isViewLoaded ? 0 : Constants.animationOffset)
+                .opacity(isViewLoaded ? 1 : 0)
         }
+        .multilineTextAlignment(.center)
     }
 }
 
@@ -183,5 +176,20 @@ private extension PointOfSalePaymentSuccessView {
         onSuccessScreenBarcodeScanned: nil
     )
     .environment(model)
+}
+
+#Preview("iPhone SE", traits: .sizeThatFitsLayout) {
+    let model = POSPreviewHelpers.makePreviewAggregateModel(
+        receiptPrinter: POSReceiptPrinterPreviewService()
+    )
+    PointOfSalePaymentSuccessView(
+        viewModel: PointOfSalePaymentSuccessViewModel(formattedOrderTotal: "$1,234.56",
+                                                      paymentMethod: .card),
+        customerEmail: "a.long.customer.address@example.com",
+        successAction: PaymentFlowAction(title: "New order", action: {}, analyticsEvent: nil),
+        onSuccessScreenBarcodeScanned: nil
+    )
+    .environment(model)
+    .posPreviewSmallestPhone()
 }
 #endif

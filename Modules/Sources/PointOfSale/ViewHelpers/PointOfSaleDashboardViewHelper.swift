@@ -1,6 +1,19 @@
 import Foundation
 
 struct PointOfSaleDashboardViewHelper {
+    enum PINSetupReminderAction {
+        case none, show, acknowledge
+    }
+
+    static func pinSetupReminderAction(viewState: PointOfSaleDashboardView.ViewState, isLocked: Bool,
+                                      isPending: Bool, hasAdminPIN: Bool, isSecurityVisible: Bool,
+                                      isPresentationBlocked: Bool) -> PINSetupReminderAction {
+        guard viewState == .content, !isLocked, isPending else { return .none }
+        if hasAdminPIN { return .acknowledge }
+        guard isSecurityVisible, !isPresentationBlocked else { return .none }
+        return .show
+    }
+
     static func determineViewState(
         eligibilityState: POSEligibilityState?,
         itemsContainerState: ItemsContainerState
@@ -28,8 +41,13 @@ struct PointOfSaleDashboardViewHelper {
 
     /// Whether the compact-layout cart button should be shown below the item list.
     ///
-    static func showsCompactCartButton(cartIsEmpty: Bool, floatingControlSuppressed: Bool) -> Bool {
-        !cartIsEmpty && !floatingControlSuppressed
+    /// The dashboard does not move up for a full keyboard, so the button would sit under it
+    /// and show through the translucent keyboard.
+    static func showsCompactCartButton(cartIsEmpty: Bool,
+                                       floatingControlSuppressed: Bool,
+                                       isFullSizeKeyboardVisible: Bool,
+                                       itemListHidesCartButton: Bool) -> Bool {
+        !cartIsEmpty && !floatingControlSuppressed && !isFullSizeKeyboardVisible && !itemListHidesCartButton
     }
 
     /// Whether a barcode scan should auto-open the compact-layout cart sheet.
@@ -47,6 +65,17 @@ struct PointOfSaleDashboardViewHelper {
     /// merchant close it by hand before adding anything. The regular layout keeps its empty cart pane.
     static func shouldDismissCompactCartSheet(isPhoneLayout: Bool, cartIsEmpty: Bool) -> Bool {
         isPhoneLayout && cartIsEmpty
+    }
+
+    /// Whether `pos_loaded` should be tracked when the dashboard appears, as it may already show content.
+    /// Later appearances, e.g. after full-screen Tap to Pay, are not a new POS load.
+    static func tracksLoadedOnAppear(isFirstAppearance: Bool, viewState: PointOfSaleDashboardView.ViewState) -> Bool {
+        isFirstAppearance && viewState == .content
+    }
+
+    /// Cleared on entry rather than exit, so the cash screen keeps its amount while it slides away.
+    static func shouldResetCashAmountInput(oldValue: PointOfSaleCashPaymentState, newValue: PointOfSaleCashPaymentState) -> Bool {
+        newValue == .collectingCash && oldValue != .collectingCash
     }
 }
 

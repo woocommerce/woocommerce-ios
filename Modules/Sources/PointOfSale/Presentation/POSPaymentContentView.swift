@@ -61,13 +61,13 @@ struct POSPaymentContentView: View {
         .overlay(alignment: .topTrailing) {
             closeButton
         }
-        .posModal(item: $paymentModel.cardPresentPaymentAlertViewModel, onDismiss: {
+        .posModal(item: $paymentModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
             paymentModel.cardPresentPaymentAlertViewModel?.onDismiss?()
         }) { alertType in
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         }
-        .posModal(item: $paymentModel.cardPresentPaymentOnboardingViewContainer, onDismiss: {
+        .posModal(item: $paymentModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
             paymentModel.cancelCardPaymentsOnboarding()
         }) { factory in
             PointOfSaleCardPresentPaymentOnboardingView(viewModel: .init(
@@ -95,6 +95,7 @@ struct POSPaymentContentView: View {
                     .foregroundColor(.posOnSurface)
                     .padding(metrics.padding.small)
             }
+            .buttonStyle(.posPlain)
             .padding(metrics.padding.medium)
         }
     }
@@ -272,12 +273,13 @@ struct POSCardPaymentContentView: View {
     let connectCardReaderAction: () -> Void
     let cancelReconnectionAction: () -> Void
     var showLoadingWhenIdle: Bool = false
+    var messageNamespace: Namespace.ID?
 
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
     @Namespace private var paymentMessageNamespace
     private var paymentMessageAnimation: POSCardPresentPaymentInLineMessageAnimation {
-        .init(namespace: paymentMessageNamespace)
+        .init(namespace: messageNamespace ?? paymentMessageNamespace)
     }
 
     @ViewBuilder

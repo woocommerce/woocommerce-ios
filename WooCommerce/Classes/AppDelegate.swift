@@ -434,6 +434,7 @@ extension AppDelegate {
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard response.actionIdentifier == UNNotificationDismissActionIdentifier || !POSContainment.blocksExternalRoutes else { return }
         await ServiceLocator.pushNotesManager.handleUserResponseToNotification(response)
     }
 
@@ -476,10 +477,7 @@ extension AppDelegate {
                 .timeout(.seconds(30), scheduler: DispatchQueue.main)
                 .first(where: { $0 != nil })
                 .sink { [weak self] site in
-                    guard let site else {
-                        // This should never happen as we filter out nil values
-                        return
-                    }
+                    guard let site, !POSContainment.blocksExternalRoutes else { return }
                     _ = self?.handleAuthenticationUrlForJetpackSetup(with: site, url: url, rootViewController: rootViewController)
                 }
                 .store(in: &subscriptions)

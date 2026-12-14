@@ -37,6 +37,20 @@ struct DashboardSyncBackgroundTaskTests {
         #expect(performanceRanges(in: stores) == [expectedPerformanceRange])
         #expect(topPerformersRanges(in: stores) == [expectedTopPerformersRange])
     }
+
+    @Test func test_dispatch_when_cards_without_background_sync_come_first_then_still_syncs_the_analytics_cards() async throws {
+        // Given
+        // The default card order puts these cards before the analytics ones.
+        let stores = makeStores(cards: [.aiAssistant, .onboarding, .performance, .topPerformers])
+        let task = makeTask(stores: stores, isRedesignEnabled: false)
+
+        // When
+        try await task.dispatch()
+
+        // Then
+        #expect(performanceRanges(in: stores) == [Ranges.performance])
+        #expect(topPerformersRanges(in: stores) == [Ranges.topPerformers])
+    }
 }
 
 private extension DashboardSyncBackgroundTaskTests {
@@ -54,13 +68,12 @@ private extension DashboardSyncBackgroundTaskTests {
                                     analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled))
     }
 
-    func makeStores() -> MockStoresManager {
+    func makeStores(cards: [DashboardCard.CardType] = [.performance, .topPerformers]) -> MockStoresManager {
         let stores = MockStoresManager(sessionManager: .testingInstance)
         stores.whenReceivingAction(ofType: AppSettingsAction.self) { action in
             switch action {
             case let .loadDashboardCards(_, onCompletion):
-                onCompletion([DashboardCard(type: .performance, availability: .show, enabled: true),
-                              DashboardCard(type: .topPerformers, availability: .show, enabled: true)])
+                onCompletion(cards.map { DashboardCard(type: $0, availability: .show, enabled: true) })
             case let .loadLastSelectedAnalyticsTimeRange(_, onCompletion):
                 onCompletion(Ranges.shared)
             case let .loadLastSelectedPerformanceTimeRange(_, onCompletion):

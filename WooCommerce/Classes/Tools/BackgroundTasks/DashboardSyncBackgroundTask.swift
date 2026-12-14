@@ -46,10 +46,10 @@ struct DashboardSyncBackgroundTask {
                     group.addTask { try await topPerformersTask(timeRange: sharedTimeRange) }
                 case .blaze, .coupons, .googleAds, .inbox, .lastOrders, .onboarding, .reviews, .stock:
                     DDLogInfo("⚠️ Synchronizing \(card.type.name) card in the background is not yet supported...")
-                    return
+                    continue
                 case .inAppFeedback, .shareStore, .newCardsNotice, .connectWPCom, .aiAssistant:
                     // no syncing needed
-                    return
+                    continue
                 }
             }
 

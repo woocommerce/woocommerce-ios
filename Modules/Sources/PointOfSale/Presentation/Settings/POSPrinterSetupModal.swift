@@ -110,7 +110,7 @@ private struct POSPrinterSetupContent: View {
                            title: pairContent.title,
                            message: pairContent.message)
         case .searching:
-            progressContent(message: Localization.searching)
+            progressContent(title: Localization.searching)
         case .noPrintersFound:
             messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
@@ -122,7 +122,7 @@ private struct POSPrinterSetupContent: View {
         case .foundMultiple(let devices):
             deviceList(devices)
         case .connecting(let device):
-            progressContent(message: String(format: Localization.connectingFormat, device.name))
+            progressContent(title: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
             messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
@@ -157,31 +157,19 @@ private struct POSPrinterSetupContent: View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
 
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(message)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-            }
-            .multilineTextAlignment(.center)
-        }
-    }
-
-    private func progressContent(message: String) -> some View {
-        VStack(spacing: metrics.spacing.xLarge) {
-            ProgressView()
-                .progressViewStyle(POSProgressViewStyle())
-                .padding(Constants.spinnerStrokeOverflow)
-
             Text(message)
-                .font(.posHeadingBold)
+                .font(.posBodyLargeRegular())
                 .foregroundColor(.posOnSurface)
                 .multilineTextAlignment(.center)
         }
+        .posModalStepTitle(title)
+    }
+
+    private func progressContent(title: String) -> some View {
+        ProgressView()
+            .progressViewStyle(POSProgressViewStyle())
+            .padding(Constants.spinnerStrokeOverflow)
+            .posModalStepTitle(title)
     }
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {

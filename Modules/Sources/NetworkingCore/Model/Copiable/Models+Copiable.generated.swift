@@ -991,6 +991,7 @@ extension NetworkingCore.ShippingLine {
         shippingID: CopiableProp<Int64> = .copy,
         methodTitle: CopiableProp<String> = .copy,
         methodID: NullableCopiableProp<String> = .copy,
+        instanceID: NullableCopiableProp<String> = .copy,
         total: CopiableProp<String> = .copy,
         totalTax: CopiableProp<String> = .copy,
         taxes: CopiableProp<[ShippingLineTax]> = .copy,
@@ -999,6 +1000,7 @@ extension NetworkingCore.ShippingLine {
         let shippingID = shippingID ?? self.shippingID
         let methodTitle = methodTitle ?? self.methodTitle
         let methodID = methodID ?? self.methodID
+        let instanceID = instanceID ?? self.instanceID
         let total = total ?? self.total
         let totalTax = totalTax ?? self.totalTax
         let taxes = taxes ?? self.taxes
@@ -1008,6 +1010,7 @@ extension NetworkingCore.ShippingLine {
             shippingID: shippingID,
             methodTitle: methodTitle,
             methodID: methodID,
+            instanceID: instanceID,
             total: total,
             totalTax: totalTax,
             taxes: taxes,

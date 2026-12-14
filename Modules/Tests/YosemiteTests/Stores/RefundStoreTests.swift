@@ -174,7 +174,7 @@ class RefundStoreTests: XCTestCase {
     func testRetrieveSingleRefundReturnsExpectedFields() {
         let expectation = self.expectation(description: "Retrieve single refund")
         let refundStore = RefundStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        let remoteRefund = sampleRefund2()
+        let remoteRefund = sampleRefund2().copy(shippingLines: [sampleShippingLine().copy(instanceID: "1")])
 
         network.simulateResponse(requestUrlSuffix: "orders/\(sampleOrderID)/refunds/\(refundID)", filename: "refund-single")
         let action = RefundAction.retrieveRefund(siteID: sampleSiteID,

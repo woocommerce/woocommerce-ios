@@ -98,7 +98,7 @@ public extension Date {
 
     // MARK: Quarter
 
-    /// Returns self's start of quarter in the given time zone, in Gregorian months as WooCommerce counts quarters.
+    /// Returns self's start of quarter in the given time zone, in Gregorian months like WooCommerce.
     func startOfQuarter(timezone: TimeZone) -> Date? {
         let calendar = createGregorianCalendar(timezone: timezone)
         var components = calendar.dateComponents([.year, .month], from: self)
@@ -109,7 +109,7 @@ public extension Date {
         return calendar.date(from: components)
     }
 
-    /// Returns self's end of quarter in the given time zone, in Gregorian months as WooCommerce counts quarters.
+    /// Returns self's end of quarter in the given time zone, in Gregorian months like WooCommerce.
     func endOfQuarter(timezone: TimeZone) -> Date? {
         guard let startOfQuarter = startOfQuarter(timezone: timezone) else {
             return nil

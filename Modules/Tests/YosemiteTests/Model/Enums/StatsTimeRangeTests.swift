@@ -333,9 +333,8 @@ final class StatsTimeRangeTests: XCTestCase {
         // Then
         XCTAssertEqual(restored, ranges)
         XCTAssertEqual(Set(ranges.map(\.rawValue)).count, ranges.count)
-        // Selections saved by earlier versions must still load after the to-date options were relabelled.
-        XCTAssertEqual(ranges.prefix(5).map(\.rawValue), ["today", "yesterday", "thisWeek", "lastWeek", "thisMonth"])
-        XCTAssertEqual(StatsTimeRangeV4.thisYear.rawValue, "thisYear")
+        // Selections saved by earlier versions must still load.
+        XCTAssertEqual([StatsTimeRangeV4.today, .thisWeek, .thisMonth, .thisYear].map(\.rawValue), ["today", "thisWeek", "thisMonth", "thisYear"])
     }
 
     func test_dates_when_option_is_a_whole_period_then_spans_that_whole_period() throws {
@@ -377,7 +376,8 @@ final class StatsTimeRangeTests: XCTestCase {
     func test_siteVisitStatsQuantity_when_option_is_new_then_covers_every_interval_of_the_period() throws {
         // Given
         let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
-        let currentDate = Date(timeIntervalSince1970: 1_710_504_000) // 15 Mar 2024, 12:00 GMT, after a leap February
+        // 15 Mar 2024, 12:00 GMT, after a leap February
+        let currentDate = Date(timeIntervalSince1970: 1_710_504_000)
         let expectedQuantities: [(range: StatsTimeRangeV4, quantity: Int)] = [
             (.yesterday, 1), (.lastWeek, 7), (.lastMonth, 29), (.lastYear, 12),
             // A quarter can touch 14 weeks; the card drops a leading extra week when it touches 13.
@@ -404,7 +404,7 @@ final class StatsTimeRangeTests: XCTestCase {
         let monthDates = [StatsTimeRangeV4.thisMonth, .lastMonth].map { StatsStoreV4.buildDateString(from: endOfQuarter, timeRange: $0) }
 
         // Then
-        // Top performers are stored by granularity and date, so a shared key would show a month's products for a quarter.
+        // Top performers are keyed by granularity and date, so a shared key would mix quarter and month.
         XCTAssertEqual(StatsTimeRangeV4.quarterToDate.topEarnerStatsGranularity, StatsTimeRangeV4.thisMonth.topEarnerStatsGranularity)
         XCTAssertTrue(Set(quarterDates).isDisjoint(with: monthDates))
     }

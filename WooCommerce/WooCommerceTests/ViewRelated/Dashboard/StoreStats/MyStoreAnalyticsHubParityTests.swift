@@ -4,7 +4,7 @@ import Yosemite
 import YosemiteTestHelpers
 @testable import WooCommerce
 
-/// My store and the Analytics Hub must show the same numbers for a range, so they must make the same stats requests.
+/// My store and the Analytics Hub show the same numbers for a range only if they make the same requests.
 @MainActor
 @Suite(.serialized)
 struct MyStoreAnalyticsHubParityTests {
@@ -108,7 +108,7 @@ private extension MyStoreAnalyticsHubParityTests {
         return stores
     }
 
-    /// My store saves its current period through `retrieveStats`, so only that request carries a `StatsTimeRangeV4`.
+    /// My store saves its current period via `retrieveStats`, the only request carrying a range.
     func savedOrderStatsRequests(in stores: MockStoresManager) -> [OrderStatsRequest] {
         stores.receivedActions.compactMap { action -> OrderStatsRequest? in
             guard case let .retrieveStats(_, timeRange, _, earliest, latest, quantity, _, _) = action as? StatsActionV4 else {

@@ -109,7 +109,7 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
             let weeks = try XCTUnwrap(testCalendar.dateComponents([.weekOfYear], from: firstWeek, to: lastWeek).weekOfYear) + 1
 
             // Then
-            // Stats are requested one page of this size, so a smaller size leaves a week out of the chart.
+            // Stats come in one page of this size, so a smaller one leaves a week out of the chart.
             XCTAssertGreaterThanOrEqual(selectionType.intervalSize, weeks, "\(selectionType)")
         }
     }

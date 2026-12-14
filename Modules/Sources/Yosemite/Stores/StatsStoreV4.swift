@@ -592,7 +592,7 @@ private extension StatsStoreV4 {
 //
 public extension StatsStoreV4 {
 
-    /// Storage date of a site summary; summed periods are kept apart from the single period ending on the same day.
+    /// Storage date of a site summary; summed periods stay apart from the single period ending that day.
     ///
     static func summaryStatsDate(latestDate: Date, siteTimezone: TimeZone, quantity: Int) -> String {
         let day = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: latestDate)

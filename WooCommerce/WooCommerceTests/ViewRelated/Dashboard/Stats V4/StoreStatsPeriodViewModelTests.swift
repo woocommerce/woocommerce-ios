@@ -95,7 +95,8 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         // Given
         // Both summaries end on 31 Dec 2022, the end of `defaultDate`'s month and quarter.
         let monthStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: "2022-12-31", period: .month, visitors: 12)
-        let quarterDate = StatsStoreV4.summaryStatsDate(latestDate: Date(timeIntervalSince1970: 1_672_531_199), // 31 Dec 2022, 23:59:59 GMT
+        // 31 Dec 2022, 23:59:59 GMT
+        let quarterDate = StatsStoreV4.summaryStatsDate(latestDate: Date(timeIntervalSince1970: 1_672_531_199),
                                                         siteTimezone: defaultSiteTimezone,
                                                         quantity: 3)
         let quarterStats = monthStats.copy(date: quarterDate, visitors: 243)
@@ -344,7 +345,7 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         insertOrderStats(orderStats, timeRange: timeRange)
 
         // Then
-        // Weekly points start on their week's first day, so the last one's start would cut the quarter short.
+        // Weekly points start on their week's first day, so the last start would cut the quarter short.
         XCTAssertEqual(timeRangeTexts, ["Oct 1 – Dec 31"])
     }
 

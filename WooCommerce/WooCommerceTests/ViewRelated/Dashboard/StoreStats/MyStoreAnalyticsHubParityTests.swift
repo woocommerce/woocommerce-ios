@@ -21,7 +21,7 @@ struct MyStoreAnalyticsHubParityTests {
 
     @Test(arguments: [StatsTimeRangeV4.today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth,
                       .quarterToDate, .lastQuarter, .thisYear, .lastYear])
-    func my_store_requests_the_same_stats_as_the_Analytics_Hub(timeRange: StatsTimeRangeV4) async throws {
+    func test_sync_when_range_is_selected_then_requests_the_same_stats_as_the_Analytics_Hub(timeRange: StatsTimeRangeV4) async throws {
         // Given
         let myStoreStores = makeStores()
         let hubStores = makeStores()
@@ -33,7 +33,6 @@ struct MyStoreAnalyticsHubParityTests {
                                         stores: hubStores,
                                         storage: MockStorageManager(),
                                         analytics: analytics)
-        defer { DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: timeRange.timestampRange) }
 
         // When
         try await PerformanceCardDataSyncUseCase(siteID: siteID,
@@ -41,7 +40,11 @@ struct MyStoreAnalyticsHubParityTests {
                                                  timeRange: timeRange,
                                                  stores: myStoreStores,
                                                  timestampStore: timestampStore).sync(includingPreviousPeriod: true)
-        try await TopPerformersCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: timeRange, stores: myStoreStores).sync()
+        try await TopPerformersCardDataSyncUseCase(siteID: siteID,
+                                                   siteTimezone: timezone,
+                                                   timeRange: timeRange,
+                                                   stores: myStoreStores,
+                                                   timestampStore: timestampStore).sync()
         await hub.updateData(for: [.revenue, .products, .sessions])
 
         // Then
@@ -55,6 +58,8 @@ struct MyStoreAnalyticsHubParityTests {
         #expect(abs(previousPeriod.latest.timeIntervalSince(hubPreviousPeriod.latest)) < 60)
         #expect(topPerformersRequests(in: myStoreStores) == topPerformersRequests(in: hubStores))
         #expect(visitorsRequests(in: myStoreStores) == visitorsRequests(in: hubStores))
+        // Other suites read the standard defaults' timestamps, so this one must keep to its own store.
+        #expect(DashboardTimestampStore.loadTimestamp(for: .topPerformers, at: timeRange.timestampRange, store: timestampStore) != nil)
     }
 }
 

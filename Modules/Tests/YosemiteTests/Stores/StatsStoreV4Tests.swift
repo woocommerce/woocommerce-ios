@@ -714,7 +714,9 @@ final class StatsStoreV4Tests: XCTestCase {
 
         // Then
         XCTAssertEqual(try result.get(), sampleSiteSummaryStatsQuarter())
-        let quarterDate = StatsStoreV4.summaryStatsDate(day: "2022-12-31", quantity: 3)
+        let quarterDate = StatsStoreV4.summaryStatsDate(latestDate: DateFormatter.dateFromString(with: "2022-12-31T23:59:59"),
+                                                        siteTimezone: TimeZone(identifier: "GMT") ?? .current,
+                                                        quantity: 3)
         // Quarters are read back across launches, but must not replace the last month's visitors.
         XCTAssertEqual(viewStorage.loadSiteSummaryStats(date: quarterDate, period: StatGranularity.month.rawValue)?.visitors, 243)
         XCTAssertEqual(viewStorage.loadSiteSummaryStats(date: "2022-12-31", period: StatGranularity.month.rawValue)?.toReadOnly(), monthStats)

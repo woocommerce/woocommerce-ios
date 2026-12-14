@@ -93,7 +93,7 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         XCTAssertEqual(previousTimeRange.end, endDate(from: "2021-12-31"))
     }
 
-    func test_intervalSize_for_quarters_then_fits_every_week_of_a_quarter_starting_mid_week() throws {
+    func test_intervalSize_when_quarter_starts_mid_week_then_fits_every_week() throws {
         // Given
         // Q1 2026 runs from Thursday 1 Jan to Tuesday 31 Mar, so it touches 14 weeks.
         let today = currentDate(from: "2026-02-15")

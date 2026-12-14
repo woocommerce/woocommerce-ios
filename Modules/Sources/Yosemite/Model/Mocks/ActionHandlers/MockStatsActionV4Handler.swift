@@ -64,7 +64,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
             case .thisYear:
                 success(onCompletion)
-            default:
+            case .custom, .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
                 success(onCompletion)
         }
     }
@@ -82,7 +82,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
             case .thisYear:
                 success(onCompletion)
-            default:
+            case .custom, .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
                 success(onCompletion)
         }
     }
@@ -101,7 +101,7 @@ struct MockStatsActionV4Handler: MockActionHandler {
             }
         case .thisYear:
             onCompletion(.success(objectGraph.thisMonthTopProducts))
-        default:
+        case .custom, .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
             onCompletion(.success(objectGraph.thisMonthTopProducts))
         }
     }

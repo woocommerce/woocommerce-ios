@@ -338,7 +338,7 @@ final class StatsTimeRangeTests: XCTestCase {
         XCTAssertEqual(StatsTimeRangeV4.thisYear.rawValue, "thisYear")
     }
 
-    func test_dates_when_option_covers_a_past_period_then_spans_that_whole_period() throws {
+    func test_dates_when_option_is_a_whole_period_then_spans_that_whole_period() throws {
         // Given
         let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
         let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
@@ -360,7 +360,7 @@ final class StatsTimeRangeTests: XCTestCase {
         }
     }
 
-    func test_dates_for_lastWeek_then_spans_the_week_before_this_week() throws {
+    func test_dates_when_option_is_lastWeek_then_spans_the_week_before_this_week() throws {
         // Given
         let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
         let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
@@ -374,14 +374,15 @@ final class StatsTimeRangeTests: XCTestCase {
         XCTAssertEqual(lastWeek.latest, thisWeek.earliest.addingTimeInterval(-1))
     }
 
-    func test_siteVisitStatsQuantity_for_past_periods_then_counts_every_interval_of_the_period() throws {
+    func test_siteVisitStatsQuantity_when_option_is_new_then_covers_every_interval_of_the_period() throws {
         // Given
         let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
         let currentDate = Date(timeIntervalSince1970: 1_710_504_000) // 15 Mar 2024, 12:00 GMT, after a leap February
         let expectedQuantities: [(range: StatsTimeRangeV4, quantity: Int)] = [
             (.yesterday, 1), (.lastWeek, 7), (.lastMonth, 29), (.lastYear, 12),
-            (.quarterToDate, 13), // 1 Jan to 31 Mar 2024 in weeks
-            (.lastQuarter, 14) // 1 Oct to 31 Dec 2023 in weeks
+            // A quarter can touch 14 weeks; the card drops a leading extra week when it touches 13.
+            (.quarterToDate, 14),
+            (.lastQuarter, 14)
         ]
 
         for expected in expectedQuantities {
@@ -394,7 +395,7 @@ final class StatsTimeRangeTests: XCTestCase {
         }
     }
 
-    func test_buildDateString_for_quarters_then_differs_from_the_month_ending_on_the_same_day() {
+    func test_buildDateString_when_option_is_a_quarter_then_differs_from_the_month_ending_on_the_same_day() {
         // Given
         let endOfQuarter = DateFormatter.dateFromString(with: "2025-12-31T23:59:59")
 

@@ -284,8 +284,8 @@ private extension StatsStoreV4 {
                     guard saveInStorage, let self else {
                         return onCompletion(.success(summaryStats))
                     }
-                    let day = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: latestDateToInclude)
-                    self.upsertStoredSiteSummaryStats(readOnlyStats: summaryStats.copy(date: Self.summaryStatsDate(day: day, quantity: quantity))) {
+                    let date = Self.summaryStatsDate(latestDate: latestDateToInclude, siteTimezone: siteTimezone, quantity: quantity)
+                    self.upsertStoredSiteSummaryStats(readOnlyStats: summaryStats.copy(date: date)) {
                         onCompletion(.success(summaryStats))
                     }
                 case .failure(let error):
@@ -594,8 +594,9 @@ public extension StatsStoreV4 {
 
     /// Storage date of a site summary; summed periods are kept apart from the single period ending on the same day.
     ///
-    static func summaryStatsDate(day: String, quantity: Int) -> String {
-        quantity > 1 ? "\(day)_\(quantity)" : day
+    static func summaryStatsDate(latestDate: Date, siteTimezone: TimeZone, quantity: Int) -> String {
+        let day = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: latestDate)
+        return quantity > 1 ? "\(day)_\(quantity)" : day
     }
 
     /// Converts a Date into the appropriately formatted string based on the `timeRange`

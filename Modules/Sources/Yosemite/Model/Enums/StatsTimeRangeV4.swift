@@ -261,7 +261,9 @@ extension StatsTimeRangeV4 {
             return 12
         case let .custom(start, end):
             return siteVisitStatsQuantity(from: start, to: end, calendar: calendar)
-        case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+        case .quarterToDate, .lastQuarter:
+            return 14 // The weeks a quarter can touch; the card drops a leading extra week.
+        case .yesterday, .lastWeek, .lastMonth, .lastYear:
             return siteVisitStatsQuantity(from: earliestDate(latestDate: date, siteTimezone: siteTimezone), to: date, calendar: calendar)
         }
     }
@@ -353,18 +355,19 @@ public extension StatsTimeRangeV4 {
             return currentDate.endOfYear(timezone: siteTimezone)!
         case .custom(_, let toDate):
             return toDate.endOfDay(timezone: siteTimezone)
-        case .yesterday:
-            return currentDate.adding(.day, value: -1, timezone: siteTimezone).endOfDay(timezone: siteTimezone)
-        case .lastWeek:
-            return currentDate.adding(.day, value: -7, timezone: siteTimezone).endOfWeek(timezone: siteTimezone)!
-        case .lastMonth:
-            return currentDate.adding(.month, value: -1, timezone: siteTimezone).endOfMonth(timezone: siteTimezone)!
         case .quarterToDate:
             return currentDate.endOfQuarter(timezone: siteTimezone, calendar: .current)!
+        // A past period ends one second before the current one starts, as the `endOf…` helpers do.
+        case .yesterday:
+            return currentDate.startOfDay(timezone: siteTimezone).addingTimeInterval(-1)
+        case .lastWeek:
+            return currentDate.startOfWeek(timezone: siteTimezone)!.addingTimeInterval(-1)
+        case .lastMonth:
+            return currentDate.startOfMonth(timezone: siteTimezone)!.addingTimeInterval(-1)
         case .lastQuarter:
-            return currentDate.adding(.month, value: -3, timezone: siteTimezone).endOfQuarter(timezone: siteTimezone, calendar: .current)!
+            return currentDate.startOfQuarter(timezone: siteTimezone, calendar: .current)!.addingTimeInterval(-1)
         case .lastYear:
-            return currentDate.adding(.year, value: -1, timezone: siteTimezone).endOfYear(timezone: siteTimezone)!
+            return currentDate.startOfYear(timezone: siteTimezone)!.addingTimeInterval(-1)
         }
     }
 
@@ -388,14 +391,5 @@ public extension StatsTimeRangeV4 {
         case .custom(let startDate, _):
             return startDate.startOfDay(timezone: siteTimezone)
         }
-    }
-}
-
-private extension Date {
-    /// Steps back by calendar units in the store's time zone, as the Analytics Hub does.
-    func adding(_ component: Calendar.Component, value: Int, timezone: TimeZone) -> Date {
-        var calendar = Calendar.current
-        calendar.timeZone = timezone
-        return calendar.date(byAdding: component, value: value, to: self)!
     }
 }

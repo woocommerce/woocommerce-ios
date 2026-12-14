@@ -43,7 +43,7 @@ final class DashboardTimestampStoreTests: XCTestCase {
         }
     }
 
-    func test_timestampRange_then_gives_every_option_its_own_last_updated_time() {
+    func test_timestampRange_when_options_differ_then_each_has_its_own_last_updated_time() {
         // Given
         let ranges: [StatsTimeRangeV4] = [.today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth,
                                           .quarterToDate, .lastQuarter, .thisYear, .lastYear, .custom(from: .now, to: .now)]

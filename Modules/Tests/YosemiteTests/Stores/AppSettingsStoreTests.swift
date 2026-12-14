@@ -1516,7 +1516,7 @@ extension AppSettingsStoreTests {
         assertEqual(StatsTimeRangeV4.thisYear.rawValue, settings.lastSelectedTopPerformersTimeRange)
     }
 
-    func test_setLastSelectedAnalyticsTimeRange_then_restores_every_option() throws {
+    func test_setLastSelectedAnalyticsTimeRange_when_any_option_is_saved_then_restores_it() throws {
         // Given
         let dayFormatter = DateFormatter.Defaults.yearMonthDayDateFormatter
         let customRange = StatsTimeRangeV4.custom(from: try XCTUnwrap(dayFormatter.date(from: "2026-01-01")),

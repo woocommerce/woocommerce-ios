@@ -7,14 +7,14 @@ struct POSModalHeaderTests {
 
     private let title = POSModalTitle(text: "Card reader", accessibilityIdentifier: nil)
 
-    @Test func test_header_when_only_close_is_offered_then_close_is_leading() {
+    @Test func test_header_when_only_close_is_offered_then_close_is_trailing_and_leading_is_empty() {
         // When
         let header = POSModalHeader(title: title, back: nil, close: closeAction)
 
         // Then
         #expect(header == .close(title: title, close: closeAction))
-        #expect(header.leadingKind == .close)
-        #expect(header.trailingClose == nil)
+        #expect(header.leadingBack == nil)
+        #expect(header.trailingClose == closeAction)
     }
 
     @Test func test_header_when_only_title_is_offered_then_header_has_no_buttons() {
@@ -23,7 +23,8 @@ struct POSModalHeaderTests {
 
         // Then
         #expect(header == .title(title))
-        #expect(header.leadingKind == nil)
+        #expect(header.leadingBack == nil)
+        #expect(header.trailingClose == nil)
     }
 
     @Test func test_header_when_back_and_close_are_offered_then_back_is_leading_and_close_is_trailing() {
@@ -32,7 +33,7 @@ struct POSModalHeaderTests {
 
         // Then
         #expect(header == .back(title: title, back: backAction, close: closeAction))
-        #expect(header.leadingKind == .back)
+        #expect(header.leadingBack == backAction)
         #expect(header.trailingClose == closeAction)
     }
 
@@ -42,6 +43,7 @@ struct POSModalHeaderTests {
 
         // Then
         #expect(header == .back(title: title, back: backAction, close: nil))
+        #expect(header.leadingBack == backAction)
         #expect(header.trailingClose == nil)
     }
 

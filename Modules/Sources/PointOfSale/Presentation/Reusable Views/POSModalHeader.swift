@@ -88,16 +88,11 @@ private struct POSModalHeaderModifier: ViewModifier {
     }
 }
 
-/// Close is on the left until a step offers Back; then Back takes the left and Close moves to the right.
+/// Close is always on the right. Back is on the left when a step offers it.
 enum POSModalHeader: Equatable {
     case title(POSModalTitle)
     case close(title: POSModalTitle, close: POSModalFlowAction)
     case back(title: POSModalTitle, back: POSModalFlowAction, close: POSModalFlowAction?)
-
-    enum LeadingKind {
-        case back
-        case close
-    }
 
     init(title: POSModalTitle, back: POSModalFlowAction?, close: POSModalFlowAction?) {
         switch (back, close) {
@@ -121,22 +116,22 @@ enum POSModalHeader: Equatable {
         }
     }
 
-    var leadingKind: LeadingKind? {
-        switch self {
-        case .title:
-            nil
-        case .close:
-            .close
-        case .back:
-            .back
+    var leadingBack: POSModalFlowAction? {
+        guard case .back(_, let back, _) = self else {
+            return nil
         }
+        return back
     }
 
     var trailingClose: POSModalFlowAction? {
-        guard case .back(_, _, let close) = self else {
-            return nil
+        switch self {
+        case .title:
+            nil
+        case .close(_, let close):
+            close
+        case .back(_, _, let close):
+            close
         }
-        return close
     }
 }
 
@@ -189,17 +184,15 @@ private struct POSModalHeaderView: View {
         header.title.accessibilityIdentifier ?? Constants.titleAccessibilityIdentifier
     }
 
-    /// Both leading buttons share one slot, so the title stays in place while they crossfade.
     private var leadingSlot: some View {
         ZStack {
-            if let leading = leadingButtonConfiguration, let kind = header.leadingKind {
-                POSPageHeaderBackButton(configuration: leading)
-                    .id(kind)
+            if let backAction = header.leadingBack {
+                POSPageHeaderBackButton(configuration: backConfiguration(for: backAction))
                     .transition(.opacity)
             }
         }
         .frame(minHeight: POSHeaderLayoutConstants.minHeight)
-        .animation(.default, value: header.leadingKind)
+        .animation(.default, value: header.leadingBack != nil)
     }
 
     private var trailingSlot: some View {
@@ -212,24 +205,17 @@ private struct POSModalHeaderView: View {
         .animation(.default, value: header.trailingClose != nil)
     }
 
-    private var leadingButtonConfiguration: POSPageHeaderBackButtonConfiguration? {
-        switch header {
-        case .title:
-            return nil
-        case .back(_, let backAction, _):
-            return .init(state: backAction.isEnabled ? .enabled : .disabled,
-                         action: {
-                guard stepNavigation?.isSettled != false else {
-                    return
-                }
-                stepNavigation?.goBackwardOnNextStep()
-                backAction.perform()
-            },
-                         accessibilityIdentifier: backAction.accessibilityIdentifier ?? Constants.backAccessibilityIdentifier,
-                         accessibilityLabel: POSModalHeaderLocalization.backAccessibilityLabel)
-        case .close(_, let closeAction):
-            return closeConfiguration(for: closeAction)
-        }
+    private func backConfiguration(for backAction: POSModalFlowAction) -> POSPageHeaderBackButtonConfiguration {
+        .init(state: backAction.isEnabled ? .enabled : .disabled,
+              action: {
+            guard stepNavigation?.isSettled != false else {
+                return
+            }
+            stepNavigation?.goBackwardOnNextStep()
+            backAction.perform()
+        },
+              accessibilityIdentifier: backAction.accessibilityIdentifier ?? Constants.backAccessibilityIdentifier,
+              accessibilityLabel: POSModalHeaderLocalization.backAccessibilityLabel)
     }
 
     private func closeConfiguration(for closeAction: POSModalFlowAction) -> POSPageHeaderBackButtonConfiguration {

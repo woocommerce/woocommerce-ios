@@ -88,7 +88,6 @@ private struct POSModalHeaderModifier: ViewModifier {
     }
 }
 
-/// Close is always on the right. Back is on the left when a step offers it.
 enum POSModalHeader: Equatable {
     case title(POSModalTitle)
     case close(title: POSModalTitle, close: POSModalFlowAction)

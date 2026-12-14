@@ -297,6 +297,28 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_showsRedesignedAnalyticsCards_when_flag_turns_off_and_app_becomes_active_then_keeps_showing_them() async throws {
+        // Given
+        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: true)
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           storageManager: storageManager,
+                                           blazeEligibilityChecker: blazeEligibilityChecker,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           analyticsCardsRedesignChecker: redesignChecker)
+        try await assertEventually { viewModel.showsRedesignedAnalyticsCards }
+
+        // When
+        redesignChecker.isEnabledResult = false
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try await Task.sleep(nanoseconds: 300_000_000)
+
+        // Then
+        // My store must not swap its analytics cards in the middle of a session.
+        XCTAssertTrue(viewModel.showsRedesignedAnalyticsCards)
+    }
+
+    @MainActor
     func test_fetch_failure_analytics_logged_when_just_in_time_message_errors() async {
         // Given
         let error = DotcomError.noRestRoute()

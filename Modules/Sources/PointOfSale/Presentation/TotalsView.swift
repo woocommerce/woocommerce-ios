@@ -790,6 +790,11 @@ private extension TotalsView {
                 cardReaderButton
                 cashAndOtherPaymentMethodsButtons
             }
+        case .readerAndCash:
+            bottomStrip {
+                cardReaderButton
+                cashPaymentButton()
+            }
         case .cashAndOtherMethods:
             bottomStrip {
                 if useTapToPayHeroLayout {
@@ -808,7 +813,6 @@ private extension TotalsView {
         }
     }
 
-    /// Primary payment button, when there is one, above the Cash and Other payment methods buttons.
     func bottomStrip(@ViewBuilder content: () -> some View) -> some View {
         VStack(spacing: metrics.spacing.medium) {
             content()
@@ -835,10 +839,6 @@ private extension TotalsView {
         )
     }
 
-    /// True when at least one "Other payment methods" sheet entry — Scan to Pay
-    /// or Mark as Paid — is enabled. Drives whether the bottom strip (and its
-    /// "Other payment methods" button) replaces `POSCheckoutPaymentButtonsRow`
-    /// when Tap to Pay isn't the primary CTA, e.g. on iPad.
     var hasOtherPaymentMethodsAvailable: Bool {
         featureFlags.isFeatureFlagEnabled(.pointOfSaleScanToPay) ||
         featureFlags.isFeatureFlagEnabled(.pointOfSaleMarkOrderAsPaid)

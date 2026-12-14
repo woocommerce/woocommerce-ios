@@ -365,7 +365,7 @@ final class OrderStoreTests: XCTestCase {
     func testRetrieveSingleOrderReturnsExpectedFields() {
         let expectation = self.expectation(description: "Retrieve single order")
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        let remoteOrder = sampleRemoteOrder()
+        let remoteOrder = sampleOrder()
 
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
         let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
@@ -458,7 +458,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
-        let expectedOrder = sampleRemoteOrder()
+        let expectedOrder = sampleOrder()
         assertEqual(expectedOrder, fetchedOrder)
     }
 
@@ -484,7 +484,7 @@ final class OrderStoreTests: XCTestCase {
         // Then
         // The full order from remote is returned, and the order request is the only request made
         // (no `date_modified_gmt` probe beforehand).
-        assertEqual(sampleRemoteOrder(), fetchedOrder)
+        assertEqual(sampleOrder(), fetchedOrder)
         XCTAssertEqual(network.requestsForResponseData.count, 1)
     }
 
@@ -539,7 +539,7 @@ final class OrderStoreTests: XCTestCase {
 
         // Then
         // One full order request, with no `date_modified_gmt` probe that could serve the stored list order.
-        assertEqual(sampleRemoteOrder(), fetchedOrder)
+        assertEqual(sampleOrder(), fetchedOrder)
         XCTAssertEqual(network.requestsForResponseData.count, requestCountAfterListSync + 1)
         let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
         XCTAssertEqual(request.parameters["_fields"] as? String, OrdersRemote.ParameterValues.singleOrderFieldValues)
@@ -553,7 +553,7 @@ final class OrderStoreTests: XCTestCase {
     func test_retrieveOrderRemotely_returns_expected_fields() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        let remoteOrder = sampleRemoteOrder()
+        let remoteOrder = sampleOrder()
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
 
         // When
@@ -651,8 +651,7 @@ final class OrderStoreTests: XCTestCase {
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Order.self), 1)
         let orderFromStorage = viewStorage.firstObject(ofType: Storage.Order.self, matching: predicate)?.toReadOnly()
-        assertEqual(sampleRemoteOrder(), retrievedOrder)
-        assertEqual(sampleOrder(), orderFromStorage)
+        assertEqual(retrievedOrder, orderFromStorage)
     }
 
     // MARK: - OrderStore.upsertStoredOrder
@@ -2060,15 +2059,11 @@ private extension OrderStoreTests {
                        email: "scrambled@scrambled.com")
     }
 
-    /// `sampleOrder()` as decoded from `order.json`. Storage doesn't keep the shipping line `instanceID`.
-    func sampleRemoteOrder() -> Networking.Order {
-        sampleOrder().copy(shippingLines: sampleShippingLines().map { $0.copy(instanceID: "5") })
-    }
-
     func sampleShippingLines() -> [Networking.ShippingLine] {
         return [ShippingLine(shippingID: 123,
         methodTitle: "International Priority Mail Express Flat Rate",
         methodID: "usps",
+        instanceID: "5",
         total: "133.00",
         totalTax: "0.00",
         taxes: [.init(taxID: 1, subtotal: "", total: "0.62125")])]

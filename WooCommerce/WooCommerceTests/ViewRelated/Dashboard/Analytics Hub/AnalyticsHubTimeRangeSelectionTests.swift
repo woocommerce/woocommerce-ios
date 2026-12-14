@@ -93,6 +93,27 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         XCTAssertEqual(previousTimeRange.end, endDate(from: "2021-12-31"))
     }
 
+    func test_intervalSize_for_quarters_then_fits_every_week_of_a_quarter_starting_mid_week() throws {
+        // Given
+        // Q1 2026 runs from Thursday 1 Jan to Tuesday 31 Mar, so it touches 14 weeks.
+        let today = currentDate(from: "2026-02-15")
+
+        for selectionType in [AnalyticsHubTimeRangeSelection.SelectionType.quarterToDate, .lastQuarter] {
+            // When
+            let quarter = try AnalyticsHubTimeRangeSelection(selectionType: selectionType,
+                                                             currentDate: today,
+                                                             timezone: testTimezone,
+                                                             calendar: testCalendar).unwrapCurrentTimeRange()
+            let firstWeek = try XCTUnwrap(quarter.start.startOfWeek(timezone: testTimezone, calendar: testCalendar))
+            let lastWeek = try XCTUnwrap(quarter.end.startOfWeek(timezone: testTimezone, calendar: testCalendar))
+            let weeks = try XCTUnwrap(testCalendar.dateComponents([.weekOfYear], from: firstWeek, to: lastWeek).weekOfYear) + 1
+
+            // Then
+            // Stats are requested one page of this size, so a smaller size leaves a week out of the chart.
+            XCTAssertGreaterThanOrEqual(selectionType.intervalSize, weeks, "\(selectionType)")
+        }
+    }
+
     func test_lastQuarter_uses_store_timezone_when_calendar_has_different_timezone() throws {
         // Given
         let storeTimezone = try XCTUnwrap(TimeZone(secondsFromGMT: 3600))

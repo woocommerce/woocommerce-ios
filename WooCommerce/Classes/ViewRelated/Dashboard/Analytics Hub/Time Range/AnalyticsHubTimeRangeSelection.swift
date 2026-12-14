@@ -119,7 +119,7 @@ extension AnalyticsHubTimeRangeSelection {
             case .monthToDate, .lastMonth:
                 return 31
             case .quarterToDate, .lastQuarter:
-                return 13
+                return 14 // A quarter starting mid-week touches 14 weeks.
             case .yearToDate, .lastYear:
                 return 12
             }

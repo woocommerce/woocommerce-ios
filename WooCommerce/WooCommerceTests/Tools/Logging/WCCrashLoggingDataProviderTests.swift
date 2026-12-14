@@ -40,6 +40,6 @@ struct WCCrashLoggingDataProviderTests {
 
 private extension WCCrashLoggingDataProviderTests {
     func makeProvider(buildConfiguration: BuildConfiguration) -> WCCrashLoggingDataProvider {
-        WCCrashLoggingDataProvider(featureFlagService: MockFeatureFlagService(), buildConfiguration: buildConfiguration)
+        WCCrashLoggingDataProvider(buildConfiguration: buildConfiguration)
     }
 }

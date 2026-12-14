@@ -130,18 +130,8 @@ private extension StatsTimeRangeV4 {
             return "years"
         case .custom:
             return "custom"
-        case .yesterday:
-            return "yesterday"
-        case .lastWeek:
-            return "last_week"
-        case .lastMonth:
-            return "last_month"
-        case .quarterToDate:
-            return "quarter_to_date"
-        case .lastQuarter:
-            return "last_quarter"
-        case .lastYear:
-            return "last_year"
+        case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+            return AnalyticsHubTimeRangeSelection.SelectionType(self).tracksIdentifier
         }
     }
 }

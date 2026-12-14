@@ -68,6 +68,10 @@ class PointOfSaleBarcodeScannerSetupFlowManager {
         currentFlow?.currentStep
     }
 
+    var stepTitle: String {
+        getCurrentStep()?.title ?? PointOfSaleBarcodeScannerSetupSelectionView.title
+    }
+
     var buttonConfiguration: PointOfSaleFlowButtonConfiguration {
         switch currentState {
         case .scannerSelection:

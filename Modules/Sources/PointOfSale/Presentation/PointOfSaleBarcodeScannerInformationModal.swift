@@ -62,15 +62,13 @@ struct LegacyBarcodeScannerInformationContent: View {
 }
 
 struct BarcodeScannerInformation: View {
+    static let title = Localization.scannerInfoHeading
+
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            Text(Localization.scannerInfoHeading)
-                .font(.posHeadingBold)
-                .accessibilityAddTraits(.isHeader)
-
             VStack(spacing: metrics.spacing.xLarge) {
                 PointOfSaleInformationModalParagraphView {
                     Text(AttributedString(Localization.barcodeInfoIntroMessage))
@@ -98,15 +96,13 @@ struct BarcodeScannerInformation: View {
 }
 
 struct ProductBarcodeSetupInformation: View {
+    static let title = Localization.productBarcodeInfoHeading
+
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            Text(Localization.productBarcodeInfoHeading)
-                .font(.posHeadingBold)
-                .accessibilityAddTraits(.isHeader)
-
             PointOfSaleInformationModalParagraphView(spacing: \.medium) {
                 Text(productSetupTextWithLink)
                     .font(.posBodyLargeRegular())

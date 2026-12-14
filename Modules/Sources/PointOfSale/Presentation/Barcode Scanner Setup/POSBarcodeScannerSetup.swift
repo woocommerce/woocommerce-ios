@@ -28,6 +28,7 @@ struct POSBarcodeScannerSetup: View {
                 flowManager.onDisappear()
             }
             .maximumScreenBrightness()
+            .posModalStepTitle(flowManager.stepTitle)
     }
 
     private func close() {

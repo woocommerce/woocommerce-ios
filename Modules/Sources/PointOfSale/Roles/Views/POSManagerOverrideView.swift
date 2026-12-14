@@ -64,7 +64,8 @@ private extension POSManagerOverrideView {
                 }
             }
         }
-        .frame(maxHeight: isFullScreenFlow ? .infinity : preferredKeypadHeight + contentHeightAboveKeypad)
+        .frame(idealHeight: preferredKeypadHeight + contentHeightAboveKeypad,
+               maxHeight: isFullScreenFlow ? .infinity : preferredKeypadHeight + contentHeightAboveKeypad)
     }
 
     var pinEntryState: POSPINEntryState {

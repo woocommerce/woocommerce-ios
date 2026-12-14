@@ -423,7 +423,6 @@ private extension TotalsView {
         static let subtotalAmountFont: POSFontStyle = .posBodyLargeRegular()
         static let totalTitleFont: POSFontStyle = .posHeadingBold
         static let totalAmountFont: POSFontStyle = .posHeadingBold
-        static let separatorColor = Color.posOutlineVariant
 
         static let shimmeringCornerRadius: CGFloat = POSCornerRadiusStyle.medium.value
         static let shimmeringWidth: CGFloat = 342
@@ -542,8 +541,7 @@ private struct TotalsFieldsContent: View {
                 shimmeringActive: totalsLoading
             )
             Spacer().frame(height: metrics.spacing.medium)
-            Divider()
-                .overlay(TotalsView.Constants.separatorColor)
+            POSDivider()
                 .renderedIf(!totalsLoading)
             Spacer().frame(height: metrics.spacing.medium)
             TotalFieldView(

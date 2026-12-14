@@ -26,15 +26,20 @@ extension View {
                                                                         action: action))
     }
 
-    func posModalFlowHeaderTitle(_ title: String?) -> some View {
-        preference(key: POSModalFlowHeaderTitleKey.self, value: title)
+    /// The header shows the current step's title in place of the modal's title. Step content draws no title of its own.
+    func posModalStepTitle(_ title: String, accessibilityIdentifier: String? = nil) -> some View {
+        preference(key: POSModalStepTitleKey.self, value: POSModalTitle(text: title, accessibilityIdentifier: accessibilityIdentifier))
     }
 }
 
-/// A `nil` title leaves the title to the content.
 enum POSModalHeaderStyle: Equatable {
     case none
-    case shown(title: String?)
+    case shown(title: String)
+}
+
+struct POSModalTitle: Equatable {
+    let text: String
+    let accessibilityIdentifier: String?
 }
 
 extension EnvironmentValues {
@@ -48,7 +53,7 @@ private struct POSModalHeaderModifier: ViewModifier {
     @State private var dismissHandler = POSModalFlowAction.Handler()
     @State private var backAction: POSModalFlowAction?
     @State private var contentCloseAction: POSModalFlowAction?
-    @State private var contentTitle: String?
+    @State private var stepTitle: POSModalTitle?
     @State private var stepNavigation = POSModalFlowStepNavigation()
 
     @ViewBuilder
@@ -58,9 +63,11 @@ private struct POSModalHeaderModifier: ViewModifier {
                 .environment(\.posModalHasHeader, true)
                 .onPreferenceChange(POSModalFlowBackActionKey.self) { backAction = $0 }
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
-                .onPreferenceChange(POSModalFlowHeaderTitleKey.self) { contentTitle = $0 }
+                .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
-                    POSModalHeaderView(header: POSModalHeader(title: contentTitle ?? title, back: backAction, close: closeAction))
+                    POSModalHeaderView(header: POSModalHeader(title: stepTitle ?? POSModalTitle(text: title, accessibilityIdentifier: nil),
+                                                              back: backAction,
+                                                              close: closeAction))
                         .background(Color.posSurfaceBright)
                 }
                 .environment(\.posModalFlowStepNavigation, stepNavigation)
@@ -83,27 +90,23 @@ private struct POSModalHeaderModifier: ViewModifier {
 
 /// Close is on the left until a step offers Back; then Back takes the left and Close moves to the right.
 enum POSModalHeader: Equatable {
-    case none
-    case title(String)
-    case close(title: String?, close: POSModalFlowAction)
-    case back(title: String?, back: POSModalFlowAction, close: POSModalFlowAction?)
+    case title(POSModalTitle)
+    case close(title: POSModalTitle, close: POSModalFlowAction)
+    case back(title: POSModalTitle, back: POSModalFlowAction, close: POSModalFlowAction?)
 
     enum LeadingKind {
         case back
         case close
     }
 
-    init(title: String?, back: POSModalFlowAction?, close: POSModalFlowAction?) {
-        let title = title?.isEmpty == false ? title : nil
-        switch (back, close, title) {
-        case let (back?, close, title):
+    init(title: POSModalTitle, back: POSModalFlowAction?, close: POSModalFlowAction?) {
+        switch (back, close) {
+        case let (back?, close):
             self = .back(title: title, back: back, close: close)
-        case let (nil, close?, title):
+        case let (nil, close?):
             self = .close(title: title, close: close)
-        case let (nil, nil, title?):
+        case (nil, nil):
             self = .title(title)
-        case (nil, nil, nil):
-            self = .none
         }
     }
 
@@ -111,20 +114,16 @@ enum POSModalHeader: Equatable {
         dismiss.map { content ?? $0 }
     }
 
-    var title: String? {
+    var title: POSModalTitle {
         switch self {
-        case .none:
-            nil
-        case .title(let title):
-            title
-        case .close(let title, _), .back(let title, _, _):
+        case .title(let title), .close(let title, _), .back(let title, _, _):
             title
         }
     }
 
     var leadingKind: LeadingKind? {
         switch self {
-        case .none, .title:
+        case .title:
             nil
         case .close:
             .close
@@ -145,26 +144,32 @@ private struct POSModalHeaderView: View {
     @Environment(\.posModalFlowStepNavigation) private var stepNavigation
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posMetrics) private var metrics
+    @AccessibilityFocusState private var isTitleFocused: Bool
     let header: POSModalHeader
 
     @ViewBuilder
     var body: some View {
         Group {
             if horizontalSizeClass == .compact {
-                POSPageHeaderView(title: header.title ?? "", leadingContent: { leadingSlot }, trailingContent: { trailingSlot })
+                POSPageHeaderView(title: header.title.text,
+                                  titleAccessibilityIdentifier: titleAccessibilityIdentifier,
+                                  titleAccessibilityFocus: $isTitleFocused,
+                                  leadingContent: { leadingSlot },
+                                  trailingContent: { trailingSlot })
             } else {
                 // Equal slots on both sides keep the title centered whichever buttons show.
                 HStack(spacing: metrics.spacing.medium) {
                     leadingSlot
                         .frame(width: POSHeaderLayoutConstants.minHeight, alignment: .leading)
-                    Text(header.title ?? "")
+                    Text(header.title.text)
                         .font(.posHeadingBold)
                         .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
                         .foregroundStyle(Color.posOnSurface)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityHidden(header.title == nil)
+                        .accessibilityIdentifier(titleAccessibilityIdentifier)
+                        .accessibilityFocused($isTitleFocused)
                     trailingSlot
                         .frame(width: POSHeaderLayoutConstants.minHeight, alignment: .trailing)
                 }
@@ -176,6 +181,12 @@ private struct POSModalHeaderView: View {
         // Ignore the back button set by the page under the modal.
         .environment(\.posHeaderBackButtonConfiguration, nil)
         .environment(\.posHeaderBackButtonIcon, nil)
+        .onAppear { isTitleFocused = true }
+        .onChange(of: header.title) { isTitleFocused = true }
+    }
+
+    private var titleAccessibilityIdentifier: String {
+        header.title.accessibilityIdentifier ?? Constants.titleAccessibilityIdentifier
     }
 
     /// Both leading buttons share one slot, so the title stays in place while they crossfade.
@@ -203,7 +214,7 @@ private struct POSModalHeaderView: View {
 
     private var leadingButtonConfiguration: POSPageHeaderBackButtonConfiguration? {
         switch header {
-        case .none, .title:
+        case .title:
             return nil
         case .back(_, let backAction, _):
             return .init(state: backAction.isEnabled ? .enabled : .disabled,
@@ -235,6 +246,7 @@ private extension POSModalHeaderView {
         static let closeIcon = "xmark"
         static let backAccessibilityIdentifier = "pos-modal-flow-back-button"
         static let closeAccessibilityIdentifier = "pos-modal-flow-close-button"
+        static let titleAccessibilityIdentifier = "pos-modal-header-title"
     }
 }
 
@@ -311,10 +323,10 @@ struct POSModalFlowCloseActionKey: PreferenceKey {
     }
 }
 
-private struct POSModalFlowHeaderTitleKey: PreferenceKey {
-    static let defaultValue: String? = nil
+private struct POSModalStepTitleKey: PreferenceKey {
+    static let defaultValue: POSModalTitle? = nil
 
-    static func reduce(value: inout String?, nextValue: () -> String?) {
+    static func reduce(value: inout POSModalTitle?, nextValue: () -> POSModalTitle?) {
         value = value ?? nextValue()
     }
 }

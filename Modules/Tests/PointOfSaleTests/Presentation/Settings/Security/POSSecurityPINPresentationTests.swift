@@ -79,13 +79,13 @@ struct POSSecurityPINPresentationTests {
 
         // Then
         #expect(sut.destination == .guidedAccessGuide)
-        #expect(sut.destination?.modalStyle == POSModalStyle(size: .medium, height: .fixed, header: .shown(title: nil), compactStyle: .fullScreen()))
+        #expect(sut.destination?.modalStyle.header == .shown(title: POSGuidedAccessGuideView.Localization.title))
         sut.cancel()
         #expect(sut.destination == nil)
     }
 
     @Test(arguments: [POSPINSetupFlow.Configuration.initialAdmin, .adminChange, .cashier])
-    func test_editor_when_presented_then_leaves_title_in_content(configuration: POSPINSetupFlow.Configuration) {
+    func test_editor_when_presented_then_header_shows_the_choose_title(configuration: POSPINSetupFlow.Configuration) {
         // Given
         let editor = makeEditor(configuration: configuration)
 
@@ -93,15 +93,15 @@ struct POSSecurityPINPresentationTests {
         let style = POSSecurityPINPresentation.Destination.editor(editor).modalStyle
 
         // Then
-        #expect(style == POSModalStyle(size: .medium, height: .fixed, header: .shown(title: nil), compactStyle: .fullScreen()))
+        #expect(style == POSModalStyle(size: .medium, height: .fixed, header: .shown(title: editor.configuration.copy.chooseTitle), compactStyle: .fullScreen()))
     }
 
-    @Test func test_approval_when_presented_then_leaves_title_in_pin_content() {
+    @Test func test_approval_when_presented_then_uses_the_pin_approval_style() {
         // When
         let style = makeApproval().modalStyle
 
         // Then
-        #expect(style == POSModalStyle(size: .small, height: .hug, header: .shown(title: nil), compactStyle: .fullScreen()))
+        #expect(style == .pinApproval)
     }
 
     @Test(arguments: [false, true])

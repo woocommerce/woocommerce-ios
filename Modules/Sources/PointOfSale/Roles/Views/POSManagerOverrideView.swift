@@ -125,3 +125,8 @@ private struct POSManagerOverrideHeader: View {
         )
     }
 }
+
+extension POSModalStyle {
+    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .shown(title: POSManagerOverrideHeader.Localization.title),
+                                           compactStyle: .fullScreen())
+}

@@ -20,8 +20,9 @@ final class POSSecurityPINPresentation {
         var modalStyle: POSModalStyle {
             switch self {
             case .approval: .pinApproval
-            case .editor: .pinSetup
-            case .guidedAccessGuide: POSModalStyle(size: .medium, height: .fixed, header: .shown(title: nil), compactStyle: .fullScreen())
+            case .editor(let flow): .pinSetup(title: flow.configuration.copy.chooseTitle)
+            case .guidedAccessGuide: POSModalStyle(size: .medium, height: .fixed, header: .shown(title: POSGuidedAccessGuideView.Localization.title),
+                                                   compactStyle: .fullScreen())
             }
         }
 

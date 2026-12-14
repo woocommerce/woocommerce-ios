@@ -581,9 +581,9 @@ extension POSPINEntryView {
 }
 
 extension POSModalStyle {
-    // PIN screens show their title above the dots, so the modal header keeps only its buttons.
-    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .shown(title: nil), compactStyle: .fullScreen())
-    static let pinSetup = POSModalStyle(size: .medium, height: .fixed, header: .shown(title: nil), compactStyle: .fullScreen())
+    static func pinSetup(title: String) -> POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, header: .shown(title: title), compactStyle: .fullScreen())
+    }
 }
 
 // MARK: - Preview

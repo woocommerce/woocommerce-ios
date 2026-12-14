@@ -216,7 +216,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
-        .posModalFlowHeaderTitle(Localization.severalPrintersTitle)
+        .posModalStepTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {

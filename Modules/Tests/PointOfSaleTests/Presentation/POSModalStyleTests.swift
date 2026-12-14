@@ -1,0 +1,80 @@
+import SwiftUI
+import Testing
+@testable import PointOfSale
+
+struct POSModalStyleTests {
+    private let roomySize = CGSize(width: 1300, height: 1000)
+
+    @Test(arguments: [(POSModalSize.small, CGFloat(520)), (.medium, 660), (.large, 896)])
+    func test_cardFrame_when_default_text_size_then_uses_design_system_width(size: POSModalSize, expectedWidth: CGFloat) {
+        // When
+        let frame = POSModalCardFrame(size: size, height: .hug, sizeCategory: .large, availableSize: roomySize)
+
+        // Then
+        #expect(frame.width == expectedWidth)
+    }
+
+    @Test(arguments: [(ContentSizeCategory.small, CGFloat(660)), (.extraExtraLarge, 742.5)])
+    func test_cardFrame_when_text_size_changes_then_grows_but_never_shrinks_width(sizeCategory: ContentSizeCategory, expectedWidth: CGFloat) {
+        // When
+        let frame = POSModalCardFrame(size: .medium, height: .hug, sizeCategory: sizeCategory, availableSize: roomySize)
+
+        // Then
+        #expect(frame.width == expectedWidth)
+    }
+
+    @Test func test_cardFrame_when_accessibility_text_size_then_fills_available_space() {
+        // When
+        let frame = POSModalCardFrame(size: .small, height: .fixed, sizeCategory: .accessibilityLarge, availableSize: roomySize)
+
+        // Then
+        #expect(frame.width == roomySize.width)
+        #expect(frame.height == roomySize.height)
+    }
+
+    @Test func test_cardFrame_when_available_space_is_smaller_then_clamps_both_axes() {
+        // Given
+        let availableSize = CGSize(width: 788, height: 600)
+
+        // When
+        let frame = POSModalCardFrame(size: .large, height: .fixed, sizeCategory: .large, availableSize: availableSize)
+
+        // Then
+        #expect(frame.width == 788)
+        #expect(frame.height == 600)
+    }
+
+    @Test func test_cardFrame_when_fixed_then_keeps_one_height() {
+        // When
+        let frame = POSModalCardFrame(size: .medium, height: .fixed, sizeCategory: .large, availableSize: roomySize)
+
+        // Then
+        #expect(frame.height == 656)
+    }
+
+    @Test func test_cardFrame_when_hug_then_fits_content() {
+        // When
+        let frame = POSModalCardFrame(size: .medium, height: .hug, sizeCategory: .large, availableSize: roomySize)
+
+        // Then
+        #expect(frame.height == nil)
+    }
+
+    @Test func test_presets_then_follow_design_system_size_and_height() {
+        // Then
+        #expect(POSModalStyle.pinApproval.size == .small)
+        #expect(POSModalStyle.pinApproval.height == .hug)
+        #expect(POSModalStyle.pinSetup.size == .medium)
+        #expect(POSModalStyle.pinSetup.height == .fixed)
+        #expect(POSModalStyle.dialog == POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog))
+        #expect(POSModalStyle.paymentMethodsSheet == POSModalStyle(size: .medium, height: .hug, compactStyle: .bottomSheet))
+        #expect(POSModalStyle.informationSheet == POSModalStyle(size: .large, height: .hug, compactStyle: .bottomSheet))
+        #expect(POSModalStyle.cardReaderConnection.size == .medium)
+        #expect(POSModalStyle.cardReaderConnection.height == .fixed)
+        #expect(POSModalStyle.cardPaymentsOnboarding.size == .medium)
+        #expect(POSModalStyle.barcodeScannerSetup.size == .medium)
+        #expect(POSModalStyle.receiptPrinterSetup.size == .medium)
+        #expect(POSModalStyle.barcodeScannerSetup.height == .hug)
+        #expect(POSModalStyle.receiptPrinterSetup.height == .hug)
+    }
+}

@@ -6,36 +6,13 @@ allowed-tools: "Bash, Read, Grep, Glob"
 argument-hint: "[test class/method or error description]"
 ---
 
-Debug a build failure or test failure in the WooCommerce iOS project.
+Reproduce first and keep the full log: `/build` for a build failure, `/test <Target>/<Class>/<method>` for a test failure. Read the errors only after the command finishes, and check its exit status.
 
-## For Build Failures
+Causes specific to this codebase:
 
-1. Use `/build` to capture the full log and build exit status. Inspect error excerpts after the command finishes.
-
-2. Identify the failing file and error type
-3. Read the failing file and surrounding context
-4. Common root causes in this codebase:
-   - **Missing module**: Check Modules/Package.swift target dependencies
-   - **Type mismatch**: A Networking model changed — check if Yosemite/Storage need updates
-   - **Cannot find type**: May need `bundle exec rake generate` after adding GeneratedCopiable/Fakeable
-   - **Ambiguous reference**: Duplicate type names across Networking vs Storage
-   - **CoreData model errors**: Check Storage/CoreData/ model versions
-5. Propose or apply the fix
-
-## For Test Failures
-
-1. Use `/test` with `<target>/<class>/<method>` to rerun the failing test and retain its full log.
-
-2. Read the test file and understand what it expects
-3. Read the implementation file being tested
-4. Check the mock class setup
-5. Common test failure patterns:
-   - **Assertion mismatch**: Verify expected vs actual, check mock stub values
-   - **Async timeout**: Check if mock callbacks are being invoked, verify continuation setup
-   - **Nil unwrap**: Check if mock return values are configured
-   - **Wrong mock state**: Verify spy properties are set correctly
-   - **CoreData errors**: Ensure InMemoryStorage is used, not persistent storage
-   - **Missing @MainActor**: Some tests need MainActor annotation
-6. Propose or apply the fix
-
-If the simulator destination fails, run `xcrun simctl list devices available` to discover available simulators, then re-run with a matching device name.
+- Missing module: a target dependency is missing in `Modules/Package.swift`.
+- `Cannot find type` for `copy()` or `.fake()`: generated code is stale; run `bundle exec rake generate`.
+- Type mismatch after a Networking model change: the Yosemite and Storage mapping need the same change.
+- Ambiguous reference: the same type name exists in Networking and Storage; qualify it.
+- Core Data model errors: check the current version in `Modules/Sources/Storage/Resources/WooCommerce.xcdatamodeld` and `.agents/rules/data-model.md`.
+- Flaky Core Data or async test failures: see `.agents/rules/testing.md` (`performAndSave`, `@MainActor` on async XCTest methods).

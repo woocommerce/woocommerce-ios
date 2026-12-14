@@ -1,45 +1,8 @@
-# Testing Guidelines
+# Module test patterns
 
-## Framework
-- **Prefer SwiftTesting over XCTest** for new tests, use `@Test` attribute and `#expect()` assertions
-- When adding tests to an existing test class, follow that class's framework, naming, and testing approach
+General test conventions (Swift Testing for new files, naming, Given/When/Then, mocks, `performAndSave`) are in `.agents/rules/testing.md`. This file covers async patterns for Swift Testing.
 
-## Naming Conventions
-Follow [naming-conventions.md](../../docs/naming-conventions.md#test-methods). Example:
-- Use **snake_case** for test method names
-- Pattern: `test_<operation>_when_<condition>_then_<expected_result>`
-
-```swift
-func test_loadOrders_when_error_occurs_then_shows_error_state()
-func test_evolvePokemon_when_passed_a_Pikachu_then_it_returns_Raichu()
-```
-
-## Test Structure
-Organize tests into three logical blocks with comments:
-
-```swift
-@Test func test_selectOrder_when_refunds_enabled_then_loads_refunds() async throws {
-    // Given
-    featureFlags.isRefundsEnabled = true
-    let order = MockOrderService.makeOrder()
-
-    // When
-    await sut.selectOrder(order)
-
-    // Then
-    #expect(sut.refundsState.isLoaded)
-}
-```
-
-## XCTest Async Rules
-- Mark all `async` XCTest methods with `@MainActor` to prevent flaky failures from threading issues
-- Use `storageManager.performAndSave({ storage in ... }, completion: {}, on: .main)` for all Core Data operations in tests — never use `storage.insertNewObject(...)` directly
-
-## Async Testing Patterns
-These patterns target modern Swift concurrency when using the Swift Testing framework.
-
-### 1. Continuations for Mock Callbacks
-Use `withCheckedContinuation` to wait for mock method invocations:
+## Wait for a mock call
 
 ```swift
 await withCheckedContinuation { continuation in
@@ -52,8 +15,7 @@ await withCheckedContinuation { continuation in
 }
 ```
 
-### 2. `confirmation()` for Intermediate State Observation
-Use when testing state changes during an async operation:
+## Observe intermediate state with `confirmation()`
 
 ```swift
 await confirmation() { confirmation in
@@ -67,16 +29,15 @@ await confirmation() { confirmation in
 }
 ```
 
-### 3. `withObservationTracking` for @Observable Properties
-Use `withCheckedContinuation` + `withObservationTracking` to wait for `@Observable` state changes. This works for both sync and async methods:
+## Wait for an `@Observable` property
 
 ```swift
 await withCheckedContinuation { continuation in
     withObservationTracking {
         _ = sut.observedState
     } onChange: {
+        // onChange fires with willSet semantics, so read the new value on the next main-actor turn.
         Task { @MainActor in
-            // Task needed because onChange fires with willSet semantics
             if sut.observedState == .loaded {
                 continuation.resume()
             }
@@ -88,37 +49,9 @@ await withCheckedContinuation { continuation in
 }
 ```
 
-**Key points:**
-- `withObservationTracking` detects property changes deterministically (no polling)
-- Wrap the state check in `Task { @MainActor in }` because `onChange` fires with `willSet` semantics
-- The continuation suspends until the expected state is reached
+## Mock callback hooks
 
-## Mocks
-
-### Naming
-- Pattern: `Mock<ServiceName>` (e.g., `MockPOSOrderListService`)
-- Location: Place mocks in a `Mocks/` subdirectory within the test target
-
-### Structure
-```swift
-final class MockOrderService: OrderServiceProtocol {
-    // Configuration
-    var shouldThrowError = false
-    var orderPages: [[Order]] = []
-
-    // Spy properties for verification
-    var loadOrderCalled = false
-    var spyOrderID: Int64?
-
-    // Stub return values
-    var orderToReturn: Order?
-    var errorToThrow: Error?
-}
-```
-
-### Mock Callback Hooks for In-Flight Observation
-
-When a test needs to assert state or mutate the SUT *while* it is awaiting the mock, expose a callback that the mock fires inside its body, before returning:
+To assert or mutate state while the SUT awaits a mock, have the mock call a hook inside its body before it returns:
 
 ```swift
 final class MockRefundsService: RefundsServiceProtocol {
@@ -133,42 +66,10 @@ final class MockRefundsService: RefundsServiceProtocol {
 }
 ```
 
-The hook runs on the same actor as the SUT, so the test can synchronously mutate state or assert intermediate values inside the hook, then the mock returns and the SUT proceeds. No `Task`, no continuations, no race surface. Mark the hook `@MainActor` whenever the SUT it touches is `@MainActor`-isolated, and pin the mock method itself to `@MainActor` to keep the invocation a same-actor call.
+When the SUT is `@MainActor`, mark the hook and the mock method `@MainActor` so the call stays on one actor: no `Task`, no continuation, no race. If the hook needs async work, type it `(@MainActor () async -> Void)?` and `await` it.
 
-For tests where the in-flight body itself needs to do async work, make the hook async:
+Do not build mocks that suspend on one continuation and signal readiness through a second (`awaitX`/`resumeX`). The two are written and read on different actors, so `resumeX` can run before the suspension continuation is stored and the test hangs. Use a hook.
 
-```swift
-var onSyncCalled: (@MainActor () async -> Void)?
+## Time limit
 
-func sync(...) async throws {
-    await onSyncCalled?()
-    ...
-}
-```
-
-### Anti-Pattern: Mock Suspension via `awaitX` / `resumeX`
-
-Do not write mocks that hold themselves open with one continuation while signalling readiness through a second one. The two continuations are written and read from different actors, so the test's `resumeX` can fire before the mock has stored the suspension continuation, leaving the mock parked on a continuation no one will resume — the test hangs. Use the callback hook pattern above instead.
-
-### Cap Suite Runtime With `.timeLimit`
-
-Add `@Suite(.timeLimit(.minutes(5)))` to test suites that use async patterns (continuations, callback hooks, `withObservationTracking`). A regression in this category fails as a single test in minutes instead of consuming a job-level timeout. Five minutes is recommended because Swift Testing's `.timeLimit` only accepts minute granularity, well-written tests finish in well under a minute, and one minute is too tight for the slowest legitimate tests (Core Data migrations, simulator boot, contended cooperative pool under heavy parallel load).
-
-## Test Data Factories
-Use static factory methods for consistent test data:
-
-```swift
-extension MockOrderService {
-    static func makeOrder(id: Int64 = 1) -> Order {
-        Order(id: id, status: .completed, ...)
-    }
-}
-```
-
-Or private helpers within test classes:
-
-```swift
-private extension OrderControllerTests {
-    func makeOrder(id: Int64 = 1, status: OrderStatus = .completed) -> Order { ... }
-}
-```
+Add `@Suite(.timeLimit(.minutes(5)))` to suites that use continuations, hooks or `withObservationTracking`, so a hang fails one test instead of the CI job. `.timeLimit` accepts only minutes, and one minute is too tight for the slowest legitimate tests such as Core Data migrations.

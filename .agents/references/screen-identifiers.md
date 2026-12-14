@@ -1,15 +1,9 @@
 # Screen Identifiers Reference
 
-This document maps every major screen in the WooCommerce iOS app to the accessibility identifiers that AI agents can use with mobile-mcp's `list_elements_on_screen` to detect which screen is displayed and interact with key elements.
+Accessibility identifiers for the main WooCommerce iOS screens, for detecting the current screen and finding elements with mobile-mcp.
 
-## How to Use This Reference
-
-1. **Identify the current screen**: After navigating, call `list_elements_on_screen` and look for the **Primary Identifier** listed for each screen.
-2. **Find interactive elements**: Use the **Key Elements** table to locate buttons, fields, and views you need to interact with.
-3. **Navigate between screens**: Follow the **Navigation Flows** section to reach any screen from the initial launch.
-4. **Handle overlays**: Check **Common Dialogs and Overlays** to dismiss anything blocking interaction.
-
-**Tip**: Always call `list_elements_on_screen` before every interaction. Coordinates shift between screens and after keyboard appearance. Match by `identifier` field, then use the element's coordinates to tap.
+Call mobile-mcp's element listing before every interaction: coordinates shift between screens and when the keyboard
+appears. Match the **Primary Identifier** to confirm the screen, then tap by the element's current coordinates.
 
 ---
 
@@ -255,7 +249,7 @@ These may appear on any screen.
 
 ## Navigation Flows
 
-Step-by-step paths for reaching common screens from the Dashboard.
+Each screen above lists its nav path. These flows add steps:
 
 ### Login (from prologue)
 ```
@@ -268,42 +262,8 @@ Prologue → tap "Prologue Self Hosted Button"
   → Dashboard
 ```
 
-### Orders
-```
-Orders List:       Tap tab "tab-bar-orders-item"
-Order Detail:      Orders List → tap any order row → wait for "order-details-table-view"
-Order Creation:    Orders List → tap "new-order-type-sheet-button" → wait for "order-form-scroll-view"
-```
-
-### Products
-```
-Products List:     Tap tab "tab-bar-products-item"
-Product Detail:    Products List → tap any "single-product-cell" → wait for "product-form"
-Product Creation:  Products List → tap "product-add-button"
-Product Search:    Products List → tap "product-search-button"
-```
-
-### Hub Menu Screens
-```
-Hub Menu:          Tap tab "tab-bar-menu-item"
-Coupons:           Hub Menu → tap "menu-coupons"
-Reviews:           Hub Menu → tap "menu-reviews" → wait for "reviews-table"
-Customers:         Hub Menu → tap "menu-customers"
-Payments:          Hub Menu → tap "menu-payments"
-Blaze:             Hub Menu → tap "menu-blaze"
-Bookings:          Hub Menu → tap "menu-bookings"
-```
-
-### Settings
-```
-Settings:          Hub Menu → tap "dashboard-settings-button"
-Beta Features:     Settings → tap "settings-beta-features-button"
-Logout:            Settings → tap "settings-log-out-button"
-```
-
 ### POS
 ```
-POS:               Tap tab "tab-bar-pos-item" → wait for "pos-cart-view"
 POS Checkout:      POS → add products → tap "pos-checkout-button"
 POS Cash Payment:  Checkout → tap "pos-cash-payment-button" → tap "pos-mark-payment-complete-button"
 POS Exit:          POS → tap "pos-menu-button" → tap "pos-exit-menu-item" → tap "pos-exit-confirm-button"

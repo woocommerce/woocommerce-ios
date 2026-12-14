@@ -1,23 +1,15 @@
-# CoreData Model Changes
+---
+paths:
+  - "Modules/Sources/Storage/**"
+  - "Modules/Tests/StorageTests/**"
+---
 
-When making changes to the CoreData data model (adding/removing/modifying entities or attributes in the `.xcdatamodeld`):
+# Core Data model changes
 
-1. **Create a new model version**: Copy the current model to a new version (increment the number), make changes there, and update `_XCCurrentVersionName` in `.xccurrentversion` to point to the new model file. This step is critical — forgetting to select the new version in `.xccurrentversion` means the app will still use the old model at runtime.
+Any change to entities or attributes in `Modules/Sources/Storage/Resources/WooCommerce.xcdatamodeld` needs all of these:
 
-2. **Update the changelog**: Add an entry at the top of `Modules/Sources/Storage/Model/MIGRATIONS.md` documenting what changed, following the existing format:
-   ```
-   ## Model NNN (Release X.X.X.X)
-   - @username YYYY-MM-DD
-     - Added `attributeName` attribute to `EntityName` entity.
-   ```
-
-3. **Add a migration test**: Add a test in `Modules/Tests/StorageTests/CoreData/MigrationTests.swift` that verifies the migration from the previous model version to the new one. Follow existing test patterns:
-   - Insert data in the source model version
-   - Verify the new attribute/entity does NOT exist in the source
-   - Migrate to the new model version
-   - Verify the new attribute/entity exists with correct defaults
-   - Verify new values can be set and saved
-
-4. **Update Storage properties**: Add/modify `@NSManaged` properties in the corresponding `+CoreDataProperties.swift` file.
-
-5. **Run codegen**: Run Sourcery to regenerate Copiable/Fakeable conformances if the affected model conforms to `GeneratedCopiable` or `GeneratedFakeable`.
+1. A new model version: copy the current model, increment the number, change only the copy, and set `_XCCurrentVersionName` in `.xccurrentversion` to it. Without that last step the app keeps running the old model.
+2. An entry at the top of `Modules/Sources/Storage/Model/MIGRATIONS.md` in its existing format (`## Model NNN (Release X.X.X.X)`, then `- @username YYYY-MM-DD` and the changes).
+3. A migration test in `Modules/Tests/StorageTests/CoreData/MigrationTests.swift`, like the existing ones: insert data in the old version, check that the new attribute or entity is absent, migrate, check that it exists with the right default, and check that new values save.
+4. Updated `@NSManaged` properties in the entity's `+CoreDataProperties.swift`.
+5. Codegen, if the model conforms to `GeneratedCopiable` or `GeneratedFakeable`.

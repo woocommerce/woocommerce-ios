@@ -12,7 +12,7 @@ SwiftLint (`.swiftlint.yml`, opt-in rules) enforces formatting such as line leng
 - `DDLog*` writes only to local logs: the Xcode console and the files in Settings → Help → Application Logs, which are attached to support requests and crash reports. It does not create a Sentry issue, so a `DDLogError` alone cannot be searched or alerted on in production.
 - Report production-relevant errors with `ServiceLocator.crashLogging.logError(_:userInfo:level:)` or `logMessage(_:properties:level:)`. Do not swallow errors, and do not use `try?` to hide a failure; use `do`/`catch`.
 - Crash only on a genuinely unrecoverable or corrupted state. Every `fatalError`, `preconditionFailure` or `assertionFailure` you add or change needs a comment before it that says why crashing is better than recovering; the message says what broke, not why. To report and terminate, use `crashLogging.logFatalErrorAndExit(_:userInfo:)` instead of a bare `fatalError`.
-- Existing uncommented crash sites are not a precedent, and fixing them is out of scope for unrelated PRs. The `required init?(coder:)` boilerplate is exempt.
+- Existing uncommented crash sites are not a precedent, and fixing them is out of scope for unrelated PRs. A crash site that a diff only moves, unchanged, does not count as added or changed. The `required init?(coder:)` boilerplate is exempt.
 
 ## Other
 

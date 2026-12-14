@@ -93,25 +93,11 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         XCTAssertEqual(previousTimeRange.end, endDate(from: "2021-12-31"))
     }
 
-    func test_intervalSize_when_quarter_starts_mid_week_then_fits_every_week() throws {
-        // Given
-        // Q1 2026 runs from Thursday 1 Jan to Tuesday 31 Mar, so it touches 14 weeks.
-        let today = currentDate(from: "2026-02-15")
-
-        for selectionType in [AnalyticsHubTimeRangeSelection.SelectionType.quarterToDate, .lastQuarter] {
-            // When
-            let quarter = try AnalyticsHubTimeRangeSelection(selectionType: selectionType,
-                                                             currentDate: today,
-                                                             timezone: testTimezone,
-                                                             calendar: testCalendar).unwrapCurrentTimeRange()
-            let firstWeek = try XCTUnwrap(quarter.start.startOfWeek(timezone: testTimezone, calendar: testCalendar))
-            let lastWeek = try XCTUnwrap(quarter.end.startOfWeek(timezone: testTimezone, calendar: testCalendar))
-            let weeks = try XCTUnwrap(testCalendar.dateComponents([.weekOfYear], from: firstWeek, to: lastWeek).weekOfYear) + 1
-
-            // Then
-            // Stats come in one page of this size, so a smaller one leaves a week out of the chart.
-            XCTAssertGreaterThanOrEqual(selectionType.intervalSize, weeks, "\(selectionType)")
-        }
+    func test_intervalSize_when_range_is_a_quarter_then_fits_every_week_it_touches() {
+        // Then
+        // Q1 2026 runs from Thursday 1 Jan to Tuesday 31 Mar, so its weekly stats need 14 intervals.
+        XCTAssertEqual(AnalyticsHubTimeRangeSelection.SelectionType.quarterToDate.intervalSize, 14)
+        XCTAssertEqual(AnalyticsHubTimeRangeSelection.SelectionType.lastQuarter.intervalSize, 14)
     }
 
     func test_quarter_ranges_when_calendar_is_not_gregorian_then_step_back_whole_gregorian_quarters() throws {

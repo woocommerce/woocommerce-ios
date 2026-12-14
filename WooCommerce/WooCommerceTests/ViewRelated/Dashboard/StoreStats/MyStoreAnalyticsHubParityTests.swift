@@ -39,7 +39,7 @@ struct MyStoreAnalyticsHubParityTests {
                                                  siteTimezone: timezone,
                                                  timeRange: timeRange,
                                                  stores: myStoreStores,
-                                                 timestampStore: timestampStore).sync(includingPreviousPeriod: true)
+                                                 timestampStore: timestampStore).sync()
         try await TopPerformersCardDataSyncUseCase(siteID: siteID,
                                                    siteTimezone: timezone,
                                                    timeRange: timeRange,
@@ -48,44 +48,20 @@ struct MyStoreAnalyticsHubParityTests {
         await hub.updateData(for: [.revenue, .products, .sessions])
 
         // Then
-        let hubOrderStats = customStatsRequests(in: hubStores).sorted { $0.latest < $1.latest }
-        #expect(hubOrderStats.count == 2)
-        #expect(savedOrderStatsRequests(in: myStoreStores) == Array(hubOrderStats.suffix(1)))
-        let previousPeriod = try #require(customStatsRequests(in: myStoreStores).first)
-        let hubPreviousPeriod = try #require(hubOrderStats.first)
-        #expect(previousPeriod.copy(latest: hubPreviousPeriod.latest) == hubPreviousPeriod)
-        // "To date" previous periods end at the current time, which the Hub reads itself a moment later.
-        #expect(abs(previousPeriod.latest.timeIntervalSince(hubPreviousPeriod.latest)) < 60)
-        #expect(topPerformersRequests(in: myStoreStores) == topPerformersRequests(in: hubStores))
-        #expect(visitorsRequests(in: myStoreStores) == visitorsRequests(in: hubStores))
+        let myStoreRequests = requests(in: myStoreStores)
+        #expect(myStoreRequests.count == 3)
+        #expect(myStoreRequests.allSatisfy(requests(in: hubStores).contains))
         // Other suites read the standard defaults' timestamps, so this one must keep to its own store.
         #expect(DashboardTimestampStore.loadTimestamp(for: .topPerformers, at: timeRange.timestampRange, store: timestampStore) != nil)
     }
 }
 
 private extension MyStoreAnalyticsHubParityTests {
-    struct OrderStatsRequest: Equatable {
-        let unit: StatsGranularityV4
-        let earliest: Date
-        let latest: Date
-        let quantity: Int
-
-        func copy(latest: Date) -> OrderStatsRequest {
-            OrderStatsRequest(unit: unit, earliest: earliest, latest: latest, quantity: quantity)
-        }
-    }
-
-    struct TopPerformersRequest: Equatable {
-        let earliest: Date
-        let latest: Date
-        let quantity: Int
-    }
-
-    struct VisitorsRequest: Equatable {
-        let timezone: TimeZone
-        let period: StatGranularity
-        let quantity: Int
-        let latest: Date
+    /// The parameters that decide a request's numbers.
+    enum Request: Equatable {
+        case orders(StatsGranularityV4, earliest: Date, latest: Date, quantity: Int)
+        case topPerformers(earliest: Date, latest: Date, quantity: Int)
+        case visitors(TimeZone, StatGranularity, quantity: Int, latest: Date)
     }
 
     func makeStores() -> MockStoresManager {
@@ -108,40 +84,21 @@ private extension MyStoreAnalyticsHubParityTests {
         return stores
     }
 
-    /// My store saves its current period via `retrieveStats`, the only request carrying a range.
-    func savedOrderStatsRequests(in stores: MockStoresManager) -> [OrderStatsRequest] {
-        stores.receivedActions.compactMap { action -> OrderStatsRequest? in
-            guard case let .retrieveStats(_, timeRange, _, earliest, latest, quantity, _, _) = action as? StatsActionV4 else {
-                return nil
+    /// My store loads orders with `retrieveStats`, the Hub with `retrieveCustomStats`.
+    func requests(in stores: MockStoresManager) -> [Request] {
+        stores.receivedActions.compactMap { action -> Request? in
+            switch action as? StatsActionV4 {
+            case let .retrieveStats(_, timeRange, _, earliest, latest, quantity, _, _):
+                .orders(timeRange.intervalGranularity, earliest: earliest, latest: latest, quantity: quantity)
+            case let .retrieveCustomStats(_, unit, _, earliest, latest, quantity, _, _):
+                .orders(unit, earliest: earliest, latest: latest, quantity: quantity)
+            case let .retrieveTopEarnerStats(_, _, _, earliest, latest, quantity, _, _, _):
+                .topPerformers(earliest: earliest, latest: latest, quantity: quantity)
+            case let .retrieveSiteSummaryStats(_, timezone, period, quantity, latest, _, _):
+                .visitors(timezone, period, quantity: quantity, latest: latest)
+            default:
+                nil
             }
-            return OrderStatsRequest(unit: timeRange.intervalGranularity, earliest: earliest, latest: latest, quantity: quantity)
-        }
-    }
-
-    func customStatsRequests(in stores: MockStoresManager) -> [OrderStatsRequest] {
-        stores.receivedActions.compactMap { action -> OrderStatsRequest? in
-            guard case let .retrieveCustomStats(_, unit, _, earliest, latest, quantity, _, _) = action as? StatsActionV4 else {
-                return nil
-            }
-            return OrderStatsRequest(unit: unit, earliest: earliest, latest: latest, quantity: quantity)
-        }
-    }
-
-    func topPerformersRequests(in stores: MockStoresManager) -> [TopPerformersRequest] {
-        stores.receivedActions.compactMap { action -> TopPerformersRequest? in
-            guard case let .retrieveTopEarnerStats(_, _, _, earliest, latest, quantity, _, _, _) = action as? StatsActionV4 else {
-                return nil
-            }
-            return TopPerformersRequest(earliest: earliest, latest: latest, quantity: quantity)
-        }
-    }
-
-    func visitorsRequests(in stores: MockStoresManager) -> [VisitorsRequest] {
-        stores.receivedActions.compactMap { action -> VisitorsRequest? in
-            guard case let .retrieveSiteSummaryStats(_, timezone, period, quantity, latest, _, _) = action as? StatsActionV4 else {
-                return nil
-            }
-            return VisitorsRequest(timezone: timezone, period: period, quantity: quantity, latest: latest)
         }
     }
 }

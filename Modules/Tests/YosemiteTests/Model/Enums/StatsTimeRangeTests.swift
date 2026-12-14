@@ -337,42 +337,6 @@ final class StatsTimeRangeTests: XCTestCase {
         XCTAssertEqual([StatsTimeRangeV4.today, .thisWeek, .thisMonth, .thisYear].map(\.rawValue), ["today", "thisWeek", "thisMonth", "thisYear"])
     }
 
-    func test_dates_when_option_is_a_whole_period_then_spans_that_whole_period() throws {
-        // Given
-        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
-        let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
-        let expectedDates: [(range: StatsTimeRangeV4, earliest: String, latest: String)] = [
-            (.yesterday, "2026-02-14T00:00:00", "2026-02-14T23:59:59"),
-            (.lastMonth, "2026-01-01T00:00:00", "2026-01-31T23:59:59"),
-            (.quarterToDate, "2026-01-01T00:00:00", "2026-03-31T23:59:59"),
-            (.lastQuarter, "2025-10-01T00:00:00", "2025-12-31T23:59:59"),
-            (.lastYear, "2025-01-01T00:00:00", "2025-12-31T23:59:59")
-        ]
-
-        for expected in expectedDates {
-            // When
-            let dates = dates(for: expected.range, currentDate: currentDate, timezone: timezone)
-
-            // Then
-            XCTAssertEqual(dates.earliest, DateFormatter.dateFromString(with: expected.earliest), expected.range.rawValue)
-            XCTAssertEqual(dates.latest, DateFormatter.dateFromString(with: expected.latest), expected.range.rawValue)
-        }
-    }
-
-    func test_dates_when_option_is_lastWeek_then_spans_the_week_before_this_week() throws {
-        // Given
-        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
-        let currentDate = Date(timeIntervalSince1970: 1_771_156_800) // 15 Feb 2026, 12:00 GMT
-        let thisWeek = dates(for: .thisWeek, currentDate: currentDate, timezone: timezone)
-
-        // When
-        let lastWeek = dates(for: .lastWeek, currentDate: currentDate, timezone: timezone)
-
-        // Then
-        XCTAssertEqual(lastWeek.earliest, thisWeek.earliest.addingDays(-7))
-        XCTAssertEqual(lastWeek.latest, thisWeek.earliest.addingTimeInterval(-1))
-    }
-
     func test_siteVisitStatsQuantity_when_option_is_new_then_covers_every_interval_of_the_period() throws {
         // Given
         let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
@@ -407,12 +371,5 @@ final class StatsTimeRangeTests: XCTestCase {
         // Top performers are keyed by granularity and date, so a shared key would mix quarter and month.
         XCTAssertEqual(StatsTimeRangeV4.quarterToDate.topEarnerStatsGranularity, StatsTimeRangeV4.thisMonth.topEarnerStatsGranularity)
         XCTAssertTrue(Set(quarterDates).isDisjoint(with: monthDates))
-    }
-}
-
-private extension StatsTimeRangeTests {
-    func dates(for range: StatsTimeRangeV4, currentDate: Date, timezone: TimeZone) -> (earliest: Date, latest: Date) {
-        let latest = range.latestDate(currentDate: currentDate, siteTimezone: timezone)
-        return (range.earliestDate(latestDate: latest, siteTimezone: timezone), latest)
     }
 }

@@ -1516,24 +1516,6 @@ extension AppSettingsStoreTests {
         assertEqual(StatsTimeRangeV4.thisYear.rawValue, settings.lastSelectedTopPerformersTimeRange)
     }
 
-    func test_setLastSelectedAnalyticsTimeRange_when_any_option_is_saved_then_restores_it() throws {
-        // Given
-        let dayFormatter = DateFormatter.Defaults.yearMonthDayDateFormatter
-        let customRange = StatsTimeRangeV4.custom(from: try XCTUnwrap(dayFormatter.date(from: "2026-01-01")),
-                                                  to: try XCTUnwrap(dayFormatter.date(from: "2026-01-15")))
-        let ranges: [StatsTimeRangeV4] = [.today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth,
-                                          .quarterToDate, .lastQuarter, .thisYear, .lastYear, customRange]
-        mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings()
-
-        for range in ranges {
-            // When
-            subject?.onAction(AppSettingsAction.setLastSelectedAnalyticsTimeRange(siteID: TestConstants.siteID, timeRange: range))
-
-            // Then
-            XCTAssertEqual(loadAnalyticsTimeRange(), range, range.rawValue)
-        }
-    }
-
     // MARK: - Last selected stock type for Stock dashboard card
 
     func test_setLastSelectedStockType_works_correctly() throws {

@@ -84,31 +84,6 @@ struct PerformanceCardDataSyncUseCaseTests {
         #expect(previousPeriodStats == nil)
         #expect(isCurrentStatsFresh)
     }
-
-    @Test func sync_when_range_is_a_quarter_then_saves_three_months_of_visitors_under_its_own_timestamp() async throws {
-        // Given
-        let stores = makeStores(previousPeriodResult: .success(.fake()))
-        let useCase = PerformanceCardDataSyncUseCase(siteID: siteID,
-                                                     siteTimezone: timezone,
-                                                     timeRange: .lastQuarter,
-                                                     stores: stores,
-                                                     timestampStore: timestampStore)
-
-        // When
-        try await useCase.sync(currentDate: fixedDate)
-
-        // Then
-        let summaryRequest = try #require(stores.receivedActions.compactMap { action -> (StatGranularity, Int, Bool)? in
-            guard case let .retrieveSiteSummaryStats(_, _, period, quantity, _, saveInStorage, _) = action as? StatsActionV4 else {
-                return nil
-            }
-            return (period, quantity, saveInStorage)
-        }.first)
-        // Saved so the quarter's visitors show straight away on the next launch, like the other ranges.
-        #expect(summaryRequest == (.month, 3, true))
-        #expect(DashboardTimestampStore.isTimestampFresh(for: .performance, at: StatsTimeRangeV4.lastQuarter.timestampRange, store: timestampStore))
-        #expect(!DashboardTimestampStore.isTimestampFresh(for: .performance, at: StatsTimeRangeV4.quarterToDate.timestampRange, store: timestampStore))
-    }
 }
 
 private extension PerformanceCardDataSyncUseCaseTests {

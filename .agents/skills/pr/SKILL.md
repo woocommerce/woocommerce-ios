@@ -32,7 +32,7 @@ EOF
 )"
 ```
 
-Non-draft PRs need labels and a milestone. Add all labels in one `gh pr edit <number> --add-label "<a>" --add-label "<b>"` call, inferred from the diff and branch name:
+Non-draft PRs need labels and a milestone; the `milestone-not-required` or `status: feature-flagged` label waives the milestone. Add all labels in one `gh pr edit <number> --add-label "<a>" --add-label "<b>"` call, inferred from the diff and branch name:
 - One type: `type: bug`, `type: crash`, `type: enhancement`, `type: task`, `type: technical debt` or `type: documentation`.
 - One `feature: *` label for the changed area if one fits (`gh label list --search "feature:" --limit 200`). Ask the user if unsure.
 - `priority: *` if known, any `category: *` that applies, and `status: feature-flagged` for flagged work.

@@ -11,7 +11,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
             VStack(spacing: metrics.spacing.large) {
                 Image(decorative: viewModel.imageName, bundle: .module)
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
             }
 
             if let button = viewModel.primaryButtonViewModel {

@@ -15,7 +15,6 @@ struct PointOfSaleCardPresentPaymentConnectionSuccessAlertView: View {
         VStack(spacing: metrics.spacing.large) {
             Image(decorative: viewModel.imageName, bundle: .module)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
         }
         .posModalCloseButton(action: viewModel.buttonViewModel.actionHandler,
                              accessibilityIdentifier: "pos-reader-connection-success-close-button")

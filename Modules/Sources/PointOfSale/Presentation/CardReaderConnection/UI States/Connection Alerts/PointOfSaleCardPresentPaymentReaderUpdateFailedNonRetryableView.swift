@@ -18,7 +18,6 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableView: View {
             VStack(spacing: metrics.spacing.large) {
                 Image(decorative: viewModel.imageName, bundle: .module)
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
             }
 
             Spacer(minLength: metrics.spacing.large)

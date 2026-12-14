@@ -9,7 +9,8 @@ import YosemiteTestHelpers
 @Suite(.serialized)
 struct MyStoreAnalyticsHubParityTests {
     private let siteID: Int64 = 123
-    private let timezone = TimeZone.gmt
+    /// UTC+14, so no simulator shares it and time zone mix-ups show up.
+    private let timezone = TimeZone(identifier: "Pacific/Kiritimati") ?? .gmt
     private let timestampStore: UserDefaults
 
     init() throws {
@@ -76,6 +77,7 @@ private extension MyStoreAnalyticsHubParityTests {
     }
 
     struct VisitorsRequest: Equatable {
+        let timezone: TimeZone
         let period: StatGranularity
         let quantity: Int
         let latest: Date
@@ -131,10 +133,10 @@ private extension MyStoreAnalyticsHubParityTests {
 
     func visitorsRequests(in stores: MockStoresManager) -> [VisitorsRequest] {
         stores.receivedActions.compactMap { action -> VisitorsRequest? in
-            guard case let .retrieveSiteSummaryStats(_, _, period, quantity, latest, _, _) = action as? StatsActionV4 else {
+            guard case let .retrieveSiteSummaryStats(_, timezone, period, quantity, latest, _, _) = action as? StatsActionV4 else {
                 return nil
             }
-            return VisitorsRequest(period: period, quantity: quantity, latest: latest)
+            return VisitorsRequest(timezone: timezone, period: period, quantity: quantity, latest: latest)
         }
     }
 }

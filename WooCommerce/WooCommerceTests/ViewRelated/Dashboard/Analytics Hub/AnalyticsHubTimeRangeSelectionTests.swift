@@ -67,7 +67,7 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         // Then
         XCTAssertEqual(currentTimeRange.start, startDate(from: "2022-01-01"))
         XCTAssertEqual(currentTimeRange.end, currentDate(from: "2022-02-15")
-            .endOfQuarter(timezone: testTimezone, calendar: testCalendar))
+            .endOfQuarter(timezone: testTimezone))
 
         XCTAssertEqual(previousTimeRange.start, startDate(from: "2021-10-01"))
         XCTAssertEqual(previousTimeRange.end, currentDate(from: "2021-11-15"))

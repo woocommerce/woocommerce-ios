@@ -356,7 +356,7 @@ public extension StatsTimeRangeV4 {
         case .custom(_, let toDate):
             return toDate.endOfDay(timezone: siteTimezone)
         case .quarterToDate:
-            return currentDate.endOfQuarter(timezone: siteTimezone, calendar: .current)!
+            return currentDate.endOfQuarter(timezone: siteTimezone)!
         // A past period ends one second before the current one starts, as the `endOf…` helpers do.
         case .yesterday:
             return currentDate.startOfDay(timezone: siteTimezone).addingTimeInterval(-1)
@@ -365,7 +365,7 @@ public extension StatsTimeRangeV4 {
         case .lastMonth:
             return currentDate.startOfMonth(timezone: siteTimezone)!.addingTimeInterval(-1)
         case .lastQuarter:
-            return currentDate.startOfQuarter(timezone: siteTimezone, calendar: .current)!.addingTimeInterval(-1)
+            return currentDate.startOfQuarter(timezone: siteTimezone)!.addingTimeInterval(-1)
         case .lastYear:
             return currentDate.startOfYear(timezone: siteTimezone)!.addingTimeInterval(-1)
         }
@@ -385,7 +385,7 @@ public extension StatsTimeRangeV4 {
         case .thisMonth, .lastMonth:
             return latestDate.startOfMonth(timezone: siteTimezone)!
         case .quarterToDate, .lastQuarter:
-            return latestDate.startOfQuarter(timezone: siteTimezone, calendar: .current)!
+            return latestDate.startOfQuarter(timezone: siteTimezone)!
         case .thisYear, .lastYear:
             return latestDate.startOfYear(timezone: siteTimezone)!
         case .custom(let startDate, _):

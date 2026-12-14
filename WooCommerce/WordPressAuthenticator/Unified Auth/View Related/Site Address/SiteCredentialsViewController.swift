@@ -100,6 +100,13 @@ final class SiteCredentialsViewController: LoginViewController {
         configureForAccessibility()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+
+        // QR login pushes this screen straight from screens that hide the bar, which would leave no way back.
+        navigationController?.setNavigationBarHidden(false, animated: animated)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 

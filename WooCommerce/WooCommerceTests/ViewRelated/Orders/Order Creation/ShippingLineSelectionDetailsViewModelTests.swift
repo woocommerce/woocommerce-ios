@@ -5,6 +5,7 @@ import Yosemite
 import Storage
 import struct SwiftUI.Color
 import YosemiteTestHelpers
+import TestKit
 @testable import WooCommerce
 
 final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
@@ -471,6 +472,377 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "10,50")
         XCTAssertEqual(savedShippingLine?.total, "10.50")
     }
+
+    // MARK: Zone methods
+
+    func test_zoneSections_when_zones_are_stored_then_lists_them_by_order_with_uncovered_locations_zone_last() {
+        // Given
+        insert(makeZone(zoneID: 0, name: "Locations not covered", order: 0, methods: [makeMethod(zoneID: 0, instanceID: 1)]))
+        insert(makeZone(zoneID: 2, name: "Europe", order: 2, methods: [makeMethod(zoneID: 2, instanceID: 2)]))
+        insert(makeZone(zoneID: 1, name: "US", order: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        insert(makeZone(siteID: 999, zoneID: 3, name: "Other site", order: 3, methods: [makeMethod(siteID: 999, zoneID: 3, instanceID: 4)]))
+
+        // When
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+
+        // Then
+        XCTAssertEqual(viewModel.zoneSections.map(\.title), ["US", "Europe", "Locations not covered"])
+        XCTAssertEqual(viewModel.zoneSections.first?.options,
+                       [.init(methodID: "flat_rate", instanceID: "3", title: "2-Day", cost: "35")])
+    }
+
+    func test_selectZoneMethod_then_fills_name_and_amount_and_saves_instanceID() throws {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.selectedMethod.methodID, "flat_rate")
+        XCTAssertEqual(viewModel.selectedMethod.title, "2-Day")
+        XCTAssertEqual(viewModel.selectedMethodKey, option.key)
+        XCTAssertEqual(viewModel.methodTitle, "2-Day")
+        XCTAssertEqual(savedShippingLine?.methodID, "flat_rate")
+        XCTAssertEqual(savedShippingLine?.methodTitle, "2-Day")
+        XCTAssertEqual(savedShippingLine?.total, "35.00")
+        XCTAssertEqual(savedShippingLine?.instanceID, "3")
+    }
+
+    func test_selectZoneMethod_when_cost_is_a_formula_then_clears_amount() throws {
+        // Given
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "10 * [qty]")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.formattableAmountViewModel.updateAmount("12")
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+
+        // Then
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertEqual(viewModel.methodTitle, "Standard")
+        XCTAssertFalse(viewModel.enableDoneButton)
+    }
+
+    func test_selectZoneMethod_when_cost_is_empty_then_clears_amount() throws {
+        // Given
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "")]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "9", total: "35")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+
+        // Then
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertFalse(viewModel.enableDoneButton)
+
+        // When
+        viewModel.formattableAmountViewModel.updateAmount("15")
+
+        // Then
+        XCTAssertTrue(viewModel.enableDoneButton)
+    }
+
+    func test_selectZoneMethod_then_tracks_selected_shipping_method() throws {
+        // Given
+        let analyticsProvider = MockAnalyticsProvider()
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, methodID: "local_pickup", title: "Pickup")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil, analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+
+        // Then
+        XCTAssertEqual(analyticsProvider.receivedEvents, [WooAnalyticsStat.orderShippingMethodSelected.rawValue])
+        XCTAssertEqual(analyticsProvider.receivedProperties.first?["shipping_method"] as? String, "local_pickup")
+    }
+
+    func test_selectZoneMethod_when_free_shipping_then_sets_zero_amount() throws {
+        // Given
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, methodID: "free_shipping", title: "Free", cost: nil)]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.formattableAmountViewModel.updateAmount("12")
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+
+        // Then
+        XCTAssertEqual(viewModel.formattableAmountViewModel.normalizedAmount, "0.00")
+    }
+
+    func test_selectZoneMethod_when_store_uses_comma_decimal_separator_then_presets_amount() throws {
+        // Given
+        let commaStoreSettings = CurrencySettings(currencyCode: .EUR,
+                                                  currencyPosition: .rightSpace,
+                                                  thousandSeparator: ".",
+                                                  decimalSeparator: ",",
+                                                  numberOfDecimals: 2)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, cost: "12,50")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil, storeCurrencySettings: commaStoreSettings)
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
+
+        // When
+        viewModel.selectZoneMethod(option)
+
+        // Then
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "12,50")
+    }
+
+    func test_selectMethod_when_line_had_an_instanceID_then_saves_instanceID_zero() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day")]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3", total: "35")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine, didSelectSave: { savedShippingLine = $0 })
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.selectedMethodKey, .init(methodID: "flat_rate", instanceID: nil))
+        XCTAssertEqual(savedShippingLine?.instanceID, "0")
+    }
+
+    func test_selectMethod_when_line_had_no_instanceID_then_saves_nil_instanceID() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3)]))
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(savedShippingLine?.methodID, "flat_rate")
+        XCTAssertNil(savedShippingLine?.instanceID)
+    }
+
+    func test_selectMethod_when_zone_method_was_picked_then_clears_name_and_amount() throws {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
+        viewModel.selectZoneMethod(try XCTUnwrap(viewModel.zoneSections.first?.options.first))
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.methodTitle, "")
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertFalse(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.methodID, "flat_rate")
+        XCTAssertNil(savedShippingLine?.instanceID)
+    }
+
+    func test_selectMethod_when_name_was_edited_after_picking_a_zone_method_then_keeps_name_and_clears_amount() throws {
+        // Given
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.selectZoneMethod(try XCTUnwrap(viewModel.zoneSections.first?.options.first))
+        viewModel.methodTitle = "Express"
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+
+        // Then
+        XCTAssertEqual(viewModel.methodTitle, "Express")
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+    }
+
+    func test_selectMethod_when_amount_was_edited_after_picking_a_zone_method_then_keeps_amount_and_clears_name() throws {
+        // Given
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.selectZoneMethod(try XCTUnwrap(viewModel.zoneSections.first?.options.first))
+        viewModel.formattableAmountViewModel.updateAmount("4")
+        viewModel.formattableAmountViewModel.updateAmount("40")
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+
+        // Then
+        XCTAssertEqual(viewModel.methodTitle, "")
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "40")
+    }
+
+    func test_selectMethod_when_existing_line_has_a_preselected_zone_method_then_clears_name_and_amount() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3", total: "35")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine, didSelectSave: { savedShippingLine = $0 })
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(viewModel.methodTitle, "")
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertEqual(savedShippingLine?.instanceID, "0")
+    }
+
+    func test_selectMethod_when_no_zone_method_was_selected_then_keeps_name_and_amount() {
+        // Given
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.methodTitle = "2-Day"
+        viewModel.formattableAmountViewModel.updateAmount("35")
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+
+        // Then
+        XCTAssertEqual(viewModel.methodTitle, "2-Day")
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "35")
+    }
+
+    func test_init_when_line_has_an_instanceID_then_preselects_the_zone_method() {
+        // Given
+        insert(ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate"))
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day"),
+                                             makeMethod(zoneID: 1, instanceID: 4, title: "Next day", order: 1)]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Express", methodID: "flat_rate", instanceID: "4", total: "50")
+
+        // When
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedMethodKey, .init(methodID: "flat_rate", instanceID: "4"))
+        XCTAssertEqual(viewModel.selectedMethod.title, "Next day")
+        XCTAssertEqual(viewModel.methodTitle, "Express")
+        XCTAssertFalse(viewModel.enableDoneButton)
+    }
+
+    func test_init_when_line_instanceID_is_not_stored_then_preselects_the_method_type() {
+        // Given
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3)]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Old", methodID: "flat_rate", instanceID: "9", total: "50")
+
+        // When
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedMethod, flatRateMethod)
+        XCTAssertEqual(viewModel.selectedMethodKey, .init(methodID: "flat_rate", instanceID: nil))
+    }
+
+    func test_zoneSections_when_zones_are_stored_after_init_then_lists_them_and_preselects_the_zone_method() {
+        // Given
+        insert(ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate"))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Express", methodID: "flat_rate", instanceID: "4", total: "50")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+        XCTAssertTrue(viewModel.zoneSections.isEmpty)
+
+        // When
+        insert(makeZone(zoneID: 1, name: "US", methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day"),
+                                                         makeMethod(zoneID: 1, instanceID: 4, title: "Next day", order: 1)]))
+
+        // Then
+        waitUntil {
+            viewModel.zoneSections.isNotEmpty
+        }
+        XCTAssertEqual(viewModel.zoneSections.map(\.title), ["US"])
+        XCTAssertEqual(viewModel.selectedMethodKey, .init(methodID: "flat_rate", instanceID: "4"))
+        XCTAssertEqual(viewModel.selectedMethod.title, "Next day")
+        XCTAssertFalse(viewModel.enableDoneButton)
+    }
+
+    func test_zoneSections_when_zones_are_stored_after_the_merchant_picks_a_method_then_keeps_their_choice() {
+        // Given
+        let localPickupMethod = ShippingMethod(siteID: sampleSiteID, methodID: "local_pickup", title: "Local pickup")
+        insert(localPickupMethod)
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Express", methodID: "flat_rate", instanceID: "4", total: "50")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+        viewModel.selectMethod(localPickupMethod)
+
+        // When
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 4, title: "Next day")]))
+
+        // Then
+        waitUntil {
+            viewModel.zoneSections.isNotEmpty
+        }
+        XCTAssertEqual(viewModel.selectedMethod, localPickupMethod)
+        XCTAssertEqual(viewModel.selectedMethodKey, .init(methodID: "local_pickup", instanceID: nil))
+    }
+
+    func test_enableDoneButton_when_only_the_zone_method_instance_changes_then_returns_true() throws {
+        // Given
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35"),
+                                             makeMethod(zoneID: 1, instanceID: 4, title: "2-Day", cost: "35", order: 1)]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3", total: "35")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+        XCTAssertFalse(viewModel.enableDoneButton)
+        let options = try XCTUnwrap(viewModel.zoneSections.first?.options)
+
+        // When
+        viewModel.selectZoneMethod(options[1])
+
+        // Then
+        XCTAssertTrue(viewModel.enableDoneButton)
+
+        // When
+        viewModel.selectZoneMethod(options[0])
+
+        // Then
+        XCTAssertFalse(viewModel.enableDoneButton)
+    }
+
+    func test_init_when_showsZoneMethods_is_false_then_has_no_zone_sections_and_saves_nil_instanceID() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let flatRateMethod = ShippingMethod(siteID: sampleSiteID, methodID: "flat_rate", title: "Flat rate")
+        insert(flatRateMethod)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3)]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3", total: "35")
+        let viewModel = ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
+                                                              shippingLine: shippingLine,
+                                                              showsZoneMethods: false,
+                                                              locale: usLocale,
+                                                              storeCurrencySettings: usStoreSettings,
+                                                              storageManager: storageManager,
+                                                              didSelectSave: { savedShippingLine = $0 },
+                                                              didSelectRemove: { _ in })
+
+        // When
+        viewModel.selectMethod(flatRateMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertTrue(viewModel.zoneSections.isEmpty)
+        XCTAssertEqual(viewModel.selectedMethod, flatRateMethod)
+        XCTAssertNil(savedShippingLine?.instanceID)
+    }
 }
 
 private extension ShippingLineSelectionDetailsViewModelTests {
@@ -483,5 +855,57 @@ private extension ShippingLineSelectionDetailsViewModelTests {
         readOnlyShippingMethods.forEach { readOnlyShippingMethod in
             insert(readOnlyShippingMethod)
         }
+    }
+
+    func insert(_ zone: Yosemite.ShippingZone) {
+        storageManager.performAndSave({ storage in
+            let storageZone = storage.insertNewObject(ofType: StorageShippingZone.self)
+            storageZone.update(with: zone)
+            zone.methods.forEach { method in
+                let storageMethod = storage.insertNewObject(ofType: StorageShippingZoneMethod.self)
+                storageMethod.update(with: method)
+                storageZone.addToMethods(storageMethod)
+            }
+        }, completion: nil, on: .main)
+    }
+
+    func makeZone(siteID: Int64? = nil,
+                  zoneID: Int64,
+                  name: String = "Zone",
+                  order: Int64 = 0,
+                  methods: [Yosemite.ShippingZoneMethod]) -> Yosemite.ShippingZone {
+        ShippingZone(siteID: siteID ?? sampleSiteID, zoneID: zoneID, name: name, order: order, methods: methods)
+    }
+
+    func makeMethod(siteID: Int64? = nil,
+                    zoneID: Int64,
+                    instanceID: Int64,
+                    methodID: String = "flat_rate",
+                    title: String = "Flat rate",
+                    cost: String? = "10",
+                    order: Int64 = 0) -> Yosemite.ShippingZoneMethod {
+        ShippingZoneMethod(siteID: siteID ?? sampleSiteID,
+                           zoneID: zoneID,
+                           instanceID: instanceID,
+                           methodID: methodID,
+                           title: title,
+                           order: order,
+                           enabled: true,
+                           cost: cost)
+    }
+
+    func makeZoneViewModel(shippingLine: Yosemite.ShippingLine?,
+                           storeCurrencySettings: CurrencySettings? = nil,
+                           analytics: Analytics = ServiceLocator.analytics,
+                           didSelectSave: @escaping (Yosemite.ShippingLine) -> Void = { _ in }) -> ShippingLineSelectionDetailsViewModel {
+        ShippingLineSelectionDetailsViewModel(siteID: sampleSiteID,
+                                              shippingLine: shippingLine,
+                                              showsZoneMethods: true,
+                                              locale: usLocale,
+                                              storeCurrencySettings: storeCurrencySettings ?? usStoreSettings,
+                                              storageManager: storageManager,
+                                              analytics: analytics,
+                                              didSelectSave: didSelectSave,
+                                              didSelectRemove: { _ in })
     }
 }

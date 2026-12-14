@@ -202,8 +202,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
                                 .accessibilityElement()
                                 .accessibilityAddTraits(items.count == 1 ? .isHeader : [.isHeader, .isButton])
                                 .accessibilityLabel(items[index].title)
-                                .accessibilityIdentifier(titleAccessibilityIdentifier ?? "")
-                                .modifier(POSOptionalAccessibilityFocus(focus: titleAccessibilityFocus))
+                                .modifier(POSPageHeaderTitleAccessibility(identifier: titleAccessibilityIdentifier, focus: titleAccessibilityFocus))
                             }
 
                             if items[index].isLoading {
@@ -505,13 +504,16 @@ extension EnvironmentValues {
     }
 }
 
-private struct POSOptionalAccessibilityFocus: ViewModifier {
+private struct POSPageHeaderTitleAccessibility: ViewModifier {
+    let identifier: String?
     let focus: AccessibilityFocusState<Bool>.Binding?
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let focus {
-            content.accessibilityFocused(focus)
+        if let identifier, let focus {
+            content
+                .accessibilityIdentifier(identifier)
+                .accessibilityFocused(focus)
         } else {
             content
         }

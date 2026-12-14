@@ -42,7 +42,7 @@ private extension POSManagerOverrideView {
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: spacing) {
-                        POSManagerOverrideHeader(reason: request.reason, spacing: compactSpacing ? metrics.spacing.xSmall : metrics.spacing.small)
+                        POSManagerOverrideHeader(reason: request.reason)
                         POSPINEntryView(state: pinEntryState,
                                         style: .approval(keySize: keySize, spacing: spacing),
                                         onComplete: { pin in await handler.submit(pin: pin) })
@@ -85,24 +85,13 @@ private extension POSManagerOverrideView {
 
 private struct POSManagerOverrideHeader: View {
     let reason: String
-    let spacing: CGFloat
 
     var body: some View {
-        VStack(spacing: spacing) {
-            title
-            Text(reason)
-                .font(.posBodyMediumRegular())
-                .foregroundStyle(Color.posOnSurfaceVariantHighest)
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    var title: some View {
-        Text(Localization.title)
-            .font(.posHeadingBold)
-            .foregroundStyle(Color.posOnSurface)
-            .accessibilityAddTraits(.isHeader)
+        Text(reason)
+            .font(.posBodyMediumRegular())
+            .foregroundStyle(Color.posOnSurfaceVariantHighest)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     enum Localization {

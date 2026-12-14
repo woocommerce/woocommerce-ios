@@ -85,8 +85,35 @@ private struct POSModalCardFrameModifier: ViewModifier {
         let frame = style.map {
             POSModalCardFrame(size: $0.size, height: $0.height, sizeCategory: sizeCategory, availableSize: availableSize)
         }
-        content
-            .frame(width: frame?.width, height: frame?.height)
+        POSModalHugHeightLayout(hugsHeight: frame.map { $0.height == nil } ?? false) {
+            content
+        }
+        .frame(width: frame?.width, height: frame?.height)
+    }
+}
+
+/// A scroll view takes all the height it is offered, so a Hug card offers its content only the content's ideal height,
+/// capped by the available height.
+struct POSModalHugHeightLayout: Layout {
+    let hugsHeight: Bool
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let subview = subviews.first else {
+            return .zero
+        }
+        return subview.sizeThatFits(contentProposal(for: proposal, subview: subview))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func contentProposal(for proposal: ProposedViewSize, subview: LayoutSubview) -> ProposedViewSize {
+        guard hugsHeight else {
+            return proposal
+        }
+        let idealHeight = subview.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height
+        return ProposedViewSize(width: proposal.width, height: proposal.height.map { min(idealHeight, $0) } ?? idealHeight)
     }
 }
 

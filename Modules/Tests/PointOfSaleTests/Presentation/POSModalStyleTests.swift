@@ -77,4 +77,32 @@ struct POSModalStyleTests {
         #expect(POSModalStyle.barcodeScannerSetup.height == .hug)
         #expect(POSModalStyle.receiptPrinterSetup.height == .hug)
     }
+
+    @MainActor
+    @Test func test_cardFrame_when_hug_card_holds_a_scroll_view_then_fits_the_content_height() {
+        // Given
+        let style = POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog)
+        let card = ScrollView { Color.clear.frame(height: 120) }
+            .posModalCardFrame(style: style, availableSize: roomySize)
+
+        // When
+        let size = UIHostingController(rootView: card).sizeThatFits(in: roomySize)
+
+        // Then
+        #expect(size.height == 120)
+    }
+
+    @MainActor
+    @Test func test_cardFrame_when_hug_content_is_taller_than_available_space_then_caps_at_available_height() {
+        // Given
+        let style = POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog)
+        let card = ScrollView { Color.clear.frame(height: 2000) }
+            .posModalCardFrame(style: style, availableSize: roomySize)
+
+        // When
+        let size = UIHostingController(rootView: card).sizeThatFits(in: roomySize)
+
+        // Then
+        #expect(size.height == roomySize.height)
+    }
 }

@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableView: View {
+    @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
+    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -11,16 +13,34 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableView: View {
     }
 
     var body: some View {
-        POSModalStatusContent(title: viewModel.title) {
-            Image(decorative: viewModel.imageName, bundle: .module)
-                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-        } message: {
-            EmptyView()
-        } actions: {
-            Button(viewModel.cancelButtonViewModel.title, action: viewModel.cancelButtonViewModel.actionHandler)
-                .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-                .posModalDismissButton()
-                .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+        VStack(spacing: 0) {
+            Spacer()
+
+            VStack(spacing: metrics.spacing.large) {
+                Image(decorative: viewModel.imageName, bundle: .module)
+                    .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+
+                Text(viewModel.title)
+                    .font(POSFontStyle.posHeadingBold)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
+            }
+
+            Spacer(minLength: metrics.spacing.large)
+
+            Button(viewModel.cancelButtonViewModel.title,
+                   action: viewModel.cancelButtonViewModel.actionHandler)
+            .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+            .posModalDismissButton()
+            .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+        }
+        .frame(maxHeight: .infinity)
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .contain)
+        .onAppear {
+            isTitleFocused = true
         }
     }
 }

@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentReaderUpdateCompletionView: View {
+    @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderUpdateCompletionAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
+    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentReaderUpdateCompletionAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -11,15 +13,32 @@ struct PointOfSaleCardPresentPaymentReaderUpdateCompletionView: View {
     }
 
     var body: some View {
-        POSModalStatusContent(title: viewModel.title) {
-            PointOfSaleCardPresentPaymentReaderUpdateProgressView(progress: 1, isComplete: true)
-                .accessibilityHidden(true)
-                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-        } message: {
-            Text(viewModel.progressTitle)
-                .font(POSFontStyle.posBodyLargeRegular())
-                .fixedSize(horizontal: false, vertical: true)
-                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+        VStack(spacing: metrics.spacing.large) {
+            PointOfSaleCardPresentPaymentReaderUpdateProgressView(
+                progress: 1,
+                isComplete: true
+            )
+            .accessibilityHidden(true)
+            .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+
+            VStack(spacing: metrics.spacing.medium) {
+                Text(viewModel.title)
+                    .font(POSFontStyle.posHeadingBold)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
+
+                Text(viewModel.progressTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .font(POSFontStyle.posBodyLargeRegular())
+                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .contain)
+        .onAppear {
+            isTitleFocused = true
         }
         .posModalCloseButton(action: viewModel.buttonViewModel.actionHandler)
     }

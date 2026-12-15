@@ -4,6 +4,7 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
+    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -12,31 +13,53 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
     }
 
     var body: some View {
-        POSModalStatusContent(title: viewModel.title) {
-            PointOfSaleCardPresentPaymentReaderUpdateProgressView(
-                progress: CGFloat(viewModel.progress),
-                isComplete: viewModel.isComplete
-            )
-            .accessibilityHidden(true)
-            .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-        } message: {
-            VStack(spacing: metrics.spacing.medium) {
-                Text(viewModel.progressTitle)
-                    .font(POSFontStyle.posBodyLargeRegular())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .animation(nil, value: viewModel.progressTitle)
-                Text(viewModel.progressSubtitle)
-                    .font(POSFontStyle.posBodyLargeRegular())
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: metrics.spacing.large) {
+            Spacer()
+            VStack(spacing: metrics.spacing.large) {
+                PointOfSaleCardPresentPaymentReaderUpdateProgressView(
+                    progress: CGFloat(viewModel.progress),
+                    isComplete: viewModel.isComplete
+                )
+                .accessibilityHidden(true)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+
+                VStack(spacing: metrics.spacing.medium) {
+                    Text(viewModel.title)
+                        .font(POSFontStyle.posHeadingBold)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($isTitleFocused)
+                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
+
+                    VStack(spacing: metrics.spacing.medium) {
+                        Text(viewModel.progressTitle)
+                            .font(POSFontStyle.posBodyLargeRegular())
+                            .fixedSize(horizontal: false, vertical: true)
+                            .animation(nil, value: viewModel.progressTitle)
+                        Text(viewModel.progressSubtitle)
+                            .font(POSFontStyle.posBodyLargeRegular())
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+                }
             }
-            .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-        } actions: {
-            Button(viewModel.cancelButtonTitle) {
-                viewModel.cancelReaderUpdate?()
-            }
+            .frame(maxWidth: .infinity)
+            .scrollVerticallyIfNeeded()
+
+            Button(viewModel.cancelButtonTitle,
+                   action: {
+                if let cancelReaderUpdate = viewModel.cancelReaderUpdate {
+                    cancelReaderUpdate()
+                }
+            })
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
             .posModalDismissButton()
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .contain)
+        .onAppear {
+            isTitleFocused = true
         }
     }
 }

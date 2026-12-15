@@ -104,7 +104,7 @@ extension RequestProcessor: RequestRetrier {
 
 extension RequestProcessor {
     /// Whose credentials a request used: it can end after a logout and a new login, so observers need to know.
-    static func sessionUserInfo(for authenticator: RequestAuthenticator) -> [AnyHashable: Any] {
+    static func sessionUserInfo(for authenticator: RequestAuthenticator) -> [String: String] {
         [ApplicationPasswordGenerationUserInfoKey.siteAddress: authenticator.credentials?.siteAddress,
          ApplicationPasswordGenerationUserInfoKey.username: authenticator.credentials?.username].compactMapValues { $0 }
     }
@@ -127,16 +127,20 @@ private extension RequestProcessor {
             }
             let authenticator = generation.authenticator
             // A 401 doesn't prove that the saved password is wrong, so the store is asked before it's replaced.
-            if generation.isRegeneration, authenticator.canValidateApplicationPassword(),
-               let retryResult = await self.retryResultKeepingPassword(of: authenticator) {
-                self.completeGeneration(self.state.finishGeneration(failure: nil), with: retryResult)
-                return
+            if generation.isRegeneration, authenticator.canValidateApplicationPassword() {
+                do {
+                    let validation = try await authenticator.validateApplicationPassword()
+                    if let retryResult = self.retryResultKeepingPassword(after: validation, sessionUserInfo: Self.sessionUserInfo(for: authenticator)) {
+                        self.completeGeneration(self.state.finishGeneration(failure: nil), with: retryResult)
+                        return
+                    }
+                } catch {
+                    DDLogError("⛔️ Could not check the application password with the store: \(error)")
+                }
             }
-            var userInfo: [AnyHashable: Any] = [
-                ApplicationPasswordGenerationUserInfoKey.path: generation.path,
-                ApplicationPasswordGenerationUserInfoKey.isRegeneration: generation.isRegeneration
-            ]
-            userInfo.merge(Self.sessionUserInfo(for: authenticator)) { current, _ in current }
+            var userInfo: [AnyHashable: Any] = Self.sessionUserInfo(for: authenticator)
+            userInfo[ApplicationPasswordGenerationUserInfoKey.path] = generation.path
+            userInfo[ApplicationPasswordGenerationUserInfoKey.isRegeneration] = generation.isRegeneration
             let creationKey = Self.creationKey(for: authenticator)
             // Whether this processor ran the creation, so it alone tracks the outcome and reports failures.
             var ranCreation = false
@@ -189,29 +193,22 @@ private extension RequestProcessor {
         }
     }
 
-    /// Asks the store about the saved password, and returns what to do with the waiting requests when a new password
-    /// wouldn't help. Returns `nil` when the password has to be replaced, or when the store couldn't be asked.
-    @MainActor
-    func retryResultKeepingPassword(of authenticator: RequestAuthenticator) async -> RetryResult? {
-        do {
-            switch try await authenticator.validateApplicationPassword() {
-            case .valid:
-                // Another network may have replaced the password after these requests were sent.
-                return .retryWithDelay(0)
-            case .rejected(let rejection):
-                recordRejection(rejection)
-                return .doNotRetry
-            case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled):
-                // The store wouldn't create a new password for this user either.
-                notificationCenter.post(name: .ApplicationPasswordInvalidated,
-                                        object: ApplicationPasswordUseCaseError.applicationPasswordsDisabled,
-                                        userInfo: Self.sessionUserInfo(for: authenticator))
-                return .doNotRetry
-            case .invalid:
-                return nil
-            }
-        } catch {
-            DDLogError("⛔️ Could not check the application password with the store: \(error)")
+    /// What to do with the waiting requests when a new password wouldn't help, or `nil` when the password has to be replaced.
+    func retryResultKeepingPassword(after validation: ApplicationPasswordValidationResult, sessionUserInfo: [String: String]) -> RetryResult? {
+        switch validation {
+        case .valid:
+            // Another network may have replaced the password after these requests were sent.
+            return .retryWithDelay(0)
+        case .rejected(let rejection):
+            recordRejection(rejection)
+            return .doNotRetry
+        case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled):
+            // The store wouldn't create a new password for this user either.
+            notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                    object: ApplicationPasswordUseCaseError.applicationPasswordsDisabled,
+                                    userInfo: sessionUserInfo)
+            return .doNotRetry
+        case .invalid:
             return nil
         }
     }

@@ -61,11 +61,11 @@ struct StoreConnectionErrorMonitorTests {
     }
 
     @MainActor
-    @Test func test_affectedSiteIDPublisher_then_it_emits_the_current_value_and_every_change() async {
+    @Test func test_connectionErrorPublisher_then_it_emits_the_current_value_and_every_change() async {
         // Given
         let monitor = StoreConnectionErrorMonitor()
-        var emitted: [Int64?] = []
-        let subscription = monitor.affectedSiteIDPublisher.sink { emitted.append($0) }
+        var emitted: [StoreConnectionError?] = []
+        let subscription = monitor.connectionErrorPublisher.sink { emitted.append($0) }
 
         // When
         monitor.recordInvalidSignature(siteID: 123)
@@ -73,7 +73,7 @@ struct StoreConnectionErrorMonitorTests {
         await settle()
 
         // Then
-        #expect(emitted == [nil, 123, nil])
+        #expect(emitted == [nil, .init(siteID: 123, reason: .invalidSignature), nil])
         subscription.cancel()
     }
 
@@ -83,11 +83,11 @@ struct StoreConnectionErrorMonitorTests {
     ///
     @MainActor
     @Test(.timeLimit(.minutes(1)))
-    func test_affectedSiteIDPublisher_when_the_sink_reads_the_value_then_it_does_not_deadlock() async {
+    func test_connectionErrorPublisher_when_the_sink_reads_the_value_then_it_does_not_deadlock() async {
         // Given
         let monitor = StoreConnectionErrorMonitor()
         var readFromSink: [Int64?] = []
-        let subscription = monitor.affectedSiteIDPublisher.sink { _ in
+        let subscription = monitor.connectionErrorPublisher.sink { _ in
             readFromSink.append(monitor.affectedSiteID)
         }
 
@@ -113,8 +113,8 @@ struct StoreConnectionErrorMonitorTests {
     @Test func test_concurrent_writes_then_the_last_published_value_matches_the_stored_one() async {
         // Given
         let monitor = StoreConnectionErrorMonitor()
-        var emitted: [Int64?] = []
-        let subscription = monitor.affectedSiteIDPublisher.sink { emitted.append($0) }
+        var emitted: [StoreConnectionError?] = []
+        let subscription = monitor.connectionErrorPublisher.sink { emitted.append($0) }
 
         // When
         await withTaskGroup(of: Void.self) { group in
@@ -126,7 +126,7 @@ struct StoreConnectionErrorMonitorTests {
         await settle()
 
         // Then
-        #expect(emitted.last == monitor.affectedSiteID)
+        #expect(emitted.last == monitor.connectionError)
         subscription.cancel()
     }
 }

@@ -137,6 +137,37 @@ final class OneTimeApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertEqual((error as? NetworkError)?.errorCode, "incorrect_password")
     }
 
+    func test_validateApplicationPassword_when_the_store_refuses_it_with_its_own_code_then_returns_rejected() async throws {
+        // Given
+        let response = Data(#"{"code":"invalid_application_credentials","message":"Error: API login for user disabled."}"#.utf8)
+        mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: 401)
+        let sut = createSUT(password: createTestPassword())
+
+        // When
+        let result = try await sut.validateApplicationPassword()
+
+        // Then
+        guard case .rejected(let rejection) = result else {
+            return XCTFail("Expected a rejection, got \(result)")
+        }
+        XCTAssertEqual(rejection, .init(code: "invalid_application_credentials", message: "Error: API login for user disabled."))
+    }
+
+    func test_validateApplicationPassword_when_application_passwords_are_disabled_for_the_user_then_returns_invalid() async throws {
+        // Given
+        let response = Data(#"{"code":"application_passwords_disabled_for_user","message":"Not available for your account."}"#.utf8)
+        mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: 401)
+        let sut = createSUT(password: createTestPassword())
+
+        // When
+        let result = try await sut.validateApplicationPassword()
+
+        // Then
+        guard case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled) = result else {
+            return XCTFail("Expected application passwords to be disabled, got \(result)")
+        }
+    }
+
     func test_validateApplicationPassword_throws_when_introspection_fails_with_unrelated_server_error() async throws {
         // Given
         mockSession.simulateResponse(for: introspectURL(), statusCode: 500)

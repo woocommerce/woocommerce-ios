@@ -320,12 +320,20 @@ class DefaultStoresManager: StoresManager {
         stopObservingApplicationPasswordInvalidation()
         invalidApplicationPasswordNotificationObserver = notificationCenter.addObserver(forName: .ApplicationPasswordInvalidated,
                                                                                         object: nil,
-                                                                                        queue: .main) { [weak self] _ in
-            guard self?.isAuthenticatedWithoutWPCom == true else {
+                                                                                        queue: .main) { [weak self] note in
+            // A check from an earlier login can end after logging in again, to another site or account.
+            guard let self,
+                  isAuthenticatedWithoutWPCom,
+                  let credentials = sessionManager.defaultCredentials,
+                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.siteAddress] as? String) == credentials.siteAddress,
+                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.username] as? String) == credentials.username else {
                 return
             }
-            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(reason: .applicationPasswordUnauthorized))
-            _ = self?.deauthenticate()
+            let isDisabled = (note.object as? ApplicationPasswordUseCaseError) == .applicationPasswordsDisabled
+            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(
+                reason: isDisabled ? .applicationPasswordsDisabled : .applicationPasswordUnauthorized
+            ))
+            _ = deauthenticate()
         }
 
         siteCredentialsRejectedObserver = notificationCenter.addObserver(forName: .ApplicationPasswordsGenerationFailed,

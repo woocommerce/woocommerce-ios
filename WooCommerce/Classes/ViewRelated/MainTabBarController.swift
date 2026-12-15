@@ -931,11 +931,13 @@ extension MainTabBarController: DeepLinkNavigator {
     }
 
     private func observeStoreConnectionError() {
-        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedSiteID
-            .map { $0 != nil }
+        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedError
             .removeDuplicates()
-            .sink { [weak self] isPresented in
-                isPresented ? self?.presentStoreConnectionErrorModal() : self?.dismissStoreConnectionErrorModal()
+            .sink { [weak self] error in
+                self?.dismissStoreConnectionErrorModal()
+                if let error {
+                    self?.presentStoreConnectionErrorModal(for: error)
+                }
             }
     }
 
@@ -946,14 +948,14 @@ extension MainTabBarController: DeepLinkNavigator {
     /// the warning covers every tab just the same, support is presented normally over it, and removing
     /// the warning never disturbs anything the merchant has open.
     ///
-    private func presentStoreConnectionErrorModal() {
-        guard storeConnectionErrorModal == nil else {
-            return
-        }
-
+    private func presentStoreConnectionErrorModal(for error: StoreConnectionError) {
         let modalView = StoreConnectionErrorModal(
+            error: error,
             onContactSupport: { [weak self] in
-                self?.presentStoreConnectionErrorSupportForm()
+                self?.presentStoreConnectionErrorSupportForm(for: error)
+            },
+            onLogOut: { [weak self] in
+                self?.storeConnectionErrorViewModel.logOutTapped()
             },
             onDismiss: { [weak self] in
                 self?.storeConnectionErrorViewModel.dismissTapped()
@@ -991,9 +993,9 @@ extension MainTabBarController: DeepLinkNavigator {
 
     /// Opens support over the warning, which stays behind it so the merchant returns to it afterwards.
     ///
-    private func presentStoreConnectionErrorSupportForm() {
+    private func presentStoreConnectionErrorSupportForm(for error: StoreConnectionError) {
         let viewModel = SupportFormViewModel(sourceTag: StoreConnectionErrorSupport.sourceTag,
-                                             additionalTags: StoreConnectionErrorSupport.additionalTags,
+                                             additionalTags: StoreConnectionErrorSupport.additionalTags(for: error),
                                              mobileStatusReportProvider: MobileStatusReportProvider())
         SupportFormHostingController(viewModel: viewModel).show(from: self)
     }

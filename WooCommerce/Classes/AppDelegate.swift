@@ -351,6 +351,7 @@ extension AppDelegate {
 
         #if DEBUG
         if let credentials = ProcessConfiguration.debugAutoLoginCredentials {
+            ProcessConfiguration.saveDebugAutoLoginApplicationPassword(for: credentials)
             ServiceLocator.stores.authenticate(credentials: credentials)
             ServiceLocator.stores.updateDefaultStore(storeID: ProcessConfiguration.debugAutoLoginStoreID)
         }

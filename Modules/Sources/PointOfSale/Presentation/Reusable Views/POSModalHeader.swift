@@ -198,6 +198,10 @@ private struct POSModalHeaderView: View {
         .environment(\.posHeaderBackButtonConfiguration, nil)
         .environment(\.posHeaderBackButtonIcon, nil)
         .task(id: header.title) {
+            await Task.yield()
+            guard !Task.isCancelled else {
+                return
+            }
             isTitleFocused = header.title != .hidden
         }
     }

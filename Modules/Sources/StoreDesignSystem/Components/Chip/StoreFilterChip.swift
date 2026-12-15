@@ -10,8 +10,6 @@ import SwiftUI
 ///   style and the VoiceOver `.isSelected` trait, whether the tap toggles the filter or opens further
 ///   options — so a chip that only opens a sheet passes `true` only while its filter is in effect.
 public struct StoreFilterChip: View {
-    @Environment(\.isEnabled) private var isEnabled
-
     private let title: String
     private let icon: StoreIconImage?
     private let isSelected: Bool
@@ -38,20 +36,36 @@ public struct StoreFilterChip: View {
 
     public var body: some View {
         Button(action: action) {
-            chip
+            StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
                 .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(StorePressFeedbackButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
 
-    private var appearance: StoreFilterChipAppearance {
-        StoreFilterChipAppearance(isSelected: isSelected, isEnabled: isEnabled)
+/// ``StoreFilterChip``'s visible chip, for controls that handle taps themselves, such as a `Menu` label.
+/// Icons are decorative: the title alone is the VoiceOver label.
+public struct StoreFilterChipLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    private let title: String
+    private let icon: StoreIconImage?
+    private let isSelected: Bool
+    private let trailingIcon: StoreIconImage?
+
+    public init(_ title: String,
+                icon: StoreIconImage? = nil,
+                isSelected: Bool,
+                trailingIcon: StoreIconImage? = nil) {
+        self.title = title
+        self.icon = icon
+        self.isSelected = isSelected
+        self.trailingIcon = trailingIcon
     }
 
-    /// The visible chip. Icons are decorative: the title alone is the VoiceOver label.
-    private var chip: some View {
+    public var body: some View {
         HStack(spacing: StoreSpacing.s3) {
             icon?.image(size: Constants.iconSize)
                 .accessibilityHidden(true)
@@ -73,9 +87,13 @@ public struct StoreFilterChip: View {
             }
         }
     }
+
+    private var appearance: StoreFilterChipAppearance {
+        StoreFilterChipAppearance(isSelected: isSelected, isEnabled: isEnabled)
+    }
 }
 
-private extension StoreFilterChip {
+private extension StoreFilterChipLabel {
     enum Constants {
         static let textStyle: StoreTextStyle = .bodyMedium.emphasized
         static let iconSize: StoreIconSize = .extraSmall

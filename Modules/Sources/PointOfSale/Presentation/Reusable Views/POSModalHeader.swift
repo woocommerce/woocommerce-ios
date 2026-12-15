@@ -47,33 +47,17 @@ struct POSModalTitle: Equatable {
     let accessibilityIdentifier: String?
 }
 
-enum POSModalContentTitle: Equatable {
-    case step(POSModalTitle)
-    case status
-
-    init?(stepTitle: POSModalTitle?, hasStatusContent: Bool) {
-        switch (stepTitle, hasStatusContent) {
-        case (_, true):
-            self = .status
-        case (let title?, false):
-            self = .step(title)
-        case (nil, false):
-            return nil
-        }
-    }
-}
-
 enum POSModalHeaderTitle: Equatable {
     case shown(POSModalTitle)
     case hidden
 
-    init(header: POSModalHeaderStyle, contentTitle: POSModalContentTitle?) {
-        switch (contentTitle, header) {
-        case (.step(let title), _):
+    init(header: POSModalHeaderStyle, stepTitle: POSModalTitle?) {
+        switch (stepTitle, header) {
+        case (let title?, _):
             self = .shown(title)
         case (nil, .shown(let title)):
             self = .shown(POSModalTitle(text: title, accessibilityIdentifier: nil))
-        case (.status, _), (nil, .none), (nil, .untitled):
+        case (nil, .none), (nil, .untitled):
             self = .hidden
         }
     }
@@ -91,7 +75,6 @@ private struct POSModalHeaderModifier: ViewModifier {
     @State private var backAction: POSModalFlowAction?
     @State private var contentCloseAction: POSModalFlowAction?
     @State private var stepTitle: POSModalTitle?
-    @State private var hasStatusContent = false
     @State private var hasDismissButton = false
     @State private var stepNavigation = POSModalFlowStepNavigation()
 
@@ -103,7 +86,6 @@ private struct POSModalHeaderModifier: ViewModifier {
                 .onPreferenceChange(POSModalFlowBackActionKey.self) { backAction = $0 }
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
                 .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
-                .onPreferenceChange(POSModalStatusContentKey.self) { hasStatusContent = $0 }
                 .onPreferenceChange(POSModalDismissButtonKey.self) { hasDismissButton = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
                     POSModalHeaderView(header: POSModalHeader(title: headerTitle,
@@ -118,7 +100,7 @@ private struct POSModalHeaderModifier: ViewModifier {
     }
 
     private var headerTitle: POSModalHeaderTitle {
-        POSModalHeaderTitle(header: header, contentTitle: POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: hasStatusContent))
+        POSModalHeaderTitle(header: header, stepTitle: stepTitle)
     }
 
     private var closeAction: POSModalFlowAction? {
@@ -398,111 +380,3 @@ private struct POSModalDismissButtonKey: PreferenceKey {
         value = value || nextValue()
     }
 }
-
-private struct POSModalStatusContentKey: PreferenceKey {
-    static let defaultValue = false
-
-    static func reduce(value: inout Bool, nextValue: () -> Bool) {
-        value = value || nextValue()
-    }
-}
-
-struct POSModalStatusContent<Icon: View, Message: View, Actions: View>: View {
-    @Environment(\.posMetrics) private var metrics
-    @AccessibilityFocusState private var isTitleFocused: Bool
-    private let title: String
-    private let titleAccessibilityIdentifier: String?
-    private let icon: Icon
-    private let message: Message
-    private let actions: Actions
-
-    init(title: String,
-         titleAccessibilityIdentifier: String? = nil,
-         @ViewBuilder icon: () -> Icon,
-         @ViewBuilder message: () -> Message,
-         @ViewBuilder actions: () -> Actions) {
-        self.title = title
-        self.titleAccessibilityIdentifier = titleAccessibilityIdentifier
-        self.icon = icon()
-        self.message = message()
-        self.actions = actions()
-    }
-
-    var body: some View {
-        layout
-            .multilineTextAlignment(.center)
-            .accessibilityElement(children: .contain)
-            .preference(key: POSModalStatusContentKey.self, value: true)
-            .onAppear { isTitleFocused = true }
-    }
-
-    @ViewBuilder
-    private var layout: some View {
-        if Actions.self == EmptyView.self {
-            explanation
-        } else {
-            VStack(spacing: metrics.spacing.none) {
-                explanation
-                    .frame(maxWidth: .infinity)
-                    .scrollVerticallyIfNeeded()
-                Spacer(minLength: metrics.spacing.large)
-                actions
-            }
-            .frame(maxHeight: .infinity)
-        }
-    }
-
-    private var explanation: some View {
-        VStack(spacing: metrics.spacing.large) {
-            icon
-            VStack(spacing: metrics.spacing.medium) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier(titleAccessibilityIdentifier ?? POSModalStatusContentConstants.titleAccessibilityIdentifier)
-                    .accessibilityFocused($isTitleFocused)
-                message
-            }
-        }
-    }
-}
-
-extension POSModalStatusContent where Actions == EmptyView {
-    init(title: String,
-         titleAccessibilityIdentifier: String? = nil,
-         @ViewBuilder icon: () -> Icon,
-         @ViewBuilder message: () -> Message) {
-        self.init(title: title, titleAccessibilityIdentifier: titleAccessibilityIdentifier, icon: icon, message: message) {
-            EmptyView()
-        }
-    }
-}
-
-extension POSModalStatusContent where Message == EmptyView, Actions == EmptyView {
-    init(title: String, titleAccessibilityIdentifier: String? = nil, @ViewBuilder icon: () -> Icon) {
-        self.init(title: title, titleAccessibilityIdentifier: titleAccessibilityIdentifier, icon: icon) {
-            EmptyView()
-        }
-    }
-}
-
-private enum POSModalStatusContentConstants {
-    static let titleAccessibilityIdentifier = "pos-modal-status-title"
-}
-
-#if DEBUG
-#Preview("Status content") {
-    POSModalStatusContent(title: "Reader connected") {
-        PointOfSaleAssets.checkCircle.decorativeImage
-    } message: {
-        Text("You can take card payments now.")
-            .font(.posBodyLargeRegular())
-    } actions: {
-        Button("Done") {}
-            .buttonStyle(POSFilledButtonStyle(size: .normal))
-    }
-    .posModalPadding()
-}
-#endif

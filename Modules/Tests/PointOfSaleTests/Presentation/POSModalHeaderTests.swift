@@ -102,7 +102,7 @@ struct POSModalHeaderTests {
 
     @Test func test_headerTitle_when_content_sets_no_title_then_shows_modal_title() {
         // When
-        let headerTitle = POSModalHeaderTitle(header: .shown(title: "Card reader"), contentTitle: nil)
+        let headerTitle = POSModalHeaderTitle(header: .shown(title: "Card reader"), stepTitle: nil)
 
         // Then
         #expect(headerTitle == .shown(POSModalTitle(text: "Card reader", accessibilityIdentifier: nil)))
@@ -113,23 +113,15 @@ struct POSModalHeaderTests {
         let stepTitle = POSModalTitle(text: "Scan to pair", accessibilityIdentifier: "pos-step-title")
 
         // When
-        let headerTitle = POSModalHeaderTitle(header: .shown(title: "Barcode scanner"), contentTitle: .step(stepTitle))
+        let headerTitle = POSModalHeaderTitle(header: .shown(title: "Barcode scanner"), stepTitle: stepTitle)
 
         // Then
         #expect(headerTitle == .shown(stepTitle))
     }
 
-    @Test func test_headerTitle_when_content_is_status_then_hides_title() {
-        // When
-        let headerTitle = POSModalHeaderTitle(header: .shown(title: "Card reader"), contentTitle: .status)
-
-        // Then
-        #expect(headerTitle == .hidden)
-    }
-
     @Test func test_headerTitle_when_header_is_untitled_and_content_sets_no_title_then_hides_title() {
         // When
-        let headerTitle = POSModalHeaderTitle(header: .untitled, contentTitle: nil)
+        let headerTitle = POSModalHeaderTitle(header: .untitled, stepTitle: nil)
 
         // Then
         #expect(headerTitle == .hidden)
@@ -140,7 +132,7 @@ struct POSModalHeaderTests {
         let stepTitle = POSModalTitle(text: "Choose a Cashier PIN", accessibilityIdentifier: nil)
 
         // When
-        let headerTitle = POSModalHeaderTitle(header: .untitled, contentTitle: .step(stepTitle))
+        let headerTitle = POSModalHeaderTitle(header: .untitled, stepTitle: stepTitle)
 
         // Then
         #expect(headerTitle == .shown(stepTitle))
@@ -148,39 +140,9 @@ struct POSModalHeaderTests {
 
     @Test func test_headerTitle_when_header_is_none_and_content_sets_no_title_then_hides_title() {
         // When
-        let headerTitle = POSModalHeaderTitle(header: .none, contentTitle: nil)
+        let headerTitle = POSModalHeaderTitle(header: .none, stepTitle: nil)
 
         // Then
         #expect(headerTitle == .hidden)
-    }
-
-    @Test func test_contentTitle_when_status_content_and_step_title_are_both_set_then_is_status() {
-        // Given
-        let stepTitle = POSModalTitle(text: "The Cashier PIN is set", accessibilityIdentifier: nil)
-
-        // When
-        let contentTitle = POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: true)
-
-        // Then
-        #expect(contentTitle == .status)
-    }
-
-    @Test func test_contentTitle_when_only_step_title_is_set_then_is_step() {
-        // Given
-        let stepTitle = POSModalTitle(text: "Choose a Cashier PIN", accessibilityIdentifier: nil)
-
-        // When
-        let contentTitle = POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: false)
-
-        // Then
-        #expect(contentTitle == .step(stepTitle))
-    }
-
-    @Test func test_contentTitle_when_content_sets_nothing_then_is_nil() {
-        // When
-        let contentTitle = POSModalContentTitle(stepTitle: nil, hasStatusContent: false)
-
-        // Then
-        #expect(contentTitle == nil)
     }
 }

@@ -121,7 +121,7 @@ final class StoreStatsPeriodViewModel {
             // so on a cold launch with the device ahead of the store it would query the next day and match nothing.
             return StatsStoreV4.summaryStatsDate(latestDate: date,
                                                  siteTimezone: siteTimezone,
-                                                 quantity: AnalyticsHubTimeRangeSelection.SelectionType(timeRange).quantity)
+                                                 quantity: timeRange.summaryStatsQuantity)
         }()
         let predicate = NSPredicate(format: "siteID = %ld AND period == %@ AND date == %@",
                                     siteID,

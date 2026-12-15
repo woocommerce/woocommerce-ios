@@ -23,6 +23,11 @@ extension StatsTimeRangeV4 {
         }
     }
 
+    /// How many `summaryStatsGranularity` periods the visitors request covers: 3 for quarters, otherwise 1.
+    var summaryStatsQuantity: Int {
+        AnalyticsHubTimeRangeSelection.SelectionType(self).quantity
+    }
+
     /// The title of a time range tab.
     var tabTitle: String {
         switch self {

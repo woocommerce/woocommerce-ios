@@ -40,6 +40,7 @@ extension View {
 enum POSModalHeaderStyle: Equatable {
     case none
     case shown(title: String)
+    case untitled
 }
 
 struct POSModalTitle: Equatable {
@@ -63,14 +64,14 @@ enum POSModalHeaderTitle: Equatable {
     case shown(POSModalTitle)
     case hidden
 
-    init(modalTitle: String, contentTitle: POSModalContentTitle?) {
-        switch contentTitle {
-        case .step(let title):
+    init(header: POSModalHeaderStyle, contentTitle: POSModalContentTitle?) {
+        switch (contentTitle, header) {
+        case (.step(let title), _):
             self = .shown(title)
-        case .status:
+        case (nil, .shown(let title)):
+            self = .shown(POSModalTitle(text: title, accessibilityIdentifier: nil))
+        case (.status, _), (nil, .none), (nil, .untitled):
             self = .hidden
-        case nil:
-            self = .shown(POSModalTitle(text: modalTitle, accessibilityIdentifier: nil))
         }
     }
 }
@@ -91,14 +92,14 @@ private struct POSModalHeaderModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if case .shown(let title) = header {
+        if header != .none {
             content
                 .environment(\.posModalHasHeader, true)
                 .onPreferenceChange(POSModalFlowBackActionKey.self) { backAction = $0 }
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
                 .onPreferenceChange(POSModalContentTitleKey.self) { contentTitle = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
-                    POSModalHeaderView(header: POSModalHeader(title: POSModalHeaderTitle(modalTitle: title, contentTitle: contentTitle),
+                    POSModalHeaderView(header: POSModalHeader(title: POSModalHeaderTitle(header: header, contentTitle: contentTitle),
                                                               back: backAction,
                                                               close: closeAction))
                         .background(Color.posSurfaceBright)

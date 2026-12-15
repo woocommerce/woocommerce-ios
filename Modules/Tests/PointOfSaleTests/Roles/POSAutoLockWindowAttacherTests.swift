@@ -134,6 +134,27 @@ struct POSAutoLockWindowAttacherTests {
         #expect(session.lockCallCount == 1)
     }
 
+    @Test func test_edit_when_window_is_replaced_then_the_new_window_counts() {
+        // Given
+        let nextWindow = UIWindow(frame: .zero)
+        let field = FocusedField()
+        defer {
+            field.removeFromSuperview()
+            tearDown()
+        }
+        nextWindow.addSubview(field)
+        coordinator.sync(window: nextWindow)
+        clock.advance(55)
+
+        // When
+        NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
+        clock.advance(5)
+        controller.handleTimerFire()
+
+        // Then
+        #expect(session.lockCallCount == 0)
+    }
+
     @Test func test_edit_after_detach_then_does_not_postpone_lock() {
         // Given
         defer { tearDown() }

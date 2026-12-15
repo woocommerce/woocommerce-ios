@@ -6,6 +6,7 @@ import WooFoundation
 
 /// View model for `ShippingLabelSinglePackage`.
 ///
+@MainActor
 final class ShippingLabelSinglePackageViewModel: ObservableObject, Identifiable {
 
     typealias PackageSwitchHandler = (_ newPackage: ShippingLabelPackageAttributes) -> Void

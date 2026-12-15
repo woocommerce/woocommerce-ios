@@ -1,6 +1,7 @@
 import Foundation
 import Yosemite
 
+@MainActor
 final class WooShippingOriginAddressListViewModel: ObservableObject {
     private(set) var addresses: [WooShippingOriginAddress]
     @Published private(set) var selectedAddressID: String?

@@ -186,6 +186,7 @@ extension NetworkingCore.Order {
             fees: .fake(),
             taxes: .fake(),
             customFields: .fake(),
+            additionalCheckoutFields: .fake(),
             renewalSubscriptionID: .fake(),
             appliedGiftCards: .fake(),
             attributionInfo: .fake(),
@@ -193,6 +194,26 @@ extension NetworkingCore.Order {
             fulfillments: .fake(),
             createdVia: .fake()
         )
+    }
+}
+extension NetworkingCore.OrderAdditionalCheckoutField {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> NetworkingCore.OrderAdditionalCheckoutField {
+        .init(
+            group: .fake(),
+            fieldID: .fake(),
+            label: .fake(),
+            type: .fake(),
+            value: .fake()
+        )
+    }
+}
+extension NetworkingCore.OrderAdditionalCheckoutField.Group {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> NetworkingCore.OrderAdditionalCheckoutField.Group {
+        .billing
     }
 }
 extension NetworkingCore.OrderAttributionInfo {

@@ -28,9 +28,11 @@ final class ShippingLabelFormStepTableViewCell: UITableViewCell {
 
     override func awakeFromNib() {
         super.awakeFromNib()
-        configureStyle()
-        configureLabels()
-        configureButton()
+        MainActor.assumeIsolated {
+            configureStyle()
+            configureLabels()
+            configureButton()
+        }
     }
 
     func configure(state: State,

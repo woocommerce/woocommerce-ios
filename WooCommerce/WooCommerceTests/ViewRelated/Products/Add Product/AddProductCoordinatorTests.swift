@@ -101,6 +101,59 @@ final class AddProductCoordinatorTests: XCTestCase {
         }
     }
 
+    func test_AddProductWithAIActionSheet_when_only_variable_subscription_can_be_created_then_excludes_simple_subscription() throws {
+        // Given
+        let coordinator = makeAddProductCoordinator(
+            addProductWithAIEligibilityChecker: MockProductCreationAIEligibilityChecker(isEligible: true),
+            wooSubscriptionProductsEligibilityChecker: MockWooSubscriptionProductsEligibilityChecker(isEligible: true,
+                                                                                                     canCreateSimpleSubscription: false,
+                                                                                                     canCreateVariableSubscription: true)
+        )
+
+        // When
+        coordinator.start()
+        waitUntil {
+            coordinator.navigationController.presentedViewController != nil
+        }
+
+        // Then
+        let actionSheet = try XCTUnwrap(coordinator.navigationController.presentedViewController as? AddProductWithAIActionSheetHostingController)
+        let expectedTypes: [BottomSheetProductType] = [
+            .simple(isVirtual: false),
+            .simple(isVirtual: true),
+            .variable,
+            .variableSubscription,
+            .grouped,
+            .affiliate
+        ]
+        assertEqual(expectedTypes, actionSheet.rootView.productTypes)
+    }
+
+    func test_AddProductWithAIActionSheet_when_subscription_creation_is_disabled_in_stored_settings_then_excludes_subscription_types() throws {
+        // Given
+        insertActiveWooSubscriptionsPluginWithCreationDisabled()
+        let coordinator = makeAddProductCoordinator(
+            addProductWithAIEligibilityChecker: MockProductCreationAIEligibilityChecker(isEligible: true)
+        )
+
+        // When
+        coordinator.start()
+        waitUntil {
+            coordinator.navigationController.presentedViewController != nil
+        }
+
+        // Then
+        let actionSheet = try XCTUnwrap(coordinator.navigationController.presentedViewController as? AddProductWithAIActionSheetHostingController)
+        let expectedTypes: [BottomSheetProductType] = [
+            .simple(isVirtual: false),
+            .simple(isVirtual: true),
+            .variable,
+            .grouped,
+            .affiliate
+        ]
+        assertEqual(expectedTypes, actionSheet.rootView.productTypes)
+    }
+
     // MARK: Analytics
 
     func test_it_tracks_ai_entry_point_displayed_event_when_presenting_AddProductWithAIActionSheet() throws {
@@ -123,9 +176,24 @@ final class AddProductCoordinatorTests: XCTestCase {
 }
 
 private extension AddProductCoordinatorTests {
+    func insertActiveWooSubscriptionsPluginWithCreationDisabled() {
+        let siteID = sampleSiteID
+        let plugin = SystemPlugin.fake().copy(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: true)
+        let settings = ["woocommerce_subscriptions_enable_simple_subscription", "woocommerce_subscriptions_enable_variable_subscription"].map {
+            SiteSetting.fake().copy(siteID: siteID, settingID: $0, value: "no", settingGroupKey: SiteSettingGroup.subscriptions.rawValue)
+        }
+        waitFor { promise in
+            self.storageManager.performAndSave({ storage in
+                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
+                settings.forEach { storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: $0) }
+            }, completion: { promise(()) }, on: .main)
+        }
+    }
+
     func makeAddProductCoordinator(
         source: AddProductCoordinator.Source = .productsTab,
-        addProductWithAIEligibilityChecker: ProductCreationAIEligibilityCheckerProtocol = MockProductCreationAIEligibilityChecker()
+        addProductWithAIEligibilityChecker: ProductCreationAIEligibilityCheckerProtocol = MockProductCreationAIEligibilityChecker(),
+        wooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEligibilityCheckerProtocol? = nil
     ) -> AddProductCoordinator {
         let view = UIView()
         return AddProductCoordinator(siteID: sampleSiteID,
@@ -134,6 +202,7 @@ private extension AddProductCoordinatorTests {
                                      sourceNavigationController: navigationController,
                                      storage: storageManager,
                                      addProductWithAIEligibilityChecker: addProductWithAIEligibilityChecker,
+                                     wooSubscriptionProductsEligibilityChecker: wooSubscriptionProductsEligibilityChecker,
                                      analytics: analytics,
                                      isFirstProduct: false)
     }

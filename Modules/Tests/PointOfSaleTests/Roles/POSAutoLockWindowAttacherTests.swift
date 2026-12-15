@@ -75,17 +75,18 @@ struct POSAutoLockWindowAttacherTests {
         #expect(session.lockCallCount == 1)
     }
 
-    @Test(arguments: [UIScene.ActivationState.foregroundInactive, .background, .unattached])
-    func test_edit_when_scene_is_not_active_then_does_not_postpone_lock(state: UIScene.ActivationState) {
+    @Test func test_edit_when_scene_leaves_foreground_then_does_not_postpone_lock() {
         // Given
         defer { controller.stop() }
-        scene.activationState = state
         let field = FocusedField()
         window.addSubview(field)
         clock.advance(55)
 
         // When
-        NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
+        for state in [UIScene.ActivationState.foregroundInactive, .background, .unattached] {
+            scene.activationState = state
+            NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
+        }
         clock.advance(5)
         controller.handleTimerFire()
 

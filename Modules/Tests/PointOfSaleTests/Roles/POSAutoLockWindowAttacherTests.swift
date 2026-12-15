@@ -21,6 +21,7 @@ struct POSAutoLockWindowAttacherTests {
 
     private func tearDown() {
         coordinator.detach()
+        // UIKit can still have pending safe-area layout work when the test window is released.
         window.subviews.forEach { $0.removeFromSuperview() }
         controller.stop()
     }
@@ -155,7 +156,7 @@ struct POSAutoLockWindowAttacherTests {
         #expect(session.lockCallCount == 0)
     }
 
-    @Test func test_edit_after_detach_then_does_not_postpone_lock() {
+    @Test func test_edit_when_coordinator_is_detached_then_does_not_postpone_lock() {
         // Given
         defer { tearDown() }
         let field = FocusedField()

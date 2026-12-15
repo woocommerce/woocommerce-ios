@@ -57,6 +57,7 @@ import struct Yosemite.POSItemIdentifier
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.PrinterConnectionStatus
 import struct Yosemite.PrinterDevice
+import struct Yosemite.PrinterStatus
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
@@ -815,6 +816,10 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
 
     func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus> {
         AsyncStream { $0.yield(.idle) }
+    }
+
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { $0.yield(nil) }
     }
 
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {

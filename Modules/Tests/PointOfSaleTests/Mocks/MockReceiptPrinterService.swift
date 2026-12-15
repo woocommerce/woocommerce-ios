@@ -1,6 +1,7 @@
 import Foundation
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import struct Yosemite.PrinterStatus
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
@@ -80,6 +81,24 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
     func emitConnectionStatus(_ status: PrinterConnectionStatus) {
         connectionStatus = status
         for continuation in statusObservers {
+            continuation.yield(status)
+        }
+    }
+
+    private(set) var printerStatus: PrinterStatus?
+    private var printerStatusObservers: [AsyncStream<PrinterStatus?>.Continuation] = []
+
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { continuation in
+            continuation.yield(printerStatus)
+            printerStatusObservers.append(continuation)
+        }
+    }
+
+    /// Updates the current printer status and forwards it to every active `printerStatusUpdates()` stream.
+    func emitPrinterStatus(_ status: PrinterStatus?) {
+        printerStatus = status
+        for continuation in printerStatusObservers {
             continuation.yield(status)
         }
     }

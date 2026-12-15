@@ -19,9 +19,15 @@ struct POSAutoLockWindowAttacherTests {
         controller.noteActivity()
     }
 
+    private func tearDown() {
+        coordinator.detach()
+        window.subviews.forEach { $0.removeFromSuperview() }
+        controller.stop()
+    }
+
     @Test func test_textField_when_edits_are_less_than_a_second_apart_then_waits_a_full_interval_from_the_last_edit() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = FocusedField()
         window.addSubview(field)
         clock.advance(55)
@@ -42,7 +48,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_textView_when_added_after_attachment_then_restarts_the_interval() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let editor = FocusedEditor()
         window.addSubview(editor)
         clock.advance(55)
@@ -58,7 +64,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_text_when_assigned_programmatically_then_does_not_postpone_lock() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = FocusedField()
         let editor = FocusedEditor()
         window.addSubview(field)
@@ -77,7 +83,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_edit_when_scene_leaves_foreground_then_does_not_postpone_lock() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = FocusedField()
         window.addSubview(field)
         clock.advance(55)
@@ -96,7 +102,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_edit_when_field_is_not_focused_then_does_not_postpone_lock() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = UITextField()
         window.addSubview(field)
         clock.advance(55)
@@ -112,7 +118,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_edit_when_window_is_replaced_then_the_previous_window_no_longer_counts() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = FocusedField()
         window.addSubview(field)
         let nextWindow = UIWindow(frame: .zero)
@@ -130,7 +136,7 @@ struct POSAutoLockWindowAttacherTests {
 
     @Test func test_edit_after_detach_then_does_not_postpone_lock() {
         // Given
-        defer { controller.stop() }
+        defer { tearDown() }
         let field = FocusedField()
         window.addSubview(field)
         coordinator.detach()

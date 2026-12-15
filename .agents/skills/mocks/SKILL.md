@@ -30,6 +30,6 @@ parent is the wrapper and it serves this checkout. The wrapper PID is not the li
 
 ## Stop
 
-Stop only a server this task started. Recheck its recorded listener PID, command and port, then run
+Stop only a server this task started. Recheck its recorded listener PID, parent, command and port, then run
 `./API-Mocks/scripts/stop.sh <port>` (a graceful `__admin/shutdown`). Confirm the process exited and the port is
 free; if not, terminate only that recorded PID.

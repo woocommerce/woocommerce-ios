@@ -6,7 +6,7 @@ Switch a target only when requested, and only when the module and its test targe
 
 For a package target, set `swiftLanguageMode(.v6)` in `Modules/Package.swift`; for an Xcode target, `SWIFT_VERSION = 6`. Keep the package tools version at 6.0: 6.2 broke explicitly built module dependencies on CI.
 
-Zero warnings do not prove safe execution. A closure can inherit actor isolation that a legacy producer does not honor; ExPlat once called a main-actor-inherited completion on a URLSession queue and crashed login. Check third-party, Objective-C, delegate and notification callbacks, and add a test that invokes the completion from a supported background context. If the producer can call from another executor, declare the closure `@Sendable`, pass only safe values through a continuation and update actor state after the `await`. `@Sendable` does not choose a delivery queue.
+Zero warnings do not prove safe execution. A closure can inherit actor isolation that a legacy producer does not honor; ExPlat once called a main-actor-inherited completion on a URLSession queue and crashed login. Check third-party, Objective-C, delegate and notification callbacks, verify the actual callback path in the app, and add a test that invokes the completion from a supported background context. If the producer can call from another executor, declare the closure `@Sendable`, pass only safe values through a continuation and update actor state after the `await`. `@Sendable` does not choose a delivery queue.
 
 ## Compiler and runtime coverage
 

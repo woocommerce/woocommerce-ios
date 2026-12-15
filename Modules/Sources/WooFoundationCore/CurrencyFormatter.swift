@@ -125,11 +125,12 @@ public class CurrencyFormatter {
         // We want to position the minus sign manually.
         let amount = amount.replacingOccurrences(of: "-", with: "")
 
-        if isNegative && BidirectionalText.containsStrongRightToLeftCharacter(in: symbol) {
-            return formatNegativeCurrencyWithStrongRightToLeftSymbol(using: amount,
-                                                                     currencyPosition: position,
-                                                                     currencySymbol: symbol,
-                                                                     space: space)
+        if BidirectionalText.containsStrongRightToLeftCharacter(in: symbol) {
+            return formatCurrencyWithStrongRightToLeftSymbol(using: amount,
+                                                             currencyPosition: position,
+                                                             currencySymbol: symbol,
+                                                             isNegative: isNegative,
+                                                             space: space)
         }
 
         let negative = isNegative ? negativePrefix(for: locale) : ""
@@ -146,12 +147,15 @@ public class CurrencyFormatter {
         }
     }
 
-    private func formatNegativeCurrencyWithStrongRightToLeftSymbol(using amount: String,
-                                                                   currencyPosition position: CurrencySettings.CurrencyPosition,
-                                                                   currencySymbol symbol: String,
-                                                                   space: String) -> String {
-        // Preserve the symbol's RTL base direction while keeping the signed Western-number amount together.
-        let signedAmount = BidirectionalText.isolateLeftToRight("-\(amount)")
+    private func formatCurrencyWithStrongRightToLeftSymbol(using amount: String,
+                                                           currencyPosition position: CurrencySettings.CurrencyPosition,
+                                                           currencySymbol symbol: String,
+                                                           isNegative: Bool,
+                                                           space: String) -> String {
+        // Preserve the symbol's RTL base direction while keeping the Western-number amount together.
+        // Without the isolate, a space thousand separator splits the amount into runs that get reordered
+        // right to left (9 000,00 renders as 000,00 9), and a minus sign detaches from the digits.
+        let signedAmount = BidirectionalText.isolateLeftToRight((isNegative ? "-" : "") + amount)
 
         switch position {
         case .left:

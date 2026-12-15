@@ -419,6 +419,64 @@ class CurrencyFormatterTests: XCTestCase {
         XCTAssertEqual("\(rightToLeftMark)\(leftToRightIsolate)-1,234.56\(popDirectionalIsolate) \(settings.currencySymbol)", actualResult)
     }
 
+    func test_formatCurrency_when_currency_symbol_is_rtl_then_keeps_positive_amount_ltr() {
+        // Given
+        let currencyPosition = CurrencySettings.CurrencyPosition.right
+        let currencyCode = CurrencyCode.QAR
+        let amount = "1,234.56"
+        let symbol = sampleCurrencySettings.symbol(from: currencyCode)
+        let rightToLeftMark = "\u{200F}"
+        let leftToRightIsolate = "\u{2066}"
+        let popDirectionalIsolate = "\u{2069}"
+
+        // When
+        let actualResult = CurrencyFormatter(currencySettings: sampleCurrencySettings)
+            .formatCurrency(using: amount,
+                            currencyPosition: currencyPosition,
+                            currencySymbol: symbol,
+                            isNegative: false,
+                            locale: Locale(identifier: "en_GB"))
+
+        // Then
+        XCTAssertEqual("\(rightToLeftMark)\(leftToRightIsolate)1,234.56\(popDirectionalIsolate)\(symbol)", actualResult)
+    }
+
+    func test_formatAmount_when_currency_symbol_is_rtl_and_thousand_separator_is_space_then_isolates_positive_amount() {
+        // Given
+        let settings = CurrencySettings(currencyCode: .DZD,
+                                        currencyPosition: .leftSpace,
+                                        thousandSeparator: " ",
+                                        decimalSeparator: ",",
+                                        numberOfDecimals: 2)
+        let formatter = CurrencyFormatter(currencySettings: settings)
+        let rightToLeftMark = "\u{200F}"
+        let leftToRightIsolate = "\u{2066}"
+        let popDirectionalIsolate = "\u{2069}"
+        let nonBreakingSpace = "\u{00a0}"
+
+        // When
+        let actualResult = formatter.formatAmount(NSDecimalNumber(string: "9000"), locale: Locale(identifier: "en_DZ"))
+
+        // Then
+        XCTAssertEqual("\(rightToLeftMark)\(settings.currencySymbol)\(nonBreakingSpace)\(leftToRightIsolate)9 000,00\(popDirectionalIsolate)", actualResult)
+    }
+
+    func test_formatCurrency_when_currency_symbol_is_ltr_then_does_not_add_directional_marks_to_positive_amount() {
+        // Given
+        let symbol = sampleCurrencySettings.symbol(from: .USD)
+
+        // When
+        let actualResult = CurrencyFormatter(currencySettings: sampleCurrencySettings)
+            .formatCurrency(using: "1,234.56",
+                            currencyPosition: .left,
+                            currencySymbol: symbol,
+                            isNegative: false,
+                            locale: Locale(identifier: "ar"))
+
+        // Then
+        XCTAssertEqual("\(symbol)1,234.56", actualResult)
+    }
+
     // MARK: - Human readable formatter tests
 
 

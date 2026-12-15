@@ -61,6 +61,16 @@ struct POSFlowButtonsView: View {
 
     @ViewBuilder
     private func button(for config: PointOfSaleFlowButtonConfiguration.ButtonConfig) -> some View {
+        if config.dismissesModal {
+            identifiedButton(for: config)
+                .posModalDismissButton()
+        } else {
+            identifiedButton(for: config)
+        }
+    }
+
+    @ViewBuilder
+    private func identifiedButton(for config: PointOfSaleFlowButtonConfiguration.ButtonConfig) -> some View {
         let button = Button(config.title) {
             guard stepNavigation?.isSettled != false else {
                 return
@@ -91,6 +101,7 @@ struct PointOfSaleFlowButtonConfiguration {
         let accessibilityIdentifier: String?
         let isBack: Bool
         let stepsBackward: Bool
+        let dismissesModal: Bool
         let action: () -> Void
 
         init(
@@ -99,6 +110,7 @@ struct PointOfSaleFlowButtonConfiguration {
             accessibilityIdentifier: String? = nil,
             isBack: Bool = false,
             stepsBackward: Bool = false,
+            dismissesModal: Bool = false,
             action: @escaping () -> Void,
         ) {
             self.title = title
@@ -106,6 +118,7 @@ struct PointOfSaleFlowButtonConfiguration {
             self.accessibilityIdentifier = accessibilityIdentifier
             self.isBack = isBack
             self.stepsBackward = stepsBackward
+            self.dismissesModal = dismissesModal
             self.action = action
         }
     }

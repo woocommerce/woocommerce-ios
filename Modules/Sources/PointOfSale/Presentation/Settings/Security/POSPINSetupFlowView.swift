@@ -109,7 +109,7 @@ private extension POSPINSetupFlowView {
                     if flow.continueFromSuccess() { closeFlow() }
                 }
                     .buttonStyle(POSFilledButtonStyle(size: .normal))
-                    .posModalDismissButton()
+                    .if(flow.configuration.successAction == .done) { $0.posModalDismissButton() }
             }
             .transition(.opacity.animation(Constants.offerFade))
         case .guidedAccessOffer:

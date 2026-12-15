@@ -197,8 +197,9 @@ private struct POSModalHeaderView: View {
         // Ignore the back button set by the page under the modal.
         .environment(\.posHeaderBackButtonConfiguration, nil)
         .environment(\.posHeaderBackButtonIcon, nil)
-        .onAppear { focusTitle() }
-        .onChange(of: header.title) { focusTitle() }
+        .task(id: header.title) {
+            isTitleFocused = header.title != .hidden
+        }
     }
 
     @ViewBuilder
@@ -232,10 +233,6 @@ private struct POSModalHeaderView: View {
         case .hidden:
             Spacer(minLength: metrics.spacing.none)
         }
-    }
-
-    private func focusTitle() {
-        isTitleFocused = header.title != .hidden
     }
 
     private func titleAccessibilityIdentifier(for title: POSModalTitle) -> String {

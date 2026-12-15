@@ -1,4 +1,5 @@
 import Foundation
+import protocol WooFoundation.WooAnalyticsEventPropertyType
 import enum Yosemite.StatsGranularityV4
 import enum Yosemite.StatsTimeRangeV4
 import enum Yosemite.AnalyticsOrderDateType
@@ -24,6 +25,11 @@ extension WooAnalyticsEvent {
         /// the same `type` discriminator for dashboard stats events.
         private static let statsCardType = "dashboard_stats"
 
+        /// Leaves `range` out for ranges that have no agreed value yet.
+        private static func rangeProperties(_ timeRange: StatsTimeRangeV4) -> [String: WooAnalyticsEventPropertyType] {
+            timeRange.analyticsValue.map { [Keys.range: $0] } ?? [:]
+        }
+
         /// Tracked once per session when the site connection type is identified on the dashboard.
         /// - Parameter siteConnectionType: the type of connection for the site.
         static func siteConnectionTypeIdentified(siteConnectionType: SiteConnectionType) -> WooAnalyticsEvent {
@@ -35,7 +41,7 @@ extension WooAnalyticsEvent {
         /// Tracked when the store stats are loaded with fresh data either via first load, event driven refresh, or manual refresh.
         /// - Parameter timeRange: the range of store stats (e.g. Today, This Week, This Month, This Year).
         static func dashboardMainStatsLoaded(timeRange: StatsTimeRangeV4) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .dashboardMainStatsLoaded, properties: [Keys.range: timeRange.analyticsValue])
+            WooAnalyticsEvent(statName: .dashboardMainStatsLoaded, properties: rangeProperties(timeRange))
         }
 
         /// Tracked when a store returns a stats interval whose date can't be parsed, so it is dropped from the Store Performance chart.
@@ -43,27 +49,26 @@ extension WooAnalyticsEvent {
                                               granularity: StatsGranularityV4,
                                               dateStrings: [String]) -> WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .dashboardStatsUnexpectedDateFormat,
-                              properties: [Keys.range: timeRange.analyticsValue,
-                                           Keys.granularity: granularity.rawValue,
-                                           Keys.date: dateStrings.joined(separator: ", ")])
+                              properties: rangeProperties(timeRange).merging([Keys.granularity: granularity.rawValue,
+                                                                              Keys.date: dateStrings.joined(separator: ", ")]) { $1 })
         }
 
         /// Tracked when the date range on the store stats view changes.
         /// - Parameter timeRange: the range of store stats (e.g. Today, This Week, This Month, This Year).
         static func dashboardMainStatsDate(timeRange: StatsTimeRangeV4) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .dashboardMainStatsDate, properties: [Keys.range: timeRange.analyticsValue])
+            WooAnalyticsEvent(statName: .dashboardMainStatsDate, properties: rangeProperties(timeRange))
         }
 
         /// Tracked when the top performers are loaded with fresh data either via first load, event driven refresh, or manual refresh.
         /// - Parameter timeRange: the range of store stats (e.g. Today, This Week, This Month, This Year).
         static func dashboardTopPerformersLoaded(timeRange: StatsTimeRangeV4) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .dashboardTopPerformersLoaded, properties: [Keys.range: timeRange.analyticsValue])
+            WooAnalyticsEvent(statName: .dashboardTopPerformersLoaded, properties: rangeProperties(timeRange))
         }
 
         /// Tracked when the date range on the top performers view changes.
         /// - Parameter timeRange: the range of store stats (e.g. Today, This Week, This Month, This Year).
         static func dashboardTopPerformersDate(timeRange: StatsTimeRangeV4) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .dashboardTopPerformersDate, properties: [Keys.range: timeRange.analyticsValue])
+            WooAnalyticsEvent(statName: .dashboardTopPerformersDate, properties: rangeProperties(timeRange))
         }
 
         /// Tracked when the dashboard is accessed with a device timezone different from the store timezone.
@@ -118,7 +123,7 @@ extension WooAnalyticsEvent {
 }
 
 private extension StatsTimeRangeV4 {
-    var analyticsValue: String {
+    var analyticsValue: String? {
         switch self {
         case .today:
             return "days"
@@ -130,6 +135,9 @@ private extension StatsTimeRangeV4 {
             return "years"
         case .custom:
             return "custom"
+        case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+            // TODO: Send these ranges once their values are agreed with Android.
+            return nil
         }
     }
 }

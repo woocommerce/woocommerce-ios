@@ -169,8 +169,9 @@ public class MockStoresManager: StoresManager {
             supportChatActionHandler.handle(action: action)
         case let action as FeatureFlagAction:
             switch action {
-            case let .isRemoteFeatureFlagEnabled(_, _, _, completion):
-                completion(true)
+            case let .isRemoteFeatureFlagEnabled(flag, defaultValue, _, completion):
+                // The redesign shows placeholder cards, so screenshots keep the current ones until it ships.
+                completion(flag == .analyticsCardsRedesign ? defaultValue : true)
             case let .loadRemoteFeatureFlagsInEffect(completion):
                 completion(nil)
             }

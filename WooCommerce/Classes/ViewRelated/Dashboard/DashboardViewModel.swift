@@ -120,7 +120,7 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var isAIAssistantEligible: Bool = false
 
     /// Read once at creation so My store never swaps its analytics cards mid-session.
-    @Published private(set) var showsRedesignedAnalyticsCards = false
+    let showsRedesignedAnalyticsCards: Bool
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -208,7 +208,9 @@ final class DashboardViewModel: ObservableObject {
         )
 
         self.aiAssistantEligibilityChecker = aiAssistantEligibilityChecker
-        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+        self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,
@@ -242,7 +244,7 @@ final class DashboardViewModel: ObservableObject {
         setupDashboardCards()
         observeValuesForDashboardCards()
         observeAIAssistantEligibility()
-        resolveAnalyticsCardsRedesign()
+        refreshAnalyticsCardsRedesign()
         observeDashboardCardsAndReload()
         observeWPCOMSiteSuspendedState()
         observeSelfDrivenPushTokenPersistence()
@@ -267,10 +269,11 @@ final class DashboardViewModel: ObservableObject {
             .store(in: &subscriptions)
     }
 
-    private func resolveAnalyticsCardsRedesign() {
+    /// The fetched value applies the next time My store is created.
+    private func refreshAnalyticsCardsRedesign() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            showsRedesignedAnalyticsCards = await analyticsCardsRedesignChecker.isEnabled()
+            await analyticsCardsRedesignChecker.refresh()
         }
     }
 

@@ -33,7 +33,7 @@ struct DashboardSyncBackgroundTask {
         DDLogInfo("📱 Synchronizing dashboard cards in the background...")
         let dashboardCards = await loadDashboardCardsFromStorage()
         // `nil` lets each card use its own last range.
-        let sharedTimeRange = await analyticsCardsRedesignChecker.isEnabled() ? loadSharedAnalyticsTimeRange() : nil
+        let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled ? await loadSharedAnalyticsTimeRange() : nil
 
         try await withThrowingTaskGroup(of: Void.self) { group in
 

@@ -1,14 +1,15 @@
 @testable import WooCommerce
 
 final class MockAnalyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol {
-    var isEnabledResult: Bool
+    var isEnabled: Bool
+    private(set) var refreshCallCount = 0
 
     init(isEnabled: Bool) {
-        self.isEnabledResult = isEnabled
+        self.isEnabled = isEnabled
     }
 
     @MainActor
-    func isEnabled() async -> Bool {
-        isEnabledResult
+    func refresh() async {
+        refreshCallCount += 1
     }
 }

@@ -27,7 +27,8 @@ struct DashboardSyncBackgroundTaskTests {
     ) async throws {
         // Given
         let stores = makeStores()
-        let task = makeTask(stores: stores, isRedesignEnabled: isRedesignEnabled)
+        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled)
+        let task = makeTask(stores: stores, redesignChecker: redesignChecker)
 
         // When
         try await task.dispatch()
@@ -36,13 +37,15 @@ struct DashboardSyncBackgroundTaskTests {
         // The redesigned cards share one range, so syncing the old per-card ranges would leave them stale.
         #expect(performanceRanges(in: stores) == [expectedPerformanceRange])
         #expect(topPerformersRanges(in: stores) == [expectedTopPerformersRange])
+        // Background time is short, so the task uses the saved flag instead of waiting on a fetch.
+        #expect(redesignChecker.refreshCallCount == 0)
     }
 
     @Test func test_dispatch_when_cards_without_background_sync_come_first_then_still_syncs_the_analytics_cards() async throws {
         // Given
         // The default card order puts these cards before the analytics ones.
         let stores = makeStores(cards: [.aiAssistant, .onboarding, .performance, .topPerformers])
-        let task = makeTask(stores: stores, isRedesignEnabled: false)
+        let task = makeTask(stores: stores, redesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: false))
 
         // When
         try await task.dispatch()
@@ -60,12 +63,12 @@ private extension DashboardSyncBackgroundTaskTests {
         static let topPerformers = StatsTimeRangeV4.thisMonth
     }
 
-    func makeTask(stores: MockStoresManager, isRedesignEnabled: Bool) -> DashboardSyncBackgroundTask {
+    func makeTask(stores: MockStoresManager, redesignChecker: MockAnalyticsCardsRedesignChecker) -> DashboardSyncBackgroundTask {
         DashboardSyncBackgroundTask(siteID: siteID,
                                     siteTimezone: .gmt,
                                     stores: stores,
                                     timestampStore: timestampStore,
-                                    analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled))
+                                    analyticsCardsRedesignChecker: redesignChecker)
     }
 
     func makeStores(cards: [DashboardCard.CardType] = [.performance, .topPerformers]) -> MockStoresManager {

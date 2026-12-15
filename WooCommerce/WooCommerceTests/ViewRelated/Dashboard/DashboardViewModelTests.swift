@@ -297,24 +297,24 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_showsRedesignedAnalyticsCards_when_flag_turns_off_and_app_becomes_active_then_keeps_showing_them() async throws {
+    func test_showsRedesignedAnalyticsCards_when_created_then_uses_saved_value_and_refreshes_for_next_launch() async throws {
         // Given
         let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: true)
+
+        // When
         let viewModel = DashboardViewModel(siteID: sampleSiteID,
                                            stores: stores,
                                            storageManager: storageManager,
                                            blazeEligibilityChecker: blazeEligibilityChecker,
                                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
                                            analyticsCardsRedesignChecker: redesignChecker)
-        try await assertEventually { viewModel.showsRedesignedAnalyticsCards }
-
-        // When
-        redesignChecker.isEnabledResult = false
-        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        try await Task.sleep(nanoseconds: 300_000_000)
+        let showsCardsAtCreation = viewModel.showsRedesignedAnalyticsCards
+        redesignChecker.isEnabled = false
+        try await assertEventually { redesignChecker.refreshCallCount == 1 }
 
         // Then
-        // My store must not swap its analytics cards in the middle of a session.
+        // Reading the saved value at creation keeps My store from swapping cards after the fetch lands.
+        XCTAssertTrue(showsCardsAtCreation)
         XCTAssertTrue(viewModel.showsRedesignedAnalyticsCards)
     }
 

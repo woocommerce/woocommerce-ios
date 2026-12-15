@@ -308,7 +308,7 @@ struct TotalsViewHelperTests {
     }
 
     @Test
-    func test_bottomControlState_when_tapToPay_unavailable_without_other_methods_then_returns_checkout_methods() {
+    func test_bottomControlState_when_tapToPay_unavailable_and_reader_disconnected_without_other_methods_then_returns_reader_and_cash() {
         // Given
         let helper = TotalsViewHelper()
 
@@ -322,7 +322,43 @@ struct TotalsViewHelperTests {
                                               isBluetoothReaderSelected: false)
 
         // Then
-        #expect(state == .checkoutMethods([.cardReader, .cashPayment]))
+        #expect(state == .readerAndCash)
+    }
+
+    @Test
+    func test_bottomControlState_when_tapToPay_state_missing_and_reader_disconnected_without_other_methods_then_returns_reader_and_cash() {
+        // Given
+        let helper = TotalsViewHelper()
+
+        // When
+        let state = helper.bottomControlState(orderState: loadedOrderState,
+                                              paymentState: idlePaymentState,
+                                              cardReaderConnectionStatus: .disconnected,
+                                              tapToPayAvailabilityState: nil,
+                                              hasOtherPaymentMethodsAvailable: false,
+                                              isTapToPayHeroVisible: false,
+                                              isBluetoothReaderSelected: false)
+
+        // Then
+        #expect(state == .readerAndCash)
+    }
+
+    @Test
+    func test_bottomControlState_when_tapToPay_unavailable_and_reader_connected_accepting_card_without_other_methods_then_returns_cash_method() {
+        // Given
+        let helper = TotalsViewHelper()
+
+        // When
+        let state = helper.bottomControlState(orderState: loadedOrderState,
+                                              paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                              cardReaderConnectionStatus: .connected(.init(name: "Reader", batteryLevel: 0.5)),
+                                              tapToPayAvailabilityState: .unavailable(reason: .deviceNotSupported),
+                                              hasOtherPaymentMethodsAvailable: false,
+                                              isTapToPayHeroVisible: false,
+                                              isBluetoothReaderSelected: false)
+
+        // Then
+        #expect(state == .checkoutMethods([.cashPayment]))
     }
 
     @Test
@@ -362,16 +398,17 @@ struct TotalsViewHelperTests {
     }
 
     @Test
-    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_and_other_methods_then_returns_false() {
+    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_button_on_strip_then_returns_false() {
         // Given
         let helper = TotalsViewHelper()
 
         // When / Then
         #expect(helper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: .readerAndOtherMethods) == false)
+        #expect(helper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: .readerAndCash) == false)
     }
 
     @Test
-    func test_shouldShowCardReaderInOtherPaymentMethods_when_not_reader_and_other_methods_then_returns_true() {
+    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_button_not_on_strip_then_returns_true() {
         // Given
         let helper = TotalsViewHelper()
 

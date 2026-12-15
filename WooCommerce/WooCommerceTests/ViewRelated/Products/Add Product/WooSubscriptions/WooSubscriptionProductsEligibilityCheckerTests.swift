@@ -1,5 +1,4 @@
 import XCTest
-import TestKit
 import protocol Storage.StorageManagerType
 import protocol Storage.StorageType
 import Yosemite
@@ -204,11 +203,11 @@ private extension WooSubscriptionProductsEligibilityCheckerTests {
 
     func insertSetting(id: String, value: String, siteID: Int64, group: SiteSettingGroup = .subscriptions) {
         let setting = SiteSetting.fake().copy(siteID: siteID, settingID: id, value: value, settingGroupKey: group.rawValue)
-        waitFor { promise in
-            self.storageManager.performAndSave({ storage in
-                storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: setting)
-            }, completion: { promise(()) }, on: .main)
-        }
+        let saved = expectation(description: "Save site setting")
+        storageManager.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: setting)
+        }, completion: { saved.fulfill() }, on: .main)
+        wait(for: [saved], timeout: Constants.expectationTimeout)
     }
 
     func insertPlugin(_ pluginPath: String, active: Bool) {

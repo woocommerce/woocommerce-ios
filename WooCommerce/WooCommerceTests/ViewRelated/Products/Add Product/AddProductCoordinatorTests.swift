@@ -182,12 +182,12 @@ private extension AddProductCoordinatorTests {
         let settings = ["woocommerce_subscriptions_enable_simple_subscription", "woocommerce_subscriptions_enable_variable_subscription"].map {
             SiteSetting.fake().copy(siteID: siteID, settingID: $0, value: "no", settingGroupKey: SiteSettingGroup.subscriptions.rawValue)
         }
-        waitFor { promise in
-            self.storageManager.performAndSave({ storage in
-                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
-                settings.forEach { storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: $0) }
-            }, completion: { promise(()) }, on: .main)
-        }
+        let saved = expectation(description: "Save Woo Subscriptions plugin and settings")
+        storageManager.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
+            settings.forEach { storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: $0) }
+        }, completion: { saved.fulfill() }, on: .main)
+        wait(for: [saved], timeout: Constants.expectationTimeout)
     }
 
     func makeAddProductCoordinator(

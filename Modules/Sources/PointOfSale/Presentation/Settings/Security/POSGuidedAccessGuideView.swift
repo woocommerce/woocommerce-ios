@@ -162,6 +162,7 @@ private extension POSGuidedAccessGuideView {
                 Button(Localization.done, action: close)
                     .buttonStyle(POSFilledButtonStyle(size: .normal))
                     .accessibilityIdentifier("pos-guided-access-done")
+                    .if(!showsSettingsAction) { $0.posModalDismissButton() }
                     .opacity(showsSettingsAction ? 0 : 1)
                     .allowsHitTesting(!showsSettingsAction)
                     .accessibilityHidden(showsSettingsAction)

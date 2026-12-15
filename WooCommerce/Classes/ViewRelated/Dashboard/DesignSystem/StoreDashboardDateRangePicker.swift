@@ -40,8 +40,6 @@ struct StoreDashboardDateRangePicker: View {
                                  icon: StoreIcon.CalendarDays.regular,
                                  isSelected: false,
                                  trailingIcon: StoreIcon.AngleDown.regular)
-                .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
-                .contentShape(Rectangle())
         }
         .accessibilityIdentifier("\(accessibilityPrefix)-time-range-menu")
         .accessibilityLabel(AnalyticsHubTimeRangeSelection.Localization.selectionTitle)

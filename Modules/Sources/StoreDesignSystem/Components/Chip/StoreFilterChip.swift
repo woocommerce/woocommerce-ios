@@ -37,8 +37,6 @@ public struct StoreFilterChip: View {
     public var body: some View {
         Button(action: action) {
             StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
-                .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
-                .contentShape(Rectangle())
         }
         .buttonStyle(StorePressFeedbackButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -86,6 +84,8 @@ public struct StoreFilterChipLabel: View {
                     .strokeBorder(border, lineWidth: StoreStrokeWidth.regular)
             }
         }
+        .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
+        .contentShape(Rectangle())
     }
 
     private var appearance: StoreFilterChipAppearance {

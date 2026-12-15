@@ -36,7 +36,7 @@ git diff trunk...HEAD --stat -- . ':!*Tests*' ':!*Test*' ':!*.generated.*'
 git push -u origin HEAD
 ```
 
-7. Create the PR. The description must follow the template in `.github/PULL_REQUEST_TEMPLATE.md`:
+7. Create the PR. The description must follow the template in `.github/PULL_REQUEST_TEMPLATE.md`. For a stacked PR, pass the branch of the PR below it as `--base` instead of `trunk`:
 ```bash
 gh pr create --base trunk --title "<concise title>" --body "$(cat <<'EOF'
 ## Description
@@ -69,6 +69,11 @@ EOF
    - **If the PR targets a `release/X.Y` branch**: use milestone `X.Y` (the frozen release milestone).
    - Apply with: `gh pr edit <number> --milestone "<milestone title>"`
 
-10. Report the PR URL.
+10. **Link stacked PRs.** If the PR is based on another PR's branch instead of `trunk`, link the stack from the bottom PR to the top one, following [Stacked PRs](../../rules/pr-conventions.md#stacked-prs):
+```bash
+gh stack link <bottom-pr> ... <this-pr>
+```
+
+11. Report the PR URL, and the stack URL if the PR is stacked.
 
 If non-test diff exceeds 300 lines, warn that Danger will flag it and suggest splitting.

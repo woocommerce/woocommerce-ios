@@ -99,6 +99,7 @@ struct POSPrinterSetupModal: View {
 /// to present pairing guidance, progress, results, or errors.
 private struct POSPrinterSetupContent: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     let controller: POSPrinterConnectionController
     // Passed in, not read from the controller, so the page sliding out keeps showing its own state.
     let state: PrinterDiscoveryState
@@ -110,7 +111,7 @@ private struct POSPrinterSetupContent: View {
                            title: pairContent.title,
                            message: pairContent.message)
         case .searching:
-            progressContent(title: Localization.searching)
+            progressContent(message: Localization.searching)
         case .noPrintersFound:
             messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
@@ -122,7 +123,7 @@ private struct POSPrinterSetupContent: View {
         case .foundMultiple(let devices):
             deviceList(devices)
         case .connecting(let device):
-            progressContent(title: String(format: Localization.connectingFormat, device.name))
+            progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
             messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
@@ -154,25 +155,46 @@ private struct POSPrinterSetupContent: View {
     }
 
     private func messageContent(icon: some View, title: String, message: String) -> some View {
-        POSModalStatusContent(title: title) {
+        VStack(spacing: metrics.spacing.xLarge) {
             icon
-        } message: {
-            Text(message)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(.posOnSurface)
+
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
+                Text(title)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(message)
+                    .font(.posBodyLargeRegular())
+                    .foregroundColor(.posOnSurface)
+            }
+            .multilineTextAlignment(.center)
         }
     }
 
-    private func progressContent(title: String) -> some View {
-        POSModalStatusContent(title: title) {
+    private func progressContent(message: String) -> some View {
+        VStack(spacing: metrics.spacing.xLarge) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
                 .padding(Constants.spinnerStrokeOverflow)
+
+            Text(message)
+                .font(.posHeadingBold)
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
         }
     }
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
+            if !isFullScreenFlow {
+                Text(Localization.severalPrintersTitle)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
             if controller.isDiscovering {
                 scanningIndicator
             }

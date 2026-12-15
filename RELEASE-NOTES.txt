@@ -4,7 +4,7 @@
 26.4
 -----
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
-- [*] Point of Sale: Modals on iPad and iPhone now show Close on the right on every step, and Back on the left from the second step of a flow. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
+- [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
 - [*] Order details now shows additional checkout fields: address fields under the billing and shipping addresses, and contact and order fields in a new "Additional checkout information" section. [https://github.com/woocommerce/woocommerce-ios/pull/18523]

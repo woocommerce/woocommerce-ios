@@ -124,6 +124,25 @@ struct POSModalHeaderTests {
         #expect(headerTitle == .hidden)
     }
 
+    @Test func test_headerTitle_when_header_is_untitled_and_content_is_a_step_then_shows_step_title() {
+        // Given
+        let stepTitle = POSModalTitle(text: "Choose a Cashier PIN", accessibilityIdentifier: nil)
+
+        // When
+        let headerTitle = POSModalHeaderTitle(header: .untitled, contentTitle: .step(stepTitle))
+
+        // Then
+        #expect(headerTitle == .shown(stepTitle))
+    }
+
+    @Test func test_headerTitle_when_header_is_none_and_content_sets_no_title_then_hides_title() {
+        // When
+        let headerTitle = POSModalHeaderTitle(header: .none, contentTitle: nil)
+
+        // Then
+        #expect(headerTitle == .hidden)
+    }
+
     @Test func test_contentTitle_when_status_content_and_step_title_are_both_set_then_is_status() {
         // Given
         let stepTitle = POSModalTitle(text: "The Cashier PIN is set", accessibilityIdentifier: nil)

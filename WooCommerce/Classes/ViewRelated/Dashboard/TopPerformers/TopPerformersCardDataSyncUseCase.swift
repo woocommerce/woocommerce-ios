@@ -30,7 +30,7 @@ struct TopPerformersCardDataSyncUseCase {
     /// Sync all stats needed for the performance card.
     ///
     @MainActor
-    func sync() async throws {
+    func sync(currentDate: Date = Date()) async throws {
         let timeRange = await {
             guard let initialTimeRange = self.timeRange else {
                 return await loadLastTimeRange()
@@ -38,7 +38,7 @@ struct TopPerformersCardDataSyncUseCase {
             return initialTimeRange
         }()
 
-        try await syncTopPerformersStats(timeRange: timeRange)
+        try await syncTopPerformersStats(timeRange: timeRange, currentDate: currentDate)
     }
 
     /// Loads the last selected time range in any. If there isn't any returns the `.today` range.
@@ -56,8 +56,7 @@ struct TopPerformersCardDataSyncUseCase {
     /// Syncs top performance stats for a given time range.
     ///
     @MainActor
-    func syncTopPerformersStats(timeRange: StatsTimeRangeV4) async throws {
-        let currentDate = Date()
+    func syncTopPerformersStats(timeRange: StatsTimeRangeV4, currentDate: Date) async throws {
         let latestDateToInclude = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
         let earliestDateToInclude = timeRange.earliestDate(latestDate: latestDateToInclude, siteTimezone: siteTimezone)
         try await withCheckedThrowingContinuation { continuation in

@@ -11,6 +11,8 @@ struct MyStoreAnalyticsHubParityTests {
     private let siteID: Int64 = 123
     /// UTC+14, so no simulator shares it and time zone mix-ups show up.
     private let timezone = TimeZone(identifier: "Pacific/Kiritimati") ?? .gmt
+    /// 2026-01-01 00:30 there but still 31 December in UTC, so day, quarter and year all differ.
+    private let currentDate = Date(timeIntervalSince1970: 1_767_177_000)
     private let timestampStore: UserDefaults
 
     init() throws {
@@ -32,19 +34,20 @@ struct MyStoreAnalyticsHubParityTests {
                                         usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter(analytics: analytics),
                                         stores: hubStores,
                                         storage: MockStorageManager(),
-                                        analytics: analytics)
+                                        analytics: analytics,
+                                        currentDate: currentDate)
 
         // When
         try await PerformanceCardDataSyncUseCase(siteID: siteID,
                                                  siteTimezone: timezone,
                                                  timeRange: timeRange,
                                                  stores: myStoreStores,
-                                                 timestampStore: timestampStore).sync()
+                                                 timestampStore: timestampStore).sync(currentDate: currentDate)
         try await TopPerformersCardDataSyncUseCase(siteID: siteID,
                                                    siteTimezone: timezone,
                                                    timeRange: timeRange,
                                                    stores: myStoreStores,
-                                                   timestampStore: timestampStore).sync()
+                                                   timestampStore: timestampStore).sync(currentDate: currentDate)
         await hub.updateData(for: [.revenue, .products, .sessions])
 
         // Then

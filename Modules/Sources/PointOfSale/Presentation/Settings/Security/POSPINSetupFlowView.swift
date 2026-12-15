@@ -32,6 +32,7 @@ struct POSPINSetupFlowView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
+    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     @Environment(\.posModalHasHeader) private var hasHeader
     private let flow: POSPINSetupFlow
     @State private var pinContentHeightAboveKeypad: CGFloat = 0
@@ -50,26 +51,30 @@ struct POSPINSetupFlowView: View {
     }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .posModalStepTitle(title, accessibilityIdentifier: "pos-pin-setup-title")
-            .posModalFlowBackAction(enabled: hasHeader && flow.canGoBack) { flow.goBack() }
-            .posModalFlowCloseAction(accessibilityIdentifier: "pos-pin-setup-close", action: closeFlow)
-            .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
-            .posModalFullScreen(usesAccessibilityFullScreen)
-            .posInteractiveDismissDisabled(flow.step == .saving || !flow.canClose)
-            .onChange(of: controller.isVisible) { _, isVisible in
-                if !isVisible {
-                    dismissModal?()
-                }
+        VStack(spacing: metrics.spacing.medium) {
+            if !showsContentTitle && !title.isEmpty {
+                pinEntryTitle
             }
-            .onChange(of: flow.feedback) { _, feedback in
-                if let feedback {
-                    AccessibilityNotification.Announcement(message(for: feedback)).post()
-                }
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .posModalFlowBackAction(enabled: hasHeader && flow.canGoBack) { flow.goBack() }
+        .posModalFlowCloseAction(accessibilityIdentifier: "pos-pin-setup-close", action: closeFlow)
+        .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
+        .posModalFullScreen(usesAccessibilityFullScreen)
+        .posInteractiveDismissDisabled(flow.step == .saving || !flow.canClose)
+        .onChange(of: controller.isVisible) { _, isVisible in
+            if !isVisible {
+                dismissModal?()
             }
-            .onDisappear { flow.discard() }
-            .accessibilityIdentifier("pos-pin-setup")
+        }
+        .onChange(of: flow.feedback) { _, feedback in
+            if let feedback {
+                AccessibilityNotification.Announcement(message(for: feedback)).post()
+            }
+        }
+        .onDisappear { flow.discard() }
+        .accessibilityIdentifier("pos-pin-setup")
     }
 }
 
@@ -78,12 +83,15 @@ private extension POSPINSetupFlowView {
         horizontalSizeClass == .regular && dynamicTypeSize.isAccessibilitySize
     }
 
+    var showsContentTitle: Bool {
+        isFullScreenFlow || usesAccessibilityFullScreen
+    }
+
     var title: String {
         switch flow.step {
         case .choose: flow.configuration.copy.chooseTitle
-        case .confirm, .saving: flow.configuration.copy.confirmTitle
-        case .saved: flow.configuration.copy.savedTitle
-        case .guidedAccessOffer: Localization.offerTitle
+        case .confirm: flow.configuration.copy.confirmTitle
+        case .saving, .saved, .guidedAccessOffer: ""
         }
     }
 
@@ -125,15 +133,20 @@ private extension POSPINSetupFlowView {
             let keySize = keySize(fitting: geometry.size)
             let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
             let verticalInset = min(metrics.padding.xLarge, max(0, (geometry.size.height - keypadHeight - pinContentHeightAboveKeypad) / 2))
-            let feedbackHeadroom = dynamicTypeSize.isAccessibilitySize ? 0 : POSPINEntryView.setupFeedbackRise
+            let feedbackHeadroom = showsContentTitle || dynamicTypeSize.isAccessibilitySize ? 0 : POSPINEntryView.setupFeedbackRise
             ScrollViewReader { proxy in
                 ScrollView {
-                    POSPINEntryView(state: flow.pinEntryState,
-                                    style: .setup(keySize: keySize, page: page,
-                                                  feedback: flow.feedback.map(message(for:)),
-                                                  feedbackMessages: feedbackMessages,
-                                                  feedbackHeadroom: feedbackHeadroom),
-                                    onComplete: { pin in await flow.submit(pin) })
+                    VStack(spacing: pinTitleSpacing) {
+                        if showsContentTitle {
+                            pinEntryTitle
+                        }
+                        POSPINEntryView(state: flow.pinEntryState,
+                                        style: .setup(keySize: keySize, page: page,
+                                                      feedback: flow.feedback.map(message(for:)),
+                                                      feedbackMessages: feedbackMessages,
+                                                      feedbackHeadroom: feedbackHeadroom),
+                                        onComplete: { pin in await flow.submit(pin) })
+                    }
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, feedbackHeadroom)
                         .onGeometryChange(for: CGFloat.self, of: { max(0, $0.size.height - keypadHeight) }) {
@@ -155,8 +168,29 @@ private extension POSPINSetupFlowView {
         .clipped()
     }
 
+    var pinTitleSpacing: CGFloat {
+        // Standard-size errors raise the dots; leave room for that existing movement below the title.
+        dynamicTypeSize.isAccessibilitySize ? metrics.spacing.xLarge : metrics.spacing.xxLarge + metrics.spacing.large
+    }
+
     var feedbackMessages: [String] {
         [POSPINSetupFlow.Feedback.mismatch, .failure(.pinMatchesOtherRole), .failure(.storageFailure)].map(message(for:))
+    }
+
+    var pinEntryTitle: some View {
+        // Reserve both titles so wrapping cannot move the dots or keypad between steps.
+        ZStack {
+            Text(flow.configuration.copy.chooseTitle).hidden()
+            Text(flow.configuration.copy.confirmTitle).hidden()
+            Text(title)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("pos-pin-setup-title")
+        }
+        .font(.posHeadingBold)
+        .foregroundStyle(Color.posOnSurface)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .transaction { $0.animation = nil }
     }
 
     var savedCheck: some View {
@@ -181,14 +215,19 @@ private extension POSPINSetupFlowView {
                                                title: String,
                                                message: String,
                                                @ViewBuilder actions: () -> Actions) -> some View {
-        let explanation = POSModalStatusContent(title: title, titleAccessibilityIdentifier: "pos-pin-setup-title") {
+        let explanation = VStack(spacing: metrics.spacing.medium) {
             art
-        } message: {
+                .padding(.bottom, metrics.padding.medium)
+            Text(title)
+                .font(.posHeadingBold)
+                .foregroundStyle(Color.posOnSurface)
+                .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurfaceVariantHighest)
                 .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : Constants.messageMaxWidth)
         }
+        .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .posPadding(\.large)
         .frame(maxWidth: .infinity)

@@ -57,8 +57,16 @@ private extension POSGuidedAccessGuideView {
 
     func page(reservingHeight: Bool) -> some View {
         VStack(spacing: metrics.spacing.medium) {
-            slideContent(reservingCaptionHeight: reservingHeight)
-                .frame(maxHeight: reservingHeight ? .infinity : nil)
+            VStack(spacing: isCompact ? metrics.spacing.xxLarge : metrics.spacing.medium) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                slideContent(reservingCaptionHeight: reservingHeight)
+                    .frame(maxHeight: reservingHeight ? .infinity : nil)
+            }
             actionButton(reservingHeight: reservingHeight)
         }
     }

@@ -183,11 +183,12 @@ private extension StoreDashboardView {
     @ViewBuilder
     func dashboardCard(for card: DashboardCard) -> some View {
         switch card.type {
-        case .performance where viewModel.showsRedesignedAnalyticsCards,
-             .topPerformers where viewModel.showsRedesignedAnalyticsCards:
-            StoreAnalyticsCard(cardType: card.type,
-                               timeRangeOptions: viewModel.analyticsTimeRangeOptions,
-                               timeRange: $viewModel.analyticsTimeRange)
+        case .performance where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsPerformanceCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                          timeRange: $viewModel.analyticsTimeRange)
+        case .topPerformers where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsTopPerformersCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                            timeRange: $viewModel.analyticsTimeRange)
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

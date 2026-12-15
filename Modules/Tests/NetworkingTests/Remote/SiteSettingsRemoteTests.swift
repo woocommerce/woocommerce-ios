@@ -88,6 +88,39 @@ final class SiteSettingsRemoteTests: XCTestCase {
         wait(for: [expectation], timeout: Constants.expectationTimeout)
     }
 
+    // MARK: - Load subscriptions settings tests
+
+    func test_loadSubscriptionSettings_when_request_succeeds_then_returns_parsed_settings() async throws {
+        // Given
+        let remote = SiteSettingsRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "settings/subscriptions", filename: "settings-subscriptions")
+
+        // When
+        let settings = try await remote.loadSubscriptionSettings(for: sampleSiteID)
+
+        // Then
+        XCTAssertEqual(settings.count, 3)
+        XCTAssertTrue(settings.allSatisfy { $0.siteID == sampleSiteID && $0.settingGroupKey == "subscriptions" })
+        XCTAssertEqual(settings.first { $0.settingID == "woocommerce_subscriptions_enable_simple_subscription" }?.value, "yes")
+        XCTAssertEqual(settings.first { $0.settingID == "woocommerce_subscriptions_enable_variable_subscription" }?.value, "no")
+    }
+
+    func test_loadSubscriptionSettings_when_request_fails_then_throws_error() async {
+        // Given
+        let remote = SiteSettingsRemote(network: network)
+        let error = NetworkError.unacceptableStatusCode(statusCode: 500)
+        network.simulateError(requestUrlSuffix: "settings/subscriptions", error: error)
+
+        do {
+            // When
+            _ = try await remote.loadSubscriptionSettings(for: sampleSiteID)
+            XCTFail("Expected an error to be thrown")
+        } catch {
+            // Then
+            XCTAssertEqual(error as? NetworkError, .unacceptableStatusCode(statusCode: 500))
+        }
+    }
+
     // MARK: - Load single setting tests
     func test_loadSetting_properly_returns_parsed_settings() throws {
         // Given

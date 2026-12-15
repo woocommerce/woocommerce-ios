@@ -28,12 +28,7 @@ extension View {
 
     /// The header shows the current step's title in place of the modal's title. Step content draws no title of its own.
     func posModalStepTitle(_ title: String, accessibilityIdentifier: String? = nil) -> some View {
-        transformPreference(POSModalContentTitleKey.self) { contentTitle in
-            guard contentTitle != .status else {
-                return
-            }
-            contentTitle = .step(POSModalTitle(text: title, accessibilityIdentifier: accessibilityIdentifier))
-        }
+        preference(key: POSModalStepTitleKey.self, value: POSModalTitle(text: title, accessibilityIdentifier: accessibilityIdentifier))
     }
 }
 
@@ -52,11 +47,15 @@ enum POSModalContentTitle: Equatable {
     case step(POSModalTitle)
     case status
 
-    static func merged(_ first: POSModalContentTitle?, _ second: POSModalContentTitle?) -> POSModalContentTitle? {
-        guard first != .status, second == .status || first == nil else {
-            return first
+    init?(stepTitle: POSModalTitle?, hasStatusContent: Bool) {
+        switch (stepTitle, hasStatusContent) {
+        case (_, true):
+            self = .status
+        case (let title?, false):
+            self = .step(title)
+        case (nil, false):
+            return nil
         }
-        return second
     }
 }
 
@@ -87,7 +86,8 @@ private struct POSModalHeaderModifier: ViewModifier {
     @State private var dismissHandler = POSModalFlowAction.Handler()
     @State private var backAction: POSModalFlowAction?
     @State private var contentCloseAction: POSModalFlowAction?
-    @State private var contentTitle: POSModalContentTitle?
+    @State private var stepTitle: POSModalTitle?
+    @State private var hasStatusContent = false
     @State private var stepNavigation = POSModalFlowStepNavigation()
 
     @ViewBuilder
@@ -97,9 +97,10 @@ private struct POSModalHeaderModifier: ViewModifier {
                 .environment(\.posModalHasHeader, true)
                 .onPreferenceChange(POSModalFlowBackActionKey.self) { backAction = $0 }
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
-                .onPreferenceChange(POSModalContentTitleKey.self) { contentTitle = $0 }
+                .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
+                .onPreferenceChange(POSModalStatusContentKey.self) { hasStatusContent = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
-                    POSModalHeaderView(header: POSModalHeader(title: POSModalHeaderTitle(header: header, contentTitle: contentTitle),
+                    POSModalHeaderView(header: POSModalHeader(title: headerTitle,
                                                               back: backAction,
                                                               close: closeAction))
                         .background(Color.posSurfaceBright)
@@ -108,6 +109,10 @@ private struct POSModalHeaderModifier: ViewModifier {
         } else {
             content
         }
+    }
+
+    private var headerTitle: POSModalHeaderTitle {
+        POSModalHeaderTitle(header: header, contentTitle: POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: hasStatusContent))
     }
 
     private var closeAction: POSModalFlowAction? {
@@ -369,11 +374,19 @@ struct POSModalFlowCloseActionKey: PreferenceKey {
     }
 }
 
-private struct POSModalContentTitleKey: PreferenceKey {
-    static let defaultValue: POSModalContentTitle? = nil
+private struct POSModalStepTitleKey: PreferenceKey {
+    static let defaultValue: POSModalTitle? = nil
 
-    static func reduce(value: inout POSModalContentTitle?, nextValue: () -> POSModalContentTitle?) {
-        value = POSModalContentTitle.merged(value, nextValue())
+    static func reduce(value: inout POSModalTitle?, nextValue: () -> POSModalTitle?) {
+        value = value ?? nextValue()
+    }
+}
+
+private struct POSModalStatusContentKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
@@ -402,7 +415,7 @@ struct POSModalStatusContent<Icon: View, Message: View, Actions: View>: View {
         layout
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .contain)
-            .preference(key: POSModalContentTitleKey.self, value: .status)
+            .preference(key: POSModalStatusContentKey.self, value: true)
             .onAppear { isTitleFocused = true }
     }
 

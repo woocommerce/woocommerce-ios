@@ -124,39 +124,33 @@ struct POSModalHeaderTests {
         #expect(headerTitle == .hidden)
     }
 
-    @Test func test_merged_when_status_and_step_titles_meet_then_status_wins_in_either_order() {
+    @Test func test_contentTitle_when_status_content_and_step_title_are_both_set_then_is_status() {
         // Given
-        let step = POSModalContentTitle.step(POSModalTitle(text: "Connecting", accessibilityIdentifier: nil))
+        let stepTitle = POSModalTitle(text: "The Cashier PIN is set", accessibilityIdentifier: nil)
 
         // When
-        let stepFirst = POSModalContentTitle.merged(step, .status)
-        let statusFirst = POSModalContentTitle.merged(.status, step)
+        let contentTitle = POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: true)
 
         // Then
-        #expect(stepFirst == .status)
-        #expect(statusFirst == .status)
+        #expect(contentTitle == .status)
     }
 
-    @Test func test_merged_when_two_step_titles_meet_then_keeps_first() {
+    @Test func test_contentTitle_when_only_step_title_is_set_then_is_step() {
         // Given
-        let first = POSModalContentTitle.step(POSModalTitle(text: "First", accessibilityIdentifier: nil))
-        let second = POSModalContentTitle.step(POSModalTitle(text: "Second", accessibilityIdentifier: nil))
+        let stepTitle = POSModalTitle(text: "Choose a Cashier PIN", accessibilityIdentifier: nil)
 
         // When
-        let merged = POSModalContentTitle.merged(first, second)
+        let contentTitle = POSModalContentTitle(stepTitle: stepTitle, hasStatusContent: false)
 
         // Then
-        #expect(merged == first)
+        #expect(contentTitle == .step(stepTitle))
     }
 
-    @Test func test_merged_when_first_is_empty_then_takes_second() {
-        // Given
-        let step = POSModalContentTitle.step(POSModalTitle(text: "Step", accessibilityIdentifier: nil))
-
+    @Test func test_contentTitle_when_content_sets_nothing_then_is_nil() {
         // When
-        let merged = POSModalContentTitle.merged(nil, step)
+        let contentTitle = POSModalContentTitle(stepTitle: nil, hasStatusContent: false)
 
         // Then
-        #expect(merged == step)
+        #expect(contentTitle == nil)
     }
 }

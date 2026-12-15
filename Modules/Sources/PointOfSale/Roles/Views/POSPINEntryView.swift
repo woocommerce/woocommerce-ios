@@ -581,9 +581,7 @@ extension POSPINEntryView {
 }
 
 extension POSModalStyle {
-    static func pinSetup(title: String) -> POSModalStyle {
-        POSModalStyle(size: .medium, height: .fixed, header: .shown(title: title), compactStyle: .fullScreen())
-    }
+    static let pinSetup = POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen())
 }
 
 // MARK: - Preview

@@ -122,6 +122,20 @@ final class DashboardViewModel: ObservableObject {
     /// Read once at creation so My store never swaps its analytics cards mid-session.
     let showsRedesignedAnalyticsCards: Bool
 
+    /// The ranges the redesigned analytics cards offer, in the design's order.
+    let analyticsTimeRangeOptions: [StatsTimeRangeV4] = [
+        .custom(from: .now, to: .now), .today, .yesterday, .lastWeek, .lastMonth, .lastQuarter, .lastYear,
+        .thisWeek, .thisMonth, .quarterToDate, .thisYear
+    ]
+
+    /// Shared by the redesigned Performance and Top Performers cards.
+    @Published var analyticsTimeRange: StatsTimeRangeV4 {
+        didSet {
+            guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
+            DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).saveAnalyticsTimeRange(analyticsTimeRange)
+        }
+    }
+
     private var subscriptions: Set<AnyCancellable> = []
 
     /// Dedicated cancellable for client-side banner site observation to prevent accumulation
@@ -211,6 +225,9 @@ final class DashboardViewModel: ObservableObject {
         let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
         self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
+        self.analyticsTimeRange = showsRedesignedAnalyticsCards
+            ? DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadAnalyticsTimeRange()
+            : .today
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,

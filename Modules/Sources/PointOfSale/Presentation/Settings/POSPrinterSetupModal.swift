@@ -99,7 +99,6 @@ struct POSPrinterSetupModal: View {
 /// to present pairing guidance, progress, results, or errors.
 private struct POSPrinterSetupContent: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     let controller: POSPrinterConnectionController
     // Passed in, not read from the controller, so the page sliding out keeps showing its own state.
     let state: PrinterDiscoveryState
@@ -187,14 +186,6 @@ private struct POSPrinterSetupContent: View {
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
-            if !isFullScreenFlow {
-                Text(Localization.severalPrintersTitle)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-            }
-
             if controller.isDiscovering {
                 scanningIndicator
             }
@@ -216,7 +207,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
-        .posModalStepTitle(isFullScreenFlow ? Localization.severalPrintersTitle : nil)
+        .posModalStepTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {

@@ -5,6 +5,7 @@ import Yosemite
 import WooFoundation
 import protocol Storage.StorageManagerType
 
+@MainActor
 final class WooShippingPostPurchaseViewModel: ObservableObject {
     private let stores: StoresManager
     private let storageManager: StorageManagerType
@@ -96,13 +97,11 @@ final class WooShippingPostPurchaseViewModel: ObservableObject {
     }
 
     /// Fetches the shipping label in the selected paper size and presents the print dialog.
-    @MainActor
     func printLabel() async throws {
         let printData = try await requestPrintData()
         presentPrintDialog(with: printData.data)
     }
 
-    @MainActor
     func printCustomsForm(with url: URL) async throws {
         let (data, _) = try await URLSession.shared.data(from: url)
         presentPrintDialog(with: data)
@@ -131,7 +130,6 @@ private extension WooShippingPostPurchaseViewModel {
     }
 
     /// Requests the shipping label data for printing.
-    @MainActor
     func requestPrintData() async throws -> ShippingLabelPrintData {
         try await withCheckedThrowingContinuation { continuation in
             let action = WooShippingAction.printLabel(siteID: siteID, labelIDs: [labelID], paperSize: selectedLabelSize) { result in

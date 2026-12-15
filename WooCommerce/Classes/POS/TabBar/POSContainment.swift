@@ -125,9 +125,9 @@ private extension POSContainment {
     static func hasSavedReopen(stores: StoresManager = ServiceLocator.stores,
                                featureFlags: FeatureFlagService = ServiceLocator.featureFlagService,
                                userDefaults: UserDefaults = .standard) -> Bool {
-        guard featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles),
-              let siteID = stores.sessionManager.defaultStoreID else { return false }
-        return userDefaults.bool(forKey: POSLockStateKey.key(for: siteID))
+        guard let siteID = stores.sessionManager.defaultStoreID,
+              userDefaults.bool(forKey: POSLockStateKey.key(for: siteID)) else { return false }
+        return featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles)
     }
 
     func present(entryPoint: POSAnalyticsEntryPoint) {

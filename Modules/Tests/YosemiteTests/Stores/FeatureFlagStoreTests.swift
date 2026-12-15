@@ -16,17 +16,18 @@ final class FeatureFlagStoreTests: XCTestCase {
     private var remote: MockFeatureFlagRemote!
     private var store: FeatureFlagStore!
     private var currentDate: Date!
+    private let rolesDefaultsSuiteName = UUID().uuidString
     private var rolesDefaults: UserDefaults!
     private var rolesFlag: POSRolesRemoteFeatureFlag!
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try super.setUpWithError()
         dispatcher = Dispatcher()
         storageManager = MockStorageManager()
         network = MockNetwork()
         remote = MockFeatureFlagRemote()
         currentDate = Date()
-        rolesDefaults = UserDefaults(suiteName: UUID().uuidString)!
+        rolesDefaults = try XCTUnwrap(UserDefaults(suiteName: rolesDefaultsSuiteName))
         rolesFlag = POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults)
         store = FeatureFlagStore(dispatcher: dispatcher,
                                  storageManager: storageManager,
@@ -43,72 +44,50 @@ final class FeatureFlagStoreTests: XCTestCase {
         storageManager = nil
         dispatcher = nil
         currentDate = nil
-        rolesDefaults.removeObject(forKey: "woo_pos_roles")
+        rolesDefaults.removePersistentDomain(forName: rolesDefaultsSuiteName)
         rolesDefaults = nil
         rolesFlag = nil
         super.tearDown()
     }
 
     func test_roles_when_remote_flips_then_applies_on_next_launch_only() {
-        // Given a launch with no saved remote value
-        XCTAssertNil(rolesFlag.valueAtLaunch)
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.pointOfSaleRoles: true]))
-
-        // When
-        fetchRoles()
-
-        // Then this launch is unchanged; the next launch uses the fetched value
-        XCTAssertNil(rolesFlag.valueAtLaunch)
-        let nextLaunch = POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults)
-        XCTAssertEqual(nextLaunch.valueAtLaunch, true)
-
-        // When the server disables Roles during the same session
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.pointOfSaleRoles: false]))
-        fetchRoles()
-
-        // Then only a later launch sees false
-        XCTAssertEqual(nextLaunch.valueAtLaunch, true)
-        XCTAssertEqual(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch, false)
-    }
-
-    func test_roles_when_key_missing_or_fetch_fails_then_keeps_previous_saved_value() {
-        for previous in [true, false] {
-            // Given
+        for (previous, response) in [(true, "feature-flags-load-all"), (false, "feature-flags-load-all-roles-enabled")] {
+            // Given the same launch snapshot used by the fetching store
             rolesFlag.saveForNextLaunch(previous)
+            let currentLaunch = POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults)
+            store = FeatureFlagStore(dispatcher: dispatcher, storageManager: storageManager, network: network,
+                                     remote: FeatureFlagRemote(network: network, userDefaults: rolesDefaults), rolesFlag: currentLaunch)
+            network.simulateResponse(requestUrlSuffix: "mobile/feature-flags", filename: response)
 
-            // When
-            remote.whenLoadingAllFeatureFlags(thenReturn: .success([.pointOfSale: true]))
-            fetchRoles()
-            // Then
-            XCTAssertEqual(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch, previous)
+            // When another feature fetches all flags from a mocked API response
+            fetchFlags()
 
-            // When
-            remote.whenLoadingAllFeatureFlags(thenReturn: .failure(NetworkError.timeout()))
-            fetchRoles()
-            // Then
-            XCTAssertEqual(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch, previous)
+            // Then this process keeps its value and only the next launch sees the change
+            XCTAssertEqual(currentLaunch.valueAtLaunch, previous)
+            XCTAssertEqual(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch, !previous)
         }
     }
 
-    func test_roles_when_no_saved_value_and_key_missing_or_fetch_fails_then_keeps_build_fallback_available() {
-        // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([:]))
-        // When
-        fetchRoles()
-        // Then
-        XCTAssertNil(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch)
+    func test_roles_when_key_missing_or_fetch_fails_then_keeps_previous_saved_value() {
+        for previous: Bool? in [nil, true, false] {
+            // Given no saved value, or a previous successful fetch
+            remote.whenLoadingAllFeatureFlags(thenReturn: .success(previous.map { [.pointOfSaleRoles: $0] } ?? [:]))
+            fetchFlags()
 
-        // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .failure(NetworkError.timeout()))
-        // When
-        fetchRoles()
-        // Then
-        XCTAssertNil(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch)
+            // When the key is missing or the request fails
+            for result: Result<[RemoteFeatureFlag: Bool], Error> in [.success([.pointOfSale: true]), .failure(NetworkError.timeout())] {
+                remote.whenLoadingAllFeatureFlags(thenReturn: result)
+                fetchFlags()
+
+                // Then the fallback remains available or the saved value survives
+                XCTAssertEqual(POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults).valueAtLaunch, previous)
+            }
+        }
     }
 
-    private func fetchRoles() {
+    private func fetchFlags() {
         waitFor { promise in
-            self.store.onAction(FeatureFlagAction.isRemoteFeatureFlagEnabled(.pointOfSaleRoles, defaultValue: false, useCache: false) { _ in
+            self.store.onAction(FeatureFlagAction.isRemoteFeatureFlagEnabled(.pointOfSale, defaultValue: false, useCache: false) { _ in
                 promise(())
             })
         }

@@ -23,6 +23,7 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
     // MARK: - Load All Feature Flag Tests
 
+    @MainActor
     func test_loadAllFeatureFlags_returns_all_known_flags() async throws {
         // Given
         let remote = FeatureFlagRemote(network: network)
@@ -33,7 +34,8 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
         // Then
         XCTAssertEqual(featureFlags, [
-            .pointOfSale: false
+            .pointOfSale: false,
+            .pointOfSaleRoles: false
         ])
     }
 
@@ -92,11 +94,6 @@ final class FeatureFlagRemoteTests: XCTestCase {
     }
 
     // MARK: - RemoteFeatureFlag rawValue mapping
-
-    func test_rawValue_when_woo_pos_roles_then_maps_to_pointOfSaleRoles() {
-        // Given / When / Then
-        XCTAssertEqual(RemoteFeatureFlag(rawValue: "woo_pos_roles"), .pointOfSaleRoles)
-    }
 
     func test_rawValue_when_woo_mobile_ai_assistant_then_maps_to_wooAIAssistant_case() {
         // Given

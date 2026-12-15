@@ -42,11 +42,12 @@ struct POSRolesStartupCleanupTests {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let entered = DispatchSemaphore(value: 0)
         let proceed = DispatchSemaphore(value: 0)
-        storage.beforeDeleting = {
-            entered.signal()
-            #expect(proceed.wait(timeout: .now() + 5) == .success)
-        }
-        let cleanup = POSRolesStartupCleanup(deletePINs: { try storage.removeAll(if: $0) })
+        let cleanup = POSRolesStartupCleanup(deletePINs: {
+            try storage.removeAll(if: $0, beforeDeleting: {
+                entered.signal()
+                #expect(proceed.wait(timeout: .now() + 5) == .success)
+            })
+        })
         let work = cleanup.start(userDefaults: defaults) { _ in Issue.record("Deletion should succeed") }
         defaults.set(true, forKey: POSLockStateKey.key(for: 123))
         let settings = POSLockSettings(siteID: 123, userDefaults: defaults)

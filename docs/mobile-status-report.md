@@ -144,6 +144,9 @@ ones: an absent key would be ambiguous between disabled, renamed and deleted.
 
 ### Remote flags
 
+POS Roles is listed only under Local flags, using its effective PIN-protected, launch-frozen value.
+Its newly fetched remote value applies at the next launch, so it is omitted here.
+
 Served by the backend and cached in memory for 24 hours. The cache is not persisted, so it is empty on every fresh
 launch until something asks for a flag.
 

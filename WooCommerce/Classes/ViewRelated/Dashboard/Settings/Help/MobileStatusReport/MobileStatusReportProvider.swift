@@ -270,7 +270,7 @@ private extension MobileStatusReportProvider {
         guard let values else {
             return [entry("Remote values loaded", "false (nothing fetched this session, or the last fetch aged out)")]
         }
-        return [entry("Remote values loaded", "true")] + RemoteFeatureFlag.allCases.map { flag in
+        return [entry("Remote values loaded", "true")] + RemoteFeatureFlag.allCases.filter { $0 != .pointOfSaleRoles }.map { flag in
             entry(String(describing: flag), values[flag].map { "\($0) (remote)" } ?? "not returned by server")
         }
     }

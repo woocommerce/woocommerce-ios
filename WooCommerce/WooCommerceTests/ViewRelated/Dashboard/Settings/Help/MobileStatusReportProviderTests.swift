@@ -26,6 +26,7 @@ struct MobileStatusReportProviderTests {
     private let pushNotesManager: MockPushNotificationsManager
     private let posEligibilityService = MockPOSEligibilityService()
     private let posCatalogSettingsService = MockPOSCatalogSettingsService()
+    private let featureFlags = MockFeatureFlagService()
     private let appSettings = GeneralAppSettingsStorage(fileStorage: MockInMemoryStorage())
 
     init() {
@@ -373,9 +374,10 @@ struct MobileStatusReportProviderTests {
 
     @Test func remote_flags_report_the_server_value_and_the_keys_it_omitted() async {
         // Given
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             if case let .loadRemoteFeatureFlagsInEffect(completion) = action {
-                completion([.pointOfSale: true])
+                completion([.pointOfSale: true, .pointOfSaleRoles: false])
             }
         }
 
@@ -386,6 +388,9 @@ struct MobileStatusReportProviderTests {
         #expect(report.contains("Remote values loaded: true"))
         #expect(report.contains("pointOfSale: true (remote)"))
         #expect(report.contains("qrCodeLogin: not returned by server"))
+        #expect(report.components(separatedBy: "pointOfSaleRoles:").count == 2)
+        #expect(report.contains("pointOfSaleRoles: true"))
+        #expect(!report.contains("pointOfSaleRoles: false (remote)"))
     }
 
     /// The deauthenticated stores manager drops actions for stores it does not run, and a dropped dispatch has
@@ -431,7 +436,7 @@ private extension MobileStatusReportProviderTests {
                                    onboardingStateCache: CardPresentPaymentOnboardingStateCache(),
                                    posEligibilityService: posEligibilityService,
                                    posCatalogSettingsService: posCatalogSettingsService,
-                                   featureFlagService: MockFeatureFlagService(),
+                                   featureFlagService: featureFlags,
                                    generalAppSettings: appSettings,
                                    dispatchTimeout: 0.05)
     }

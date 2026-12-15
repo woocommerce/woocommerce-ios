@@ -9,7 +9,7 @@ public final class POSRolesRemoteFeatureFlag: @unchecked Sendable {
     private let userDefaults: UserDefaults
     private static let key = "woo_pos_roles"
 
-    public init(userDefaults: UserDefaults = .standard) {
+    init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
         self.valueAtLaunch = userDefaults.object(forKey: Self.key) as? Bool
     }

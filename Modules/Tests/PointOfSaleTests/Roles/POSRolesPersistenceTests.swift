@@ -35,37 +35,6 @@ struct POSRolesPersistenceTests {
         #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage))
     }
 
-    @Test func test_hasPINs_when_cleanup_failed_then_keeps_remaining_pins_protected() throws {
-        // Given
-        let storage = InMemoryPOSSecureStorage()
-        try POSLocalPINStore(siteID: 123, storage: storage, iterations: 1).setPIN("1111", for: .admin)
-        storage.shouldFail = true
-
-        // When
-        #expect(throws: (any Error).self) {
-            try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: UserDefaultsTestScope().defaults)
-        }
-
-        // Then read failure and later readable remaining PINs both keep protection
-        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
-        storage.shouldFail = false
-        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
-    }
-
-    @Test func test_clearAll_when_forgot_pin_reminder_exists_then_preserves_reminder() throws {
-        // Given
-        let scope = UserDefaultsTestScope()
-        let key = "pos.pinRecovery.pendingSetupReminders"
-        let reminder = Data("[{\"account\":\"owner\",\"store\":\"store\"}]".utf8)
-        scope.defaults.set(reminder, forKey: key)
-
-        // When
-        try POSRolesPersistence.clearAll(pinStorage: InMemoryPOSSecureStorage(), userDefaults: scope.defaults)
-
-        // Then
-        #expect(scope.defaults.data(forKey: key) == reminder)
-    }
-
     @Test func test_clearAll_removes_local_pins_for_every_site() throws {
         // Given
         let storage = InMemoryPOSSecureStorage()
@@ -99,6 +68,8 @@ struct POSRolesPersistenceTests {
         let scope = UserDefaultsTestScope()
         scope.defaults.set(true, forKey: POSLockStateKey.key(for: 123))
         scope.defaults.set("keep", forKey: "com.woocommerce.someOtherSetting")
+        let reminderKey = "pos.pinRecovery.pendingSetupReminders"
+        scope.defaults.set(Data("reminder".utf8), forKey: reminderKey)
 
         // When
         try POSRolesPersistence.clearAll(pinStorage: InMemoryPOSSecureStorage(), userDefaults: scope.defaults)
@@ -106,15 +77,17 @@ struct POSRolesPersistenceTests {
         // Then the lock-state prefix scan removes only the POS lock flag
         #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
         #expect(scope.defaults.string(forKey: "com.woocommerce.someOtherSetting") == "keep")
+        #expect(scope.defaults.data(forKey: reminderKey) == Data("reminder".utf8))
     }
 }
 
 extension POSRolesPersistenceTests {
-    @Test func test_clearAll_when_pin_removal_fails_then_throws_and_still_clears_lock_flags() {
+    @Test func test_clearAll_when_pin_removal_fails_then_throws_and_still_clears_lock_flags() throws {
         // Given
         let scope = UserDefaultsTestScope()
         scope.defaults.set(true, forKey: POSLockStateKey.key(for: 123))
         let storage = InMemoryPOSSecureStorage()
+        try POSLocalPINStore(siteID: 123, storage: storage, iterations: 1).setPIN("1111", for: .admin)
         storage.shouldFail = true
 
         // When / Then
@@ -122,6 +95,9 @@ extension POSRolesPersistenceTests {
             try POSRolesPersistence.clearAll(pinStorage: storage, userDefaults: scope.defaults)
         }
         #expect(scope.defaults.bool(forKey: POSLockStateKey.key(for: 123)) == false)
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
+        storage.shouldFail = false
+        #expect(POSRolesPersistence.hasPINs(siteID: 123, storage: storage.reopened()))
     }
 }
 

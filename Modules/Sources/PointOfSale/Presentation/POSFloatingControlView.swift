@@ -151,7 +151,7 @@ private extension POSFloatingControlView {
 
     /// Only offer Lock POS when an Admin PIN protects POS, so the lock screen always has a PIN to unlock with.
     private var canLockPOS: Bool {
-        isRolesEnabled && session.isPINProtectionEnabled
+        session.isPINProtectionEnabled && isRolesEnabled
     }
 }
 

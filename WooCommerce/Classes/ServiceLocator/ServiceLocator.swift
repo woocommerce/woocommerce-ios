@@ -43,21 +43,15 @@ final class ServiceLocator {
     /// FeatureFlagService
     ///
     private static var _featureFlagService: FeatureFlagService = {
-        let base: FeatureFlagService
-        if BuildConfiguration.current == .appStore {
-            base = DefaultFeatureFlagService()
-        } else {
-            base = OverridableFeatureFlagService(
-                base: DefaultFeatureFlagService(),
-                overrides: _featureFlagOverrideStore
-            )
-        }
+        let allowsOverrides = !BuildConfiguration.current.isProduction
+        let defaults = DefaultFeatureFlagService()
+        let base: FeatureFlagService = allowsOverrides ?
+            OverridableFeatureFlagService(base: defaults, overrides: _featureFlagOverrideStore) : defaults
         return POSRolesFeatureFlagService(
             base: base,
             remoteValueAtLaunch: POSRolesRemoteFeatureFlag.shared.valueAtLaunch,
             overrideValue: {
-                guard BuildConfiguration.current == .localDeveloper || BuildConfiguration.current == .alpha else { return nil }
-                return _featureFlagOverrideStore.overrideValue(for: .pointOfSaleRoles)
+                allowsOverrides ? _featureFlagOverrideStore.overrideValue(for: .pointOfSaleRoles) : nil
             },
             siteID: { stores.sessionManager.defaultStoreID },
             hasPINs: { POSRolesPersistence.hasPINs(siteID: $0) }

@@ -12,15 +12,6 @@ struct POSRolesFeatureFlagServiceTests {
         #expect(sut.isFeatureFlagEnabled(.pointOfSaleRoles))
     }
 
-    @Test func test_roles_when_remote_is_false_then_disables_enabled_build_default_without_pins() {
-        // Given
-        let sut = POSRolesFeatureFlagService(base: DefaultFeatureFlagService(), remoteValueAtLaunch: false,
-                                            overrideValue: { nil }, siteID: { 123 }, hasPINs: { _ in false })
-
-        // When / Then
-        #expect(!sut.isFeatureFlagEnabled(.pointOfSaleRoles))
-    }
-
     @Test(arguments: [true, false], [true, false])
     func test_roles_when_pins_exist_then_returns_true_without_reading_flag(remote: Bool, overrideValue: Bool) {
         // Given

@@ -480,9 +480,12 @@ final class MainTabBarControllerTests: XCTestCase {
             MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: self.stores, userDefaults: defaults)
         })
         var actions: [String] = []
+        var rolesReads = 0
+        featureFlags.onRead = { if $0 == .pointOfSaleRoles { rolesReads += 1 } }
 
         // When
         let waitsWithoutLock = tabBar.posContainment.afterLaunchReopen { actions.append("regular") }
+        XCTAssertEqual(rolesReads, 0, "Ordinary app startup must not read PIN state")
         defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
         let waitsWithLock = tabBar.posContainment.afterLaunchReopen { actions.append("locked") }
 

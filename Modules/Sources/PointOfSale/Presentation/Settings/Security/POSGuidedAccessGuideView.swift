@@ -28,6 +28,7 @@ struct POSGuidedAccessGuideView: View {
                 }
             }
         }
+        .posModalStepTitle(Localization.title)
         .posModalFlowCloseAction(accessibilityIdentifier: "pos-guided-access-guide-close", action: close)
         .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
@@ -57,16 +58,8 @@ private extension POSGuidedAccessGuideView {
 
     func page(reservingHeight: Bool) -> some View {
         VStack(spacing: metrics.spacing.medium) {
-            VStack(spacing: isCompact ? metrics.spacing.xxLarge : metrics.spacing.medium) {
-                Text(Localization.title)
-                    .font(.posHeadingBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                slideContent(reservingCaptionHeight: reservingHeight)
-                    .frame(maxHeight: reservingHeight ? .infinity : nil)
-            }
+            slideContent(reservingCaptionHeight: reservingHeight)
+                .frame(maxHeight: reservingHeight ? .infinity : nil)
             actionButton(reservingHeight: reservingHeight)
         }
     }

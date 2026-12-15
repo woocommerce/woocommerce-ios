@@ -6,7 +6,7 @@ Availability: `Repo` ships with the checkout (build and runtime prerequisites st
 
 ## Skills
 
-Repository skills live in [`.agents/skills/`](../.agents/skills/). Each `SKILL.md` defines its purpose and trigger.
+Repository skills live in [`.agents/skills/`](../.agents/skills/). Each `SKILL.md` defines its purpose and trigger. `woo-ai-smoke` is manual-only, so agents do not start it on their own. Run `/woo-ai-smoke` (Claude Code) or `$woo-ai-smoke` (Codex).
 
 ## Agents
 

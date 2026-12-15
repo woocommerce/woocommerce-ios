@@ -2,6 +2,7 @@
 name: woo-ai-smoke
 description: Evaluate WooAIAssistant against the scenario suite in baseline.json with hard invariants and rubric scoring, live against a demo store through the woo-mobile-ai backend. Writes a JSONL run record, compares it with a baseline and reports regressions. Use for assistant behavior regression checks or to debug one merchant conversation.
 user-invocable: true
+disable-model-invocation: true
 allowed-tools: "Task, Bash, Read, Write, Edit, Grep, Glob"
 argument-hint: "[suite=default|scenario \"turn1; turn2\"] [samples=N]"
 ---

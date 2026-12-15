@@ -8,7 +8,7 @@ An in-app conversational agent for WooCommerce merchants. The agentic loop runs 
 - **Swappable seams.** Tools come from the `ToolRegistry` protocol (`RESTToolRegistry` today; an MCP-backed registry can be added beside or instead of it). Chat comes from the `AIChatService` protocol (`AIApiProxyChatService` today). Neither swap touches the orchestrator.
 - **REST tools first**, because REST is faster, more reliable and keeps the context small. Tools call REST directly through `WCRESTClient`; a later move to Yosemite-backed tools goes through the `ToolRegistry` seam.
 - **Chat endpoint `woo-mobile-ai/chat/completions`**: a WPCOM proxy that authenticates with the user's WPCOM OAuth token, sets the AI feature header and enforces per-user quotas server-side. No client-side token minting.
-- **Model** is set in `AssistantConfiguration`. Before you change it for cost or speed, run `/woo-ai-smoke` with scenarios that chain several tools in one turn.
+- **Model** is set in `AssistantConfiguration`. Before you change it for cost or speed, ask the user to run `/woo-ai-smoke` (manual-only) with scenarios that chain several tools in one turn.
 - **Lists and reads return detailed payloads**, so the model rarely needs a per-entity follow-up call.
 - **Binary, code-controlled safety.** Tools are `.safe` (reads) or `.unsafe` (any write). Unsafe calls gate on a deterministic confirmation built from a pre-write snapshot; the model cannot override it. Destructive actions such as refunds or deletions stay manual in the app.
 - **Cards carry typed entity references, not URLs**, and taps open native screens through the host navigation adaptor.

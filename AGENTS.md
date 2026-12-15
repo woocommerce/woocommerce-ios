@@ -19,6 +19,7 @@ Claude Code loads these automatically; rules with `paths:` load when you open a 
 - `.agents/rules/analytics.md`: adding and tracking events.
 - `.agents/rules/data-model.md`: every Core Data model change needs a new model version, changelog entry and migration test.
 - `.agents/rules/pos.md`: the Point of Sale module has its own architecture.
+- `Modules/Sources/WooAIAssistant/AGENTS.md`: the in-app assistant. It never loads automatically; read it only when you change that module.
 - `.agents/rules/verification.md`: build output and evidence paths, simulator app dependencies.
 - `.agents/rules/context-a8c.md`: optional internal context (Slack, P2, Linear, GitHub Enterprise).
 
@@ -79,10 +80,6 @@ WooCommerce app (views, view models, coordinators)
 - A view is either legacy (`Color(.text)`, `.headline`, `.withColorStudio`) or design-system. Never mix the two.
 - When you migrate existing UI, reuse its localized strings; make their constants `internal` if the new code needs them, and do not duplicate keys or values. While the legacy UI still ships, rerun the affected UI tests with the Design System feature flag on and off.
 - A new component needs `Components/<Name>/Store<Name>.swift` with closed variant and tone types and tokens only, a demo view in `DesignSystemDemo/` registered in `DesignSystemDemoView`, `#Preview` blocks, and Swift Testing coverage in `Modules/Tests/StoreDesignSystemTests/`. Read the component spec through the Figma MCP first. Take the node link from the issue; if it has none, ask the user. Do not commit Figma links.
-
-## WooAIAssistant
-
-`Modules/Sources/WooAIAssistant/` is the in-app merchant assistant. Read `Modules/Sources/WooAIAssistant/AGENTS.md` before changing it. Live evaluation uses the `woo-ai-smoke` skill.
 
 ## Code comments
 

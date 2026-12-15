@@ -18,6 +18,10 @@ extension View {
                                                                        action: action))
     }
 
+    func posModalDismissButton() -> some View {
+        preference(key: POSModalDismissButtonKey.self, value: true)
+    }
+
     func posModalFlowCloseAction(accessibilityIdentifier: String? = nil, action: @escaping () -> Void) -> some View {
         modifier(POSModalFlowActionModifier<POSModalFlowCloseActionKey>(enabled: true,
                                                                         actionEnabled: true,
@@ -88,6 +92,7 @@ private struct POSModalHeaderModifier: ViewModifier {
     @State private var contentCloseAction: POSModalFlowAction?
     @State private var stepTitle: POSModalTitle?
     @State private var hasStatusContent = false
+    @State private var hasDismissButton = false
     @State private var stepNavigation = POSModalFlowStepNavigation()
 
     @ViewBuilder
@@ -99,6 +104,7 @@ private struct POSModalHeaderModifier: ViewModifier {
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
                 .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
                 .onPreferenceChange(POSModalStatusContentKey.self) { hasStatusContent = $0 }
+                .onPreferenceChange(POSModalDismissButtonKey.self) { hasDismissButton = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
                     POSModalHeaderView(header: POSModalHeader(title: headerTitle,
                                                               back: backAction,
@@ -123,7 +129,7 @@ private struct POSModalHeaderModifier: ViewModifier {
                                       accessibilityLabel: POSModalHeaderLocalization.closeAccessibilityLabel,
                                       accessibilityIdentifier: nil)
         }
-        return POSModalHeader.closeAction(content: contentCloseAction, dismiss: dismiss)
+        return POSModalHeader.closeAction(content: contentCloseAction, dismiss: dismiss, hasDismissButton: hasDismissButton)
     }
 }
 
@@ -143,8 +149,11 @@ enum POSModalHeader: Equatable {
         }
     }
 
-    static func closeAction(content: POSModalFlowAction?, dismiss: POSModalFlowAction?) -> POSModalFlowAction? {
-        dismiss.map { content ?? $0 }
+    static func closeAction(content: POSModalFlowAction?, dismiss: POSModalFlowAction?, hasDismissButton: Bool) -> POSModalFlowAction? {
+        guard !hasDismissButton else {
+            return nil
+        }
+        return dismiss.map { content ?? $0 }
     }
 
     var title: POSModalHeaderTitle {
@@ -379,6 +388,14 @@ private struct POSModalStepTitleKey: PreferenceKey {
 
     static func reduce(value: inout POSModalTitle?, nextValue: () -> POSModalTitle?) {
         value = value ?? nextValue()
+    }
+}
+
+private struct POSModalDismissButtonKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 

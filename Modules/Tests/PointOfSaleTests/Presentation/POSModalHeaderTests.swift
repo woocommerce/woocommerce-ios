@@ -61,7 +61,7 @@ struct POSModalHeaderTests {
 
     @Test func test_closeAction_when_modal_cannot_be_dismissed_then_is_nil_even_with_content_close() {
         // When
-        let close = POSModalHeader.closeAction(content: closeAction, dismiss: nil)
+        let close = POSModalHeader.closeAction(content: closeAction, dismiss: nil, hasDismissButton: false)
 
         // Then
         #expect(close == nil)
@@ -72,10 +72,21 @@ struct POSModalHeaderTests {
         let dismiss = POSModalFlowAction(handler: .init(), isEnabled: true, accessibilityLabel: "Close", accessibilityIdentifier: nil)
 
         // When
-        let close = POSModalHeader.closeAction(content: closeAction, dismiss: dismiss)
+        let close = POSModalHeader.closeAction(content: closeAction, dismiss: dismiss, hasDismissButton: false)
 
         // Then
         #expect(close == closeAction)
+    }
+
+    @Test func test_closeAction_when_content_has_a_dismiss_button_then_is_nil() {
+        // Given
+        let dismiss = POSModalFlowAction(handler: .init(), isEnabled: true, accessibilityLabel: "Close", accessibilityIdentifier: nil)
+
+        // When
+        let close = POSModalHeader.closeAction(content: closeAction, dismiss: dismiss, hasDismissButton: true)
+
+        // Then
+        #expect(close == nil)
     }
 
     @Test func test_closeAction_when_content_sets_no_close_then_uses_dismissal() {
@@ -83,7 +94,7 @@ struct POSModalHeaderTests {
         let dismiss = POSModalFlowAction(handler: .init(), isEnabled: true, accessibilityLabel: "Close", accessibilityIdentifier: nil)
 
         // When
-        let close = POSModalHeader.closeAction(content: nil, dismiss: dismiss)
+        let close = POSModalHeader.closeAction(content: nil, dismiss: dismiss, hasDismissButton: false)
 
         // Then
         #expect(close == dismiss)

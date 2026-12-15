@@ -159,16 +159,14 @@ private extension PointOfSaleBarcodeScannerTestBarcodeView {
 }
 
 struct PointOfSaleBarcodeScannerSetupCompleteView: View {
-    @Environment(\.posMetrics) private var metrics
     var body: some View {
-        VStack(spacing: metrics.spacing.xLarge) {
+        POSModalStatusContent(title: Localization.title) {
             POSSuccessIcon()
                 .accessibilityHidden(true)
-
+        } message: {
             Text(Localization.instruction)
                 .font(.posBodyLargeRegular())
                 .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
         }
     }
 }
@@ -195,13 +193,12 @@ private extension PointOfSaleBarcodeScannerSetupCompleteView {
 struct PointOfSaleBarcodeScannerErrorView: View {
     @Environment(\.posMetrics) private var metrics
     var body: some View {
-        VStack(spacing: metrics.spacing.xLarge) {
+        POSModalStatusContent(title: Localization.title) {
             POSErrorXMark()
-
+        } message: {
             Text(Localization.instruction)
                 .font(.posBodyLargeRegular())
                 .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
         }
         .padding(metrics.spacing.xLarge)
     }

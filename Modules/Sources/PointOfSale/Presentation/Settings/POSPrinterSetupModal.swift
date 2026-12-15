@@ -216,7 +216,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
-        .posModalStepTitle(Localization.severalPrintersTitle)
+        .posModalStepTitle(isFullScreenFlow ? Localization.severalPrintersTitle : nil)
     }
 
     private var scanningIndicator: some View {

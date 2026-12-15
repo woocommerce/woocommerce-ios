@@ -31,8 +31,8 @@ extension View {
     }
 
     /// The header shows the current step's title in place of the modal's title. Step content draws no title of its own.
-    func posModalStepTitle(_ title: String, accessibilityIdentifier: String? = nil) -> some View {
-        preference(key: POSModalStepTitleKey.self, value: POSModalTitle(text: title, accessibilityIdentifier: accessibilityIdentifier))
+    func posModalStepTitle(_ title: String?, accessibilityIdentifier: String? = nil) -> some View {
+        preference(key: POSModalStepTitleKey.self, value: title.map { POSModalTitle(text: $0, accessibilityIdentifier: accessibilityIdentifier) })
     }
 }
 

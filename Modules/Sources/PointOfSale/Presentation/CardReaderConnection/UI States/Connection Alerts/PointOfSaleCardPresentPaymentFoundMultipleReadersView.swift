@@ -48,7 +48,7 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
         }
         .padding(contentPadding)
         .accessibilityElement(children: .contain)
-        .posModalStepTitle(Localization.headline)
+        .posModalStepTitle(isFullScreenFlow ? Localization.headline : nil)
         .onAppear {
             isTitleFocused = true
         }

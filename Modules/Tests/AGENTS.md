@@ -32,20 +32,19 @@ await confirmation() { confirmation in
 ## Wait for an `@Observable` property
 
 ```swift
-await withCheckedContinuation { continuation in
-    withObservationTracking {
-        _ = sut.observedState
-    } onChange: {
-        // onChange fires with willSet semantics, so read the new value on the next main-actor turn.
-        Task { @MainActor in
-            if sut.observedState == .loaded {
-                continuation.resume()
-            }
+// In a @MainActor test. When
+sut.load()
+
+// onChange fires once, so observe again after each change; intermediate states would otherwise hang the test.
+while sut.observedState != .loaded {
+    await withCheckedContinuation { continuation in
+        withObservationTracking {
+            _ = sut.observedState
+        } onChange: {
+            // willSet semantics: read the new value on the next main-actor turn.
+            Task { @MainActor in continuation.resume() }
         }
     }
-
-    // When
-    sut.load()
 }
 ```
 

@@ -109,7 +109,7 @@ Check whether the compiler and deployment target support `isolated deinit` (SE-0
 - Swift checks `Sendable` only on a `final` class whose superclass is `NSObject` or nothing. An `open` base such as `Remote` can only be `@unchecked Sendable`, and subclasses inherit it unchecked. List every subclass's stored properties and fix each `var` or non-`Sendable` value in the same change. Make the base's own properties `Sendable` `let`s and replace `var` test seams with an internal initializer.
 - For new locked state, use `Mutex` from `Synchronization` (iOS 18 target); its `withLock` moves `sending` values, so the compiler checks what enters the lock (`OrderDurationRecorder`).
 - `NetworkingCore` and `WooFoundationCore` also build for watchOS 9, where `Mutex` (watchOS 11) is unavailable; use `OSAllocatedUnfairLock`, with `uncheckedState:` and `withLockUnchecked` for non-`Sendable` state such as `AnyCancellable`. Create a Combine subscription outside the lock, because a publisher can emit synchronously on subscribe. For non-`Sendable` closures, use an `NSLock` with a private `var`, `@unchecked Sendable` and a comment.
-- If a checked `Sendable` provider serializes a third-party service without annotations, keep the unchecked part smaller than the provider: only the immutable service reference and queued operation go in documented `@unchecked Sendable` containers.
+- If a checked `Sendable` provider serializes a third-party service without annotations, keep the unchecked part smaller than the provider: only the immutable service reference and queued operation go in documented `@unchecked Sendable` containers. Route every access through the serial executor, and make completions it invokes `@Sendable`.
 
 ## Module flips and public constants
 

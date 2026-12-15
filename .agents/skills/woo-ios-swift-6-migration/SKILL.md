@@ -36,7 +36,7 @@ swift build --package-path Modules --target UITestsFoundation \
 
 This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` outside the repository, including `.agent-artifacts/`: the app's SwiftLint build phase scans package checkouts there and fails the build.
 
-Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
+Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers but with occurrence counts. First remove repeated output for the same line and column. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
 
 The app's SwiftLint build phase also lints Swift files under `.agent-artifacts/` and `Modules/build/` (compiler probes, generated resource accessors). `compare-baseline.sh` reports their warnings as regressions, but they do not exist on CI and are not part of the change. Do not merge the logs of several incremental builds: an earlier log keeps diagnostics for sources you have changed since, with old line numbers.
 
@@ -71,16 +71,16 @@ For general concurrency guidance use the `swift-concurrency` skill if available,
 
 ## Compatibility annotations
 
-`@preconcurrency`, `@unchecked Sendable` and `nonisolated(unsafe)` need evidence that every access path is safe; a `let` reference does not make the object thread-safe. Prefer an annotation on a declaration or conformance. Use `@preconcurrency import` only for third-party modules, never for this repository's modules. Do not add `@unchecked Sendable` to silence a diagnostic. Add a nearby comment naming the missing contract and when to remove the annotation, and state the remaining risk in the PR.
+`@preconcurrency`, `@unchecked Sendable` and `nonisolated(unsafe)` need evidence that every access path is safe; a `let` reference does not make the object thread-safe. Prefer an annotation on a declaration or conformance. Use `@preconcurrency import` only for third-party modules that have no usable concurrency contract, when a narrower annotation is not enough; never for this repository's modules. Do not add `@unchecked Sendable` to silence a diagnostic. Add a nearby comment naming the missing contract and when to remove the annotation, and state the remaining risk in the PR.
 
 `@preconcurrency` on a conformance does not move execution to an actor: a synchronous protocol call can compile and then fail a runtime isolation check (SE-0423). Test the real protocol or callback path. `MainActor.assumeIsolated` checks the executor and does not move work; use it only where a documented contract guarantees main-actor execution.
 
 ## Done
 
-- Zero warnings in the requested scope, and no new warning occurrences in files built under comparable conditions. Compare diagnostic text, not only counts: a lower total can hide new warnings in the same file or in callers. A new file must have zero warnings. Check the PR's "New build warnings detected" comment, which compares the default build with trunk.
+- Zero warnings in the requested scope, and no new warning occurrences in files built under comparable conditions. Compare diagnostic text, not only counts: a lower total can hide new warnings in the same file or in callers. A new file must have zero warnings. Check the PR's "New build warnings detected" comment, which compares the default build with the merge base of the PR's base branch. In a stack, separate the parent PR's warnings.
 - Build and test with default settings too: complete checking accepts code that the default Swift 5 build rejects, such as isolated default arguments.
 - Lint, run affected module tests, and verify user flows when scheduling, navigation, lifecycle or visible timing changed, including flows outside the named feature that the isolation change touched.
-- For a new race or cancellation test, remove the protecting code once and confirm the test fails.
+- For a new race or cancellation test, remove the protecting code temporarily, confirm the test fails, then restore it.
 - Before you report that no compatibility annotations or `assumeIsolated` were added, search the whole branch diff against the base.
 
 Report the root cause, per-file warning counts before and after, new warnings, passed, failed and inconclusive checks, and each compatibility annotation with its removal condition.

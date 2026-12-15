@@ -67,7 +67,7 @@ WooCommerce app (views, view models, coordinators)
 
 - The app target reaches business logic only through Yosemite. Do not import Networking or Storage from app code; existing type aliases are the exception. Only Yosemite changes Storage entities.
 - Yosemite re-exports Networking models as read-only types. Make modified copies with `copy()` and test data with `.fake()`.
-- Work goes through Yosemite actions: `ServiceLocator.stores.dispatch(ProductAction.retrieveProduct(siteID:productID:) { result in ... })`. A new endpoint is a Remote in `Modules/Sources/Networking/Remote/`, an action case in `Modules/Sources/Yosemite/Actions/`, and its handling in the matching store in `Modules/Sources/Yosemite/Stores/`.
+- Work goes through Yosemite actions: `ServiceLocator.stores.dispatch(ProductAction.retrieveProduct(siteID: siteID, productID: productID) { result in ... })`. A new endpoint is a Remote in `Modules/Sources/Networking/Remote/`, an action case in `Modules/Sources/Yosemite/Actions/`, and its handling in the matching store in `Modules/Sources/Yosemite/Stores/`.
 - New code uses constructor injection with protocol types. `ServiceLocator` is for top-level bootstrapping and as a default argument value.
 - Coordinators own navigation and their child coordinators, and contain no business logic.
 - New view models use `@Observable` (test patterns in `Modules/Tests/AGENTS.md`). Existing `ObservableObject` view models expose state through `@Published` or Combine. View models must be testable without UI.

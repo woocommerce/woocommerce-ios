@@ -16,6 +16,7 @@ SwiftLint (`.swiftlint.yml`, opt-in rules) enforces formatting such as line leng
 
 ## Other
 
+- Use the narrowest access level that works, `private(set)` or `let` for state that others only read, and `final` for classes not designed for subclassing.
 - No `as!` and no force unwrapping.
 - A protocol for a single type ends in `Protocol` (`ProductsRemoteProtocol`). Capability protocols use `-able`, `-ible` or `-ing`.
 - RTL: use `naturalContentHorizontalAlignment`, never `.left` or `.right` for `contentHorizontalAlignment`, and prefer `.natural` to `.left` for `textAlignment`. Where `.right` is necessary, handle RTL and suppress the SwiftLint warning.

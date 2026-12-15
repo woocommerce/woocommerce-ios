@@ -72,7 +72,7 @@ xcodebuild test -workspace WooCommerce.xcworkspace -scheme '<scheme>' \
 Prefer the module scheme that owns the view; use `WooCommerce` for app-target views.
 `TEST_RUNNER_SNAPSHOT_ARTIFACTS` keeps comparison-failure images in the task directory; `snapshotDirectory`
 only selects reference images. Record mode reports a diagnostic and can fail after writing the PNG, so confirm
-the new image exists and read it; it is capture evidence, not a passing comparison. For a regression check,
+the new image exists and read it; it is capture evidence, not a passing comparison. Check the log for any other failure. For a regression check,
 keep the recorded directory, switch to `record: .never`, and run the unchanged view before any intended change.
 
 ## Cleanup

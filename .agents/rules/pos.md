@@ -7,7 +7,7 @@ paths:
 
 # Point of Sale (POS)
 
-`Modules/Sources/PointOfSale/` is a self-contained, iPad-first SwiftUI module, reached as a tab through `POSTabCoordinator`. It does not use the main app's patterns (Yosemite Flux, UIKit, `ServiceLocator`, coordinators), and main app code does not use its patterns. Full architecture: `Modules/Sources/PointOfSale/README.md`. App-side integration and adaptors: `WooCommerce/Classes/POS/`. Build and test with the `PointOfSale` scheme. Tests go in `Modules/Tests/PointOfSaleTests/` and mostly use Swift Testing.
+`Modules/Sources/PointOfSale/` is a self-contained, iPad-first SwiftUI module, reached as a tab through `POSTabCoordinator`. It does not use the main app's patterns (Yosemite Flux, UIKit, `ServiceLocator`, coordinators), and main app code does not use its patterns. Full architecture: `Modules/Sources/PointOfSale/README.md`. App-side integration and adaptors: `WooCommerce/Classes/POS/`. Build and test the module with the `PointOfSale` scheme; its tests are in `Modules/Tests/PointOfSaleTests/` and mostly use Swift Testing. For `WooCommerce/Classes/POS/`, use the `WooCommerce` scheme and `WooCommerce/WooCommerceTests/POS/`.
 
 ## Structure
 
@@ -18,6 +18,8 @@ paths:
 - `ViewHelpers/` are stateless: pass data in, never store it.
 - Expose state as enums that cover every valid case, not raw model objects.
 - Dependencies enter through `POSDependencyProviding` and are read from the environment, for example `@Environment(\.posAnalytics)` and `@Environment(\.posExternalNavigation)`. A new external dependency extends `POSDependencyProviding` and gets an adaptor in `WooCommerce/Classes/POS/`.
+
+- Analytics events with properties go in `Modules/Sources/PointOfSale/Analytics/`, not in the app target.
 
 ## UI
 

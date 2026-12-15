@@ -1,8 +1,8 @@
 ---
 paths:
-  - "**/*Tests/**"
+  - "**/*Tests/**/*.swift"
   - "**/*Tests.swift"
-  - "Modules/Tests/**"
+  - "Modules/Tests/**/*.swift"
 ---
 
 # Testing

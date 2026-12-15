@@ -21,8 +21,8 @@ production account: destructive flows publish and delete real data.
 
 ## Steps
 
-1. **WordPress.com account.** If `.maestro/.env.local` lacks `MAESTRO_WOO_LAB_WPCOM_EMAIL` and
-   `MAESTRO_WOO_LAB_WPCOM_PASSWORD`, stop: ask the user to add those lines, or to run
+1. **WordPress.com account.** If neither the environment nor `.maestro/.env.local` has
+   `MAESTRO_WOO_LAB_WPCOM_EMAIL` and `MAESTRO_WOO_LAB_WPCOM_PASSWORD`, stop: ask the user to add those lines, or to run
    `.maestro/scripts/setup-jn-store.sh --site <domain>.jurassic.ninja` in their own terminal, where it prompts
    without echo. Never ask for the password in chat or pass it as an argument.
 
@@ -30,12 +30,12 @@ production account: destructive flows publish and delete real data.
 
    ```bash
    ( set -a; . .maestro/.env.local; set +a
-     curl -s -o /dev/null -w '%{http_code}' \
+     curl -s -o /dev/null -w '%{http_code} %{content_type}' \
        -u "${MAESTRO_WOO_LAB_CONSUMER_KEY:-$MAESTRO_WOO_CONSUMER_KEY}:${MAESTRO_WOO_LAB_CONSUMER_SECRET:-$MAESTRO_WOO_CONSUMER_SECRET}" \
        "$MAESTRO_WOO_LAB_JETPACK_STORE_URL/wp-json/wc/v3/products?per_page=1" )
    ```
 
-   `200` means it works: report and stop unless `--fresh` was passed. JN sites expire after 7 days of inactivity.
+   `200` with `application/json` means it works (an expired site can answer 200 with HTML): report and stop unless `--fresh` was passed. JN sites expire after 7 days of inactivity.
 
 3. **Provision two sites**: the lab store, and a no-Jetpack store for `no_jetpack` and `push_no_jetpack`.
 

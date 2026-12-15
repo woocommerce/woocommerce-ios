@@ -11,22 +11,22 @@ argument-hint: "[suite=default|scenario \"turn1; turn2\"] [samples=N]"
 
 Evaluates `WooAIAssistant` with deterministic **hard invariants** plus a **rubric** you score (correctness, groundedness, tool appropriateness, recovery). The model under test is `AssistantConfiguration.chatModel`. Runs are stored append-only under `runs/` (gitignored) so regressions across commits are visible.
 
-Run the whole pipeline inside one subagent with shell and file access. A run produces about 70 `[smoke|...]` lines plus thousands of xcodebuild lines, and the parse state must stay in one context. The subagent returns only the report (see Reporting); relay it to the user as is.
+Run the whole pipeline inside one subagent with shell and file access. A run produces one `[smoke|...]` line per turn and sample plus thousands of xcodebuild lines, and the parse state must stay in one context. The subagent returns only the report (see Reporting); relay it to the user as is.
 
 Inputs: `suite=default` (all scenarios in `baseline.json`, 3 samples) or `scenario "t1; t2"` (ad-hoc, 1 sample, no baseline comparison, status `➕ NEW`). Only the REST tool source (`mode=rest`) exists. Pick the baseline JSONL to compare against from `runs/`.
 
 ## Pipeline
 
-1. Arm cleanup first, so a build crash leaves nothing behind:
+1. Run this cleanup last, also after a failed or aborted run. Do not arm it as a `trap`: each shell call is its own process, so the trap fires when that call ends.
    ```bash
-   trap 'rm -f Modules/Tests/WooAIAssistantTests/SmokeRespondContractTests.swift /tmp/woo-ai-smoke.log /tmp/woo-ai-smoke-store.env' EXIT
+   rm -f Modules/Tests/WooAIAssistantTests/SmokeRespondContractTests.swift /tmp/woo-ai-smoke.log /tmp/woo-ai-smoke-store.env
    ```
 2. Check credentials and stage the mirror (see Credentials).
 3. Load the selected scenarios from `baseline.json` and run the fixture preflight.
 4. Write the temporary test file from the Swift template.
 5. Run xcodebuild (see Running) and wait for completion.
-6. Parse, apply hard invariants, score the rubric, write the JSONL, compare and report.
-7. Confirm the three temporary artifacts are gone.
+6. If xcodebuild failed, a turn logged `THREW`, or the record count is not selected turns × samples, report an incomplete run and do not score. Otherwise parse, apply hard invariants, score the rubric, write the JSONL, compare and report.
+7. Run the cleanup from step 1 and confirm the three files are gone.
 
 ## Credentials
 
@@ -56,7 +56,7 @@ Create or patch only smoke-owned records, keyed by a `woo-ai-smoke-` SKU, email 
 
 ## Swift template
 
-Write to `Modules/Tests/WooAIAssistantTests/SmokeRespondContractTests.swift` (the trap deletes it). Replace `SAMPLES_PLACEHOLDER` and fill `scenarios`. A turn's `autoDeclineWrites` is the baseline turn's `auto_decline_writes` when set; otherwise `true` for `category == "write"` or a scenario with write tools in its invariants. If the build fails because a harness API drifted, fix the generated file, not this template.
+Write to `Modules/Tests/WooAIAssistantTests/SmokeRespondContractTests.swift` (the cleanup deletes it). Replace `SAMPLES_PLACEHOLDER` and fill `scenarios`. A turn's `autoDeclineWrites` is the baseline turn's `auto_decline_writes` when set; otherwise `true` for `category == "write"` or a scenario with write tools in its invariants. If the build fails because a harness API drifted, fix the generated file, not this template.
 
 ```swift
 import Foundation
@@ -122,6 +122,7 @@ struct SmokeRun {
 ## Running
 
 ```bash
+set -o pipefail
 xcodebuild -workspace WooCommerce.xcworkspace \
   -derivedDataPath "$PWD/DerivedData" \
   -scheme WooAIAssistant \
@@ -178,7 +179,7 @@ Per scenario, take the mean of each dimension over all samples and turns. Pass t
 | ✅ PASS | Hard invariants pass and every dimension mean ≥ 1.5 |
 | ⚠ REGRESSION | PASS in the baseline; now an invariant fails or a dimension drops below 1.5 |
 | ❌ FAIL | New or previously failing, and an invariant fails or a mean is below 1.0 |
-| ➕ NEW | Not in the baseline; record without failing |
+| ➕ NEW | Not in the baseline and not a FAIL; record the result |
 | ❓ FLAKY | Samples differ by ≥ 1.0 on any dimension; retest |
 
 ## Storage

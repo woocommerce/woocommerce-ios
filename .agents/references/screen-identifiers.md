@@ -65,12 +65,12 @@ The mock server always requires 2FA. Enter any 6-digit code (e.g., `123456`).
 
 ### Dashboard (My Store)
 
-- **Primary Identifier**: `revenue-value` (always visible on Dashboard)
+- **Primary Identifier**: `performance-time-range-menu`
 - **Nav Path**: Tap `tab-bar-my-store-item`
 
 | Element | Identifier | Notes |
 |---------|-----------|-------|
-| Revenue value | `revenue-value` | Revenue display |
+| Revenue value | `revenue-value` | Only when the range has revenue |
 | Time range menu | `performance-time-range-menu` | Date range selector |
 | Stats chart | `store-stats-chart` | Statistics chart |
 | Time range: Today | `time-range-today` | |
@@ -197,7 +197,7 @@ Menu items (vary by store configuration):
 
 ## Point of Sale (POS)
 
-POS requires additional launch arguments: `bypass-pos-eligibility-checks`, `load-mocked-pos-products`, `bypass-pos-order-syncing`.
+POS requires the additional `launchArgs` of the `pos` feature in `feature-map.json`.
 
 - **Primary Identifier**: `pos-cart-view`
 - **Nav Path**: Tap `tab-bar-pos-item`
@@ -205,7 +205,7 @@ POS requires additional launch arguments: `bypass-pos-eligibility-checks`, `load
 | Element | Identifier | Notes |
 |---------|-----------|-------|
 | Cart view | `pos-cart-view` | Cart container |
-| Checkout button | `pos-checkout-button` | |
+| Checkout button | `pos-checkout-button` | Only with an item in the cart |
 | Product card | `pos-product-card-{productID}` | Dynamic — includes product ID |
 | Variation card | `pos-search-variation-card-{variationID}` | Dynamic — includes variation ID |
 | Total field | `pos-total-field` | |

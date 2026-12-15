@@ -4,7 +4,7 @@ ContextA8C (`@automattic/mcp-context-a8c`) is an optional, per-user MCP server f
 
 Load a provider first; it returns its tools and their parameters. Then execute a tool. Providers: `mgs` (broad search, preferred for search), `slack`, `wpcom` (specific P2 posts), `fieldguide`, `github` (github.com), `github-a8c` (GitHub Enterprise) and `linear`. Others depend on the user's connected accounts.
 
-If the server is not configured, run the `setup-context-a8c` skill yourself. Accounts are connected once on the ContextA8C page on MC.
+If the server is not configured, offer the setup, and run the `setup-context-a8c` skill yourself if the user accepts. Accounts are connected once on the ContextA8C page on MC.
 
 When a call fails, tell the user the error and a fix they can do themselves. Do not ask them to run skills or slash commands.
 

@@ -7,16 +7,17 @@ allowed-tools: "Bash, Read, Grep, Glob"
 
 Create the PR from a feature branch, never from `trunk`.
 
-Danger flags a non-test diff over 300 lines. Check it, and suggest a split if it is over:
+Danger flags a non-test diff over 300 lines. Check it against the PR's base (`trunk`, or the branch below in a stack), and suggest a split if it is over:
 ```bash
-git diff trunk...HEAD --stat -- . ':!*Tests*' ':!*Test*' ':!*.generated.*'
+git diff <base>...HEAD --stat -- . ':!*Tests/*'
 ```
 
-Write the description from the diff in the `.github/PULL_REQUEST_TEMPLATE.md` sections: the problem, the fix and how it was verified. Keep progress notes, setup issues and unfinished work out. Reference Linear issues by ID only (`WOOMOB-2485`), never by `linear.app` URL, because Linear is internal. For a user-facing change, add or ask about a `RELEASE-NOTES.txt` entry.
+Write the description from the diff in the `.github/PULL_REQUEST_TEMPLATE.md` sections: the problem, the fix and how it was verified. Keep progress notes, setup issues and unfinished work out. Reference Linear issues by ID only (`WOOMOB-2485`), never by `linear.app` URL, because Linear is internal. For a user-facing or notable internal change, add or ask about a `RELEASE-NOTES.txt` entry.
 
 ```bash
 git push -u origin HEAD
-gh pr create --base trunk  # stacked PR: --base <branch of the PR below> --title "<concise title>" --body "$(cat <<'EOF'
+# Stacked PR: use --base <branch of the PR below>.
+gh pr create --base trunk --title "<concise title>" --body "$(cat <<'EOF'
 ## Description
 <why and what>
 
@@ -32,7 +33,7 @@ EOF
 )"
 ```
 
-Non-draft PRs need labels and a milestone; the `milestone-not-required` or `status: feature-flagged` label waives the milestone. Add all labels in one `gh pr edit <number> --add-label "<a>" --add-label "<b>"` call, inferred from the diff and branch name:
+Non-draft PRs need labels and a milestone; the `milestone-not-required` or `status: feature-flagged` label waives the milestone, and Danger asks for one only on PRs into `trunk` or a release branch. Add all labels in one `gh pr edit <number> --add-label "<a>" --add-label "<b>"` call, inferred from the diff and branch name:
 - One type: `type: bug`, `type: crash`, `type: enhancement`, `type: task`, `type: technical debt` or `type: documentation`.
 - One `feature: *` label for the changed area if one fits (`gh label list --search "feature:" --limit 200`). Ask the user if unsure.
 - `priority: *` if known, any `category: *` that applies, and `status: feature-flagged` for flagged work.

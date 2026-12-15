@@ -17,6 +17,7 @@ Most checks happen mid-development on a simulator that already has a session: re
 Reuse a session only when its store and data fit the task. When setup is needed, use WireMock unless the
 task requests or requires a live store: `/auto-login mocks` for mocks, `/auto-login` for a live store.
 For authentication tests, launch with `logout-at-launch` and use the login UI, not a reused session or the DEBUG shortcut.
+Logout deletes the session's application password on the store, so use a signed-out simulator or a disposable session.
 
 ## Scope
 
@@ -50,7 +51,8 @@ xcrun simctl launch <UDID> com.automattic.woocommerce <args>
 ```
 
 - **New live session**: follow `/auto-login`.
-- **Reused session**: launch without arguments; a mocked session keeps its mock arguments and API override but drops `logout-at-launch`.
+- **Reused live session**: launch without arguments.
+- **Reused mocked session**: pass its mock arguments and API override again on every launch, without `logout-at-launch`.
 - **New mocked session**: `logout-at-launch disable-animations mocked-wpcom-api -ui_testing -mocks-port 8282`, plus the feature's
   `launchArgs` from the feature map. Log in through "Login (from prologue)" in `.agents/references/screen-identifiers.md`:
   site address `http://localhost:8282`, email `t@wp.com`, password `pw`, any 6-digit 2FA code. The mocked store URL is `https://yourwoosite.com`.
@@ -67,8 +69,8 @@ Read the connected mobile-mcp tool schemas; names vary by server version. Before
 `xcrun simctl io <UDID> screenshot <task-image-path>` and compare it with the MCP screenshot to confirm the device,
 app and screen. If the MCP result shows another device, stop and report the mismatch. Refresh elements after typing.
 
-For each matched feature, navigate with `.agents/references/screen-identifiers.md`, confirm the primary identifier,
-take a screenshot, check its `verifyElements`, and run any `interactions`. A pass means the screen loaded with the
+For each matched feature, navigate with `.agents/references/screen-identifiers.md`, run its `interactions`
+once to reach the screen, confirm the primary identifier, take a screenshot and check its `verifyElements`. A pass means the screen loaded with the
 expected elements and no crash or error state.
 
 Report each feature as pass, fail or unverified, with screenshot paths, missing elements and issues found.

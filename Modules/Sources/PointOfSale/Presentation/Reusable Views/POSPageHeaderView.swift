@@ -54,8 +54,6 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     private let leadingContent: LeadingContent
     private let trailingContent: TrailingContent
     private let bottomContent: BottomContent
-    private let titleAccessibilityIdentifier: String?
-    private let titleAccessibilityFocus: AccessibilityFocusState<Bool>.Binding?
     @Environment(\.posHeaderBackButtonConfiguration) private var environmentBackButtonConfiguration
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posHeaderTopPadding) private var topPadding
@@ -93,16 +91,12 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         subtitle: String? = nil,
         isLoading: Bool = false,
         backButtonConfiguration: POSPageHeaderBackButtonConfiguration? = nil,
-        titleAccessibilityIdentifier: String? = nil,
-        titleAccessibilityFocus: AccessibilityFocusState<Bool>.Binding? = nil,
         @ViewBuilder leadingContent: () -> LeadingContent = { EmptyView() },
         @ViewBuilder trailingContent: () -> TrailingContent = { EmptyView() },
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
         self.items = [.init(title: title, subtitle: subtitle, isSelected: true, isLoading: isLoading)]
         self.backButtonConfiguration = backButtonConfiguration
-        self.titleAccessibilityIdentifier = titleAccessibilityIdentifier
-        self.titleAccessibilityFocus = titleAccessibilityFocus
         self.leadingContent = leadingContent()
         self.trailingContent = trailingContent()
         self.bottomContent = bottomContent()
@@ -117,8 +111,6 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     ) {
         self.items = items
         self.backButtonConfiguration = backButtonConfiguration
-        self.titleAccessibilityIdentifier = nil
-        self.titleAccessibilityFocus = nil
         self.leadingContent = leadingContent()
         self.trailingContent = trailingContent()
         self.bottomContent = bottomContent()
@@ -202,7 +194,6 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
                                 .accessibilityElement()
                                 .accessibilityAddTraits(items.count == 1 ? .isHeader : [.isHeader, .isButton])
                                 .accessibilityLabel(items[index].title)
-                                .modifier(POSPageHeaderTitleAccessibility(identifier: titleAccessibilityIdentifier, focus: titleAccessibilityFocus))
                             }
 
                             if items[index].isLoading {
@@ -501,21 +492,5 @@ extension EnvironmentValues {
     var posHeaderTopPadding: CGFloat? {
         get { self[POSHeaderTopPaddingKey.self] }
         set { self[POSHeaderTopPaddingKey.self] = newValue }
-    }
-}
-
-private struct POSPageHeaderTitleAccessibility: ViewModifier {
-    let identifier: String?
-    let focus: AccessibilityFocusState<Bool>.Binding?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let identifier, let focus {
-            content
-                .accessibilityIdentifier(identifier)
-                .accessibilityFocused(focus)
-        } else {
-            content
-        }
     }
 }

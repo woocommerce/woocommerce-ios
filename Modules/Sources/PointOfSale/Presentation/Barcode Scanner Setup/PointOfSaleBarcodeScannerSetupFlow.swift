@@ -394,6 +394,7 @@ struct PointOfSaleBarcodeScannerProductBarcodeSetupInformationButtonCustomizatio
         return PointOfSaleFlowButtonConfiguration(
             primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: PointOfSaleBarcodeScannerSetupFlow.Localization.doneButtonTitle,
+                dismissesModal: true,
                 action: { flow.onDismiss() }
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(

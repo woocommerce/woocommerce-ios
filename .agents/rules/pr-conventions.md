@@ -13,6 +13,12 @@ Based on `CONTRIBUTING.md` and `.github/PULL_REQUEST_TEMPLATE.md`.
 - Must have a milestone (unless labeled `milestone-not-required` or `status: feature-flagged`)
 - Non-test diff should be under 300 lines (enforced by Danger)
 
+## Stacked PRs
+- When a change is split into PRs that build on each other, base each PR on the branch of the PR below it, then link them as a GitHub stack so reviewers can see every layer from any PR: `gh stack link <bottom-pr> <next-pr> ... <top-pr>`
+- One-time setup: `gh extension install github/gh-stack`
+- Linking by PR number does not push, rebase, or change any base. To add a new PR to the top of an existing stack, pass the stack number first: `gh stack link <stack-number> <new-pr>`
+- Other `gh stack` commands, such as `sync`, rebase the stack and force-push. Use them only when the PR author agrees
+
 ## PR Description Format
 ```markdown
 ## Description

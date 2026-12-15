@@ -4,6 +4,7 @@ import WooFoundation
 import Combine
 import protocol Storage.StorageManagerType
 
+@MainActor
 final class WooShippingShipmentDetailsViewModel: ObservableObject {
 
     private let order: Order
@@ -211,7 +212,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject {
     /// When the backend supports this reloading, we can remove this extra step.
     /// Ref: pe5sF9-4kN-p2/#ups-tos-flow
     ///
-    @MainActor
     func refreshPackagesAndShippingRates() async throws {
         let currentShipmentWeight = shipmentWeight
 
@@ -247,7 +247,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject {
     }
 
     /// Purchases a shipping label with the provided label details and settings.
-    @MainActor
     func purchaseLabel(markOrderComplete: Bool? = nil) async throws {
         guard !isCheckingEUProductIdentifiers,
               !customsFormRequired || customsInformationIsCompleted else {
@@ -573,7 +572,6 @@ private extension WooShippingShipmentDetailsViewModel {
         return (name, currencyFormatter.formatAmount(Decimal(amount)) ?? amount.description)
     }
 
-    @MainActor
     func refreshSelectedPackage(from oldPackage: WooShippingPackageDataRepresentable) async throws -> WooShippingPackageDataRepresentable? {
         let packages = try await withCheckedThrowingContinuation { continuation in
             let loadPackagesAction = WooShippingAction.loadPackages(siteID: order.siteID) { result in

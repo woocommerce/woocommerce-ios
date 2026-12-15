@@ -5,6 +5,7 @@ import Vision
 
 /// The edits applied on top of background removal, which is always on. An edit at 0 is off.
 struct ProductImageEdits: Equatable, Sendable {
+    var background = ProductImageBackground.white
     /// How far the image moves towards its auto-adjusted version: 1 applies the adjustments as they are, and more exaggerates them.
     var enhanceAmount = 0.0
     /// From -1 to 1, the darkest to the brightest.
@@ -32,8 +33,14 @@ protocol ProductImageBackgroundRemoverProtocol: Sendable {
     /// Finds the subject of the image. Throws `noSubjectDetected` when there is none.
     func prepare(_ image: UIImage) async throws -> ProductImageCutout
 
-    /// Returns an opaque image with the subject over white, with the edits applied.
+    /// Returns an opaque image with the subject over the background of the edits, with the edits applied.
     func render(_ cutout: ProductImageCutout, edits: ProductImageEdits) async throws -> UIImage
+
+    /// Makes a photo usable as a background.
+    func prepareBackground(_ image: UIImage) async throws -> ProductImageBackgroundPhoto
+
+    /// Returns a small square image of the background, to choose it from.
+    func thumbnail(of background: ProductImageBackground) async throws -> UIImage
 }
 
 enum ProductImageBackgroundRemoverError: Error {
@@ -63,6 +70,26 @@ final class ProductImageBackgroundRemover: ProductImageBackgroundRemoverProtocol
             return UIImage(cgImage: cgImage)
         }.value
     }
+
+    func prepareBackground(_ image: UIImage) async throws -> ProductImageBackgroundPhoto {
+        try await Task.detached(priority: .userInitiated) {
+            guard let input = Self.uprightImage(from: image) else {
+                throw ProductImageBackgroundRemoverError.processingFailed
+            }
+            return ProductImageBackgroundPhoto(image: CIImage(cgImage: input))
+        }.value
+    }
+
+    func thumbnail(of background: ProductImageBackground) async throws -> UIImage {
+        let context = context
+        return try await Task.detached(priority: .userInitiated) {
+            let extent = CGRect(x: 0, y: 0, width: Constants.thumbnailDimension, height: Constants.thumbnailDimension)
+            guard let cgImage = context.createCGImage(background.image(covering: extent), from: extent) else {
+                throw ProductImageBackgroundRemoverError.processingFailed
+            }
+            return UIImage(cgImage: cgImage)
+        }.value
+    }
 }
 
 // MARK: - Rendering
@@ -70,7 +97,7 @@ final class ProductImageBackgroundRemover: ProductImageBackgroundRemoverProtocol
 extension ProductImageBackgroundRemover {
     static func compose(_ cutout: ProductImageCutout, edits: ProductImageEdits) -> CIImage {
         let extent = cutout.source.extent
-        var background = CIImage(color: .white).cropped(to: extent)
+        var background = edits.background.image(covering: extent)
 
         if edits.shadowOpacity > 0, let shadowMask = shadowMask(for: cutout, opacity: edits.shadowOpacity) {
             let shadow = CIFilter.blendWithRedMask()
@@ -277,6 +304,8 @@ private extension ProductImageBackgroundRemover {
         static let maxDimension: CGFloat = 2048
         static let boundsScanDimension: CGFloat = 256
         static let maskThreshold: UInt8 = 127
+        /// Enough for a swatch of the minimum tap target size on a 3x screen.
+        static let thumbnailDimension: CGFloat = 132
     }
 
     /// Chosen by comparing results on product photos. Sizes are fractions of the image's longest side,

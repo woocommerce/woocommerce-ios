@@ -40,11 +40,11 @@ struct POSRolesStartupCleanupTests {
         // Given deletion already holds the existing storage fence
         let storage = InMemoryPOSSecureStorage()
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let entered = DispatchSemaphore(value: 0)
+        let (entered, continuation) = AsyncStream<Void>.makeStream()
         let proceed = DispatchSemaphore(value: 0)
         let cleanup = POSRolesStartupCleanup(deletePINs: {
             try storage.removeAll(if: $0, beforeDeleting: {
-                entered.signal()
+                continuation.yield(())
                 #expect(proceed.wait(timeout: .now() + 5) == .success)
             })
         })
@@ -56,7 +56,8 @@ struct POSRolesStartupCleanupTests {
         // When sign-in and a later PIN write overlap the deletion
         // Release the native fence off-main, so other test suites can safely use it too.
         try await Task.detached {
-            #expect(entered.wait(timeout: .now() + 5) == .success)
+            var events = entered.makeAsyncIterator()
+            await events.next()
             cleanup.cancel()
             let write = Task.detached {
                 try POSLocalPINStore(siteID: 123, storage: storage.reopened(), iterations: 1).setPIN("1111", for: .admin)

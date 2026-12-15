@@ -488,6 +488,25 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_trackAnalyticsHubButtonTapped_when_range_picked_on_cards_then_tracks_that_range() throws {
+        // Given
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           analytics: analytics,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
+        viewModel.analyticsTimeRange = .thisMonth
+
+        // When
+        viewModel.trackAnalyticsHubButtonTapped()
+
+        // Then
+        let eventIndex = try XCTUnwrap(analyticsProvider.receivedEvents.firstIndex(of: "dashboard_analytics_hub_button_tapped"))
+        let properties = try XCTUnwrap(analyticsProvider.receivedProperties[eventIndex] as? [String: AnyHashable])
+        XCTAssertEqual(properties["range"], "months")
+    }
+
+    @MainActor
     func test_different_timezones_correctly_trigger_tracks_with_parameters() {
         // Given
         let localTimezone = TimeZone(secondsFromGMT: -3600)

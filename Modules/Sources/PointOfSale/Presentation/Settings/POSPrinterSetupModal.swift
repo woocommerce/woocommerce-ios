@@ -154,22 +154,21 @@ private struct POSPrinterSetupContent: View {
     }
 
     private func messageContent(icon: some View, title: String, message: String) -> some View {
-        VStack(spacing: metrics.spacing.xLarge) {
+        POSModalStatusContent(title: title) {
             icon
-
+        } message: {
             Text(message)
                 .font(.posBodyLargeRegular())
                 .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
         }
-        .posModalStepTitle(title)
     }
 
     private func progressContent(title: String) -> some View {
-        ProgressView()
-            .progressViewStyle(POSProgressViewStyle())
-            .padding(Constants.spinnerStrokeOverflow)
-            .posModalStepTitle(title)
+        POSModalStatusContent(title: title) {
+            ProgressView()
+                .progressViewStyle(POSProgressViewStyle())
+                .padding(Constants.spinnerStrokeOverflow)
+        }
     }
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {

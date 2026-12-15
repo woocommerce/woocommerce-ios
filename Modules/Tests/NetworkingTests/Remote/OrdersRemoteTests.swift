@@ -43,10 +43,12 @@ final class OrdersRemoteTests: XCTestCase {
     func test_order_fields_parameter_values_do_not_contain_whitespace() throws {
         // When
         let fieldValues = OrdersRemote.ParameterValues.fieldValues
+        let singleOrderFieldValues = OrdersRemote.ParameterValues.singleOrderFieldValues
         let listFieldValues = OrdersRemote.ParameterValues.listFieldValues
 
         // Then
         XCTAssertFalse(fieldValues.contains(" "))
+        XCTAssertFalse(singleOrderFieldValues.contains(" "))
         XCTAssertFalse(listFieldValues.contains(" "))
     }
 
@@ -66,6 +68,40 @@ final class OrdersRemoteTests: XCTestCase {
         // Then
         XCTAssertFalse(listFieldValues.contains("meta_data"), "listFieldValues should not include 'meta_data'")
         XCTAssertEqual(fieldValues.filter { $0 != "meta_data" }, listFieldValues)
+    }
+
+    func test_single_order_fields_parameter_is_fieldValues_plus_additional_checkout_fields() throws {
+        // When
+        let fieldValues = OrdersRemote.ParameterValues.fieldValues.components(separatedBy: ",")
+        let singleOrderFieldValues = OrdersRemote.ParameterValues.singleOrderFieldValues.components(separatedBy: ",")
+
+        // Then
+        XCTAssertFalse(fieldValues.contains("additional_checkout_fields"))
+        XCTAssertEqual(fieldValues + ["additional_checkout_fields"], singleOrderFieldValues)
+    }
+
+    @MainActor
+    func test_order_list_and_booking_requests_exclude_additional_checkout_fields_from_fields_parameter() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+        let siteID = sampleSiteID
+        let requests: [(label: String, expectedFields: String, send: () async throws -> Void)] = [
+            ("loadAllOrders", OrdersRemote.ParameterValues.listFieldValues, { _ = try await remote.loadAllOrders(for: siteID) }),
+            ("searchOrders", OrdersRemote.ParameterValues.listFieldValues, { _ = try await remote.searchOrders(for: siteID, keyword: String()) }),
+            ("loadBookingOrders", OrdersRemote.ParameterValues.fieldValues, { _ = try await remote.loadBookingOrders(for: siteID, orderIDs: [1]) })
+        ]
+
+        for request in requests {
+            // When
+            try await request.send()
+
+            // Then
+            let sent = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+            let fields = try XCTUnwrap(sent.parameters["_fields"] as? String)
+            XCTAssertFalse(fields.components(separatedBy: ",").contains("additional_checkout_fields"), request.label)
+            XCTAssertEqual(fields, request.expectedFields, request.label)
+        }
     }
 
     // MARK: - Load All Orders Tests
@@ -303,6 +339,32 @@ final class OrdersRemoteTests: XCTestCase {
         let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
         let received = try XCTUnwrap(request.parameters["_fields"] as? String)
         XCTAssertTrue(received.contains("meta_data"))
+    }
+
+    func test_loadOrder_requests_additional_checkout_fields() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        remote.loadOrder(for: sampleSiteID, orderID: sampleOrderID) { _, _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertTrue(fields.components(separatedBy: ",").contains("additional_checkout_fields"))
+    }
+
+    func test_loadOrder_fields_parameter_equals_singleOrderFieldValues() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+
+        // When
+        remote.loadOrder(for: sampleSiteID, orderID: sampleOrderID) { _, _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
+        XCTAssertEqual(fields, OrdersRemote.ParameterValues.singleOrderFieldValues)
     }
 
 

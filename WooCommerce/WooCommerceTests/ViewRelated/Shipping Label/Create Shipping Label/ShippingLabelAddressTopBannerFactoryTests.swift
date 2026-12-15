@@ -1,6 +1,7 @@
 import XCTest
 @testable import WooCommerce
 
+@MainActor
 class ShippingLabelAddressTopBannerFactoryTests: XCTestCase {
 
     func test_top_banner_for_origin_address_has_no_actions() throws {

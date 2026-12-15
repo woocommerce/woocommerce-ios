@@ -3,7 +3,12 @@
 
 26.4
 -----
+- [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
+- [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
+- [*] Login: When a store gives an unexpected response while loading its login page or right after accepting your site credentials, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18606]
+- [*] Order details now shows additional checkout fields: address fields under the billing and shipping addresses, and contact and order fields in a new "Additional checkout information" section. [https://github.com/woocommerce/woocommerce-ios/pull/18523]
+- [Internal] Removed Sentry Performance Monitoring. Crash and error reporting are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18615]
 
 
 26.3

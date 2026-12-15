@@ -61,7 +61,7 @@ final class SiteCredentialLoginUseCaseTests: XCTestCase {
                 XCTAssertEqual(failure.statusCode, 200)
                 XCTAssertEqual(failure.kind, .unexpectedContent)
                 XCTAssertEqual(error.errorMessage, SiteCredentialLoginError.invalidLoginResponse.errorMessage)
-                XCTAssertEqual(error.offersBrowserAlternative(at: stage), stage == .credentials)
+                XCTAssertEqual(error.offersBrowserAlternative(at: stage), stage != .dashboard)
                 XCTAssertFalse(String(describing: error).contains("private-response-sentinel"))
                 XCTAssertFalse(String(describing: error.underlyingError.userInfo).contains("private-response-sentinel"))
                 XCTAssertFalse(String(describing: (error as NSError).userInfo).contains("private-response-sentinel"))
@@ -210,7 +210,7 @@ final class SiteCredentialLoginUseCaseTests: XCTestCase {
                     XCTAssertTrue(logs.first?.contains("kind=unacceptable_status_code, status=\(code)") == true)
                     XCTAssertEqual(error.errorCode, code)
                     XCTAssertEqual(error.errorMessage, SiteCredentialLoginError.unacceptableStatusCode(code: code).errorMessage)
-                    XCTAssertEqual(error.offersBrowserAlternative(at: stage), stage == .credentials)
+                    XCTAssertEqual(error.offersBrowserAlternative(at: stage), stage != .dashboard)
                 }
             }
         }
@@ -262,7 +262,7 @@ final class SiteCredentialLoginUseCaseTests: XCTestCase {
                 XCTAssertEqual(failure.diagnostics?.request, "GET /wp-admin/admin-ajax.php")
                 XCTAssertEqual(failure.kind, .unacceptableStatusCode)
                 XCTAssertEqual(failure.step, .nonceRetrieval)
-                XCTAssertFalse(error.offersBrowserAlternative(at: .nonce))
+                XCTAssertTrue(error.offersBrowserAlternative(at: .nonce))
             }
         }
     }
@@ -675,6 +675,99 @@ final class SiteCredentialLoginUseCaseTests: XCTestCase {
         XCTAssertEqual(failure.step, .credentialsSubmission)
         XCTAssertEqual(outcome.loginEntryVerified, true)
         XCTAssertEqual(outcome.offersBrowserAlternative, true)
+    }
+
+    func test_handle_login_when_login_page_response_is_unexpected_then_offers_browser_alternative() async {
+        let responses: [(data: Data, statusCode: Int)] = [
+            (Data("<html><body>Checking your browser</body></html>".utf8), 200),
+            (Data("Forbidden".utf8), 403),
+            (Data("Too many requests".utf8), 429),
+            (Data("Service unavailable".utf8), 503)
+        ]
+        for response in responses {
+            // Given
+            let siteURL = "https://test.com"
+            let session = MockURLSession()
+            let loginSession = MockURLSession()
+            session.simulateResponse(
+                for: siteURL + SiteCredentialLoginUseCase.Constants.loginPath,
+                data: response.data,
+                statusCode: response.statusCode
+            )
+
+            // When
+            let outcome = await performLoginWithVerification(siteURL: siteURL, session: session, loginSession: loginSession)
+
+            // Then
+            guard case .failure(.unexpectedResponse(let failure)) = outcome.result else {
+                XCTFail("Expected unexpected login page response, status \(response.statusCode)")
+                continue
+            }
+            XCTAssertEqual(failure.step, .loginPage, "status \(response.statusCode)")
+            XCTAssertEqual(outcome.loginEntryVerified, false, "status \(response.statusCode)")
+            XCTAssertEqual(outcome.offersBrowserAlternative, true, "status \(response.statusCode)")
+            XCTAssertEqual(loginSession.requestCount, 0, "status \(response.statusCode)")
+        }
+    }
+
+    func test_handle_login_when_nonce_response_is_unexpected_then_offers_browser_alternative() async {
+        let responses: [(data: Data, statusCode: Int)] = [
+            (Data("<html><body>Checking your browser</body></html>".utf8), 200),
+            (Data("Forbidden".utf8), 403),
+            (Data("Too many requests".utf8), 429),
+            (Data("Service unavailable".utf8), 503)
+        ]
+        for response in responses {
+            // Given
+            let siteURL = "https://test.com"
+            let loginURL = siteURL + SiteCredentialLoginUseCase.Constants.loginPath
+            let nonceURL = siteURL + SiteCredentialLoginUseCase.Constants.adminPath + SiteCredentialLoginUseCase.Constants.wporgNoncePath
+            let session = MockURLSession()
+            let loginSession = MockURLSession()
+            session.simulateResponse(for: loginURL, data: Data(loginForm().utf8))
+            loginSession.simulateResponse(for: loginURL, statusCode: 302, headerFields: ["Location": nonceURL])
+            session.simulateResponse(for: nonceURL, data: response.data, statusCode: response.statusCode)
+
+            // When
+            let outcome = await performLoginWithVerification(siteURL: siteURL, session: session, loginSession: loginSession)
+
+            // Then
+            guard case .failure(.unexpectedResponse(let failure)) = outcome.result else {
+                XCTFail("Expected unexpected nonce response, status \(response.statusCode)")
+                continue
+            }
+            XCTAssertEqual(failure.step, .nonceRetrieval, "status \(response.statusCode)")
+            XCTAssertEqual(outcome.loginEntryVerified, true, "status \(response.statusCode)")
+            XCTAssertEqual(outcome.offersBrowserAlternative, true, "status \(response.statusCode)")
+        }
+    }
+
+    func test_handle_login_when_dashboard_response_is_unexpected_then_does_not_offer_browser_alternative() async {
+        // Given
+        let siteURL = "https://test.com"
+        let loginURL = siteURL + SiteCredentialLoginUseCase.Constants.loginPath
+        let adminURL = siteURL + SiteCredentialLoginUseCase.Constants.adminPath + "/"
+        let nonceURL = siteURL + SiteCredentialLoginUseCase.Constants.adminPath + SiteCredentialLoginUseCase.Constants.wporgNoncePath
+        let session = MockURLSession()
+        let loginSession = MockURLSession()
+        session.simulateResponse(for: loginURL, data: Data(loginForm().utf8))
+        loginSession.simulateResponse(for: loginURL, statusCode: 302, headerFields: ["Location": nonceURL])
+        session.simulateResponse(for: adminURL, data: Data("<html><body>Wrong address</body></html>".utf8))
+
+        // When
+        let outcome = await performLoginWithVerification(
+            verifyAdminDashboard: true,
+            siteURL: siteURL,
+            session: session,
+            loginSession: loginSession
+        )
+
+        // Then
+        guard case .failure(.unexpectedResponse(let failure)) = outcome.result else {
+            return XCTFail("Expected unexpected dashboard response")
+        }
+        XCTAssertEqual(failure.step, .dashboardVerification)
+        XCTAssertEqual(outcome.offersBrowserAlternative, false)
     }
 
     func test_handle_login_when_credentials_return_two_factor_page_then_offers_browser_alternative() async {
@@ -1380,23 +1473,27 @@ final class SiteCredentialLoginUseCaseTests: XCTestCase {
         XCTAssertEqual(loginSession.receivedRequests.compactMap(\.url?.absoluteString), [loginURL])
     }
 
-    func test_browser_alternative_is_limited_to_credential_response_login_failures() {
-        let eligibleErrors: [SiteCredentialLoginError] = [
+    func test_browser_alternative_is_limited_to_credential_response_login_failures_and_unexpected_responses() {
+        let credentialOnlyErrors: [SiteCredentialLoginError] = [
             .invalidCredentials,
             .invalidLoginResponse,
             .loginFailed(message: "Captcha required"),
-            .unacceptableStatusCode(code: 401),
-            .unexpectedResponse(.init(stage: .credentials, statusCode: 401)),
-            .unexpectedResponse(.init(stage: .credentials, statusCode: 429)),
-            .unexpectedResponse(.init(stage: .credentials, statusCode: 500)),
-            .unexpectedResponse(.init(stage: .credentials))
+            .unacceptableStatusCode(code: 401)
         ]
-        for error in eligibleErrors {
+        for error in credentialOnlyErrors {
             XCTAssertTrue(error.offersBrowserAlternative(at: .credentials))
             XCTAssertFalse(error.offersBrowserAlternative(at: .preflight))
             XCTAssertFalse(error.offersBrowserAlternative(at: .dashboard))
             XCTAssertFalse(error.offersBrowserAlternative(at: .nonce))
         }
+
+        for stage in [CookieNonceAuthenticationResponseStage.preflight, .credentials, .nonce] {
+            for statusCode: Int? in [nil, 401, 429, 500] {
+                let error = SiteCredentialLoginError.unexpectedResponse(.init(stage: stage, statusCode: statusCode))
+                XCTAssertTrue(error.offersBrowserAlternative(at: stage), "\(stage), status \(String(describing: statusCode))")
+            }
+        }
+        XCTAssertFalse(SiteCredentialLoginError.unexpectedResponse(.init(stage: .dashboard)).offersBrowserAlternative(at: .dashboard))
 
         let ineligibleErrors: [SiteCredentialLoginError] = [
             .basicAuthenticationRequired,

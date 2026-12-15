@@ -4,22 +4,11 @@ import Combine
 import YosemiteTestHelpers
 @testable import WooCommerce
 
+@MainActor
 final class WooShippingCustomsFormViewModelTests: XCTestCase {
-    private var viewModel: WooShippingCustomsFormViewModel!
-
-    override func setUp() {
-        super.setUp()
-
-        viewModel = WooShippingCustomsFormViewModel(order: Order.fake(),
-                                                    shipment: sampleShipment,
-                                                    onFormReady: { _ in })
-    }
-
-    override func tearDown() {
-        super.tearDown()
-
-        viewModel = nil
-    }
+    private lazy var viewModel = WooShippingCustomsFormViewModel(order: Order.fake(),
+                                                                 shipment: sampleShipment,
+                                                                 onFormReady: { _ in })
 
     func test_onDismiss_calls_onCompletion_with_right_values() {
         // Given

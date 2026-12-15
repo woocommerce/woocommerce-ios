@@ -228,12 +228,9 @@ struct PointOfSaleDashboardView: View {
                 dismissPINSetupReminder()
                 settingsDestination = .recoveryReminder
             }),
-                      secondaryAction: .init(title: Localization.pinSetupReminderMaybeLater,
-                                             accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
-                                             action: dismissPINSetupReminder),
-                      closeAction: .init(accessibilityLabel: Localization.pinSetupReminderClose,
-                                         accessibilityIdentifier: "pos-pin-recovery-reminder-close",
-                                         action: dismissPINSetupReminder))
+                      dismissal: .button(.init(title: Localization.pinSetupReminderMaybeLater,
+                                               accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
+                                               action: dismissPINSetupReminder)))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {
@@ -941,10 +938,6 @@ private extension PointOfSaleDashboardView {
         static let pinSetupReminderMaybeLater = NSLocalizedString(
             "pos.pinRecovery.setupReminder.maybeLater", value: "Maybe later",
             comment: "Closes the PIN setup reminder without opening POS Settings."
-        )
-        static let pinSetupReminderClose = NSLocalizedString(
-            "pos.pinRecovery.setupReminder.close", value: "Close",
-            comment: "Accessibility label for dismissing the PIN setup reminder without opening POS Settings."
         )
         static let supportCancel = NSLocalizedString(
             "pointOfSaleDashboard.support.cancel",

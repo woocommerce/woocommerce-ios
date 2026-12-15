@@ -7,9 +7,9 @@ extension POSDialog {
                   primaryAction: .init(title: Localization.exitButton,
                                        accessibilityIdentifier: "pos-exit-confirm-button",
                                        action: exit),
-                  closeAction: .init(accessibilityLabel: Localization.closeButtonAccessibilityLabel,
-                                     accessibilityIdentifier: "pos-exit-modal-close-button",
-                                     action: close))
+                  dismissal: .closeButton(.init(accessibilityLabel: Localization.closeButtonAccessibilityLabel,
+                                                accessibilityIdentifier: "pos-exit-modal-close-button",
+                                                action: close)))
     }
 }
 

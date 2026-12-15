@@ -20,11 +20,7 @@ struct PointOfSaleCardPresentPaymentOnboardingView: View {
 
 extension POSModalStyle {
     static var cardPaymentsOnboarding: POSModalStyle {
-        POSModalStyle(size: .medium, height: .fixed, header: .shown(title: NSLocalizedString(
-            "pos.cardPaymentsOnboarding.modal.title",
-            value: "Card payments",
-            comment: "Title in the header of the card payments onboarding modal."
-        )), compactStyle: .fullScreen(preservesOnLock: true))
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 

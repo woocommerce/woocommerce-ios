@@ -33,7 +33,8 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
     private var regularBody: some View {
         VStack(spacing: metrics.spacing.xxLarge) {
-            header
+            titleText
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             ScrollView {
                 modalContent
@@ -55,12 +56,7 @@ struct PointOfSaleInformationModal<Content: View>: View {
     /// The phone bottom sheet adds the padding.
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xLarge) {
-            Text(title)
-                .font(.posHeadingBold)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .foregroundStyle(Color.posOnSurface)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+            titleText
 
             ViewThatFits(in: .vertical) {
                 modalContent
@@ -74,8 +70,13 @@ struct PointOfSaleInformationModal<Content: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var header: some View {
-        PointOfSaleModalHeader(isPresented: $isPresented, title: .constant(title))
+    private var titleText: some View {
+        Text(title)
+            .font(.posHeadingBold)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .foregroundStyle(Color.posOnSurface)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var modalContent: some View {

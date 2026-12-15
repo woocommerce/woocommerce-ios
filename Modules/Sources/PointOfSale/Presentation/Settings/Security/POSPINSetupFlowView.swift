@@ -96,7 +96,7 @@ private extension POSPINSetupFlowView {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
         case .saved:
-            messagePage(art: savedCheck, message: flow.configuration.copy.savedMessage) {
+            messagePage(art: savedCheck, title: flow.configuration.copy.savedTitle, message: flow.configuration.copy.savedMessage) {
                 Button(flow.configuration.successAction.title) {
                     if flow.continueFromSuccess() { closeFlow() }
                 }
@@ -104,7 +104,7 @@ private extension POSPINSetupFlowView {
             }
             .transition(.opacity.animation(Constants.offerFade))
         case .guidedAccessOffer:
-            messagePage(art: POSLockIllustration(), message: Localization.offerMessage) {
+            messagePage(art: POSLockIllustration(), title: Localization.offerTitle, message: Localization.offerMessage) {
                 Button(Localization.setUpGuidedAccess) {
                     if flow.close() {
                         setUpGuidedAccess()
@@ -176,17 +176,17 @@ private extension POSPINSetupFlowView {
 
     @ViewBuilder
     func messagePage<Art: View, Actions: View>(art: Art,
+                                               title: String,
                                                message: String,
                                                @ViewBuilder actions: () -> Actions) -> some View {
-        let explanation = VStack(spacing: metrics.spacing.medium) {
+        let explanation = POSModalStatusContent(title: title) {
             art
-                .padding(.bottom, metrics.padding.medium)
+        } message: {
             Text(message)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurfaceVariantHighest)
                 .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : Constants.messageMaxWidth)
         }
-        .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .posPadding(\.large)
         .frame(maxWidth: .infinity)

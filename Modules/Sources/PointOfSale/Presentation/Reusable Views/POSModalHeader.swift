@@ -374,3 +374,103 @@ private struct POSModalContentTitleKey: PreferenceKey {
         value = POSModalContentTitle.merged(value, nextValue())
     }
 }
+
+struct POSModalStatusContent<Icon: View, Message: View, Actions: View>: View {
+    @Environment(\.posMetrics) private var metrics
+    @AccessibilityFocusState private var isTitleFocused: Bool
+    private let title: String
+    private let titleAccessibilityIdentifier: String?
+    private let icon: Icon
+    private let message: Message
+    private let actions: Actions
+
+    init(title: String,
+         titleAccessibilityIdentifier: String? = nil,
+         @ViewBuilder icon: () -> Icon,
+         @ViewBuilder message: () -> Message,
+         @ViewBuilder actions: () -> Actions) {
+        self.title = title
+        self.titleAccessibilityIdentifier = titleAccessibilityIdentifier
+        self.icon = icon()
+        self.message = message()
+        self.actions = actions()
+    }
+
+    var body: some View {
+        layout
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .contain)
+            .preference(key: POSModalContentTitleKey.self, value: .status)
+            .onAppear { isTitleFocused = true }
+    }
+
+    @ViewBuilder
+    private var layout: some View {
+        if Actions.self == EmptyView.self {
+            explanation
+        } else {
+            VStack(spacing: metrics.spacing.none) {
+                explanation
+                    .frame(maxWidth: .infinity)
+                    .scrollVerticallyIfNeeded()
+                Spacer(minLength: metrics.spacing.large)
+                actions
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private var explanation: some View {
+        VStack(spacing: metrics.spacing.large) {
+            icon
+            VStack(spacing: metrics.spacing.medium) {
+                Text(title)
+                    .font(.posHeadingBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(titleAccessibilityIdentifier ?? POSModalStatusContentConstants.titleAccessibilityIdentifier)
+                    .accessibilityFocused($isTitleFocused)
+                message
+            }
+        }
+    }
+}
+
+extension POSModalStatusContent where Actions == EmptyView {
+    init(title: String,
+         titleAccessibilityIdentifier: String? = nil,
+         @ViewBuilder icon: () -> Icon,
+         @ViewBuilder message: () -> Message) {
+        self.init(title: title, titleAccessibilityIdentifier: titleAccessibilityIdentifier, icon: icon, message: message) {
+            EmptyView()
+        }
+    }
+}
+
+extension POSModalStatusContent where Message == EmptyView, Actions == EmptyView {
+    init(title: String, titleAccessibilityIdentifier: String? = nil, @ViewBuilder icon: () -> Icon) {
+        self.init(title: title, titleAccessibilityIdentifier: titleAccessibilityIdentifier, icon: icon) {
+            EmptyView()
+        }
+    }
+}
+
+private enum POSModalStatusContentConstants {
+    static let titleAccessibilityIdentifier = "pos-modal-status-title"
+}
+
+#if DEBUG
+#Preview("Status content") {
+    POSModalStatusContent(title: "Reader connected") {
+        PointOfSaleAssets.checkCircle.decorativeImage
+    } message: {
+        Text("You can take card payments now.")
+            .font(.posBodyLargeRegular())
+    } actions: {
+        Button("Done") {}
+            .buttonStyle(POSFilledButtonStyle(size: .normal))
+    }
+    .posModalPadding()
+}
+#endif

@@ -1,31 +1,25 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
-    @Environment(\.posMetrics) private var metrics
     @StateObject var viewModel: PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
     @Environment(\.posExternalViews) private var externalViews
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: metrics.spacing.large) {
-                Image(decorative: viewModel.imageName, bundle: .module)
-                    .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-            }
-
+        POSModalStatusContent(title: viewModel.title) {
+            Image(decorative: viewModel.imageName, bundle: .module)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+        } message: {
+            EmptyView()
+        } actions: {
             if let button = viewModel.primaryButtonViewModel {
-                Spacer(minLength: metrics.spacing.large)
-
                 Button(button.title, action: button.actionHandler)
                     .buttonStyle(POSFilledButtonStyle(size: .normal))
                     .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
             }
         }
-        .frame(maxHeight: .infinity)
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
         .posSheet(isPresented: $viewModel.shouldShowSettingsWebView, onDismiss: viewModel.settingsWebViewWasDismissed) {
             externalViews.createAuthenticatedWebView(url: viewModel.settingsAdminUrl,
                                                     title: Localization.settingsWebViewTitle) {

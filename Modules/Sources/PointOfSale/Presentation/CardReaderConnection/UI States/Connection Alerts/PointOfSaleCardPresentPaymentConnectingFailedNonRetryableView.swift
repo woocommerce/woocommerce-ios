@@ -1,26 +1,21 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentConnectingFailedNonRetryableView: View {
-    @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentConnectingFailedNonRetryableAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
 
     var body: some View {
-        VStack(spacing: metrics.spacing.large) {
+        POSModalStatusContent(title: viewModel.title, titleAccessibilityIdentifier: "pos-reader-connection-failed-non-retryable-title") {
             Image(decorative: viewModel.imageName, bundle: .module)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
-            VStack(spacing: metrics.spacing.medium) {
-                Text(viewModel.errorDetails)
-                    .font(POSFontStyle.posBodyLargeRegular())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-            }
+        } message: {
+            Text(viewModel.errorDetails)
+                .font(POSFontStyle.posBodyLargeRegular())
+                .fixedSize(horizontal: false, vertical: true)
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
         }
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 }
 

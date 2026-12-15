@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableView: View {
-    @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
 
@@ -12,25 +11,17 @@ struct PointOfSaleCardPresentPaymentReaderUpdateFailedNonRetryableView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
-
-            VStack(spacing: metrics.spacing.large) {
-                Image(decorative: viewModel.imageName, bundle: .module)
-                    .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-            }
-
-            Spacer(minLength: metrics.spacing.large)
-
-            Button(viewModel.cancelButtonViewModel.title,
-                   action: viewModel.cancelButtonViewModel.actionHandler)
-            .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-            .posModalDismissButton()
-            .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+        POSModalStatusContent(title: viewModel.title) {
+            Image(decorative: viewModel.imageName, bundle: .module)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+        } message: {
+            EmptyView()
+        } actions: {
+            Button(viewModel.cancelButtonViewModel.title, action: viewModel.cancelButtonViewModel.actionHandler)
+                .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+                .posModalDismissButton()
+                .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
-        .frame(maxHeight: .infinity)
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 }
 

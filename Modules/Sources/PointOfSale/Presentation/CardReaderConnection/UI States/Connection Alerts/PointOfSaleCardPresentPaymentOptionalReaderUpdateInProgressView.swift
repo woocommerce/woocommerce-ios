@@ -12,44 +12,32 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
     }
 
     var body: some View {
-        VStack(spacing: metrics.spacing.large) {
-            Spacer()
-            VStack(spacing: metrics.spacing.large) {
-                PointOfSaleCardPresentPaymentReaderUpdateProgressView(
-                    progress: CGFloat(viewModel.progress),
-                    isComplete: viewModel.isComplete
-                )
-                .accessibilityHidden(true)
-                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
-                VStack(spacing: metrics.spacing.medium) {
-                    VStack(spacing: metrics.spacing.medium) {
-                        Text(viewModel.progressTitle)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-                            .animation(nil, value: viewModel.progressTitle)
-                        Text(viewModel.progressSubtitle)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-                }
+        POSModalStatusContent(title: viewModel.title) {
+            PointOfSaleCardPresentPaymentReaderUpdateProgressView(
+                progress: CGFloat(viewModel.progress),
+                isComplete: viewModel.isComplete
+            )
+            .accessibilityHidden(true)
+            .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+        } message: {
+            VStack(spacing: metrics.spacing.medium) {
+                Text(viewModel.progressTitle)
+                    .font(POSFontStyle.posBodyLargeRegular())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .animation(nil, value: viewModel.progressTitle)
+                Text(viewModel.progressSubtitle)
+                    .font(POSFontStyle.posBodyLargeRegular())
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)
-            .scrollVerticallyIfNeeded()
-
-            Button(viewModel.cancelButtonTitle,
-                   action: {
-                if let cancelReaderUpdate = viewModel.cancelReaderUpdate {
-                    cancelReaderUpdate()
-                }
-            })
+            .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+        } actions: {
+            Button(viewModel.cancelButtonTitle) {
+                viewModel.cancelReaderUpdate?()
+            }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
             .posModalDismissButton()
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 }
 

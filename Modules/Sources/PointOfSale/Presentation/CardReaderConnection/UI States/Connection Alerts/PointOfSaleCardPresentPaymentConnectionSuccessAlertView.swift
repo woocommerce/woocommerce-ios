@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentConnectionSuccessAlertView: View {
-    @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentConnectionSuccessAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
 
@@ -12,14 +11,12 @@ struct PointOfSaleCardPresentPaymentConnectionSuccessAlertView: View {
     }
 
     var body: some View {
-        VStack(spacing: metrics.spacing.large) {
+        POSModalStatusContent(title: viewModel.title) {
             Image(decorative: viewModel.imageName, bundle: .module)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
         }
         .posModalCloseButton(action: viewModel.buttonViewModel.actionHandler,
                              accessibilityIdentifier: "pos-reader-connection-success-close-button")
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 }
 

@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertView: View {
-    @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentBluetoothRequiredAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
 
@@ -12,33 +11,21 @@ struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: metrics.spacing.large) {
-                Image(decorative: viewModel.imageName, bundle: .module)
-                    .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
-                VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.errorDetails)
-                        .font(POSFontStyle.posBodyLargeRegular())
-                        .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-                }
+        POSModalStatusContent(title: viewModel.title) {
+            Image(decorative: viewModel.imageName, bundle: .module)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+        } message: {
+            Text(viewModel.errorDetails)
+                .font(POSFontStyle.posBodyLargeRegular())
                 .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            .scrollVerticallyIfNeeded()
-
-            Spacer(minLength: metrics.spacing.large)
-
-            Button(viewModel.openSettingsButtonViewModel.title,
-                   action: viewModel.openSettingsButtonViewModel.actionHandler)
-            .buttonStyle(POSFilledButtonStyle(size: .normal))
-            .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+        } actions: {
+            Button(viewModel.openSettingsButtonViewModel.title, action: viewModel.openSettingsButtonViewModel.actionHandler)
+                .buttonStyle(POSFilledButtonStyle(size: .normal))
+                .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
-        .frame(maxHeight: .infinity)
         .posModalCloseButton(action: viewModel.dismissButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.dismissButtonViewModel.title)
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .contain)
     }
 }
 

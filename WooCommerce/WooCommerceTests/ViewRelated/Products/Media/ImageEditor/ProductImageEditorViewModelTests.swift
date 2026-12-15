@@ -179,6 +179,37 @@ struct ProductImageEditorViewModelTests {
         #expect(sut.edits == ProductImageEdits(enhanceAmount: 1, shadowOpacity: 0.6))
     }
 
+    @Test(arguments: [ProductImageEditorTool.enhance, .shadow])
+    func toolTapped_when_the_tool_was_turned_off_from_its_slider_then_it_stays_off(tool: ProductImageEditorTool) throws {
+        // Given
+        let sut = makeSUT()
+        let adjustment = try #require(tool.adjustment)
+        sut.toolTapped(tool)
+        sut.setAmount(0, of: tool)
+        sut.toolTapped(.background)
+
+        // When
+        sut.toolTapped(tool)
+
+        // Then
+        #expect(sut.selectedTool == tool)
+        #expect(sut.isOn(tool) == false)
+        #expect(sut.edits[keyPath: adjustment.amount] == 0)
+    }
+
+    @Test func toolTapped_when_the_selected_tool_is_off_and_tapped_again_then_it_stays_off() {
+        // Given
+        let sut = makeSUT()
+        sut.toolTapped(.shadow)
+        sut.setAmount(0, of: .shadow)
+
+        // When
+        sut.toolTapped(.shadow)
+
+        // Then
+        #expect(sut.edits.shadowOpacity == 0)
+    }
+
     @Test func isOn_when_the_amount_of_a_tool_is_set_to_zero_then_the_tool_is_off_and_stays_selected() {
         // Given
         let sut = makeSUT()

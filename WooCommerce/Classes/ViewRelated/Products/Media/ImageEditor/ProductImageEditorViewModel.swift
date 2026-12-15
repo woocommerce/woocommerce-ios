@@ -111,6 +111,7 @@ final class ProductImageEditorViewModel {
 
     private var cutout: ProductImageCutout?
     private var isApplyingEdits = false
+    private var openedTools: Set<ProductImageEditorTool> = []
 
     /// - Parameter replacesExistingImage: whether saving replaces the product's image instead of adding a copy, as for a variation.
     init(productImage: ProductImage,
@@ -169,9 +170,13 @@ final class ProductImageEditorViewModel {
     }
 
     /// Shows the tool's controls. A tool with a slider that is off is turned on when it has an amount to turn on at,
-    /// so that tapping it has a visible effect.
+    /// so that tapping it has a visible effect. That happens the first time only: a tool that was turned off
+    /// from its slider stays off when coming back to it.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
+        guard openedTools.insert(tool).inserted else {
+            return
+        }
         if let adjustment = tool.adjustment, isOn(tool) == false, adjustment.defaultAmount != 0 {
             edits[keyPath: adjustment.amount] = adjustment.defaultAmount
         }

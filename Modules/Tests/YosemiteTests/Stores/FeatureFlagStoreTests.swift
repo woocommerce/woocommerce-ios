@@ -55,7 +55,7 @@ final class FeatureFlagStoreTests: XCTestCase {
             // Given the same launch snapshot used by the fetching store
             rolesFlag.saveForNextLaunch(previous)
             let currentLaunch = POSRolesRemoteFeatureFlag(userDefaults: rolesDefaults)
-            store = FeatureFlagStore(dispatcher: dispatcher, storageManager: storageManager, network: network,
+            store = FeatureFlagStore(dispatcher: Dispatcher(), storageManager: storageManager, network: network,
                                      remote: FeatureFlagRemote(network: network, userDefaults: rolesDefaults), rolesFlag: currentLaunch)
             network.simulateResponse(requestUrlSuffix: "mobile/feature-flags", filename: response)
 

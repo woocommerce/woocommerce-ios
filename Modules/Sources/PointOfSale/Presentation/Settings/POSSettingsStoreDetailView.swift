@@ -137,7 +137,7 @@ struct POSSettingsStoreDetailView: View {
             settingValueView(for: value)
 
             if showSeparator {
-                Divider()
+                POSDivider()
                     .padding(.top, metrics.padding.small)
             }
         }

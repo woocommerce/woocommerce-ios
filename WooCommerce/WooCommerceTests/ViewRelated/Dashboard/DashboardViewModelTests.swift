@@ -727,7 +727,8 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    private func makeViewModel(application: ApplicationAdapter) -> DashboardViewModel {
+    private func makeViewModel(application: ApplicationAdapter = MockApplicationAdapter(),
+                               analyticsCardsRedesignEnabled: Bool = false) -> DashboardViewModel {
         DashboardViewModel(siteID: sampleSiteID,
                            stores: stores,
                            storageManager: storageManager,
@@ -735,18 +736,8 @@ final class DashboardViewModelTests: XCTestCase {
                            blazeEligibilityChecker: blazeEligibilityChecker,
                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
+                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
                            application: application)
-    }
-
-    @MainActor
-    private func makeViewModel(analyticsCardsRedesignEnabled: Bool) -> DashboardViewModel {
-        DashboardViewModel(siteID: sampleSiteID,
-                           stores: stores,
-                           storageManager: storageManager,
-                           userDefaults: userDefaults,
-                           blazeEligibilityChecker: blazeEligibilityChecker,
-                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
-                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled))
     }
 
     private var savedAnalyticsTimeRanges: [StatsTimeRangeV4] {

@@ -75,7 +75,7 @@ struct StoreDashboardDateRangePickerTests {
         #expect(value == "Custom, \(formatter.string(from: customStart)) – \(formatter.string(from: customEnd))")
     }
 
-    @Test func test_customRange_when_custom_range_selected_then_prefills_its_dates_with_the_default_button() {
+    @Test func test_customRangePicker_when_custom_range_selected_then_prefills_its_dates_with_the_default_button() {
         // When
         let prefill = StoreDashboardDateRangePicker.customRangePrefill(for: customRange, now: .now)
         let buttonTitle = StoreDashboardDateRangePicker.customApplyButtonTitle(for: customRange)
@@ -86,7 +86,7 @@ struct StoreDashboardDateRangePickerTests {
         #expect(buttonTitle == nil)
     }
 
-    @Test func test_customRange_when_preset_range_selected_then_prefills_the_30_days_up_to_now_with_Add() {
+    @Test func test_customRangePicker_when_preset_range_selected_then_prefills_the_30_days_up_to_now_with_Add() {
         // Given
         let now = Date(timeIntervalSince1970: 1_800_000_000)
 

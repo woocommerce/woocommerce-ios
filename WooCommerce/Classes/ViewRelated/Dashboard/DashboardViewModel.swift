@@ -108,6 +108,7 @@ final class DashboardViewModel: ObservableObject {
     private let userDefaults: UserDefaults
     private let pushNotesManager: PushNotesManager
     private let application: ApplicationAdapter
+    private let analyticsSettings: DashboardAnalyticsSettingsUseCase
     private let storageManager: StorageManagerType
     private let aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol
     private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
@@ -132,7 +133,7 @@ final class DashboardViewModel: ObservableObject {
     @Published var analyticsTimeRange: StatsTimeRangeV4 {
         didSet {
             guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
-            DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).saveAnalyticsTimeRange(analyticsTimeRange)
+            analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
         }
     }
 
@@ -225,9 +226,9 @@ final class DashboardViewModel: ObservableObject {
         let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
         self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
-        self.analyticsTimeRange = showsRedesignedAnalyticsCards
-            ? DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadAnalyticsTimeRange()
-            : .today
+        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
+        self.analyticsSettings = analyticsSettings
+        self.analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,
@@ -910,7 +911,7 @@ private extension DashboardViewModel {
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
         do {
-            let mode = try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadUpdateMode()
+            let mode = try await analyticsSettings.loadUpdateMode()
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")

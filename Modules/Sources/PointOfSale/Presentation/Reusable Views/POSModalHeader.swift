@@ -203,7 +203,7 @@ private struct POSModalHeaderView: View {
         switch header.title {
         case .shown(let title):
             Text(title.text)
-                .font(.posHeadingBold)
+                .font(isCompact ? .posHeadingBold : .posBodyXLargeBold)
                 .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
                 .foregroundStyle(Color.posOnSurface)
                 .multilineTextAlignment(.center)

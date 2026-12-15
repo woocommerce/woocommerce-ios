@@ -168,25 +168,17 @@ private struct POSModalHeaderView: View {
     @AccessibilityFocusState private var isTitleFocused: Bool
     let header: POSModalHeader
 
-    @ViewBuilder
     var body: some View {
-        Group {
-            if horizontalSizeClass == .compact {
-                compactHeader
-            } else {
-                HStack(spacing: metrics.spacing.medium) {
-                    leadingSlot
-                        .frame(width: POSHeaderLayoutConstants.minHeight, alignment: .leading)
-                    regularTitle
-                        .frame(maxWidth: .infinity)
-                    trailingSlot
-                        .frame(width: POSHeaderLayoutConstants.minHeight, alignment: .trailing)
-                }
-                .frame(minHeight: POSHeaderLayoutConstants.minHeight)
-                .padding(.horizontal, metrics.padding.medium)
-                .padding(.vertical, metrics.padding.medium)
-            }
+        HStack(spacing: metrics.spacing.medium) {
+            leadingSlot
+                .frame(width: slotWidth, alignment: .leading)
+            title
+                .frame(maxWidth: .infinity)
+            trailingSlot
+                .frame(width: slotWidth, alignment: .trailing)
         }
+        .frame(minHeight: POSHeaderLayoutConstants.minHeight)
+        .modifier(POSModalHeaderPadding(isCompact: isCompact))
         .environment(\.posHeaderBackButtonConfiguration, nil)
         .environment(\.posHeaderBackButtonIcon, nil)
         .task(id: header.title) {
@@ -198,24 +190,16 @@ private struct POSModalHeaderView: View {
         }
     }
 
-    @ViewBuilder
-    private var compactHeader: some View {
-        switch header.title {
-        case .shown(let title):
-            POSPageHeaderView(title: title.text,
-                              titleAccessibilityIdentifier: titleAccessibilityIdentifier(for: title),
-                              titleAccessibilityFocus: $isTitleFocused,
-                              leadingContent: { leadingSlot },
-                              trailingContent: { trailingSlot })
-        case .hidden:
-            POSPageHeaderView(title: "",
-                              leadingContent: { leadingSlot },
-                              trailingContent: { trailingSlot })
-        }
+    private var isCompact: Bool {
+        horizontalSizeClass == .compact
+    }
+
+    private var slotWidth: CGFloat {
+        isCompact ? POSHeaderLayoutConstants.compactBackButtonSize : POSHeaderLayoutConstants.minHeight
     }
 
     @ViewBuilder
-    private var regularTitle: some View {
+    private var title: some View {
         switch header.title {
         case .shown(let title):
             Text(title.text)
@@ -275,6 +259,24 @@ private struct POSModalHeaderView: View {
               buttonIcon: Constants.closeIcon,
               accessibilityIdentifier: closeAction.accessibilityIdentifier ?? Constants.closeAccessibilityIdentifier,
               accessibilityLabel: closeAction.accessibilityLabel)
+    }
+}
+
+private struct POSModalHeaderPadding: ViewModifier {
+    @Environment(\.posMetrics) private var metrics
+    let isCompact: Bool
+
+    func body(content: Content) -> some View {
+        if isCompact {
+            content
+                .posContentPadding(.horizontal, metrics.padding.medium)
+                .padding(.top, metrics.padding.medium)
+                .padding(.bottom, metrics.padding.large)
+        } else {
+            content
+                .padding(.horizontal, metrics.padding.medium)
+                .padding(.vertical, metrics.padding.medium)
+        }
     }
 }
 

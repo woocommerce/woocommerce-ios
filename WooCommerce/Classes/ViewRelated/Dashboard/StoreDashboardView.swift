@@ -185,7 +185,9 @@ private extension StoreDashboardView {
         switch card.type {
         case .performance where viewModel.showsRedesignedAnalyticsCards,
              .topPerformers where viewModel.showsRedesignedAnalyticsCards:
-            StoreAnalyticsSkeletonCard(cardType: card.type)
+            StoreAnalyticsCard(cardType: card.type,
+                               timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                               timeRange: $viewModel.analyticsTimeRange)
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

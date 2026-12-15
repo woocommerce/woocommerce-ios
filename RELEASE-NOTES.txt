@@ -9,6 +9,7 @@
 - [*] Login: When a store gives an unexpected response while loading its login page or right after accepting your site credentials, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18606]
 - [*] Order details now shows additional checkout fields: address fields under the billing and shipping addresses, and contact and order fields in a new "Additional checkout information" section. [https://github.com/woocommerce/woocommerce-ios/pull/18523]
 - [Internal] Removed Sentry Performance Monitoring. Crash and error reporting are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18615]
+- [*] Products: Simple subscription and Variable subscription product types now follow the Woo Subscriptions store settings when adding a product or changing a product's type. [https://github.com/woocommerce/woocommerce-ios/pull/18624]
 
 
 26.3

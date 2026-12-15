@@ -1,8 +1,6 @@
 import SwiftUI
 
 extension View {
-    /// The header Close shows exactly when the modal can be dismissed by a tap outside, and runs the content's
-    /// close action when it sets one, else the same dismissal.
     func posModalHeader(_ header: POSModalHeaderStyle, dismissAction: (() -> Void)?) -> some View {
         modifier(POSModalHeaderModifier(header: header, dismissAction: dismissAction))
     }
@@ -30,7 +28,6 @@ extension View {
                                                                         action: action))
     }
 
-    /// The header shows the current step's title in place of the modal's title. Step content draws no title of its own.
     func posModalStepTitle(_ title: String?, accessibilityIdentifier: String? = nil) -> some View {
         preference(key: POSModalStepTitleKey.self, value: title.map { POSModalTitle(text: $0, accessibilityIdentifier: accessibilityIdentifier) })
     }
@@ -177,7 +174,6 @@ private struct POSModalHeaderView: View {
             if horizontalSizeClass == .compact {
                 compactHeader
             } else {
-                // Equal slots on both sides keep the title centered whichever buttons show.
                 HStack(spacing: metrics.spacing.medium) {
                     leadingSlot
                         .frame(width: POSHeaderLayoutConstants.minHeight, alignment: .leading)
@@ -191,7 +187,6 @@ private struct POSModalHeaderView: View {
                 .padding(.vertical, metrics.padding.medium)
             }
         }
-        // Ignore the back button set by the page under the modal.
         .environment(\.posHeaderBackButtonConfiguration, nil)
         .environment(\.posHeaderBackButtonIcon, nil)
         .task(id: header.title) {
@@ -326,7 +321,6 @@ private struct POSModalFlowActionModifier<Key: PreferenceKey>: ViewModifier wher
     }
 }
 
-/// The closure lives in a shared handler, so the preference value doesn't change on every render.
 struct POSModalFlowAction: Equatable {
     final class Handler {
         var action: () -> Void = {}

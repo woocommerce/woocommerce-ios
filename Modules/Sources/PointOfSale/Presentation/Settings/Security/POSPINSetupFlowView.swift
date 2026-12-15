@@ -179,7 +179,7 @@ private extension POSPINSetupFlowView {
                                                title: String,
                                                message: String,
                                                @ViewBuilder actions: () -> Actions) -> some View {
-        let explanation = POSModalStatusContent(title: title) {
+        let explanation = POSModalStatusContent(title: title, titleAccessibilityIdentifier: "pos-pin-setup-title") {
             art
         } message: {
             Text(message)

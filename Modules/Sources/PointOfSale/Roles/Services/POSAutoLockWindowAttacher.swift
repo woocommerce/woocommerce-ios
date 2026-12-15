@@ -4,7 +4,6 @@ import UIKit
 
 /// Observes the POS window so activity in sheets and shared forms counts too.
 struct POSAutoLockWindowAttacher: UIViewRepresentable {
-    @Environment(\.scenePhase) private var scenePhase
     let controller: POSAutoLockActivityController?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -21,7 +20,6 @@ struct POSAutoLockWindowAttacher: UIViewRepresentable {
 
     func updateUIView(_ uiView: WindowFinderView, context: Context) {
         context.coordinator.controller = controller
-        context.coordinator.scenePhase = scenePhase
         context.coordinator.sync(window: uiView.window)
     }
 
@@ -32,10 +30,14 @@ struct POSAutoLockWindowAttacher: UIViewRepresentable {
     @MainActor
     final class Coordinator {
         var controller: POSAutoLockActivityController?
-        var scenePhase: ScenePhase = .inactive
+        private let activationState: (UIWindow) -> UIScene.ActivationState?
         private weak var attachedWindow: UIWindow?
         private var recognizer: POSActivityGestureRecognizer?
         private var textChanges: AnyCancellable?
+
+        init(activationState: @escaping (UIWindow) -> UIScene.ActivationState? = { $0.windowScene?.activationState }) {
+            self.activationState = activationState
+        }
 
         func sync(window: UIWindow?) {
             guard let window, controller != nil else {
@@ -57,7 +59,7 @@ struct POSAutoLockWindowAttacher: UIViewRepresentable {
             textChanges = center.publisher(for: UITextField.textDidChangeNotification)
                 .merge(with: center.publisher(for: UITextView.textDidChangeNotification))
                 .sink { [weak self] notification in
-                    guard let self, scenePhase == .active, let attachedWindow,
+                    guard let self, let attachedWindow, activationState(attachedWindow) == .foregroundActive,
                           let input = notification.object as? UIView,
                           input.window === attachedWindow, input.isFirstResponder else {
                         return

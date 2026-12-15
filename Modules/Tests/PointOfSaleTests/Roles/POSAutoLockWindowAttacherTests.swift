@@ -1,19 +1,20 @@
-import SwiftUI
 import Testing
+import UIKit
 @testable import PointOfSale
 
 @MainActor
 struct POSAutoLockWindowAttacherTests {
     private let window = UIWindow(frame: .zero)
-    private let coordinator = POSAutoLockWindowAttacher.Coordinator()
+    private let coordinator: POSAutoLockWindowAttacher.Coordinator
+    private let scene = Scene()
     private let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
     private let clock = Clock()
     private let controller: POSAutoLockActivityController
 
     init() {
         controller = POSAutoLockActivityController(session: session, paymentStateProvider: { .idle }, timeout: 60, now: clock.now)
+        coordinator = POSAutoLockWindowAttacher.Coordinator { [scene] _ in scene.activationState }
         coordinator.controller = controller
-        coordinator.scenePhase = .active
         coordinator.sync(window: window)
         controller.noteActivity()
     }
@@ -74,11 +75,11 @@ struct POSAutoLockWindowAttacherTests {
         #expect(session.lockCallCount == 1)
     }
 
-    @Test(arguments: [ScenePhase.inactive, .background])
-    func test_edit_when_scene_is_not_active_then_does_not_postpone_lock(phase: ScenePhase) {
+    @Test(arguments: [UIScene.ActivationState.foregroundInactive, .background, .unattached])
+    func test_edit_when_scene_is_not_active_then_does_not_postpone_lock(state: UIScene.ActivationState) {
         // Given
         defer { controller.stop() }
-        coordinator.scenePhase = phase
+        scene.activationState = state
         let field = FocusedField()
         window.addSubview(field)
         clock.advance(55)
@@ -145,6 +146,11 @@ struct POSAutoLockWindowAttacherTests {
 }
 
 private extension POSAutoLockWindowAttacherTests {
+    @MainActor
+    final class Scene {
+        var activationState: UIScene.ActivationState = .foregroundActive
+    }
+
     @MainActor
     final class Clock {
         private var date = Date(timeIntervalSinceReferenceDate: 0)

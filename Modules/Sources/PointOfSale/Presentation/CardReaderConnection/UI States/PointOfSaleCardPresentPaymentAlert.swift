@@ -69,11 +69,7 @@ struct PointOfSaleCardPresentPaymentAlert: View {
 
 extension POSModalStyle {
     static var cardReaderConnection: POSModalStyle {
-        POSModalStyle(size: .medium, height: .fixed, header: .shown(title: NSLocalizedString(
-            "pos.cardReaderConnection.modal.title",
-            value: "Card reader",
-            comment: "Title in the header of the card reader connection modal."
-        )), compactStyle: .fullScreen(preservesOnLock: true))
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 

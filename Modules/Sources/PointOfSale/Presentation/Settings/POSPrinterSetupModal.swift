@@ -394,11 +394,7 @@ private extension POSPrinterSetupModal {
 
 extension POSModalStyle {
     static var receiptPrinterSetup: POSModalStyle {
-        POSModalStyle(size: .medium, height: .hug, header: .shown(title: NSLocalizedString(
-            "pos.printerSetup.modal.title",
-            value: "Receipt printer",
-            comment: "Title in the header of the receipt printer setup modal."
-        )), compactStyle: .fullScreen(preservesOnLock: true))
+        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 

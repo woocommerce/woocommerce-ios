@@ -30,12 +30,12 @@ struct POSAutoLockWindowAttacher: UIViewRepresentable {
     @MainActor
     final class Coordinator {
         var controller: POSAutoLockActivityController?
-        private let activationState: (UIWindow) -> UIScene.ActivationState?
+        private let activationState: @MainActor (UIWindow) -> UIScene.ActivationState?
         private weak var attachedWindow: UIWindow?
         private var recognizer: POSActivityGestureRecognizer?
         private var textChanges: AnyCancellable?
 
-        init(activationState: @escaping (UIWindow) -> UIScene.ActivationState? = { $0.windowScene?.activationState }) {
+        init(activationState: @escaping @MainActor (UIWindow) -> UIScene.ActivationState? = { $0.windowScene?.activationState }) {
             self.activationState = activationState
         }
 

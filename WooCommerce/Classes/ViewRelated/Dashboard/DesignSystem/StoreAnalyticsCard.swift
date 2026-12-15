@@ -3,7 +3,7 @@ import SwiftUI
 import struct Yosemite.DashboardCard
 import enum Yosemite.StatsTimeRangeV4
 
-/// Placeholder for a redesigned analytics card until its content is built.
+/// The redesigned Performance or Top performers card, with the shared date range picker.
 struct StoreAnalyticsCard: View {
     private let title: String
     private let accessibilityID: String

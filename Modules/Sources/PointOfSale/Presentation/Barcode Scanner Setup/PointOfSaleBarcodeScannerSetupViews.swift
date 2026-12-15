@@ -8,11 +8,16 @@ struct PointOfSaleBarcodeScannerSetupSelectionView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.large) {
-            Text(Localization.setupIntroMessage)
-                .font(.posBodyLargeRegular())
-                .foregroundStyle(Color.posOnSurface)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: metrics.spacing.small) {
+                Text(Localization.setupHeading)
+                    .accessibilityAddTraits(.isHeader)
+                    .font(.posHeadingBold)
+                Text(Localization.setupIntroMessage)
+                    .font(.posBodyLargeRegular())
+            }
+            .foregroundStyle(Color.posOnSurface)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: metrics.spacing.medium) {
                 ForEach(options) { option in
@@ -26,10 +31,6 @@ struct PointOfSaleBarcodeScannerSetupSelectionView: View {
             }
         }
     }
-}
-
-extension PointOfSaleBarcodeScannerSetupSelectionView {
-    static var title: String { Localization.setupHeading }
 }
 
 // MARK: - Private Localization Extensions

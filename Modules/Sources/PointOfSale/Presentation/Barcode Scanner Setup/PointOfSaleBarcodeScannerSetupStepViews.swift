@@ -3,15 +3,23 @@ import struct WooFoundation.WooAnalyticsEvent
 
 struct PointOfSaleBarcodeScannerBarcodeView: View {
     @Environment(\.posMetrics) private var metrics
+    let title: String
     let instruction: String
     let barcode: PointOfSaleAssets
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            Text(instruction)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
+                Text(title)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(instruction)
+                    .font(.posBodyLargeRegular())
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+            }
 
             Image(barcode.imageName, bundle: .module)
                 .resizable()
@@ -50,10 +58,17 @@ struct PointOfSaleBarcodeScannerPairingView: View {
                 .resizable()
                 .frame(width: Constants.gearIconSize, height: Constants.gearIconSize)
 
-            Text(instruction)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(instruction)
+                    .font(.posBodyLargeRegular())
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+            }
 
             Button {
                 analytics.track(event: WooAnalyticsEvent.PointOfSale.barcodeScannerSetupOpenSystemSettingsTapped(scanner: scanner))
@@ -76,10 +91,6 @@ struct PointOfSaleBarcodeScannerPairingView: View {
     private var instruction: String {
         String(format: Localization.instructionFormat, scanner.name)
     }
-}
-
-extension PointOfSaleBarcodeScannerPairingView {
-    static var title: String { Localization.title }
 }
 
 private extension PointOfSaleBarcodeScannerPairingView {
@@ -111,7 +122,8 @@ struct PointOfSaleBarcodeScannerTestBarcodeView: View {
     let timerCompleted: Bool
 
     var body: some View {
-        PointOfSaleBarcodeScannerBarcodeView(instruction: timerCompleted ? Localization.timeoutInstruction : Localization.instruction,
+        PointOfSaleBarcodeScannerBarcodeView(title: timerCompleted ? Localization.timeoutTitle : Localization.title,
+                                             instruction: timerCompleted ? Localization.timeoutInstruction : Localization.instruction,
                                              barcode: scanTester.barcode)
         .barcodeScanning { result in
             scanTester.handleScan(result)
@@ -124,12 +136,6 @@ struct PointOfSaleBarcodeScannerTestBarcodeView: View {
         .onDisappear {
             scanTester.stopTimer()
         }
-    }
-}
-
-extension PointOfSaleBarcodeScannerTestBarcodeView {
-    static func title(timerCompleted: Bool) -> String {
-        timerCompleted ? Localization.timeoutTitle : Localization.title
     }
 }
 
@@ -159,20 +165,25 @@ private extension PointOfSaleBarcodeScannerTestBarcodeView {
 }
 
 struct PointOfSaleBarcodeScannerSetupCompleteView: View {
+    @Environment(\.posMetrics) private var metrics
     var body: some View {
-        POSModalStatusContent(title: Localization.title) {
+        VStack(spacing: metrics.spacing.xLarge) {
             POSSuccessIcon()
                 .accessibilityHidden(true)
-        } message: {
-            Text(Localization.instruction)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(.posOnSurface)
+
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(Localization.instruction)
+                    .font(.posBodyLargeRegular())
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
-}
-
-extension PointOfSaleBarcodeScannerSetupCompleteView {
-    static var title: String { Localization.title }
 }
 
 private extension PointOfSaleBarcodeScannerSetupCompleteView {
@@ -193,17 +204,23 @@ private extension PointOfSaleBarcodeScannerSetupCompleteView {
 struct PointOfSaleBarcodeScannerErrorView: View {
     @Environment(\.posMetrics) private var metrics
     var body: some View {
-        POSModalStatusContent(title: Localization.title) {
+        VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
-        } message: {
-            Text(Localization.instruction)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(.posOnSurface)
+
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundColor(.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text(Localization.instruction)
+                    .font(.posBodyLargeRegular())
+                    .foregroundColor(.posOnSurface)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(metrics.spacing.xLarge)
     }
-
-    static var title: String { Localization.title }
 
     private enum Localization {
         static let title = NSLocalizedString(
@@ -223,6 +240,7 @@ struct PointOfSaleBarcodeScannerErrorView: View {
 
 #Preview("Barcode View - HID Setup") {
     PointOfSaleBarcodeScannerBarcodeView(
+        title: "Star BSH-20B setup",
         instruction: "Use your barcode scanner to scan the code below to enable Bluetooth HID mode.",
         barcode: .starBsh20SetupBarcode
     )
@@ -230,6 +248,7 @@ struct PointOfSaleBarcodeScannerErrorView: View {
 
 #Preview("Barcode View - Barcode Setup") {
     PointOfSaleBarcodeScannerBarcodeView(
+        title: "Scanner setup",
         instruction: "Use your barcode scanner to scan the code below to enable Bluetooth HID mode.",
         barcode: .netum1228BCHIDBarcode
     )

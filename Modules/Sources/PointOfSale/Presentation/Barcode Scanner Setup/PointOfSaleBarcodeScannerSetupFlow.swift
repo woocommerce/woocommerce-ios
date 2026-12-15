@@ -103,9 +103,9 @@ class PointOfSaleBarcodeScannerSetupFlow {
         case .starBSH20B:
             return [
                 .setupBarcodeHID: PointOfSaleBarcodeScannerSetupStep(
-                    title: String(format: Localization.scannerSetUpBarcodeStepTitleFormat, scannerType.name),
                     content: {
                         PointOfSaleBarcodeScannerBarcodeView(
+                            title: String(format: Localization.scannerSetUpBarcodeStepTitleFormat, scannerType.name),
                             instruction: Localization.setUpBarcodeHIDStepInstruction,
                             barcode: .starBsh20SetupBarcode)
                     },
@@ -114,7 +114,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
                     ]
                 ),
                 .pairing: PointOfSaleBarcodeScannerSetupStep(
-                    title: PointOfSaleBarcodeScannerPairingView.title,
                     content: {
                         PointOfSaleBarcodeScannerPairingView(scanner: scannerType)
                     },
@@ -132,9 +131,9 @@ class PointOfSaleBarcodeScannerSetupFlow {
         case .tera12002D:
             return [
                 .setupBarcodeHID: PointOfSaleBarcodeScannerSetupStep(
-                    title: Localization.scannerSetUpBarcodeStepTitleFormat,
                     content: {
                         PointOfSaleBarcodeScannerBarcodeView(
+                            title: Localization.scannerSetUpBarcodeStepTitleFormat,
                             instruction: Localization.setUpBarcodeHIDStepInstruction,
                             barcode: .tera12002DHIDBarcode)
                     },
@@ -143,9 +142,9 @@ class PointOfSaleBarcodeScannerSetupFlow {
                     ]
                 ),
                 .setupBarcodePair: PointOfSaleBarcodeScannerSetupStep(
-                    title: Localization.scannerSetUpBarcodeStepTitleFormat,
                     content: {
                         PointOfSaleBarcodeScannerBarcodeView(
+                            title: Localization.scannerSetUpBarcodeStepTitleFormat,
                             instruction: Localization.setUpBarcodePairStepInstruction,
                             barcode: .tera12002DPairBarcode)
                     },
@@ -155,7 +154,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
                     ]
                 ),
                 .pairing: PointOfSaleBarcodeScannerSetupStep(
-                    title: PointOfSaleBarcodeScannerPairingView.title,
                     content: {
                         PointOfSaleBarcodeScannerPairingView(scanner: scannerType)
                     },
@@ -173,9 +171,9 @@ class PointOfSaleBarcodeScannerSetupFlow {
         case .netum1228BC:
             return [
                 .setupBarcodeHID: PointOfSaleBarcodeScannerSetupStep(
-                    title: Localization.scannerSetUpBarcodeStepTitleFormat,
                     content: {
                         PointOfSaleBarcodeScannerBarcodeView(
+                            title: Localization.scannerSetUpBarcodeStepTitleFormat,
                             instruction: Localization.setUpBarcodeHIDStepInstruction,
                             barcode: .netum1228BCHIDBarcode)
                     },
@@ -184,9 +182,9 @@ class PointOfSaleBarcodeScannerSetupFlow {
                     ]
                 ),
                 .setupBarcodePair: PointOfSaleBarcodeScannerSetupStep(
-                    title: Localization.scannerSetUpBarcodeStepTitleFormat,
                     content: {
                         PointOfSaleBarcodeScannerBarcodeView(
+                            title: Localization.scannerSetUpBarcodeStepTitleFormat,
                             instruction: Localization.setUpBarcodePairStepInstruction,
                             barcode: .netum1228BCPairBarcode)
                     },
@@ -196,7 +194,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
                     ]
                 ),
                 .pairing: PointOfSaleBarcodeScannerSetupStep(
-                    title: PointOfSaleBarcodeScannerPairingView.title,
                     content: {
                         PointOfSaleBarcodeScannerPairingView(scanner: scannerType)
                     },
@@ -214,7 +211,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
         case .other:
             return [
                 .setupInformation: PointOfSaleBarcodeScannerSetupStep(
-                    title: BarcodeScannerInformation.title,
                     content: { BarcodeScannerInformation() },
                     transitions: [.next: .test]
                 ),
@@ -248,7 +244,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
         timerCompleted: Bool = false
     ) -> PointOfSaleBarcodeScannerSetupStep {
         PointOfSaleBarcodeScannerSetupStep(
-            title: PointOfSaleBarcodeScannerTestBarcodeView.title(timerCompleted: timerCompleted),
             content: {
                 PointOfSaleBarcodeScannerTestBarcodeView(
                     scanTester: PointOfSaleBarcodeScannerSetupScanTester(
@@ -282,7 +277,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
 
     private func testScanFailedStep() -> PointOfSaleBarcodeScannerSetupStep {
         PointOfSaleBarcodeScannerSetupStep(
-            title: PointOfSaleBarcodeScannerErrorView.title,
             content: {
                 PointOfSaleBarcodeScannerErrorView()
             },
@@ -296,7 +290,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
 
     private func setupCompleteStep() -> PointOfSaleBarcodeScannerSetupStep {
         PointOfSaleBarcodeScannerSetupStep(
-            title: PointOfSaleBarcodeScannerSetupCompleteView.title,
             content: {
                 PointOfSaleBarcodeScannerSetupCompleteView()
             },
@@ -308,7 +301,6 @@ class PointOfSaleBarcodeScannerSetupFlow {
 
     private func setupProductsStep() -> PointOfSaleBarcodeScannerSetupStep {
         PointOfSaleBarcodeScannerSetupStep(
-            title: ProductBarcodeSetupInformation.title,
             content: { ProductBarcodeSetupInformation() },
             buttonCustomization: PointOfSaleBarcodeScannerProductBarcodeSetupInformationButtonCustomization(),
             transitions: [

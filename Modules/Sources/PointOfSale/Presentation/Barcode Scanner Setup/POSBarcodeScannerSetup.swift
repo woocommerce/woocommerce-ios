@@ -117,11 +117,9 @@ struct POSBarcodeScannerSetup: View {
             PointOfSaleBarcodeScannerSetupSelectionView(options: scannerOptions) { scannerType in
                 flowManager.selectScanner(scannerType)
             }
-            .posModalStepTitle(PointOfSaleBarcodeScannerSetupSelectionView.title)
         case .setupFlow:
             if let step = flowManager.getCurrentStep() {
                 AnyView(step.content)
-                    .posModalStepTitle(step.title)
             }
         }
     }

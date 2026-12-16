@@ -220,7 +220,10 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
+        // Lock dismissal skips onDismiss, so only the merchant's choice acknowledges the reminder.
+        .posDialog(isPresented: $showsPINSetupReminder,
+                   onDismiss: { pinRecovery.acknowledgePINSetupReminder() },
+                   onAppear: trackPINSetupReminder) {
             POSDialog(title: Localization.pinSetupReminderTitle,
                       message: Localization.pinSetupReminderMessage,
                       primaryAction: .init(title: Localization.pinSetupReminderSetUp,
@@ -777,9 +780,12 @@ struct PointOfSaleDashboardView: View {
             isSecurityVisible: securityController?.isVisible == true,
             isPresentationBlocked: isPresentationBlocked
         )
-        guard action != .none else { return }
-        pinRecovery.acknowledgePINSetupReminder()
-        if action == .show {
+        switch action {
+        case .none:
+            break
+        case .acknowledge:
+            pinRecovery.acknowledgePINSetupReminder()
+        case .show:
             showsPINSetupReminder = true
         }
     }
@@ -924,16 +930,16 @@ private extension PointOfSaleDashboardView {
 
     enum Localization {
         static let pinSetupReminderTitle = NSLocalizedString(
-            "pos.pinRecovery.setupReminder.setUpPINsAgain.title", value: "Set up PINs again",
+            "pos.pinRecovery.setupReminder.setUpAccessControlAgain.title", value: "Set up access control again",
             comment: "Title of the reminder after returning to POS following a Forgot PIN log out."
         )
         static let pinSetupReminderMessage = NSLocalizedString(
-            "pos.pinRecovery.setupReminder.pinsRemoved.message",
-            value: "Logging out removed all PINs on this device. POS won't ask for a PIN until you set up an Admin PIN.",
-            comment: "Explains that POS PINs must be set up again after a Forgot PIN log out."
+            "pos.pinRecovery.setupReminder.pinProtectionOff.message",
+            value: "PIN protection is off. Set up a new Admin PIN to manage what your team can do in POS.",
+            comment: "Explains that PIN protection is off after a Forgot PIN log out and how to set it up again."
         )
         static let pinSetupReminderSetUp = NSLocalizedString(
-            "pos.pinRecovery.setupReminder.setUpPINs", value: "Set up PINs",
+            "pos.pinRecovery.setupReminder.setUpAccessControl", value: "Set up access control",
             comment: "Closes the PIN setup reminder and opens POS Settings, Security."
         )
         static let pinSetupReminderMaybeLater = NSLocalizedString(

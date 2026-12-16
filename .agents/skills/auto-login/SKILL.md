@@ -24,7 +24,7 @@ when one is unavailable. Keep its app and runtime frameworks together.
 Install it with `xcrun simctl install <UDID> <path-to-.app>` before launch.
 Use Xcode's standard signed simulator build. Simulator Keychain entitlements can be embedded in
 the executable; empty `codesign` entitlement output alone does not justify re-signing the app.
-For helper errors, timeouts, device identity, and runtime frameworks, follow `.agents/rules/verification.md`.
+For helper errors, timeouts and device identity, follow `/verify`. For runtime frameworks, follow `.agents/rules/verification.md`.
 
 ## WireMock UI Login
 

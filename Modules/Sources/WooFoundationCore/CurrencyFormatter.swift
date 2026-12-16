@@ -124,9 +124,9 @@ public class CurrencyFormatter {
         // Remove all occurrences of the minus sign from the string amount.
         // We want to position the minus sign manually.
         //
-        // A plain space between digit groups is direction-neutral, so next to right-to-left text (an Arabic
-        // currency symbol, or any amount in a right-to-left layout) the groups are reordered: 9 000,00 shows
-        // as 000,00 9. A no-break space is a number separator like "." and ",", which keeps the digits in order.
+        // A plain space between digit groups is direction-neutral, so next to a right-to-left currency symbol
+        // (like the Algerian dinar's) the groups are reordered: 9 000,00 shows as 000,00 9.
+        // A no-break space is a number separator like "." and ",", which keeps the digits in order.
         let amount = amount
             .replacingOccurrences(of: "-", with: "")
             .replacingOccurrences(of: " ", with: space)

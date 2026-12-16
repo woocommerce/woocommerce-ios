@@ -21,7 +21,7 @@ struct StoreDashboardDateRangePicker: View {
     }
 
     var body: some View {
-        Menu {
+        StoreFilterChipMenu(Self.title(for: timeRange), icon: StoreIcon.CalendarDays.regular, isSelected: false) {
             ForEach(options, id: \.rawValue) { range in
                 Button {
                     select(range)
@@ -35,11 +35,6 @@ struct StoreDashboardDateRangePicker: View {
                 }
                 .accessibilityIdentifier(range.menuAccessibilityIdentifier)
             }
-        } label: {
-            StoreFilterChipLabel(Self.title(for: timeRange),
-                                 icon: StoreIcon.CalendarDays.regular,
-                                 isSelected: false,
-                                 trailingIcon: StoreIcon.AngleDown.regular)
         }
         .accessibilityIdentifier("\(accessibilityPrefix)-time-range-menu")
         .accessibilityLabel(AnalyticsHubTimeRangeSelection.Localization.selectionTitle)

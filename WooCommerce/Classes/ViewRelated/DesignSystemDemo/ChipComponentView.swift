@@ -35,17 +35,11 @@ struct ChipComponentView: View {
         }
     }
 
-    /// `StoreFilterChipLabel` as the label of a native menu, as the dashboard date range picker uses it.
     private var menuChip: some View {
-        Menu {
+        StoreFilterChipMenu(menuFilter, icon: showsLeadingIcon ? StoreIcon.BarsFilter.regular : nil, isSelected: false) {
             ForEach(Self.filters, id: \.self) { filter in
                 Button(filter) { menuFilter = filter }
             }
-        } label: {
-            StoreFilterChipLabel(menuFilter,
-                                 icon: showsLeadingIcon ? StoreIcon.BarsFilter.regular : nil,
-                                 isSelected: false,
-                                 trailingIcon: StoreIcon.AngleDown.regular)
         }
     }
 

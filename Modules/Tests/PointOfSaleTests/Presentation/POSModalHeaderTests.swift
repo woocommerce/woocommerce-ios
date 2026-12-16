@@ -27,6 +27,23 @@ struct POSModalHeaderTests {
         #expect(header.trailingClose == nil)
     }
 
+    @Test func test_reservesButtonSlots_when_header_has_only_a_title_then_is_false() {
+        // When
+        let header = POSModalHeader(title: title, back: nil, close: nil)
+
+        // Then
+        #expect(header.reservesButtonSlots == false)
+    }
+
+    @Test(arguments: [(true, true), (true, false), (false, true)])
+    func test_reservesButtonSlots_when_header_has_back_or_close_then_is_true(hasBack: Bool, hasClose: Bool) {
+        // When
+        let header = POSModalHeader(title: title, back: hasBack ? backAction : nil, close: hasClose ? closeAction : nil)
+
+        // Then
+        #expect(header.reservesButtonSlots)
+    }
+
     @Test func test_header_when_back_and_close_are_offered_then_back_is_leading_and_close_is_trailing() {
         // When
         let header = POSModalHeader(title: title, back: backAction, close: closeAction)

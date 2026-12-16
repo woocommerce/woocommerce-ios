@@ -151,6 +151,13 @@ enum POSModalHeader: Equatable {
         return dismiss.map { content ?? $0 }
     }
 
+    var reservesButtonSlots: Bool {
+        if case .title = self {
+            return false
+        }
+        return true
+    }
+
     var title: POSModalHeaderTitle {
         switch self {
         case .title(let title), .close(let title, _), .back(let title, _, _):
@@ -186,12 +193,16 @@ private struct POSModalHeaderView: View {
 
     var body: some View {
         HStack(spacing: metrics.spacing.medium) {
-            leadingSlot
-                .frame(width: slotWidth, alignment: .leading)
+            if header.reservesButtonSlots {
+                leadingSlot
+                    .frame(width: slotWidth, alignment: .leading)
+            }
             title
                 .frame(maxWidth: .infinity)
-            trailingSlot
-                .frame(width: slotWidth, alignment: .trailing)
+            if header.reservesButtonSlots {
+                trailingSlot
+                    .frame(width: slotWidth, alignment: .trailing)
+            }
         }
         .frame(minHeight: POSHeaderLayoutConstants.minHeight)
         .modifier(POSModalHeaderPadding(isCompact: isCompact))

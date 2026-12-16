@@ -52,7 +52,7 @@
                 "id": 123,
                 "method_title": "International Priority Mail Express Flat Rate",
                 "method_id": "usps",
-                "instance_id": "5",
+                "instance_id": 5,
                 "total": "133.00",
                 "total_tax": "0.00",
                 "taxes": [

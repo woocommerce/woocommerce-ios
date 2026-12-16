@@ -934,7 +934,6 @@
         <relationship name="order" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="Order" inverseName="shippingLabelSettings" inverseEntity="Order"/>
     </entity>
     <entity name="ShippingLine" representedClassName="ShippingLine" syncable="YES">
-        <attribute name="instanceID" optional="YES" attributeType="String"/>
         <attribute name="methodID" optional="YES" attributeType="String"/>
         <attribute name="methodTitle" optional="YES" attributeType="String"/>
         <attribute name="shippingID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
@@ -954,23 +953,6 @@
         <attribute name="methodID" attributeType="String" defaultValueString=""/>
         <attribute name="siteID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
         <attribute name="title" attributeType="String" defaultValueString=""/>
-    </entity>
-    <entity name="ShippingZone" representedClassName="ShippingZone" syncable="YES">
-        <attribute name="name" attributeType="String" defaultValueString=""/>
-        <attribute name="order" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <attribute name="siteID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <attribute name="zoneID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <relationship name="methods" optional="YES" toMany="YES" deletionRule="Cascade" ordered="YES" destinationEntity="ShippingZoneMethod" inverseName="zone" inverseEntity="ShippingZoneMethod"/>
-    </entity>
-    <entity name="ShippingZoneMethod" representedClassName="ShippingZoneMethod" syncable="YES">
-        <attribute name="cost" optional="YES" attributeType="String"/>
-        <attribute name="instanceID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <attribute name="methodID" attributeType="String" defaultValueString=""/>
-        <attribute name="order" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <attribute name="siteID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <attribute name="title" attributeType="String" defaultValueString=""/>
-        <attribute name="zoneID" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
-        <relationship name="zone" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="ShippingZone" inverseName="methods" inverseEntity="ShippingZone"/>
     </entity>
     <entity name="Site" representedClassName="Site" syncable="YES">
         <attribute name="adminURL" optional="YES" attributeType="String"/>

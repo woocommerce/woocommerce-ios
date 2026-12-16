@@ -1035,6 +1035,7 @@ extension NetworkingCore.Site {
         isJetpackConnected: CopiableProp<Bool> = .copy,
         isWooCommerceActive: CopiableProp<Bool> = .copy,
         isWordPressComStore: CopiableProp<Bool> = .copy,
+        isWordPressComStagingSite: CopiableProp<Bool> = .copy,
         jetpackConnectionActivePlugins: CopiableProp<[String]> = .copy,
         timezone: CopiableProp<String> = .copy,
         gmtOffset: CopiableProp<Double> = .copy,
@@ -1060,6 +1061,7 @@ extension NetworkingCore.Site {
         let isJetpackConnected = isJetpackConnected ?? self.isJetpackConnected
         let isWooCommerceActive = isWooCommerceActive ?? self.isWooCommerceActive
         let isWordPressComStore = isWordPressComStore ?? self.isWordPressComStore
+        let isWordPressComStagingSite = isWordPressComStagingSite ?? self.isWordPressComStagingSite
         let jetpackConnectionActivePlugins = jetpackConnectionActivePlugins ?? self.jetpackConnectionActivePlugins
         let timezone = timezone ?? self.timezone
         let gmtOffset = gmtOffset ?? self.gmtOffset
@@ -1086,6 +1088,7 @@ extension NetworkingCore.Site {
             isJetpackConnected: isJetpackConnected,
             isWooCommerceActive: isWooCommerceActive,
             isWordPressComStore: isWordPressComStore,
+            isWordPressComStagingSite: isWordPressComStagingSite,
             jetpackConnectionActivePlugins: jetpackConnectionActivePlugins,
             timezone: timezone,
             gmtOffset: gmtOffset,

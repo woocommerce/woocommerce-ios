@@ -53,7 +53,8 @@ public struct ShippingZoneMethod: Decodable, Equatable, Hashable, Sendable, Gene
                   zoneID: 0,
                   instanceID: try container.decode(Int64.self, forKey: .instanceID),
                   methodID: try container.decode(String.self, forKey: .methodID),
-                  title: try container.decode(String.self, forKey: .title),
+                  // Titles come HTML-encoded, e.g. `Pickup &amp; Go`.
+                  title: try container.decode(String.self, forKey: .title).strippedHTML,
                   order: try container.decode(Int64.self, forKey: .order),
                   enabled: try container.decode(Bool.self, forKey: .enabled),
                   cost: settings?.cost?.value)

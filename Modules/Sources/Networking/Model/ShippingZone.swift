@@ -33,7 +33,8 @@ public struct ShippingZone: Decodable, Equatable, Hashable, Sendable, GeneratedC
 
         self.init(siteID: siteID,
                   zoneID: try container.decode(Int64.self, forKey: .zoneID),
-                  name: try container.decode(String.self, forKey: .name),
+                  // Names come HTML-encoded, e.g. `Europe &amp; UK`.
+                  name: try container.decode(String.self, forKey: .name).strippedHTML,
                   order: try container.decode(Int64.self, forKey: .order),
                   methods: [])
     }

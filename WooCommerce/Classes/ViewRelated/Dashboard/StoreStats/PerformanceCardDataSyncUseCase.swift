@@ -158,7 +158,7 @@ struct PerformanceCardDataSyncUseCase {
             stores.dispatch(StatsActionV4.retrieveSiteSummaryStats(siteID: siteID,
                                                                    siteTimezone: siteTimezone,
                                                                    period: timeRange.summaryStatsGranularity,
-                                                                   quantity: 1,
+                                                                   quantity: timeRange.summaryStatsQuantity,
                                                                    latestDateToInclude: latestDateToInclude,
                                                                    saveInStorage: true) { result in
                 if case let .failure(error) = result {

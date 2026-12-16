@@ -505,7 +505,10 @@ platform :ios do
 
     files = {
       whats_new: RELEASE_NOTES_PATH,
-      app_store_name: File.join(source_metadata_folder, 'name.txt'),
+      app_store_name: {
+        path: File.join(source_metadata_folder, 'name.txt'),
+        comment: 'translators: Name of the application to be displayed in the Apple App Store. Limit to 30 characters including spaces and commas!'
+      },
       app_store_subtitle: {
         path: File.join(source_metadata_folder, 'subtitle.txt'),
         comment: 'translators: Subtitle to be displayed below the application name in the Apple App Store. Limit to 30 characters including spaces and commas!'

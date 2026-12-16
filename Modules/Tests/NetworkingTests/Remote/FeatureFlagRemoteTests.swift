@@ -104,6 +104,18 @@ final class FeatureFlagRemoteTests: XCTestCase {
         XCTAssertEqual(flag, .wooAIAssistant)
     }
 
+    func test_rawValue_when_woo_analytics_cards_redesign_then_maps_to_analyticsCardsRedesign_case() {
+        // Given
+        // The key must match the flag on WordPress.com, or the rollout never reaches the app.
+        let key = "woo_analytics_cards_redesign"
+
+        // When
+        let flag = RemoteFeatureFlag(rawValue: key)
+
+        // Then
+        XCTAssertEqual(flag, .analyticsCardsRedesign)
+    }
+
     func test_rawValue_when_retired_ipp_country_expansion_key_then_returns_nil() {
         let retiredKeys = [
             "woo_ipp_country_expansion",

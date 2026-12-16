@@ -52,7 +52,9 @@ struct POSPINSetupFlowView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .posModalStepTitle(title.isEmpty ? nil : title, accessibilityIdentifier: "pos-pin-setup-title")
+            .posModalStepTitle(title.isEmpty ? nil : title,
+                               reservingHeightFor: [flow.configuration.copy.chooseTitle, flow.configuration.copy.confirmTitle],
+                               accessibilityIdentifier: "pos-pin-setup-title")
             .posModalFlowBackAction(enabled: hasHeader && flow.canGoBack) { flow.goBack() }
             .posModalFlowCloseAction(accessibilityIdentifier: "pos-pin-setup-close", action: closeFlow)
             .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)

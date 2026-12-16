@@ -28,8 +28,10 @@ extension View {
                                                                         action: action))
     }
 
-    func posModalStepTitle(_ title: String?, accessibilityIdentifier: String? = nil) -> some View {
-        preference(key: POSModalStepTitleKey.self, value: title.map { POSModalTitle(text: $0, accessibilityIdentifier: accessibilityIdentifier) })
+    func posModalStepTitle(_ title: String?, reservingHeightFor titles: [String] = [], accessibilityIdentifier: String? = nil) -> some View {
+        preference(key: POSModalStepTitleKey.self, value: title.map {
+            POSModalTitle(text: $0, accessibilityIdentifier: accessibilityIdentifier, reservedTexts: titles)
+        })
     }
 }
 
@@ -42,6 +44,7 @@ enum POSModalHeaderStyle: Equatable {
 struct POSModalTitle: Equatable {
     let text: String
     let accessibilityIdentifier: String?
+    var reservedTexts: [String] = []
 }
 
 enum POSModalHeaderTitle: Equatable {
@@ -229,17 +232,28 @@ private struct POSModalHeaderView: View {
     private var title: some View {
         switch header.title {
         case .shown(let title):
-            Text(title.text)
-                .font(.posBodyXLargeBold)
-                .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
-                .foregroundStyle(Color.posOnSurface)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier(titleAccessibilityIdentifier(for: title))
-                .accessibilityFocused($isTitleFocused)
+            ZStack {
+                ForEach(title.reservedTexts.indices, id: \.self) { index in
+                    titleText(title.reservedTexts[index])
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
+                titleText(title.text)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(titleAccessibilityIdentifier(for: title))
+                    .accessibilityFocused($isTitleFocused)
+            }
         case .hidden:
             Spacer(minLength: metrics.spacing.none)
         }
+    }
+
+    private func titleText(_ text: String) -> some View {
+        Text(text)
+            .font(.posBodyXLargeBold)
+            .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
+            .foregroundStyle(Color.posOnSurface)
+            .multilineTextAlignment(.center)
     }
 
     private func titleAccessibilityIdentifier(for title: POSModalTitle) -> String {

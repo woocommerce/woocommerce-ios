@@ -2,6 +2,10 @@
 
 This file documents changes in the WCiOS Storage data model. Please explain any changes to the data model as well as any custom migrations.
 
+## Model 141 (Release 26.4.0.0)
+- @itsmeichigo 2026-12-15
+  - Added `isWordPressComStagingSite` attribute (default `NO`) to `Site` entity.
+
 ## Model 140 (Release 26.4.0.0)
 - @AdamGrzybkowski 2026-12-02
   - Added `OrderAdditionalCheckoutField` entity with attributes: `group`, `fieldID`, `label`, `type`, `value`.

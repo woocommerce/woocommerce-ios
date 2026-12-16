@@ -98,7 +98,7 @@ struct POSSecuritySettingsView: View {
                 if let guide = controller.guidedAccessGuide {
                     POSGuidedAccessGuideView(guide: guide, close: {
                         controller.cancelGuidedAccessSettingsVisit()
-                        closeGuidedAccessGuide()
+                        modalManager.dismiss()
                     }, openSettings: openGuidedAccessSettings)
                 }
             }

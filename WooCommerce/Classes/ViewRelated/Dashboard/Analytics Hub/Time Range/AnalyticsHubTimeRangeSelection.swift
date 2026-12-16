@@ -119,7 +119,7 @@ extension AnalyticsHubTimeRangeSelection {
             case .monthToDate, .lastMonth:
                 return 31
             case .quarterToDate, .lastQuarter:
-                return 13
+                return 14 // A quarter starting mid-week touches 14 weeks.
             case .yearToDate, .lastYear:
                 return 12
             }
@@ -167,6 +167,18 @@ extension AnalyticsHubTimeRangeSelection {
                 self = .monthToDate
             case .thisYear:
                 self = .yearToDate
+            case .yesterday:
+                self = .yesterday
+            case .lastWeek:
+                self = .lastWeek
+            case .lastMonth:
+                self = .lastMonth
+            case .quarterToDate:
+                self = .quarterToDate
+            case .lastQuarter:
+                self = .lastQuarter
+            case .lastYear:
+                self = .lastYear
             case .custom(let start, let end):
                 self = .custom(start: start, end: end)
             }

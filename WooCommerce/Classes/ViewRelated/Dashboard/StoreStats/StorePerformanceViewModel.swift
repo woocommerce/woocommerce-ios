@@ -648,7 +648,7 @@ private extension StorePerformanceViewModel {
         switch timeRange {
         case .custom:
             updateSiteVisitStatModeForCustomRange()
-        case .today, .thisWeek, .thisMonth, .thisYear:
+        case .today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth, .quarterToDate, .lastQuarter, .thisYear, .lastYear:
             siteVisitStatMode = .default
         }
     }

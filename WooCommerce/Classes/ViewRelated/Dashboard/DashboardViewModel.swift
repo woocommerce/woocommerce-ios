@@ -110,6 +110,7 @@ final class DashboardViewModel: ObservableObject {
     private let application: ApplicationAdapter
     private let storageManager: StorageManagerType
     private let aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol
+    private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let blazeLocalNotificationScheduler: BlazeLocalNotificationScheduler
     private let tapToPayAwarenessMomentDeterminer: TapToPayAwarenessMomentDetermining
@@ -117,6 +118,9 @@ final class DashboardViewModel: ObservableObject {
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
 
     @Published private(set) var isAIAssistantEligible: Bool = false
+
+    /// Read once at creation so My store never swaps its analytics cards mid-session.
+    let showsRedesignedAnalyticsCards: Bool
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -166,6 +170,7 @@ final class DashboardViewModel: ObservableObject {
          blazeEligibilityChecker: BlazeEligibilityCheckerProtocol = BlazeEligibilityChecker(),
          googleAdsEligibilityChecker: GoogleAdsEligibilityChecker = DefaultGoogleAdsEligibilityChecker(),
          aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol = AIAssistantEligibilityChecker(),
+         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil,
          localNotificationScheduler: BlazeLocalNotificationScheduler? = nil,
          tapToPayAwarenessMomentDeterminer: TapToPayAwarenessMomentDetermining? = nil,
          clientSideBannerProvider: ClientSideBannerProvider? = nil,
@@ -203,6 +208,9 @@ final class DashboardViewModel: ObservableObject {
         )
 
         self.aiAssistantEligibilityChecker = aiAssistantEligibilityChecker
+        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+        self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,
@@ -236,6 +244,7 @@ final class DashboardViewModel: ObservableObject {
         setupDashboardCards()
         observeValuesForDashboardCards()
         observeAIAssistantEligibility()
+        refreshAnalyticsCardsRedesign()
         observeDashboardCardsAndReload()
         observeWPCOMSiteSuspendedState()
         observeSelfDrivenPushTokenPersistence()
@@ -258,6 +267,14 @@ final class DashboardViewModel: ObservableObject {
                 refreshAIAssistantEligibility(for: stores.sessionManager.defaultSite, useCache: false)
             }
             .store(in: &subscriptions)
+    }
+
+    /// The fetched value applies the next time My store is created.
+    private func refreshAnalyticsCardsRedesign() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await analyticsCardsRedesignChecker.refresh()
+        }
     }
 
     private func refreshAIAssistantEligibility(for site: Site?, useCache: Bool = true) {

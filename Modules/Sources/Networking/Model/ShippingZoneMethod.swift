@@ -47,7 +47,7 @@ public struct ShippingZoneMethod: Decodable, Equatable, Hashable, Sendable, Gene
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         // The API sends `settings` as an empty JSON array when the method has no settings.
-        let settings = try? container.decodeIfPresent(Settings.self, forKey: .settings)
+        let settings = container.failsafeDecodeIfPresent(Settings.self, forKey: .settings)
 
         self.init(siteID: siteID,
                   zoneID: 0,

@@ -41,6 +41,7 @@ struct DashboardAnalyticsSettingsUseCase {
 
     func saveAnalyticsTimeRange(_ timeRange: StatsTimeRangeV4) {
         stores.dispatch(AppSettingsAction.setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: timeRange))
+        DashboardTimestampStore.timeRangeSelected(timeRange)
     }
 
     func loadUpdateMode() async throws -> AnalyticsImportUpdateMode {

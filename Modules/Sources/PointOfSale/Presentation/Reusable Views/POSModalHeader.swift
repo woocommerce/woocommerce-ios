@@ -88,15 +88,9 @@ private struct POSModalHeaderModifier: ViewModifier {
                 .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
                 .onPreferenceChange(POSModalDismissButtonKey.self) { hasDismissButton = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
-                    if !overlaysContent {
-                        headerView
-                            .background(Color.posSurfaceBright)
-                    }
-                }
-                .overlay(alignment: .top) {
-                    if overlaysContent {
-                        headerView
-                    }
+                    headerView
+                        .background(overlaysContent ? Color.clear : Color.posSurfaceBright)
+                        .frame(height: overlaysContent ? metrics.spacing.none : nil, alignment: .top)
                 }
                 .environment(\.posModalFlowStepNavigation, stepNavigation)
         } else {

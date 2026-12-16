@@ -29,6 +29,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     private let currencySettings: CurrencySettings
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let analytics: Analytics
+    private let timestampStore: UserDefaults
 
     private var resultsController: ResultsController<StorageTopEarnerStats>?
 
@@ -58,7 +59,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     /// Returns the last updated timestamp for the current time range.
     ///
     var lastUpdatedTimestamp: String {
-        guard let timestamp = DashboardTimestampStore.loadTimestamp(for: .topPerformers, at: timeRange.timestampRange) else {
+        guard let timestamp = DashboardTimestampStore.loadTimestamp(for: .topPerformers, at: timeRange.timestampRange, store: timestampStore) else {
             return ""
         }
 
@@ -67,8 +68,10 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     }
 
 
-    private var waitingTracker: WaitingTimeTracker?
-    private let syncingDidFinishPublisher = PassthroughSubject<Error?, Never>()
+    private var latestLoadID = UUID()
+    private let syncingDidFinishPublisher = PassthroughSubject<(error: Error?,
+                                                                timeRange: StatsTimeRangeV4,
+                                                                waitingTracker: WaitingTimeTracker), Never>()
     private var subscriptions = Set<AnyCancellable>()
 
     init(siteID: Int64,
@@ -78,7 +81,9 @@ final class TopPerformersDashboardViewModel: ObservableObject {
          currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings),
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
-         analytics: Analytics = ServiceLocator.analytics) {
+         analytics: Analytics = ServiceLocator.analytics,
+         sharedTimeRange: StatsTimeRangeV4? = nil,
+         timestampStore: UserDefaults = .standard) {
         self.siteID = siteID
         self.stores = stores
         self.siteTimezone = siteTimezone
@@ -87,21 +92,32 @@ final class TopPerformersDashboardViewModel: ObservableObject {
         self.currencySettings = currencySettings
         self.analytics = analytics
         self.usageTracksEventEmitter = usageTracksEventEmitter
+        self.timestampStore = timestampStore
 
         observeSyncingCompletion()
         observeProductChanges()
 
-        Task { @MainActor in
-            self.timeRange = await loadLastTimeRange() ?? .today
+        if let sharedTimeRange {
+            timeRange = sharedTimeRange
             updateResultsController()
+        } else {
+            Task { @MainActor in
+                self.timeRange = await loadLastTimeRange() ?? .today
+                updateResultsController()
+            }
         }
     }
 
     func didSelectTimeRange(_ newTimeRange: StatsTimeRangeV4) {
         guard timeRange != newTimeRange else { return }
-        timeRange = newTimeRange
+        saveLastTimeRange(newTimeRange)
+        didChangeSharedTimeRange(newTimeRange)
+    }
 
-        saveLastTimeRange(timeRange)
+    /// Follows the range owned by My store, without saving it as this card's own range.
+    func didChangeSharedTimeRange(_ newTimeRange: StatsTimeRangeV4) {
+        guard timeRange != newTimeRange else { return }
+        timeRange = newTimeRange
         updateResultsController()
 
         Task { [weak self] in
@@ -113,10 +129,15 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     /// Set `forceRefresh` to `true` to always sync data, useful for pull to refresh scenarios.
     @MainActor
     func reloadDataIfNeeded(forceRefresh: Bool = false) async {
+        let loadID = UUID()
+        latestLoadID = loadID
+        let timeRange = self.timeRange
 
         // Preemptively show any cached content
         // Stop if data is relatively new
-        if !forceRefresh && DashboardTimestampStore.isTimestampFresh(for: .topPerformers, at: timeRange.timestampRange) {
+        if !forceRefresh && DashboardTimestampStore.isTimestampFresh(for: .topPerformers, at: timeRange.timestampRange, store: timestampStore) {
+            // A load still running for a previous range no longer owns the state, so end its loading here.
+            syncingData = false
             // Clear any error left by a previous range so switching ranges recovers from it.
             syncingError = nil
             return updateUIInLoadedState()
@@ -125,26 +146,33 @@ final class TopPerformersDashboardViewModel: ObservableObject {
         syncingData = true
         syncingError = nil
         updateUIInLoadingState()
-        waitingTracker = WaitingTimeTracker(trackScenario: .dashboardTopPerformers)
+        let waitingTracker = WaitingTimeTracker(trackScenario: .dashboardTopPerformers)
         analytics.track(event: .DynamicDashboard.cardLoadingStarted(type: .topPerformers))
+        var syncError: Error?
         do {
-
-            let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID, siteTimezone: siteTimezone, timeRange: timeRange, stores: stores)
+            let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID,
+                                                           siteTimezone: siteTimezone,
+                                                           timeRange: timeRange,
+                                                           stores: stores,
+                                                           timestampStore: timestampStore)
             try await useCase.sync()
-
-            analyticsEnabled = true
-            syncingDidFinishPublisher.send(nil)
         } catch {
-            switch error {
-            case DotcomError.noRestRoute, NetworkError.notFound:
-                analyticsEnabled = false
-            default:
-                analyticsEnabled = true
-            }
-            syncingError = error
-            syncingDidFinishPublisher.send(error)
+            syncError = error
             DDLogError("⛔️ Dashboard (Top Performers) — Error synchronizing top earner stats: \(error)")
         }
+
+        // A newer load owns the card state; this one only reports that it ended.
+        guard loadID == latestLoadID else {
+            return syncingDidFinishPublisher.send((error: syncError, timeRange: timeRange, waitingTracker: waitingTracker))
+        }
+        switch syncError {
+        case DotcomError.noRestRoute?, NetworkError.notFound?:
+            analyticsEnabled = false
+        default:
+            analyticsEnabled = true
+        }
+        syncingError = syncError
+        syncingDidFinishPublisher.send((error: syncError, timeRange: timeRange, waitingTracker: waitingTracker))
         syncingData = false
         updateUIInLoadedState()
     }
@@ -225,17 +253,15 @@ private extension TopPerformersDashboardViewModel {
     func observeSyncingCompletion() {
         syncingDidFinishPublisher
             .receive(on: DispatchQueue.global(qos: .background))
-            .sink { [weak self] error in
+            .sink { [weak self] result in
                 guard let self else { return }
-                if let error {
+                if let error = result.error {
                     analytics.track(event: .DynamicDashboard.cardLoadingFailed(type: .topPerformers, error: error))
                 } else {
-                    analytics.track(event: .Dashboard.dashboardTopPerformersLoaded(timeRange: timeRange))
+                    analytics.track(event: .Dashboard.dashboardTopPerformersLoaded(timeRange: result.timeRange))
                     analytics.track(event: .DynamicDashboard.cardLoadingCompleted(type: .topPerformers))
                 }
-                if let event = waitingTracker?.end() {
-                    analytics.track(event: event)
-                }
+                analytics.track(event: result.waitingTracker.end())
             }
             .store(in: &subscriptions)
     }
@@ -307,7 +333,7 @@ private extension TopPerformersDashboardViewModel {
 
         // Assume we don't have a timestamp for a new custom range since we don't support saving multiple custom ranges timestamps.
         if timeRange.timestampRange == .custom {
-            DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: .custom)
+            DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: .custom, store: timestampStore)
         }
     }
 

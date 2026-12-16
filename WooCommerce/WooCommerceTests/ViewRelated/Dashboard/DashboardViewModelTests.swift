@@ -404,6 +404,36 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_topPerformersViewModel_when_redesign_is_on_then_follows_shared_range_at_creation_and_on_change() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+        let rangeAtCreation = viewModel.topPerformersViewModel.timeRange
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // Both analytics cards show one range, so Top Performers must never load a range of its own.
+        XCTAssertEqual(rangeAtCreation, .lastQuarter)
+        XCTAssertEqual(viewModel.topPerformersViewModel.timeRange, .lastWeek)
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_off_then_keeps_its_own_range() async throws {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false)
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // With the flag off, the card keeps today's own saved range.
+        try await assertEventually { hasLoadedTopPerformersTimeRange }
+        XCTAssertEqual(viewModel.topPerformersViewModel.timeRange, .today)
+    }
+
+    @MainActor
     func test_fetch_failure_analytics_logged_when_just_in_time_message_errors() async {
         // Given
         let error = DotcomError.noRestRoute()
@@ -769,6 +799,13 @@ final class DashboardViewModelTests: XCTestCase {
     private var hasLoadedAnalyticsTimeRange: Bool {
         stores.receivedActions.contains { action in
             guard case .loadLastSelectedAnalyticsTimeRange = action as? AppSettingsAction else { return false }
+            return true
+        }
+    }
+
+    private var hasLoadedTopPerformersTimeRange: Bool {
+        stores.receivedActions.contains { action in
+            guard case .loadLastSelectedTopPerformersTimeRange = action as? AppSettingsAction else { return false }
             return true
         }
     }

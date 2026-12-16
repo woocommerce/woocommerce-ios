@@ -62,6 +62,7 @@ struct StoreDashboardRangedCardContent<RangeHeader: View, Content: View>: View {
     private let hasError: Bool
     private let reload: @MainActor () async -> Void
     private let analytics: Analytics
+    private let showsRangeHeaderDivider: Bool
     private let rangeHeader: RangeHeader
     private let content: Content
 
@@ -69,12 +70,14 @@ struct StoreDashboardRangedCardContent<RangeHeader: View, Content: View>: View {
          hasError: Bool,
          reload: @escaping @MainActor () async -> Void,
          analytics: Analytics = ServiceLocator.analytics,
+         showsRangeHeaderDivider: Bool = true,
          @ViewBuilder rangeHeader: () -> RangeHeader,
          @ViewBuilder content: () -> Content) {
         self.retryEvent = .DynamicDashboard.cardRetryTapped(type: cardType)
         self.hasError = hasError
         self.reload = reload
         self.analytics = analytics
+        self.showsRangeHeaderDivider = showsRangeHeaderDivider
         self.rangeHeader = rangeHeader()
         self.content = content()
     }
@@ -82,7 +85,9 @@ struct StoreDashboardRangedCardContent<RangeHeader: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: StoreSpacing.s0) {
             rangeHeader
-            StoreDivider()
+            if showsRangeHeaderDivider {
+                StoreDivider()
+            }
             if hasError {
                 StoreDashboardCardErrorView(retry: retry)
             } else {

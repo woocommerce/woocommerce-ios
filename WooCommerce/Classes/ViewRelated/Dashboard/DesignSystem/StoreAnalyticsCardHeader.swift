@@ -13,11 +13,8 @@ struct StoreAnalyticsCardHeader: View {
         StoreDashboardCardHeader(title, bottomPadding: StorePadding.p3) {
             EmptyView()
         }
-        StoreDashboardDateRangePicker(options: timeRangeOptions,
-                                      timeRange: $timeRange,
-                                      accessibilityPrefix: accessibilityPrefix)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, StorePadding.p5)
-        .padding(.bottom, StorePadding.p5)
+        StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
+                                   timeRange: $timeRange,
+                                   accessibilityPrefix: accessibilityPrefix)
     }
 }

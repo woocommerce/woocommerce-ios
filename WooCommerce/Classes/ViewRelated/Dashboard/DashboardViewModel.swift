@@ -134,6 +134,7 @@ final class DashboardViewModel: ObservableObject {
         didSet {
             guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
             analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
+            topPerformersViewModel.didChangeSharedTimeRange(analyticsTimeRange)
         }
     }
 
@@ -209,12 +210,20 @@ final class DashboardViewModel: ObservableObject {
                                                      stores: stores,
                                                      storageManager: storageManager,
                                                      blazeEligibilityChecker: blazeEligibilityChecker)
+        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+        self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
+        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
+        self.analyticsSettings = analyticsSettings
+        let analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
+        self.analyticsTimeRange = analyticsTimeRange
         self.storePerformanceViewModel = .init(siteID: siteID,
                                                stores: stores,
                                                usageTracksEventEmitter: usageTracksEventEmitter)
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
-                                            usageTracksEventEmitter: usageTracksEventEmitter)
+                                            usageTracksEventEmitter: usageTracksEventEmitter,
+                                            sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil)
         self.inboxViewModel = InboxDashboardCardViewModel(siteID: siteID, stores: stores)
         self.reviewsViewModel = ReviewsDashboardCardViewModel(siteID: siteID, stores: stores)
         self.mostActiveCouponsViewModel = MostActiveCouponsCardViewModel(siteID: siteID, stores: stores)
@@ -227,12 +236,6 @@ final class DashboardViewModel: ObservableObject {
         )
 
         self.aiAssistantEligibilityChecker = aiAssistantEligibilityChecker
-        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
-        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
-        self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
-        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
-        self.analyticsSettings = analyticsSettings
-        self.analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,

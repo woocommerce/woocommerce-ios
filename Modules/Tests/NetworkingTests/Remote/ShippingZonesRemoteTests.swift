@@ -24,17 +24,6 @@ struct ShippingZonesRemoteTests {
             ShippingZone(siteID: sampleSiteID, zoneID: 1, name: "US", order: 1, methods: []),
             ShippingZone(siteID: sampleSiteID, zoneID: 2, name: "Europe", order: 2, methods: [])
         ])
-    }
-
-    @Test func test_loadShippingZones_sends_request_to_zones_path() async throws {
-        // Given
-        let remote = ShippingZonesRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "shipping/zones", filename: "shipping-zones")
-
-        // When
-        _ = try await remote.loadShippingZones(siteID: sampleSiteID)
-
-        // Then
         let request = try #require(network.requestsForResponseData.first as? JetpackRequest)
         #expect(request.path == "shipping/zones")
         #expect(request.method == .get)
@@ -54,7 +43,7 @@ struct ShippingZonesRemoteTests {
 
     // MARK: - Load shipping zone methods
 
-    @Test func test_loadShippingZoneMethods_when_response_is_valid_then_returns_parsed_methods_with_zoneID() async throws {
+    @Test func test_loadShippingZoneMethods_when_response_is_valid_then_returns_all_methods_with_zoneID_and_raw_costs() async throws {
         // Given
         let remote = ShippingZonesRemote(network: network)
         network.simulateResponse(requestUrlSuffix: "shipping/zones/1/methods", filename: "shipping-zone-methods")
@@ -63,72 +52,19 @@ struct ShippingZonesRemoteTests {
         let methods = try await remote.loadShippingZoneMethods(siteID: sampleSiteID, zoneID: 1)
 
         // Then
-        #expect(methods.count == 4)
-        let flatRate = try #require(methods.first(where: { $0.instanceID == 3 }))
-        #expect(flatRate == ShippingZoneMethod(siteID: sampleSiteID,
-                                               zoneID: 1,
-                                               instanceID: 3,
-                                               methodID: "flat_rate",
-                                               title: "2-Day",
-                                               order: 1,
-                                               enabled: true,
-                                               cost: "35"))
-    }
-
-    @Test func test_loadShippingZoneMethods_when_cost_is_a_formula_then_returns_raw_cost() async throws {
-        // Given
-        let remote = ShippingZonesRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "shipping/zones/1/methods", filename: "shipping-zone-methods")
-
-        // When
-        let methods = try await remote.loadShippingZoneMethods(siteID: sampleSiteID, zoneID: 1)
-
-        // Then
-        let formulaMethod = try #require(methods.first(where: { $0.instanceID == 4 }))
-        #expect(formulaMethod.cost == "10 * [qty]")
-    }
-
-    @Test func test_loadShippingZoneMethods_when_method_is_disabled_and_has_no_cost_then_returns_it_with_nil_cost() async throws {
-        // Given
-        let remote = ShippingZonesRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "shipping/zones/1/methods", filename: "shipping-zone-methods")
-
-        // When
-        let methods = try await remote.loadShippingZoneMethods(siteID: sampleSiteID, zoneID: 1)
-
-        // Then
-        let freeShipping = try #require(methods.first(where: { $0.instanceID == 5 }))
-        #expect(freeShipping.methodID == "free_shipping")
-        #expect(freeShipping.enabled == false)
-        #expect(freeShipping.cost == nil)
-    }
-
-    @Test func test_loadShippingZoneMethods_when_settings_is_an_empty_array_then_returns_method_with_nil_cost() async throws {
-        // Given
-        let remote = ShippingZonesRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "shipping/zones/1/methods", filename: "shipping-zone-methods")
-
-        // When
-        let methods = try await remote.loadShippingZoneMethods(siteID: sampleSiteID, zoneID: 1)
-
-        // Then
-        let localPickup = try #require(methods.first(where: { $0.instanceID == 6 }))
-        #expect(localPickup.methodID == "local_pickup")
-        #expect(localPickup.title == "Local pickup")
-        #expect(localPickup.cost == nil)
-    }
-
-    @Test func test_loadShippingZoneMethods_sends_request_to_zone_methods_path() async throws {
-        // Given
-        let remote = ShippingZonesRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "shipping/zones/7/methods", filename: "shipping-zone-methods")
-
-        // When
-        _ = try await remote.loadShippingZoneMethods(siteID: sampleSiteID, zoneID: 7)
-
-        // Then
+        #expect(methods == [
+            // `settings` is an empty array, so there is no cost.
+            ShippingZoneMethod(siteID: sampleSiteID, zoneID: 1, instanceID: 6, methodID: "local_pickup",
+                               title: "Local pickup", order: 4, enabled: true, cost: nil),
+            ShippingZoneMethod(siteID: sampleSiteID, zoneID: 1, instanceID: 3, methodID: "flat_rate",
+                               title: "2-Day", order: 1, enabled: true, cost: "35"),
+            ShippingZoneMethod(siteID: sampleSiteID, zoneID: 1, instanceID: 4, methodID: "flat_rate",
+                               title: "Standard", order: 2, enabled: true, cost: "10 * [qty]"),
+            ShippingZoneMethod(siteID: sampleSiteID, zoneID: 1, instanceID: 5, methodID: "free_shipping",
+                               title: "Free shipping", order: 3, enabled: false, cost: nil)
+        ])
         let request = try #require(network.requestsForResponseData.first as? JetpackRequest)
-        #expect(request.path == "shipping/zones/7/methods")
+        #expect(request.path == "shipping/zones/1/methods")
         #expect(request.method == .get)
     }
 

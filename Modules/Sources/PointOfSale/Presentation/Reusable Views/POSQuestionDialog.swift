@@ -36,7 +36,6 @@ extension View {
 
 struct POSQuestionDialogView: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let dialog: POSQuestionDialog
 
     var body: some View {
@@ -48,16 +47,9 @@ struct POSQuestionDialogView: View {
                 }
             }
 
-            if POSFlowButtonsView.usesStackedLayout(horizontalSizeClass: horizontalSizeClass) {
-                VStack(spacing: metrics.spacing.medium) {
-                    primaryButton
-                    cancelButton
-                }
-            } else {
-                HStack(spacing: metrics.spacing.medium) {
-                    cancelButton
-                    primaryButton
-                }
+            VStack(spacing: metrics.spacing.medium) {
+                primaryButton
+                cancelButton
             }
         }
         .posModalCardPadding(metrics.padding.medium)

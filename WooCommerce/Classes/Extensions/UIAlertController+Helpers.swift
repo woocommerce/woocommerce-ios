@@ -97,9 +97,11 @@ extension UIAlertController {
     }
 
     static func presentExpiredWPComPlanAlert(from viewController: UIViewController,
+                                             siteName: String,
+                                             siteAddress: String,
                                              onDismiss: (() -> Void)? = nil) {
         let alertController = UIAlertController(title: ExpiredWPComPlanAlert.title,
-                                                message: ExpiredWPComPlanAlert.message,
+                                                message: ExpiredWPComPlanAlert.message(siteName: siteName, siteAddress: siteAddress),
                                                 preferredStyle: .alert)
         let action = UIAlertAction(title: ExpiredWPComPlanAlert.dismiss, style: .default) { _ in
             onDismiss?()
@@ -196,6 +198,18 @@ private enum ExpiredWPComPlanAlert {
         "We have paused your store. You can purchase another plan by logging in to WordPress.com on your browser.",
         comment: "Message on the expired WPCom plan alert"
     )
+    static let messageWithStoreFormat = NSLocalizedString(
+        "expiredWPComPlanAlert.messageWithStore",
+        value: "We have paused your store %1$@ (%2$@). You can purchase another plan by logging in to WordPress.com on your browser.",
+        comment: "Message on the expired WPCom plan alert. %1$@ is the store name. %2$@ is the store address, e.g. example.com."
+    )
+
+    static func message(siteName: String, siteAddress: String) -> String {
+        guard !siteName.isEmpty, !siteAddress.isEmpty else {
+            return message
+        }
+        return String.localizedStringWithFormat(messageWithStoreFormat, siteName, siteAddress)
+    }
     static let dismiss = NSLocalizedString("OK", comment: "Button to dismiss expired WPCom plan alert")
 }
 

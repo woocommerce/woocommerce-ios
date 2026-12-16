@@ -863,6 +863,41 @@ final class StoresManagerTests: XCTestCase {
         )
     }
 
+    func test_updateDefaultStore_when_previous_store_site_loads_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.updateDefaultStore(storeID: 256)
+
+        // When
+        sut.completeSiteLoad(with: previousSite)
+
+        // Then
+        XCTAssertNil(sessionManager.defaultSite)
+    }
+
+    func test_updateDefaultStore_when_previous_store_site_API_completes_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let currentSite = Site.fake().copy(siteID: 256)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.completeSiteLoad(with: previousSite)
+        XCTAssertEqual(sessionManager.defaultSite, previousSite)
+        sut.updateDefaultStore(storeID: currentSite.siteID)
+        sut.completeSiteLoad(with: currentSite)
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+
+        // When
+        sut.completeSiteAPI(with: SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true))
+
+        // Then
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+    }
+
     func test_deauthenticating_invokes_ProductImageUploader_reset() {
         // Given
         let mockProductImageUploader = MockProductImageUploader()
@@ -1708,6 +1743,36 @@ private final class DeferredSiteAPIStoresManager: DefaultStoresManager {
 
     func completeSiteAPI(with result: Result<SiteAPI, Error>) {
         siteAPICompletion?(result)
+    }
+}
+
+/// Captures the default site restoration actions so tests can complete them after the selected store changes.
+///
+private final class CapturingSiteRestoreStoresManager: DefaultStoresManager {
+    private var siteLoadCompletions: [Int64: [(Result<SiteLoadResult, Error>) -> Void]] = [:]
+    private var siteAPICompletions: [Int64: [(Result<SiteAPI, Error>) -> Void]] = [:]
+
+    override func dispatch(_ action: Action) {
+        switch action {
+        case let action as AccountAction:
+            if case let .loadAndSynchronizeSite(siteID, _, _, completion) = action {
+                siteLoadCompletions[siteID, default: []].append(completion)
+            }
+        case let action as SettingAction:
+            if case let .retrieveSiteAPI(siteID, _, completion) = action {
+                siteAPICompletions[siteID, default: []].append(completion)
+            }
+        default:
+            break
+        }
+    }
+
+    func completeSiteLoad(with site: Yosemite.Site) {
+        siteLoadCompletions[site.siteID]?.forEach { $0(.success((site: site, synchronizationResult: nil))) }
+    }
+
+    func completeSiteAPI(with siteAPI: SiteAPI) {
+        siteAPICompletions[siteAPI.siteID]?.forEach { $0(.success(siteAPI)) }
     }
 }
 

@@ -16,6 +16,7 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     private var analytics: Analytics
     private var storageManager: StorageManagerType
     private var stores: StoresManager
+    private let featureFlagService: RemoteFeatureFlagServiceProtocol
     private var orderSynchronizer: OrderSynchronizer
     private let currencySettings: CurrencySettings
     private let currencyFormatter: CurrencyFormatter
@@ -112,12 +113,14 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
          analytics: Analytics = ServiceLocator.analytics,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          stores: StoresManager = ServiceLocator.stores,
+         featureFlagService: RemoteFeatureFlagServiceProtocol? = nil,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings) {
         self.siteID = siteID
         self.flow = flow
         self.analytics = analytics
         self.storageManager = storageManager
         self.stores = stores
+        self.featureFlagService = featureFlagService ?? RemoteFeatureFlagService(stores: stores)
         self.orderSynchronizer = orderSynchronizer
         self.currencySettings = currencySettings
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
@@ -261,7 +264,7 @@ private extension EditableOrderShippingLineViewModel {
     /// Synchronizes shipping zones with their methods, unless the remote kill switch turns the feature off.
     ///
     func syncShippingZonesIfEnabled() {
-        let featureFlagService = RemoteFeatureFlagService(stores: stores)
+        let featureFlagService = featureFlagService
         Task { @MainActor [weak self] in
             // On by default, so the feature works when flags can't be fetched or the key isn't set remotely.
             let isEnabled = await featureFlagService.isEnabled(.orderShippingZoneMethods, defaultValue: true)

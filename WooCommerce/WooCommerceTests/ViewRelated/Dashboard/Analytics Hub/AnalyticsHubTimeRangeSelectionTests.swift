@@ -67,7 +67,7 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         // Then
         XCTAssertEqual(currentTimeRange.start, startDate(from: "2022-01-01"))
         XCTAssertEqual(currentTimeRange.end, currentDate(from: "2022-02-15")
-            .endOfQuarter(timezone: testTimezone, calendar: testCalendar))
+            .endOfQuarter(timezone: testTimezone))
 
         XCTAssertEqual(previousTimeRange.start, startDate(from: "2021-10-01"))
         XCTAssertEqual(previousTimeRange.end, currentDate(from: "2021-11-15"))
@@ -91,6 +91,31 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
 
         XCTAssertEqual(previousTimeRange.start, startDate(from: "2021-10-01"))
         XCTAssertEqual(previousTimeRange.end, endDate(from: "2021-12-31"))
+    }
+
+    func test_intervalSize_when_range_is_a_quarter_then_fits_every_week_it_touches() {
+        // Then
+        // Q1 2026 runs from Thursday 1 Jan to Tuesday 31 Mar, so its weekly stats need 14 intervals.
+        XCTAssertEqual(AnalyticsHubTimeRangeSelection.SelectionType.quarterToDate.intervalSize, 14)
+        XCTAssertEqual(AnalyticsHubTimeRangeSelection.SelectionType.lastQuarter.intervalSize, 14)
+    }
+
+    func test_quarter_ranges_when_calendar_is_not_gregorian_then_step_back_whole_gregorian_quarters() throws {
+        // Given
+        // Three Hebrew months before 31 Mar 2000 is 2 Jan 2000, still in the current Gregorian quarter.
+        var hebrewCalendar = Calendar(identifier: .hebrew)
+        hebrewCalendar.timeZone = testTimezone
+        let today = currentDate(from: "2000-03-31")
+
+        // When
+        let lastQuarter = AnalyticsHubTimeRangeSelection(selectionType: .lastQuarter, currentDate: today, timezone: testTimezone, calendar: hebrewCalendar)
+        let quarterToDate = AnalyticsHubTimeRangeSelection(selectionType: .quarterToDate, currentDate: today, timezone: testTimezone, calendar: hebrewCalendar)
+
+        // Then
+        XCTAssertEqual(try lastQuarter.unwrapCurrentTimeRange().start, startDate(from: "1999-10-01"))
+        XCTAssertEqual(try lastQuarter.unwrapCurrentTimeRange().end, endDate(from: "1999-12-31"))
+        XCTAssertEqual(try lastQuarter.unwrapPreviousTimeRange().start, startDate(from: "1999-07-01"))
+        XCTAssertEqual(try quarterToDate.unwrapPreviousTimeRange().start, startDate(from: "1999-10-01"))
     }
 
     func test_lastQuarter_uses_store_timezone_when_calendar_has_different_timezone() throws {

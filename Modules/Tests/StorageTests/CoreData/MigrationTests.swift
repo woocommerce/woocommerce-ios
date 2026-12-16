@@ -2837,6 +2837,29 @@ final class MigrationTests: XCTestCase {
         try targetContext.save()
         XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 0)
     }
+
+    func test_migrating_from_140_to_141_adds_isWordPressComStagingSite_attribute_to_Site() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let site = insertSite(to: sourceContext)
+        try sourceContext.save()
+
+        XCTAssertNil(site.entity.attributesByName["isWordPressComStagingSite"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        let migratedSite = try XCTUnwrap(targetContext.first(entityName: "Site"))
+        XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, false)
+
+        migratedSite.setValue(true, forKey: "isWordPressComStagingSite")
+        try targetContext.save()
+        XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, true)
+    }
 }
 
 // MARK: - Persistent Store Setup and Migrations

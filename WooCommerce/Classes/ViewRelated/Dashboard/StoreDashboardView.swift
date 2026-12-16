@@ -183,6 +183,9 @@ private extension StoreDashboardView {
     @ViewBuilder
     func dashboardCard(for card: DashboardCard) -> some View {
         switch card.type {
+        case .performance where viewModel.showsRedesignedAnalyticsCards,
+             .topPerformers where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsSkeletonCard(cardType: card.type)
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

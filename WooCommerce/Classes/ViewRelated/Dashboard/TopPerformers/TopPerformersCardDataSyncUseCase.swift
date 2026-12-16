@@ -11,20 +11,26 @@ struct TopPerformersCardDataSyncUseCase {
     let siteTimezone: TimeZone
     let timeRange: StatsTimeRangeV4?
     let stores: StoresManager
+    let timestampStore: UserDefaults
 
     /// The provided `timeRange` will be used. If non is provided, the last used one(stored in settings) will be used.
     ///
-    init(siteID: Int64, siteTimezone: TimeZone, timeRange: StatsTimeRangeV4? = nil, stores: StoresManager = ServiceLocator.stores) {
+    init(siteID: Int64,
+         siteTimezone: TimeZone,
+         timeRange: StatsTimeRangeV4? = nil,
+         stores: StoresManager = ServiceLocator.stores,
+         timestampStore: UserDefaults = .standard) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.timeRange = timeRange
         self.stores = stores
+        self.timestampStore = timestampStore
     }
 
     /// Sync all stats needed for the performance card.
     ///
     @MainActor
-    func sync() async throws {
+    func sync(currentDate: Date = Date()) async throws {
         let timeRange = await {
             guard let initialTimeRange = self.timeRange else {
                 return await loadLastTimeRange()
@@ -32,7 +38,7 @@ struct TopPerformersCardDataSyncUseCase {
             return initialTimeRange
         }()
 
-        try await syncTopPerformersStats(timeRange: timeRange)
+        try await syncTopPerformersStats(timeRange: timeRange, currentDate: currentDate)
     }
 
     /// Loads the last selected time range in any. If there isn't any returns the `.today` range.
@@ -50,8 +56,7 @@ struct TopPerformersCardDataSyncUseCase {
     /// Syncs top performance stats for a given time range.
     ///
     @MainActor
-    func syncTopPerformersStats(timeRange: StatsTimeRangeV4) async throws {
-        let currentDate = Date()
+    func syncTopPerformersStats(timeRange: StatsTimeRangeV4, currentDate: Date) async throws {
         let latestDateToInclude = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
         let earliestDateToInclude = timeRange.earliestDate(latestDate: latestDateToInclude, siteTimezone: siteTimezone)
         try await withCheckedThrowingContinuation { continuation in
@@ -69,6 +74,6 @@ struct TopPerformersCardDataSyncUseCase {
             }))
         }
 
-        DashboardTimestampStore.saveTimestamp(.now, for: .topPerformers, at: timeRange.timestampRange)
+        DashboardTimestampStore.saveTimestamp(.now, for: .topPerformers, at: timeRange.timestampRange, store: timestampStore)
     }
 }

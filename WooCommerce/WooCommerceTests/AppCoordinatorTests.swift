@@ -1,5 +1,7 @@
 import Experiments
 import TestKit
+import Synchronization
+@testable import PointOfSale
 import WordPressAuthenticator
 import XCTest
 import YosemiteTestHelpers
@@ -16,6 +18,8 @@ final class AppCoordinatorTests: XCTestCase {
     private var storageManager: MockStorageManager!
     private var authenticationManager: AuthenticationManager!
     private var coordinator: AppCoordinator?
+    private var posCleanupDefaults: UserDefaults!
+    private let posCleanupDefaultsSuiteName = "AppCoordinatorTests.posCleanup.\(UUID().uuidString)"
 
     private let window = UIWindow(frame: UIScreen.main.bounds)
 
@@ -30,9 +34,13 @@ final class AppCoordinatorTests: XCTestCase {
         storageManager = MockStorageManager()
         authenticationManager = AuthenticationManager()
         authenticationManager.initialize()
+        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults = nil
         authenticationManager = nil
         sessionManager.defaultStoreID = nil
         stores = nil
@@ -44,6 +52,176 @@ final class AppCoordinatorTests: XCTestCase {
         window.rootViewController = nil
 
         super.tearDown()
+    }
+
+    @MainActor
+    func test_starting_logged_out_ui_when_data_available_then_cleans_pos_state_without_deauthenticating() async {
+        // Given
+        let session = MockSessionManager()
+        let stores = MockStoresManager(sessionManager: session)
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        let deleted = expectation(description: "Background PIN deletion")
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            if shouldClear() { deleted.fulfill() }
+        })
+        let appCoordinator = makeCoordinator(stores: stores,
+                                             loggedOutAppSettings: MockLoggedOutAppSettings(hasFinishedOnboarding: true),
+                                             startupPOSCleanup: cleanup)
+        stores.initializeAfterDependenciesAreInitialized()
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+
+        // When
+        appCoordinator.start()
+        session.storeID.send(nil)
+
+        // Then
+        assertThat(window.rootViewController, isAnInstanceOf: LoginNavigationController.self)
+        XCTAssertFalse(posCleanupDefaults.bool(forKey: key))
+        XCTAssertFalse(stores.isAuthenticated)
+        XCTAssertTrue(stores.needsDefaultStore)
+        XCTAssertFalse(session.deleteApplicationPasswordInvoked)
+        await fulfillment(of: [deleted], timeout: 5)
+        withExtendedLifetime(appCoordinator) {}
+    }
+
+    @MainActor
+    func test_starting_logged_out_ui_when_protected_data_unavailable_then_preserves_pos_state() {
+        // Given
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).update { $0.inactivityTimeout = .never }
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Unavailable data must not authorize deletion") })
+        let appCoordinator = makeCoordinator(startupPOSCleanup: cleanup, protectedDataAvailableProvider: { false })
+
+        // When
+        appCoordinator.start()
+
+        // Then
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
+    }
+
+    @MainActor
+    func test_starting_logged_out_ui_when_saved_login_becomes_readable_then_preserves_pos_state() {
+        // Given an authentication state created before saved credentials were readable
+        XCTAssertFalse(stores.isAuthenticated)
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Saved credentials must prevent deletion") })
+        var protectedDataAvailable = false
+        let appCoordinator = makeCoordinator(startupPOSCleanup: cleanup, protectedDataAvailableProvider: { protectedDataAvailable })
+
+        // When the device unlocks before the coordinator selects the login UI
+        sessionManager.defaultCredentials = SessionSettings.wpcomCredentials
+        protectedDataAvailable = true
+        appCoordinator.start()
+
+        // Then the stale signed-out state does not authorize cleanup
+        XCTAssertFalse(stores.isAuthenticated)
+        XCTAssertNotNil(sessionManager.defaultCredentials)
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+    }
+
+    @MainActor
+    func test_starting_authenticated_ui_without_selected_store_then_preserves_pos_state() {
+        // Given
+        stores.authenticate(credentials: SessionSettings.wpcomCredentials)
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Authenticated startup must not clear PINs") })
+        let appCoordinator = makeCoordinator(startupPOSCleanup: cleanup)
+
+        // When
+        appCoordinator.start()
+
+        // Then
+        XCTAssertTrue(stores.isAuthenticated)
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+    }
+
+    @MainActor
+    func test_sign_in_when_startup_cleanup_queued_then_cancels_pin_deletion_and_preserves_new_settings() async {
+        // Given
+        let entered = expectation(description: "Queued deletion")
+        let finished = expectation(description: "Skipped deletion")
+        let proceed = DispatchSemaphore(value: 0)
+        defer { proceed.signal() }
+        let shouldDelete = Mutex<Bool?>(nil)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            entered.fulfill()
+            _ = proceed.wait(timeout: .now() + 5)
+            shouldDelete.withLock { $0 = shouldClear() }
+            finished.fulfill()
+        })
+        let appCoordinator = makeCoordinator(startupPOSCleanup: cleanup)
+        appCoordinator.start()
+        await fulfillment(of: [entered], timeout: 5)
+
+        // When
+        stores.authenticate(credentials: SessionSettings.wpcomCredentials)
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).update { $0.inactivityTimeout = .never }
+        proceed.signal()
+        await fulfillment(of: [finished], timeout: 5)
+        withExtendedLifetime(appCoordinator) {}
+
+        // Then
+        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
+        XCTAssertTrue(stores.isAuthenticated)
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
+    }
+
+    @MainActor
+    func test_starting_logged_out_ui_again_then_does_not_repeat_startup_cleanup() async {
+        // Given
+        let deleted = expectation(description: "One background deletion")
+        deleted.assertForOverFulfill = true
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            if shouldClear() { deleted.fulfill() }
+        })
+        let appCoordinator = makeCoordinator(startupPOSCleanup: cleanup)
+        appCoordinator.start()
+        await fulfillment(of: [deleted], timeout: 5)
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+
+        // When
+        appCoordinator.start()
+
+        // Then the repeated UI decision does not wipe later settings
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+    }
+
+    @MainActor
+    func test_releasing_coordinator_when_startup_cleanup_queued_then_cancels_pin_deletion() async {
+        // Given
+        let entered = expectation(description: "Queued deletion")
+        let finished = expectation(description: "Skipped deletion")
+        let proceed = DispatchSemaphore(value: 0)
+        defer { proceed.signal() }
+        let shouldDelete = Mutex<Bool?>(nil)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            entered.fulfill()
+            _ = proceed.wait(timeout: .now() + 5)
+            shouldDelete.withLock { $0 = shouldClear() }
+            finished.fulfill()
+        })
+        var appCoordinator: AppCoordinator? = makeCoordinator(startupPOSCleanup: cleanup)
+        weak var releasedCoordinator = appCoordinator
+        appCoordinator?.start()
+        await fulfillment(of: [entered], timeout: 5)
+
+        // When
+        appCoordinator = nil
+        proceed.signal()
+        await fulfillment(of: [finished], timeout: 5)
+
+        // Then
+        XCTAssertNil(releasedCoordinator)
+        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
     }
 
     @MainActor
@@ -1028,6 +1206,8 @@ private extension AppCoordinatorTests {
                          ),
                          notificationCenter: NotificationCenter = .default,
                          applicationStateProvider: @escaping () -> UIApplication.State = { .active },
+                         startupPOSCleanup: POSRolesStartupCleanup = POSRolesStartupCleanup(deletePINs: { _ in }),
+                         protectedDataAvailableProvider: @escaping @MainActor () -> Bool = { true },
                          blockerPresentationRetryDelay: Duration = .seconds(1)
     ) -> AppCoordinator {
         return AppCoordinator(window: window ?? self.window,
@@ -1045,6 +1225,9 @@ private extension AppCoordinatorTests {
                               ageRangeVerificationCoordinator: ageRangeVerificationCoordinator,
                               notificationCenter: notificationCenter,
                               applicationStateProvider: applicationStateProvider,
+                              startupPOSCleanup: startupPOSCleanup,
+                              userDefaults: posCleanupDefaults,
+                              protectedDataAvailableProvider: protectedDataAvailableProvider,
                               blockerPresentationRetryDelay: blockerPresentationRetryDelay)
     }
 

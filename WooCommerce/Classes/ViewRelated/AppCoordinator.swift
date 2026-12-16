@@ -8,6 +8,7 @@ import class AutomatticTracks.CrashLogging
 import protocol Storage.StorageManagerType
 import protocol WooFoundation.Analytics
 import protocol WooFoundationCore.CrashLogger
+import class PointOfSale.POSRolesStartupCleanup
 
 @MainActor
 final class AppCoordinator {
@@ -39,6 +40,10 @@ final class AppCoordinator {
     private let themeInstaller: ThemeInstaller
     private let notificationCenter: NotificationCenter
     private let applicationStateProvider: () -> UIApplication.State
+    private let startupPOSCleanup: POSRolesStartupCleanup
+    private let userDefaults: UserDefaults
+    private let protectedDataAvailableProvider: @MainActor () -> Bool
+    private var didCheckStartupPOSCleanup = false
 
     /// Checks on whether the Apple ID credential is valid when the app is logged in and becomes active.
     ///
@@ -62,6 +67,9 @@ final class AppCoordinator {
          ageRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProtocol = AgeRangeVerificationCoordinator(),
          notificationCenter: NotificationCenter = .default,
          applicationStateProvider: @escaping () -> UIApplication.State = { UIApplication.shared.applicationState },
+         startupPOSCleanup: POSRolesStartupCleanup = POSRolesStartupCleanup(),
+         userDefaults: UserDefaults = .standard,
+         protectedDataAvailableProvider: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
          blockerPresentationRetryDelay: Duration = Constants.blockerPresentationRetryDelay) {
         self.window = window
         self.tabBarController = {
@@ -86,12 +94,19 @@ final class AppCoordinator {
         self.ageRangeVerificationCoordinator = ageRangeVerificationCoordinator
         self.notificationCenter = notificationCenter
         self.applicationStateProvider = applicationStateProvider
+        self.startupPOSCleanup = startupPOSCleanup
+        self.userDefaults = userDefaults
+        self.protectedDataAvailableProvider = protectedDataAvailableProvider
         self.blockerPresentationRetryDelay = blockerPresentationRetryDelay
 
         // Configures authenticator first in case `WordPressAuthenticator` is used in other `AppDelegate` launch events.
         configureAuthenticator()
 
         schedulePOSSurveyNotificationIfNeeded()
+    }
+
+    deinit {
+        startupPOSCleanup.cancel()
     }
 
     func start() {
@@ -104,10 +119,14 @@ final class AppCoordinator {
         authStatesSubscription = Publishers.CombineLatest(stores.isLoggedInPublisher, stores.needsDefaultStorePublisher)
             .sink {  [weak self] isLoggedIn, needsDefaultStore in
                 guard let self else { return }
+                if isLoggedIn {
+                    self.startupPOSCleanup.cancel()
+                }
 
                 // More details about the UI states: https://github.com/woocommerce/woocommerce-ios/pull/3498
                 switch (isLoggedIn, needsDefaultStore) {
                 case (false, true):
+                    self.cleanUpPOSRolesIfNeeded()
                     // The session can end underneath the consent blocker (e.g. token invalidation);
                     // the login UI replaces the whole hierarchy, so drop the blocker with it.
                     self.cancelDeferredAgeVerification()
@@ -146,6 +165,20 @@ final class AppCoordinator {
             self?.handleLocalNotificationResponse(response)
         }
         updateSitePropertiesIfNeeded()
+    }
+
+    private func cleanUpPOSRolesIfNeeded() {
+        guard !didCheckStartupPOSCleanup else { return }
+        didCheckStartupPOSCleanup = true
+
+        guard protectedDataAvailableProvider(),
+              !stores.isAuthenticated,
+              stores.needsDefaultStore,
+              // Authentication may have been initialized before protected data became available.
+              stores.sessionManager.defaultCredentials == nil else {
+            return
+        }
+        startupPOSCleanup.start(userDefaults: userDefaults) { ServiceLocator.crashLogging.logError($0) }
     }
 }
 

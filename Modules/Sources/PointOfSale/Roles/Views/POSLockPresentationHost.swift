@@ -77,8 +77,7 @@ final class POSLockPresentationCoordinator: NSObject {
     private weak var previousKeyWindow: UIWindow?
     private var lockWindow: UIWindow?
     private let privacyCover = POSPrivacyCoverView(frame: .zero)
-    private var sourceAccessibilityHidden = false
-    private var sourceInteractionEnabled = true
+    private var sourceState: (accessibilityHidden: Bool, interactionEnabled: Bool)?
     private var sceneIsInactive = false
     private var locksInBackground: () -> Bool = { false }
     private var session: POSAccessSession?
@@ -176,10 +175,6 @@ final class POSLockPresentationCoordinator: NSObject {
             return
         }
         previousKeyWindow = scene.keyWindow
-        sourceAccessibilityHidden = sourceWindow.accessibilityElementsHidden
-        sourceWindow.accessibilityElementsHidden = true
-        sourceInteractionEnabled = sourceWindow.isUserInteractionEnabled
-        sourceWindow.isUserInteractionEnabled = false
         let controller = UIHostingController(rootView: content)
         controller.view.backgroundColor = UIColor(Color.posSurfaceBright)
         controller.view.accessibilityViewIsModal = true
@@ -191,34 +186,46 @@ final class POSLockPresentationCoordinator: NSObject {
         window.rootViewController = controller
         lockWindow = window
         window.makeKeyAndVisible()
-        animateLock(controller.view)
+        animateLock(controller.view, in: window)
         session?.lockScreenPresented()
+    }
+
+    private enum Motion {
+        static let lockDuration: TimeInterval = 0.16
+        static let unlockDuration: TimeInterval = 0.2
+        static let expanded = CGAffineTransform(scaleX: 1.04, y: 1.04)
     }
 
     private var shouldAnimate: Bool {
         !sceneIsInactive && !UIAccessibility.isReduceMotionEnabled && sourceWindow?.windowScene?.activationState == .foregroundActive
     }
 
-    private func animateLock(_ view: UIView) {
+    private func animateLock(_ view: UIView, in window: UIWindow) {
         guard shouldAnimate else { return }
-        // The opaque privacy cover stays in place under the PIN view throughout the intro.
+        // A late native presentation can appear above the source cover. Keep the PIN window opaque too.
+        let backdrop = POSPrivacyCoverView(frame: window.bounds)
+        window.insertSubview(backdrop, at: 0)
         view.alpha = 0
-        view.transform = Self.expanded
-        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+        view.transform = Motion.expanded
+        UIView.animate(withDuration: Motion.lockDuration, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
             view.alpha = 1
             view.transform = .identity
+        } completion: { _ in
+            backdrop.removeFromSuperview()
         }
     }
 
-    private static let expanded = CGAffineTransform(scaleX: 1.04, y: 1.04)
-
     private func removeLock(animateUnlock: Bool = false) {
+        // The host can detach before the deferred PIN window creation.
+        if let sourceState {
+            sourceWindow?.accessibilityElementsHidden = sourceState.accessibilityHidden
+            sourceWindow?.isUserInteractionEnabled = sourceState.interactionEnabled
+            self.sourceState = nil
+        }
         guard let window = lockWindow else { return }
         let wasKey = window.isKeyWindow
         let scene = window.windowScene
         lockWindow = nil
-        sourceWindow?.accessibilityElementsHidden = sourceAccessibilityHidden
-        sourceWindow?.isUserInteractionEnabled = sourceInteractionEnabled
         if animateUnlock, shouldAnimate, let snapshot = window.snapshotView(afterScreenUpdates: false) {
             // Moving the snapshot between windows can flash the privacy cover for a frame.
             // Replace the PIN tree and return focus now. Completion owns only the outgoing window.
@@ -227,8 +234,8 @@ final class POSLockPresentationCoordinator: NSObject {
             let controller = UIViewController()
             controller.view = snapshot
             window.rootViewController = controller
-            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) {
-                snapshot.transform = Self.expanded
+            UIView.animate(withDuration: Motion.unlockDuration, delay: 0, options: .curveEaseOut) {
+                snapshot.transform = Motion.expanded
                 snapshot.alpha = 0
             } completion: { _ in
                 Self.dismiss(window)
@@ -265,6 +272,11 @@ final class POSLockPresentationCoordinator: NSObject {
         guard let sourceWindow, session?.isLocked == true || (isInactive && session?.isPINProtectionEnabled == true) else {
             privacyCover.removeFromSuperview()
             return
+        }
+        if session?.isLocked == true, sourceState == nil {
+            sourceState = (sourceWindow.accessibilityElementsHidden, sourceWindow.isUserInteractionEnabled)
+            sourceWindow.accessibilityElementsHidden = true
+            sourceWindow.isUserInteractionEnabled = false
         }
         privacyCover.frame = sourceWindow.bounds
         sourceWindow.addSubview(privacyCover)

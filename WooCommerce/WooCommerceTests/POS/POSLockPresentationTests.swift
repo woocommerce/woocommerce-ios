@@ -308,6 +308,26 @@ final class POSLockPresentationTests {
         #expect(source.isKeyWindow)
     }
 
+    @Test func test_detach_before_pin_window_creation_then_restores_source() async throws {
+        // Given
+        defer { unmount() }
+        let source = try await mount(WindowPresentationState())
+        let coordinator = POSLockPresentationCoordinator()
+        coordinator.update(session: MockPOSAccessSession(isLocked: true), content: AnyView(Color.clear))
+        coordinator.attach(to: source)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+
+        // When
+        coordinator.detach()
+
+        // Then
+        #expect(source.isUserInteractionEnabled)
+        #expect(!source.accessibilityElementsHidden)
+        #expect(source.isKeyWindow)
+        #expect(pinWindow(in: source) == nil)
+    }
+
     @Test func test_background_during_unlock_then_keeps_new_lock_after_transition_cleanup() async throws {
         // Given
         defer { unmount() }
@@ -323,15 +343,22 @@ final class POSLockPresentationTests {
         coordinator.attach(to: source)
         #expect(source.subviews.count == originalSubviews + 1)
         #expect(source.subviews.last?.isOpaque == true)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
         try await waitUntil { self.pinWindow(in: source)?.isKeyWindow == true }
         let originalGate = try #require(pinWindow(in: source))
 
         // When
         try await session.signIn(withPIN: "1234")
-        try await waitUntil { source.isKeyWindow }
+        // Synchronize in this turn so the new lock interrupts the exit before its completion runs.
+        NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
+        #expect(source.isKeyWindow)
         #expect(source.isUserInteractionEnabled)
         #expect(!source.accessibilityElementsHidden)
-        if originalGate.windowScene != nil {
+        if UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled {
+            #expect(originalGate.windowScene == nil)
+        } else {
+            try #require(originalGate.windowScene === scene)
             #expect(!originalGate.isUserInteractionEnabled)
             #expect(originalGate.accessibilityElementsHidden)
         }

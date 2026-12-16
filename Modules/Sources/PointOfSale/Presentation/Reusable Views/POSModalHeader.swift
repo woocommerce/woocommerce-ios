@@ -62,10 +62,12 @@ enum POSModalHeaderTitle: Equatable {
 
 extension EnvironmentValues {
     @Entry var posModalHasHeader = false
+    @Entry var posModalHeaderOverlaysContent = false
 }
 
 private struct POSModalHeaderModifier: ViewModifier {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let header: POSModalHeaderStyle
     let dismissAction: (() -> Void)?
     @State private var dismissHandler = POSModalFlowAction.Handler()
@@ -80,20 +82,36 @@ private struct POSModalHeaderModifier: ViewModifier {
         if header != .none {
             content
                 .environment(\.posModalHasHeader, true)
+                .environment(\.posModalHeaderOverlaysContent, overlaysContent)
                 .onPreferenceChange(POSModalFlowBackActionKey.self) { backAction = $0 }
                 .onPreferenceChange(POSModalFlowCloseActionKey.self) { contentCloseAction = $0 }
                 .onPreferenceChange(POSModalStepTitleKey.self) { stepTitle = $0 }
                 .onPreferenceChange(POSModalDismissButtonKey.self) { hasDismissButton = $0 }
                 .safeAreaInset(edge: .top, spacing: metrics.spacing.none) {
-                    POSModalHeaderView(header: POSModalHeader(title: headerTitle,
-                                                              back: backAction,
-                                                              close: closeAction))
-                        .background(Color.posSurfaceBright)
+                    if !overlaysContent {
+                        headerView
+                            .background(Color.posSurfaceBright)
+                    }
+                }
+                .overlay(alignment: .top) {
+                    if overlaysContent {
+                        headerView
+                    }
                 }
                 .environment(\.posModalFlowStepNavigation, stepNavigation)
         } else {
             content
         }
+    }
+
+    private var headerView: some View {
+        POSModalHeaderView(header: POSModalHeader(title: headerTitle,
+                                                  back: backAction,
+                                                  close: closeAction))
+    }
+
+    private var overlaysContent: Bool {
+        horizontalSizeClass != .compact && headerTitle == .hidden && backAction == nil
     }
 
     private var headerTitle: POSModalHeaderTitle {

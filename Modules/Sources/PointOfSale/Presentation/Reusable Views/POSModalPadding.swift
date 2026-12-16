@@ -11,6 +11,7 @@ struct POSModalPadding: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     @Environment(\.posModalHasHeader) private var hasHeader
+    @Environment(\.posModalHeaderOverlaysContent) private var headerOverlaysContent
 
     let fillsAvailableSpace: Bool
 
@@ -26,7 +27,7 @@ struct POSModalPadding: ViewModifier {
                 .padding(.horizontal, metrics.padding.xxLarge)
                 .posFooterBottomPadding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if hasHeader {
+        } else if hasHeader && !headerOverlaysContent {
             content
                 .padding([.horizontal, .bottom], metrics.padding.xxLarge)
         } else {

@@ -97,6 +97,31 @@ final class POSContainment {
 
     func dismissPresentation(animated: Bool, then action: @escaping () -> Void) {
         guard !blocksExit else { return }
+        guard let pos = host.presentedViewController as? POSHostingController else {
+            return dismissCurrentPresentation(animated: animated, then: action)
+        }
+        guard pos.presentedViewController == nil, !pos.isBeingDismissed else { return }
+        pos.accessContext?.confirmExit { [weak self, weak pos] in
+            guard let self, let pos, host.presentedViewController === pos, !blocksExit else { return }
+            dismissCurrentPresentation(animated: animated, then: action)
+        }
+    }
+
+    func leavePOS(then action: @escaping () -> Void) {
+        guard host.presentedViewController is POSHostingController else {
+            return action()
+        }
+        dismissPresentation(animated: false, then: action)
+    }
+
+    func dismissFromPOS(then action: @escaping () -> Void) {
+        guard !blocksExit, host.presentedViewController is POSHostingController else { return }
+        dismissCurrentPresentation(animated: false, then: action)
+    }
+}
+
+private extension POSContainment {
+    func dismissCurrentPresentation(animated: Bool, then action: @escaping () -> Void) {
         let generation = presentationGeneration
         let pos = host.presentedViewController as? POSHostingController
         host.dismiss(animated: animated) { [weak self] in
@@ -106,18 +131,6 @@ final class POSContainment {
         }
     }
 
-    func leavePOS(then action: @escaping () -> Void) {
-        guard let pos = host.presentedViewController as? POSHostingController else {
-            return action()
-        }
-        host.dismiss(animated: false) {
-            pos.finishIfDismissed()
-            action()
-        }
-    }
-}
-
-private extension POSContainment {
     var needsLaunchReopen: Bool {
         isLaunchReopenPending && Self.hasSavedReopen(stores: stores, featureFlags: featureFlags, userDefaults: userDefaults)
     }

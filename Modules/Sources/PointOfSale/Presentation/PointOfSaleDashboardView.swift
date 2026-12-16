@@ -12,6 +12,7 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
+    @Environment(\.posExternalViewContext) private var externalContext
     @Environment(\.posFeatureFlags) private var featureFlags
     @EnvironmentObject private var modalManager: POSModalManager
     @EnvironmentObject private var coverManager: POSFullScreenCoverManager
@@ -157,7 +158,10 @@ struct PointOfSaleDashboardView: View {
         }
         .posRootModal()
         .posManagerOverrideModal(handler: exitFlow.approvalHandler)
-        .onDisappear { exitFlow.cancel() }
+        .onDisappear {
+            externalContext?.requestExit = nil
+            exitFlow.cancel()
+        }
         .onChange(of: ObjectIdentifier(session)) { exitFlow.cancel() }
         .onChange(of: session.accessScope) { exitFlow.cancel() }
         .posSheet(isPresented: $showSupport) {
@@ -206,6 +210,13 @@ struct PointOfSaleDashboardView: View {
             refreshSecurityPresentation()
         }
         .onAppear {
+            externalContext?.requestExit = { [weak flow = exitFlow, weak payment = posModel.paymentModel, weak modal = modalManager, session, analytics] action in
+                guard payment?.paymentState.isAutoLockSuppressing == false, modal?.isPresented == false else { return }
+                flow?.request(session: session) {
+                    analytics.track(.pointOfSaleExitConfirmed)
+                    action()
+                }
+            }
             refreshSecurityPresentation()
             if hasAppeared {
                 trackTimeForInitialLoadingState()

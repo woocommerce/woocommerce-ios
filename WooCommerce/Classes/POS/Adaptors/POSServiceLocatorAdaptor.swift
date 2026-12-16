@@ -99,7 +99,10 @@ private struct POSConnectivityAdaptor: POSConnectivityProviding {
 private struct POSExternalNavigationAdaptor: POSExternalNavigationProviding {
     @MainActor
     func navigateToCreateOrder() {
-        AppDelegate.shared.tabBarController?.navigate(to: OrdersDestination.createOrder)
+        guard let tabBar = AppDelegate.shared.tabBarController else { return }
+        tabBar.posContainment.dismissFromPOS { [weak tabBar] in
+            tabBar?.navigate(to: OrdersDestination.createOrder)
+        }
     }
 }
 

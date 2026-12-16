@@ -1374,7 +1374,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureSavingProductAfterImageUploadNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1397,7 +1397,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureUploadingImageNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1409,13 +1409,9 @@ private extension MainTabBarController {
         }
     }
 
-    func showProductDetails(for error: ProductImageUploadErrorInfo) async {
-        // Switches to the correct store first if needed.
-        await withCheckedContinuation { continuation in
-            performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
-                if result != nil { self?.presentProductUploadError(error) }
-                continuation.resume()
-            }
+    func showProductDetails(for error: ProductImageUploadErrorInfo) {
+        performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
+            if result != nil { self?.presentProductUploadError(error) }
         }
     }
 

@@ -55,14 +55,14 @@ struct POSLockScreenView: View {
             }
         }
         .background(Color.posSurfaceBright.ignoresSafeArea())
-        .posDialog(isPresented: $showSignOutAlert) {
-            POSDialog(title: Localization.logOutTitle,
-                      message: Localization.logOutMessage,
-                      primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
-                          dismissSignOutAlert()
-                          pinRecovery.signOut()
-                      }),
-                      dismissal: .button(.init(title: Localization.cancel, action: dismissSignOutAlert)))
+        .posQuestionDialog(isPresented: $showSignOutAlert) {
+            POSQuestionDialog(title: Localization.logOutTitle,
+                              message: Localization.logOutMessage,
+                              primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
+                                  dismissSignOutAlert()
+                                  pinRecovery.signOut()
+                              }),
+                              cancelAction: .init(title: Localization.cancel, action: dismissSignOutAlert))
         }
         .posRootModal()
         .environmentObject(dialogManager)

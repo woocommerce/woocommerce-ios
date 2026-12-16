@@ -648,7 +648,7 @@ private extension StorePerformanceViewModel {
         switch timeRange {
         case .custom:
             updateSiteVisitStatModeForCustomRange()
-        case .today, .thisWeek, .thisMonth, .thisYear:
+        case .today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth, .quarterToDate, .lastQuarter, .thisYear, .lastYear:
             siteVisitStatMode = .default
         }
     }
@@ -706,6 +706,9 @@ private extension StorePerformanceViewModel {
         /// The wait time before the `StoreStatsUsageTracksEventEmitter.interacted()` is called.
         static let chartValueSelectedEventsDebounce: TimeInterval = 0.5
     }
+}
+
+extension StorePerformanceViewModel {
     enum Localization {
         static let addCustomRange = NSLocalizedString(
             "storePerformanceViewModel.addCustomRange",

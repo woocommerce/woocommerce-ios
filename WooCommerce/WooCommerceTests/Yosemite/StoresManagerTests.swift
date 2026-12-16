@@ -15,6 +15,8 @@ import Yosemite
 final class StoresManagerTests: XCTestCase {
     private var cancellable: AnyCancellable?
     private var pushNotificationDefaults: UserDefaults!
+    private var posCleanupDefaults: UserDefaults!
+    private let posCleanupDefaultsSuiteName = "StoresManagerTests.posCleanup"
 
     private let pushNotificationDefaultsSuiteName = "StoresManagerTests.connectedSites"
 
@@ -26,16 +28,90 @@ final class StoresManagerTests: XCTestCase {
         session.reset()
         pushNotificationDefaults = UserDefaults(suiteName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
+        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
         cancellable?.cancel()
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults = nil
+        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
+        posCleanupDefaults = nil
         waitFor { promise in
             ServiceLocator.storageManager.reset(onCompletion: { promise(()) })
         }
         super.tearDown()
+    }
+
+    @MainActor
+    func test_startup_when_logged_out_without_a_store_then_starts_pos_cleanup_without_deauthenticating() async {
+        // Given
+        let session = MockSessionManager()
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        let deleted = expectation(description: "Background PIN deletion")
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            if shouldClear() { deleted.fulfill() }
+        })
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then
+        XCTAssertFalse(posCleanupDefaults.bool(forKey: key))
+        XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertTrue(manager.needsDefaultStore)
+        await fulfillment(of: [deleted], timeout: 5)
+    }
+
+    @MainActor
+    func test_startup_when_authenticated_without_a_selected_store_then_preserves_pos_state() {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        let settings = POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults)
+        settings.update { $0.inactivityTimeout = .never }
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Authenticated startup must not clear PINs") })
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then cleanup's synchronous preference phase was also skipped
+        XCTAssertTrue(manager.isAuthenticated)
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
+    }
+
+    @MainActor
+    func test_authenticate_when_startup_cleanup_is_queued_then_cancels_pin_deletion() async {
+        // Given
+        let entered = expectation(description: "Queued deletion")
+        let finished = expectation(description: "Skipped deletion")
+        let proceed = DispatchSemaphore(value: 0)
+        let shouldDelete = Mutex<Bool?>(nil)
+        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
+            entered.fulfill()
+            _ = proceed.wait(timeout: .now() + 5)
+            shouldDelete.withLock { $0 = shouldClear() }
+            finished.fulfill()
+        })
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+        manager.initializeAfterDependenciesAreInitialized()
+        await fulfillment(of: [entered], timeout: 5)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
+        proceed.signal()
+        await fulfillment(of: [finished], timeout: 5)
+
+        // Then
+        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
+        XCTAssertTrue(manager.isAuthenticated)
     }
 
     /// Verifies that the Initial State is Deauthenticated, whenever there are no Default Credentials.
@@ -861,6 +937,41 @@ final class StoresManagerTests: XCTestCase {
                 applicationPasswordAvailable: true
             )
         )
+    }
+
+    func test_updateDefaultStore_when_previous_store_site_loads_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.updateDefaultStore(storeID: 256)
+
+        // When
+        sut.completeSiteLoad(with: previousSite)
+
+        // Then
+        XCTAssertNil(sessionManager.defaultSite)
+    }
+
+    func test_updateDefaultStore_when_previous_store_site_API_completes_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let currentSite = Site.fake().copy(siteID: 256)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.completeSiteLoad(with: previousSite)
+        XCTAssertEqual(sessionManager.defaultSite, previousSite)
+        sut.updateDefaultStore(storeID: currentSite.siteID)
+        sut.completeSiteLoad(with: currentSite)
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+
+        // When
+        sut.completeSiteAPI(with: SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true))
+
+        // Then
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
     }
 
     func test_deauthenticating_invokes_ProductImageUploader_reset() {
@@ -1708,6 +1819,36 @@ private final class DeferredSiteAPIStoresManager: DefaultStoresManager {
 
     func completeSiteAPI(with result: Result<SiteAPI, Error>) {
         siteAPICompletion?(result)
+    }
+}
+
+/// Captures the default site restoration actions so tests can complete them after the selected store changes.
+///
+private final class CapturingSiteRestoreStoresManager: DefaultStoresManager {
+    private var siteLoadCompletions: [Int64: [(Result<SiteLoadResult, Error>) -> Void]] = [:]
+    private var siteAPICompletions: [Int64: [(Result<SiteAPI, Error>) -> Void]] = [:]
+
+    override func dispatch(_ action: Action) {
+        switch action {
+        case let action as AccountAction:
+            if case let .loadAndSynchronizeSite(siteID, _, _, completion) = action {
+                siteLoadCompletions[siteID, default: []].append(completion)
+            }
+        case let action as SettingAction:
+            if case let .retrieveSiteAPI(siteID, _, completion) = action {
+                siteAPICompletions[siteID, default: []].append(completion)
+            }
+        default:
+            break
+        }
+    }
+
+    func completeSiteLoad(with site: Yosemite.Site) {
+        siteLoadCompletions[site.siteID]?.forEach { $0(.success((site: site, synchronizationResult: nil))) }
+    }
+
+    func completeSiteAPI(with siteAPI: SiteAPI) {
+        siteAPICompletions[siteAPI.siteID]?.forEach { $0(.success(siteAPI)) }
     }
 }
 

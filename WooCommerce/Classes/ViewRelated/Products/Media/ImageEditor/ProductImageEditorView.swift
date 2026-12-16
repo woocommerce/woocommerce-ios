@@ -1,3 +1,4 @@
+import PhotosUI
 import StoreDesignSystem
 import SwiftUI
 
@@ -16,6 +17,8 @@ struct ProductImageEditorView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var isPhotoPickerPresented = false
+    @State private var pickedPhoto: PhotosPickerItem?
 
     var body: some View {
         VStack(spacing: StoreSpacing.s0) {
@@ -46,8 +49,27 @@ struct ProductImageEditorView: View {
         } message: {
             Text(Localization.Discard.message)
         }
+        .alert(Localization.Background.photoFailed, isPresented: $viewModel.isBackgroundPhotoErrorPresented) {
+            Button(Localization.Background.dismissError, role: .cancel) {}
+        }
+        .photosPicker(isPresented: $isPhotoPickerPresented, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, photo in
+            guard let photo else {
+                return
+            }
+            // Cleared so that picking the same photo again counts as a change.
+            pickedPhoto = nil
+            Task {
+                await viewModel.backgroundPhotoPicked {
+                    try await photo.loadTransferable(type: Data.self)
+                }
+            }
+        }
         .task {
             await viewModel.removeBackground()
+        }
+        .task {
+            await viewModel.loadBackgroundThumbnails()
         }
     }
 }
@@ -71,7 +93,7 @@ private extension ProductImageEditorView {
     var editControls: some View {
         VStack(spacing: StoreSpacing.s0) {
             if let tool = viewModel.selectedTool {
-                slider(for: tool)
+                controls(for: tool)
                     .id(tool)
                     .transition(.opacity)
             }
@@ -121,17 +143,26 @@ private extension ProductImageEditorView {
         return width / (hasLargeText ? Layout.visibleToolsWithLargeText : Layout.visibleTools)
     }
 
-    func slider(for tool: ProductImageEditorTool) -> some View {
+    @ViewBuilder
+    func controls(for tool: ProductImageEditorTool) -> some View {
+        if let adjustment = tool.adjustment {
+            slider(for: tool, adjustment: adjustment)
+        } else {
+            backgroundPicker
+        }
+    }
+
+    func slider(for tool: ProductImageEditorTool, adjustment: ProductImageEditorAdjustment) -> some View {
         let amount = Binding {
-            viewModel.edits[keyPath: tool.amount]
+            viewModel.edits[keyPath: adjustment.amount]
         } set: { amount in
             viewModel.setAmount(amount, of: tool)
         }
         let amountText = viewModel.amountText(of: tool)
         return HStack(spacing: StoreSpacing.s3) {
-            Slider(value: amount, in: tool.amountRange)
+            Slider(value: amount, in: adjustment.range)
                 .tint(Color.storePrimary)
-                .accessibilityLabel(sliderLabel(for: tool))
+                .accessibilityLabel(controlsLabel(for: tool))
                 // The default value is the position along the slider, which is 50% where a tool that goes both ways is off.
                 .accessibilityValue(amountText ?? amount.wrappedValue.formatted(.percent.precision(.fractionLength(0))))
             if let amountText {
@@ -145,6 +176,74 @@ private extension ProductImageEditorView {
         }
         .padding(.horizontal, StorePadding.p5)
         .padding(.vertical, StorePadding.p3)
+    }
+
+    var backgroundPicker: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: StoreSpacing.s2) {
+                photoButton
+                    .padding(StorePadding.p2)
+                ForEach(viewModel.backgrounds, id: \.self) { background in
+                    backgroundButton(background)
+                }
+            }
+            .padding(.horizontal, StorePadding.p4)
+            .padding(.vertical, StorePadding.p2)
+        }
+        .scrollIndicators(.hidden)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(controlsLabel(for: .background))
+    }
+
+    var photoButton: some View {
+        Button {
+            isPhotoPickerPresented = true
+        } label: {
+            ZStack {
+                if viewModel.isLoadingBackgroundPhoto {
+                    ProgressView()
+                } else {
+                    StoreIcon.Plus.regular.image(size: .large)
+                }
+            }
+            .foregroundStyle(Color.storeOnSurfaceVariant)
+            .frame(width: StoreSize.minimumTapTarget, height: StoreSize.minimumTapTarget)
+            .overlay(Circle().strokeBorder(Color.storeOutline, lineWidth: StoreStrokeWidth.regular))
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isLoadingBackgroundPhoto)
+        .accessibilityLabel(Localization.Background.choosePhoto)
+    }
+
+    /// The ring marks the background that is applied.
+    func backgroundButton(_ background: ProductImageBackground) -> some View {
+        let isSelected = viewModel.edits.background == background
+        return Button {
+            viewModel.edits.background = background
+        } label: {
+            backgroundSwatch(background)
+                .frame(width: StoreSize.minimumTapTarget, height: StoreSize.minimumTapTarget)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Color.storeOutlineVariant, lineWidth: StoreStrokeWidth.regular))
+                .padding(StorePadding.p2)
+                .overlay(Circle().strokeBorder(isSelected ? Color.storePrimary : Color.clear, lineWidth: StoreStrokeWidth.mediumIncreased))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title(for: background))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    func backgroundSwatch(_ background: ProductImageBackground) -> some View {
+        if let thumbnail = viewModel.backgroundThumbnails[background] {
+            Image(uiImage: thumbnail)
+                .resizable()
+                .scaledToFill()
+        } else {
+            Color.storeSurfaceDim
+        }
     }
 
     /// The capsule marks the tool whose slider is shown, and the filled icon the tools that are on.
@@ -173,6 +272,8 @@ private extension ProductImageEditorView {
     @ViewBuilder
     func icon(for tool: ProductImageEditorTool, isOn: Bool) -> some View {
         switch tool {
+        case .background:
+            (isOn ? StoreIcon.Grid.solid : StoreIcon.Grid.regular).image(size: .largeIncreased)
         case .enhance:
             // A wand tells the tool apart from the sparkles that open this screen.
             symbol("wand.and.stars", isOn: isOn)
@@ -200,6 +301,8 @@ private extension ProductImageEditorView {
 
     func title(for tool: ProductImageEditorTool) -> String {
         switch tool {
+        case .background:
+            Localization.Background.title
         case .enhance:
             Localization.enhance
         case .exposure:
@@ -213,14 +316,47 @@ private extension ProductImageEditorView {
         }
     }
 
-    func sliderLabel(for tool: ProductImageEditorTool) -> String {
+    func controlsLabel(for tool: ProductImageEditorTool) -> String {
         switch tool {
+        case .background:
+            Localization.Background.title
         case .enhance:
             Localization.enhanceAmount
         case .exposure, .contrast, .saturation:
             title(for: tool)
         case .shadow:
             Localization.shadowOpacity
+        }
+    }
+
+    func title(for background: ProductImageBackground) -> String {
+        switch background {
+        case .color(.white):
+            Localization.Background.white
+        case .color(.lightGray):
+            Localization.Background.lightGray
+        case .color(.cream):
+            Localization.Background.cream
+        case .color(.blush):
+            Localization.Background.blush
+        case .color(.sky):
+            Localization.Background.sky
+        case .color(.sage):
+            Localization.Background.sage
+        case .color(.charcoal):
+            Localization.Background.charcoal
+        case .pattern(.spotlight):
+            Localization.Background.spotlight
+        case .pattern(.sunrise):
+            Localization.Background.sunrise
+        case .pattern(.stripes):
+            Localization.Background.stripes
+        case .pattern(.checkerboard):
+            Localization.Background.checkerboard
+        case .pattern(.dots):
+            Localization.Background.dots
+        case .photo:
+            Localization.Background.photo
         }
     }
 
@@ -314,6 +450,95 @@ private extension ProductImageEditorView {
             value: "Shadow opacity",
             comment: "Accessibility label of the slider that sets how dark the shadow is in the product image editor."
         )
+
+        enum Background {
+            static let title = NSLocalizedString(
+                "productImageEditor.tool.background",
+                value: "Background",
+                comment: "Title of the button that shows the backgrounds to put behind the subject of a product image in the product image editor."
+            )
+            static let choosePhoto = NSLocalizedString(
+                "productImageEditor.background.choosePhoto",
+                value: "Choose a photo",
+                comment: "Accessibility label of the button to pick a photo to use as the background of a product image in the product image editor."
+            )
+            static let photoFailed = NSLocalizedString(
+                "productImageEditor.background.photoFailed",
+                value: "Couldn't use this photo. Please try a different one.",
+                comment: "Title of the alert shown when a photo cannot be used as the background of a product image in the product image editor."
+            )
+            static let dismissError = NSLocalizedString(
+                "productImageEditor.background.dismissError",
+                value: "OK",
+                comment: "Button to dismiss the alert shown when a photo cannot be used as the background of a product image."
+            )
+            static let photo = NSLocalizedString(
+                "productImageEditor.background.photo",
+                value: "Photo",
+                comment: "Accessibility label of a background of a product image in the product image editor that is a photo picked by the merchant."
+            )
+            static let white = NSLocalizedString(
+                "productImageEditor.background.white",
+                value: "White",
+                comment: "Accessibility label of the white background of a product image in the product image editor."
+            )
+            static let lightGray = NSLocalizedString(
+                "productImageEditor.background.lightGray",
+                value: "Light gray",
+                comment: "Accessibility label of the light gray background of a product image in the product image editor."
+            )
+            static let cream = NSLocalizedString(
+                "productImageEditor.background.cream",
+                value: "Cream",
+                comment: "Accessibility label of the cream colored background of a product image in the product image editor."
+            )
+            static let blush = NSLocalizedString(
+                "productImageEditor.background.blush",
+                value: "Pink",
+                comment: "Accessibility label of the light pink background of a product image in the product image editor."
+            )
+            static let sky = NSLocalizedString(
+                "productImageEditor.background.sky",
+                value: "Light blue",
+                comment: "Accessibility label of the light blue background of a product image in the product image editor."
+            )
+            static let sage = NSLocalizedString(
+                "productImageEditor.background.sage",
+                value: "Light green",
+                comment: "Accessibility label of the light green background of a product image in the product image editor."
+            )
+            static let charcoal = NSLocalizedString(
+                "productImageEditor.background.charcoal",
+                value: "Dark gray",
+                comment: "Accessibility label of the dark gray background of a product image in the product image editor."
+            )
+            static let spotlight = NSLocalizedString(
+                "productImageEditor.background.spotlight",
+                value: "Spotlight",
+                comment: "Accessibility label of a background of a product image in the product image editor. " +
+                "It is white in the middle and gray towards the edges, like a backdrop lit by a spotlight."
+            )
+            static let sunrise = NSLocalizedString(
+                "productImageEditor.background.sunrise",
+                value: "Warm gradient",
+                comment: "Accessibility label of a background of a product image in the product image editor. It fades from light yellow to pink."
+            )
+            static let stripes = NSLocalizedString(
+                "productImageEditor.background.stripes",
+                value: "Stripes",
+                comment: "Accessibility label of the striped background of a product image in the product image editor."
+            )
+            static let checkerboard = NSLocalizedString(
+                "productImageEditor.background.checkerboard",
+                value: "Checkerboard",
+                comment: "Accessibility label of the checkered background of a product image in the product image editor."
+            )
+            static let dots = NSLocalizedString(
+                "productImageEditor.background.dots",
+                value: "Dots",
+                comment: "Accessibility label of the dotted background of a product image in the product image editor."
+            )
+        }
 
         enum Discard {
             static let title = NSLocalizedString(

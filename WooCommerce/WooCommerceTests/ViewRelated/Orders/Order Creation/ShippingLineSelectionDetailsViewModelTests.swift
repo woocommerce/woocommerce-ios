@@ -491,6 +491,20 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
                        [.init(methodID: "flat_rate", instanceID: "3", title: "2-Day", cost: "35")])
     }
 
+    func test_zoneSections_when_zones_share_order_then_lists_them_by_zoneID_with_uncovered_locations_zone_last() {
+        // Given
+        insert(makeZone(zoneID: 3, name: "Asia", order: 0, methods: [makeMethod(zoneID: 3, instanceID: 1)]))
+        insert(makeZone(zoneID: 0, name: "Locations not covered", order: 0, methods: [makeMethod(zoneID: 0, instanceID: 2)]))
+        insert(makeZone(zoneID: 1, name: "US", order: 0, methods: [makeMethod(zoneID: 1, instanceID: 3)]))
+        insert(makeZone(zoneID: 2, name: "Europe", order: 0, methods: [makeMethod(zoneID: 2, instanceID: 4)]))
+
+        // When
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+
+        // Then
+        XCTAssertEqual(viewModel.zoneSections.map(\.title), ["US", "Europe", "Asia", "Locations not covered"])
+    }
+
     func test_selectZoneMethod_then_fills_name_and_amount_and_saves_instanceID() throws {
         // Given
         var savedShippingLine: Yosemite.ShippingLine?

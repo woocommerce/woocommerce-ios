@@ -71,8 +71,9 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
 
     private lazy var shippingZoneResultsController: ResultsController<StorageShippingZone> = {
         let predicate = NSPredicate(format: "siteID == %lld", siteID)
-        let descriptor = NSSortDescriptor(key: "order", ascending: true)
-        return ResultsController<StorageShippingZone>(storageManager: storageManager, matching: predicate, sortedBy: [descriptor])
+        // Zones keep `order` 0 until the merchant reorders them, so ties fall back to zone ID like wp-admin.
+        let descriptors = [NSSortDescriptor(key: "order", ascending: true), NSSortDescriptor(key: "zoneID", ascending: true)]
+        return ResultsController<StorageShippingZone>(storageManager: storageManager, matching: predicate, sortedBy: descriptors)
     }()
 
     /// Placeholder shipping method, when no store shipping method is selected.

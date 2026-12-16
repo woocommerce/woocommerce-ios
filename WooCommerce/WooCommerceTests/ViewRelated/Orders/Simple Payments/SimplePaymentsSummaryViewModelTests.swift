@@ -95,19 +95,20 @@ final class SimplePaymentsSummaryViewModelTests: XCTestCase {
     func test_given_a_non_default_currency_when_updateOrder_then_order_is_updated_with_correct_values() {
         // Given
         let mockStores = MockStoresManager(sessionManager: .testingInstance)
-        let currencyFormatter = CurrencyFormatter(currencySettings: CurrencySettings(currencyCode: .AED,
-                                                                                          currencyPosition: .right,
-                                                                                          thousandSeparator: ",",
-                                                                                          decimalSeparator: ".",
-                                                                                          numberOfDecimals: 2))
+        let currencySettings = CurrencySettings(currencyCode: .AED,
+                                                currencyPosition: .right,
+                                                thousandSeparator: ",",
+                                                decimalSeparator: ".",
+                                                numberOfDecimals: 2)
         let viewModel = SimplePaymentsSummaryViewModel(providedAmount: "1",
                                                        totalWithTaxes: "1",
                                                        taxLines: [],
-                                                       currencyFormatter: currencyFormatter,
-                                                       stores: mockStores)
+                                                       currencyFormatter: CurrencyFormatter(currencySettings: currencySettings),
+                                                       stores: mockStores,
+                                                       currencySettings: currencySettings)
 
         // When
-        let _: String = waitFor { promise in
+        let updatedAmount: String = waitFor { promise in
             mockStores.whenReceivingAction(ofType: OrderAction.self) { action in
                 switch action {
                 case let .updateSimplePaymentsOrder(_, _, _, _, amount, _, _, _, _, _):
@@ -120,8 +121,10 @@ final class SimplePaymentsSummaryViewModelTests: XCTestCase {
         }
 
         // Then
-        assertEqual("1.00د.إ", viewModel.providedAmount)
-        assertEqual("1.00د.إ", viewModel.total)
+        let isolatedAmount = "\(BidirectionalText.leftToRightIsolate)1.00\(BidirectionalText.popDirectionalIsolate)د.إ"
+        assertEqual(isolatedAmount, viewModel.providedAmount)
+        assertEqual(isolatedAmount, viewModel.total)
+        assertEqual("1.00", updatedAmount)
     }
 
     func test_when_updateOrder_then_currency_symbol_is_stripped_from_amount_sent_to_stores() {

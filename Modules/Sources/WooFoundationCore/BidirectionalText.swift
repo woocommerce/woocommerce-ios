@@ -32,6 +32,11 @@ public enum BidirectionalText {
         leftToRightIsolate + text + popDirectionalIsolate
     }
 
+    /// Removes the directional marks and isolates added for display, e.g. before sending a formatted amount to the API.
+    public static func removingDirectionalControls(from text: String) -> String {
+        text.filter { directionalControls.contains($0) == false }
+    }
+
     public static func numericSeparators(including separators: [String]) -> Set<Character> {
         separators.reduce(into: defaultNumericSeparators) { partialResult, separator in
             partialResult.formUnion(separator)

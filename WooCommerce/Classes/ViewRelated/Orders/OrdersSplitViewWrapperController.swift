@@ -92,6 +92,15 @@ final class OrdersSplitViewWrapperController: UIViewController, UsesCompactLayou
         return loaderController.orderID == orderID
     }
 
+    /// Returns the tab to the order list. Like tab re-selection, a screen with unsaved changes
+    /// refuses the pop and stays on top. The list keeps its scroll position.
+    func showOrderList() {
+        guard primaryNavigationController.viewControllers.count > 1 else {
+            return
+        }
+        primaryNavigationController.popToRootOrScrollToTop(animated: false)
+    }
+
     func presentOrderCreationFlow() {
         ordersViewController.presentOrderCreationFlow()
     }

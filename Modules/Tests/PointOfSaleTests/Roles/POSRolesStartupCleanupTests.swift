@@ -12,7 +12,9 @@ struct POSRolesStartupCleanupTests {
         for siteID in [Int64(123), 456] {
             try POSLocalPINStore(siteID: siteID, storage: storage, iterations: 1).setPIN("1111", for: .admin)
         }
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let suiteName = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(true, forKey: POSLockStateKey.key(for: 123))
         POSLockSettings(siteID: 123, userDefaults: defaults).update { $0.inactivityTimeout = .never }
         let reminderKey = "pos.pinRecovery.pendingSetupReminders"
@@ -34,7 +36,9 @@ struct POSRolesStartupCleanupTests {
     @Test func test_cleanup_when_sign_in_wins_then_preserves_new_pins_and_settings() async throws {
         // Given a deletion queued before it acquires the storage fence
         let storage = InMemoryPOSSecureStorage()
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let suiteName = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let (entered, continuation) = AsyncStream<Void>.makeStream()
         let proceed = DispatchSemaphore(value: 0)
         let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
@@ -64,7 +68,9 @@ struct POSRolesStartupCleanupTests {
     @Test func test_cleanup_when_native_delete_has_started_then_later_writes_survive() async throws {
         // Given deletion already holds the existing storage fence
         let storage = InMemoryPOSSecureStorage()
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let suiteName = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let (entered, continuation) = AsyncStream<Void>.makeStream()
         let proceed = DispatchSemaphore(value: 0)
         let cleanup = POSRolesStartupCleanup(deletePINs: {
@@ -78,19 +84,28 @@ struct POSRolesStartupCleanupTests {
         let settings = POSLockSettings(siteID: 123, userDefaults: defaults)
         settings.update { $0.inactivityTimeout = .never }
 
-        // When sign-in and a later PIN write overlap the deletion
-        // Release the native fence off-main, so other test suites can safely use it too.
-        try await Task.detached {
-            var events = entered.makeAsyncIterator()
-            await events.next()
-            cleanup.cancel()
-            let write = Task.detached {
+        // When a writer starts while deletion holds the fence
+        var events = entered.makeAsyncIterator()
+        await events.next()
+        cleanup.cancel()
+        let (writing, writerStarted) = AsyncStream<Void>.makeStream()
+        let (written, writerFinished) = AsyncStream<Result<Void, Error>>.makeStream()
+        // Use a dispatch worker so a blocked native write cannot exhaust the cooperative pool.
+        DispatchQueue.global().async {
+            writerStarted.yield(())
+            writerStarted.finish()
+            let result = Result {
                 try POSLocalPINStore(siteID: 123, storage: storage.reopened(), iterations: 1).setPIN("1111", for: .admin)
             }
-            proceed.signal()
-            await work.value
-            try await write.value
-        }.value
+            writerFinished.yield(result)
+            writerFinished.finish()
+        }
+        var starts = writing.makeAsyncIterator()
+        await starts.next()
+        proceed.signal()
+        await work.value
+        var results = written.makeAsyncIterator()
+        try #require(await results.next()).get()
 
         // Then existing serialization puts the new PIN after deletion, without a login gate
         #expect(try POSLocalPINStore(siteID: 123, storage: storage.reopened()).configuredRoles() == [.admin])
@@ -105,7 +120,9 @@ struct POSRolesStartupCleanupTests {
         storage.shouldFail = true
         let errors = Mutex(0)
         let cleanup = POSRolesStartupCleanup(deletePINs: { try storage.removeAll(if: $0) })
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let suiteName = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let reminderKey = "pos.pinRecovery.pendingSetupReminders"
         defaults.set(Data("reminder".utf8), forKey: reminderKey)
 

@@ -54,7 +54,8 @@ final class StoresManagerTests: XCTestCase {
         let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
             if shouldClear() { deleted.fulfill() }
         })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults,
+                                          startupPOSCleanup: cleanup, protectedDataAvailableAtInitialization: true)
 
         // When
         manager.initializeAfterDependenciesAreInitialized()
@@ -63,7 +64,35 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertFalse(posCleanupDefaults.bool(forKey: key))
         XCTAssertFalse(manager.isAuthenticated)
         XCTAssertTrue(manager.needsDefaultStore)
+        XCTAssertFalse(session.deleteApplicationPasswordInvoked)
         await fulfillment(of: [deleted], timeout: 5)
+    }
+
+    @MainActor
+    func test_startup_when_protected_data_was_unavailable_then_preserves_pos_state_after_unlock() {
+        // Given a launch where credentials could not be read
+        let session = MockSessionManager()
+        let key = POSLockStateKey.key(for: 123)
+        posCleanupDefaults.set(true, forKey: key)
+        POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).update { $0.inactivityTimeout = .never }
+        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Unavailable data must not authorize PIN deletion") })
+        var protectedDataAvailable = false
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults,
+                                          startupPOSCleanup: cleanup,
+                                          protectedDataAvailableAtInitialization: protectedDataAvailable,
+                                          stateFactory: { _ in
+            protectedDataAvailable = true
+            return DeauthenticatedState()
+        })
+
+        // When the device unlocks during initialization, before startup cleanup
+        XCTAssertTrue(protectedDataAvailable)
+        manager.initializeAfterDependenciesAreInitialized()
+
+        // Then neither cleanup phase runs, and no full deauthentication occurs
+        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
+        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
+        XCTAssertFalse(session.deleteApplicationPasswordInvoked)
     }
 
     @MainActor
@@ -76,7 +105,8 @@ final class StoresManagerTests: XCTestCase {
         let settings = POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults)
         settings.update { $0.inactivityTimeout = .never }
         let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Authenticated startup must not clear PINs") })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults,
+                                          startupPOSCleanup: cleanup, protectedDataAvailableAtInitialization: true)
 
         // When
         manager.initializeAfterDependenciesAreInitialized()
@@ -100,7 +130,8 @@ final class StoresManagerTests: XCTestCase {
             shouldDelete.withLock { $0 = shouldClear() }
             finished.fulfill()
         })
-        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults,
+                                          startupPOSCleanup: cleanup, protectedDataAvailableAtInitialization: true)
         manager.initializeAfterDependenciesAreInitialized()
         await fulfillment(of: [entered], timeout: 5)
 

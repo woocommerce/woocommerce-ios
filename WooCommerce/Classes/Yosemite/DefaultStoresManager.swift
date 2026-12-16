@@ -33,6 +33,7 @@ class DefaultStoresManager: StoresManager {
 
     private let defaults: UserDefaults
     private let startupPOSCleanup: POSRolesStartupCleanup
+    private let protectedDataAvailableAtInitialization: Bool
 
     /// Shared app-group defaults used by the notification service extension.
     private let pushNotificationDefaults: UserDefaults
@@ -181,6 +182,7 @@ class DefaultStoresManager: StoresManager {
          notificationCenter: NotificationCenter = .default,
          defaults: UserDefaults = .standard,
          startupPOSCleanup: POSRolesStartupCleanup = POSRolesStartupCleanup(),
+         protectedDataAvailableAtInitialization: Bool = false,
          pushNotificationDefaults: UserDefaults = .group ?? .standard,
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
@@ -193,6 +195,7 @@ class DefaultStoresManager: StoresManager {
         self.notificationCenter = notificationCenter
         self.defaults = defaults
         self.startupPOSCleanup = startupPOSCleanup
+        self.protectedDataAvailableAtInitialization = protectedDataAvailableAtInitialization
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
@@ -210,7 +213,8 @@ class DefaultStoresManager: StoresManager {
 
     /// This should only be invoked after all the ServiceLocator dependencies in this function are initialized to avoid circular reference.
     func initializeAfterDependenciesAreInitialized() {
-        if !isAuthenticated && needsDefaultStore {
+        // An unlock after initialization must not turn an unavailable credential read into permission to erase PINs.
+        if protectedDataAvailableAtInitialization && !isAuthenticated && needsDefaultStore {
             startupPOSCleanup.start(userDefaults: defaults) { ServiceLocator.crashLogging.logError($0) }
         }
         fullyDeauthenticateIfNeeded()

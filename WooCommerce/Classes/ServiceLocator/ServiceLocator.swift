@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import CocoaLumberjack
 import Experiments
 import Storage
@@ -23,7 +24,13 @@ final class ServiceLocator {
 
     /// StoresManager
     ///
-    private static var _stores: StoresManager = DefaultStoresManager(sessionManager: SessionManager.standard)
+    private static var _stores: StoresManager = {
+        let protectedDataAvailable = Thread.isMainThread && MainActor.assumeIsolated {
+            UIApplication.shared.isProtectedDataAvailable
+        }
+        return DefaultStoresManager(sessionManager: SessionManager.standard,
+                                    protectedDataAvailableAtInitialization: protectedDataAvailable)
+    }()
 
     /// WordPressAuthenticator Wrapper
     ///

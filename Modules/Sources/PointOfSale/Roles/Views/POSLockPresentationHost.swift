@@ -147,6 +147,10 @@ final class POSLockPresentationCoordinator: NSObject {
 
     private func synchronize() {
         synchronizationTask?.cancel()
+        // Cover the source in the same update that hides POS, before the PIN window can take focus.
+        if session?.isLocked == true {
+            updateSourcePrivacy(forInactiveScene: sceneIsInactive)
+        }
         // Window focus can change SwiftUI state; wait until the representable update returns.
         synchronizationTask = Task { @MainActor [weak self] in
             guard !Task.isCancelled else { return }
@@ -158,7 +162,7 @@ final class POSLockPresentationCoordinator: NSObject {
         updateSourcePrivacy(forInactiveScene: sceneIsInactive)
         guard session?.isLocked == true, let sourceWindow, let scene = sourceWindow.windowScene,
               scene.activationState != .unattached else {
-            removeLock()
+            removeLock(animateUnlock: session?.isLocked == false && session?.currentStaff != nil)
             return
         }
         sourceWindow.endEditing(true)
@@ -177,7 +181,7 @@ final class POSLockPresentationCoordinator: NSObject {
         sourceInteractionEnabled = sourceWindow.isUserInteractionEnabled
         sourceWindow.isUserInteractionEnabled = false
         let controller = UIHostingController(rootView: content)
-        controller.view.backgroundColor = UIColor(Color.posSurfaceContainerLow)
+        controller.view.backgroundColor = UIColor(Color.posSurfaceBright)
         controller.view.accessibilityViewIsModal = true
         let window = UIWindow(windowScene: scene)
         window.frame = sourceWindow.frame
@@ -187,19 +191,51 @@ final class POSLockPresentationCoordinator: NSObject {
         window.rootViewController = controller
         lockWindow = window
         window.makeKeyAndVisible()
+        animateLock(controller.view)
         session?.lockScreenPresented()
     }
 
-    private func removeLock() {
+    private var shouldAnimate: Bool {
+        !sceneIsInactive && !UIAccessibility.isReduceMotionEnabled && sourceWindow?.windowScene?.activationState == .foregroundActive
+    }
+
+    private func animateLock(_ view: UIView) {
+        guard shouldAnimate else { return }
+        // The opaque privacy cover stays in place under the PIN view throughout the intro.
+        view.alpha = 0
+        view.transform = Self.expanded
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            view.alpha = 1
+            view.transform = .identity
+        }
+    }
+
+    private static let expanded = CGAffineTransform(scaleX: 1.04, y: 1.04)
+
+    private func removeLock(animateUnlock: Bool = false) {
         guard let window = lockWindow else { return }
         let wasKey = window.isKeyWindow
         let scene = window.windowScene
         lockWindow = nil
         sourceWindow?.accessibilityElementsHidden = sourceAccessibilityHidden
         sourceWindow?.isUserInteractionEnabled = sourceInteractionEnabled
-        window.isHidden = true
-        window.rootViewController = nil
-        window.windowScene = nil
+        if animateUnlock, shouldAnimate, let snapshot = window.snapshotView(afterScreenUpdates: false) {
+            // Moving the snapshot between windows can flash the privacy cover for a frame.
+            // Replace the PIN tree and return focus now. Completion owns only the outgoing window.
+            window.isUserInteractionEnabled = false
+            window.accessibilityElementsHidden = true
+            let controller = UIViewController()
+            controller.view = snapshot
+            window.rootViewController = controller
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) {
+                snapshot.transform = Self.expanded
+                snapshot.alpha = 0
+            } completion: { _ in
+                Self.dismiss(window)
+            }
+        } else {
+            Self.dismiss(window)
+        }
         if wasKey, let scene, scene.activationState != .unattached {
             let target = previousKeyWindow.flatMap { !$0.isHidden && $0.windowScene === scene ? $0 : nil } ?? sourceWindow
             if let target, !target.isHidden, target.windowScene === scene {
@@ -207,6 +243,12 @@ final class POSLockPresentationCoordinator: NSObject {
             }
         }
         previousKeyWindow = nil
+    }
+
+    private static func dismiss(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
+        window.windowScene = nil
     }
 
     @objc private func sourceBecameKey(_ notification: Notification) {

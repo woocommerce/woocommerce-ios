@@ -220,17 +220,17 @@ struct PointOfSaleDashboardView: View {
             hasAppeared = true
             loadItemsWhenEligible()
         }
-        .posDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
-            POSDialog(title: Localization.pinSetupReminderTitle,
-                      message: Localization.pinSetupReminderMessage,
-                      primaryAction: .init(title: Localization.pinSetupReminderSetUp,
-                                           accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
+        .posQuestionDialog(isPresented: $showsPINSetupReminder, onAppear: trackPINSetupReminder) {
+            POSQuestionDialog(title: Localization.pinSetupReminderTitle,
+                              message: Localization.pinSetupReminderMessage,
+                              primaryAction: .init(title: Localization.pinSetupReminderSetUp,
+                                                   accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
                 dismissPINSetupReminder()
                 settingsDestination = .recoveryReminder
             }),
-                      dismissal: .button(.init(title: Localization.pinSetupReminderMaybeLater,
-                                               accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
-                                               action: dismissPINSetupReminder)))
+                              cancelAction: .init(title: Localization.pinSetupReminderMaybeLater,
+                                                  accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
+                                                  action: dismissPINSetupReminder))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {

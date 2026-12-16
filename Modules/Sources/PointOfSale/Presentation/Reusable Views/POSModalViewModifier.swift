@@ -160,7 +160,8 @@ private extension POSRootModalViewModifier {
                 .environment(\.posHeaderTopPadding, nil)
                 .environment(\.posModalDismissAction, { modalManager.dismiss() })
                 .environment(\.posModalCompactStyle, activeCompactStyle)
-                .padding(metrics.bottomSheetContentInsets)
+                .posModalHeader(sheetHeader, dismissAction: nil)
+                .padding(metrics.bottomSheetContentInsets(hasHeader: sheetHeader != .none))
                 // The home indicator area is already enough space under the content.
                 .padding(.bottom, bottomSafeArea > 0 ? metrics.padding.none : metrics.padding.xxLarge)
                 .frame(maxWidth: .infinity)
@@ -189,6 +190,10 @@ private extension POSRootModalViewModifier {
         }
         .zIndex(1)
         .transition(.move(edge: .bottom))
+    }
+
+    var sheetHeader: POSModalHeaderStyle {
+        modalManager.style?.header ?? .none
     }
 
     func dismissInteractively() {
@@ -501,8 +506,8 @@ extension EnvironmentValues {
 
 extension POSMetrics {
     /// The top inset is measured from the top edge of the sheet, so the title clears the grabber.
-    var bottomSheetContentInsets: EdgeInsets {
-        EdgeInsets(top: padding.xxLarge + padding.large,
+    func bottomSheetContentInsets(hasHeader: Bool) -> EdgeInsets {
+        EdgeInsets(top: hasHeader ? padding.xxLarge : padding.xxLarge + padding.large,
                    leading: padding.xxLarge,
                    bottom: padding.none,
                    trailing: padding.xxLarge)

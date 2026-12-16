@@ -22,13 +22,15 @@ struct PointOfSaleInformationModal<Content: View>: View {
         self.content = content()
     }
 
-    @ViewBuilder
     var body: some View {
-        if isCompactWidth {
-            compactBody
-        } else {
-            regularBody
+        Group {
+            if isCompactWidth {
+                compactBody
+            } else {
+                regularBody
+            }
         }
+        .posModalStepTitle(String(title.characters))
     }
 
     private var regularBody: some View {
@@ -48,14 +50,11 @@ struct PointOfSaleInformationModal<Content: View>: View {
         }
         .posModalCardPadding(contentPadding)
         .background(Color.posSurfaceBright)
-        .posModalStepTitle(String(title.characters))
     }
 
     /// The phone bottom sheet adds the padding.
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xLarge) {
-            titleText
-
             ViewThatFits(in: .vertical) {
                 modalContent
                 ScrollView {
@@ -66,15 +65,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
             okButton
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private var titleText: some View {
-        Text(title)
-            .font(.posHeadingBold)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            .foregroundStyle(Color.posOnSurface)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private var modalContent: some View {

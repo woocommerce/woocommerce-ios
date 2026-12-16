@@ -8,6 +8,7 @@ struct POSSecuritySettingsView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
     let source: POSSecurityOpenSource
@@ -98,7 +99,9 @@ struct POSSecuritySettingsView: View {
                 if let guide = controller.guidedAccessGuide {
                     POSGuidedAccessGuideView(guide: guide, close: {
                         controller.cancelGuidedAccessSettingsVisit()
-                        modalManager.dismiss()
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = reduceMotion
+                        withTransaction(transaction) { modalManager.dismiss() }
                     }, openSettings: openGuidedAccessSettings)
                 }
             }

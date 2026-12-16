@@ -355,12 +355,15 @@ final class POSLockPresentationTests {
         #expect(source.isKeyWindow)
         #expect(source.isUserInteractionEnabled)
         #expect(!source.accessibilityElementsHidden)
-        if UIAccessibility.isReduceMotionEnabled || !UIView.areAnimationsEnabled {
-            #expect(originalGate.windowScene == nil)
-        } else {
-            try #require(originalGate.windowScene === scene)
+        // UIKit can dismiss immediately if the scene is inactive or no snapshot is available.
+        if let outgoingScene = originalGate.windowScene {
+            #expect(outgoingScene === scene)
+            #expect(!UIAccessibility.isReduceMotionEnabled)
             #expect(!originalGate.isUserInteractionEnabled)
             #expect(originalGate.accessibilityElementsHidden)
+        } else {
+            #expect(originalGate.isHidden)
+            #expect(originalGate.rootViewController == nil)
         }
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
         NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: scene)

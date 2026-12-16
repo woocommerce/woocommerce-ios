@@ -7,33 +7,24 @@ allowed-tools: "Bash, Read, Write, Edit, Grep, Glob"
 
 # WooCommerce iOS Swift 6 migration
 
-Make small changes in the requested scope. Verify each change. For diagnosis or review requests, read the code without changing it. Change the Swift language mode or target scope only when requested.
+Make small changes in the requested scope. For diagnosis or review requests, read the code without changing it. Change the Swift language mode or target scope only when requested.
 
-## Check the build settings and measure warnings
+## Measure
 
-Read the repository instructions and the documentation for the affected module. Check these settings before you analyze warnings:
+Before you analyze warnings, check the Xcode and Swift versions, language mode, strict-concurrency level, default actor isolation and upcoming features of the affected targets.
 
-- Xcode and Swift versions.
-- Swift language mode.
-- Strict-concurrency level.
-- Default actor isolation.
-- Enabled upcoming features.
+- The strict-concurrency level comes from the `xcodebuild` command line, then target settings, then project settings. Swift package targets ignore Xcode settings and read only the command line or `swiftSettings` in `Modules/Package.swift`, so pass `SWIFT_STRICT_CONCURRENCY=complete` on the command line or package targets are not measured.
+- The command-line value also overrides target fences. `WordPressAuthenticator` keeps a trailing `-strict-concurrency=minimal` in `OTHER_SWIFT_FLAGS` for this reason; do not change it. It is fenced on purpose, and the CI compiler crashes while formatting one of its diagnostics under complete checking.
+- Do not set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` on a whole target. On the pinned toolchain it crashes the compiler, Release-Alpha archive optimization and XCTest (`swift_task_deinitOnExecutorMainActorBackDeploy`), and its counts are not comparable. Use explicit `@MainActor`, `nonisolated` and `Sendable`.
+- The toolchain in `.xcode-version` is authoritative. Another local Xcode gives a different warning set; label local counts as local.
 
-Identify the affected targets and dependencies.
-
-The strict-concurrency level has three sources. In order of precedence, they are the `xcodebuild` command line, the target build settings, and the project build settings. Swift package targets ignore the Xcode build settings. They use only the command-line value or `swiftSettings` in `Modules/Package.swift`. Pass `SWIFT_STRICT_CONCURRENCY=complete` on the command line, or package targets are not measured. The command-line value also overrides target-level fences. The `WordPressAuthenticator` target keeps a trailing `-strict-concurrency=minimal` in `OTHER_SWIFT_FLAGS` for this reason. Do not change `WordPressAuthenticator`. It is fenced on purpose, and Swift 6.3.3 crashes while formatting one of its diagnostics under complete checking.
-
-Do not set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` on a whole target. On the pinned toolchain, it caused compiler crashes, an optimizer crash in Release-Alpha archives ([swiftlang/swift#88173](https://github.com/swiftlang/swift/issues/88173)), and XCTest crashes in `swift_task_deinitOnExecutorMainActorBackDeploy`. Its warning counts are not comparable with normal measurements. Use explicit `@MainActor`, `nonisolated`, and `Sendable` declarations instead.
-
-Use the repository build, test, and simulator workflows. To measure workspace warnings, use the existing script with a new DerivedData directory:
+Measure the workspace with a fresh DerivedData directory (read the script before you change its settings):
 
 ```bash
 Scripts/StrictConcurrency/count-warnings.sh /tmp/<task>-before.json
 ```
 
-Read the script before you change its build settings. For a smaller scope, select the affected scheme and an available simulator. Use `build-for-testing` with `SWIFT_STRICT_CONCURRENCY=complete`. Use a separate DerivedData directory for each build configuration. Check disk space before large builds.
-
-For a single package target, `swift build` compiles only that target and its dependencies in seconds, including targets that import XCTest:
+For a smaller scope, use `build-for-testing` on the affected scheme with `SWIFT_STRICT_CONCURRENCY=complete`, and a separate DerivedData directory per configuration. To iterate on one package target in seconds:
 
 ```bash
 PLATFORM=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
@@ -43,82 +34,63 @@ swift build --package-path Modules --target UITestsFoundation \
   -Xswiftc -strict-concurrency=complete
 ```
 
-Use it to iterate on a module. It does not compile the Xcode targets that consume the module, so finish with the scheme build above before you measure or report. Keep `--scratch-path` outside the repository, including `.agent-artifacts/`. The app's SwiftLint build phase scans the package checkouts there, and their violations fail the app build.
+This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` outside the repository, including `.agent-artifacts/`: the app's SwiftLint build phase scans package checkouts there and fails the build.
 
-Save the build log. Record warnings by target, file path relative to the repository, and diagnostic text. Use the same build scope and settings before and after the change. Remove repeated compiler output with the same method in both logs. Compare warnings without line and column numbers. Keep the file path and number of occurrences.
+Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers but with occurrence counts. First remove repeated output for the same line and column. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
 
-The app's SwiftLint build phase also lints Swift files left under `.agent-artifacts/` and `Modules/build/`, such as compiler probes and generated resource accessors. Their warnings appear in a local log, and `compare-baseline.sh` reports them as regressions. They do not exist on CI and are not part of the change.
+The app's SwiftLint build phase also lints Swift files under `.agent-artifacts/` and `Modules/build/` (compiler probes, generated resource accessors). `compare-baseline.sh` reports their warnings as regressions, but they do not exist on CI and are not part of the change. Do not merge the logs of several incremental builds: an earlier log keeps diagnostics for sources you have changed since, with old line numbers.
 
-For a standalone Swift compiler probe of a region-isolation diagnostic, use `swiftc -emit-sil -o /dev/null` with the same SDK, target, language mode, and concurrency flags. On Xcode 27.2, `-typecheck` missed warnings about sending a Photos export session and capturing a legacy store in a main-actor closure. The workspace build is still the measurement.
+For a standalone compiler probe of a region-isolation diagnostic, use `swiftc -emit-sil -o /dev/null` with the same SDK, target, language mode and concurrency flags; on Xcode 27.2, `-typecheck` misses some of these warnings. The workspace build is still the measurement.
 
-Use a clean build for each measurement. If you use an incremental build, confirm that every measured file compiled. An incremental log can omit unchanged files. Do not merge the logs of several incremental builds. An earlier log keeps diagnostics for sources that you have changed since, with their old line numbers. Use a partial build result only if every file in the measured scope compiled. Do not use a partial build to measure the workspace or update its baseline.
+## Choose isolation
 
-The CI toolchain in `.xcode-version` is authoritative. A different local Xcode produces a different warning set. For example, local Xcode 26.2 measured 10,992 warnings where CI's Xcode 26.6 measured 11,158. Some Xcode versions cannot compile trunk at all. Label local counts as local.
+Start at the warning and decide which actor owns each value or operation:
 
-Record the base commit, head commit, and toolchain used for measurement. For stacked PRs, identify changes from the parent PR separately. The baseline guard is advisory. It can report warnings already on trunk. Its parser counts all Swift warnings in the repository. Check the base result and original diagnostics before you attribute new warnings to the change. Label estimates separately from measured counts. Check incomplete or repeated log lines before you change the baseline. See [the guard discussion](https://github.com/woocommerce/woocommerce-ios/pull/17816#discussion_r3965177979) and [inherited regressions](https://github.com/woocommerce/woocommerce-ios/pull/17929).
-
-## Select and apply isolation
-
-Start at the warning. Check the owner, protocol, conformers, direct callers, and dependencies. Before you edit code, identify which actor owns each value or operation:
-
-| Ownership | Preferred approach |
+| Ownership | Approach |
 |---|---|
-| UI, navigation, or main-thread-owned state | `@MainActor` on the owner or relevant requirement |
-| Shared mutable state | An actor or an existing owner that serializes access |
-| Values passed between actors | `Sendable`, with safe stored values and access |
-| Legacy dependency outside the scope | A limited compatibility annotation with safety evidence |
+| UI, navigation or main-thread state | `@MainActor` on the owner or the requirement |
+| Shared mutable state | An actor, or an existing owner that serializes access |
+| Values passed between actors | `Sendable`, with safe stored values |
+| Legacy dependency outside the scope | A narrow compatibility annotation with safety evidence |
 
-Apply isolation to the required declarations and callers. Stop where the existing code has isolation that the compiler checks. Keep construction order, service lifetime, cancellation, retry, cached state, and UI presentation unchanged. Build after each isolation change. Check for new warnings in callers.
+Keep construction order, service lifetime, cancellation, retry, cached state and UI presentation unchanged.
 
-Isolation violations are errors, not warnings, at every strictness level. A synchronous call from nonisolated code to a `@MainActor` member of the same module fails under `minimal` and Swift 5 too. Two cases only warn: calls to Objective-C main-actor API such as XCUI, and calls in synchronous XCTest `setUp` and `tearDown` overrides. See [test fixtures and mocks](references/patterns.md#test-fixtures-and-mocks). Only `Sendable` diagnostics are warnings at that level. Change every nonisolated caller in the same commit, including tests. Emit-module stops at the first error, so each hop of callers costs one build. Change the obvious callers together before you build. See [the product image handler](https://github.com/woocommerce/woocommerce-ios/pull/17874).
+- Isolation violations are errors at every strictness level: a synchronous call from nonisolated code to a same-module `@MainActor` member fails under `minimal` and Swift 5 too. Only `Sendable` diagnostics, calls to Objective-C main-actor API such as XCUI, and calls in synchronous XCTest `setUp`/`tearDown` are warnings. Change every nonisolated caller, tests included, in the same commit. Emit-module stops at the first error, so change the obvious callers together before you build.
+- To change a shared contract, such as a widely used protocol or closure type, change it in place. Swift cannot overload on `@Sendable` alone, and the guard counts deprecation warnings, so do not add a parallel or deprecated API. Raise the affected baseline entries in the same PR with a reason.
+- Some diagnostics mark an architectural boundary, for example "non-Sendable parameter type cannot be sent from caller of protocol requirement into main actor-isolated implementation". Stop and report the isolation decision to the user.
+- If complete isolation needs a larger migration, use a narrow adapter whose isolation the compiler checks, and say when to remove it. Expand `ServiceLocator` or `StoresManager` only when the ownership change requires it.
 
-When a slice must change a shared contract, such as a widely used protocol or a closure type, change it in place. Do not add a parallel API to keep the baseline guard flat. Swift cannot overload on `@Sendable` alone. Do not deprecate the old API either, because the guard counts deprecation warnings too. Raise the affected baseline entries in the same PR and explain why. Later slices lower them.
+References, read the one that applies:
 
-Some diagnostics show an architectural boundary, not a missing annotation. An example is "non-Sendable parameter type cannot be sent from caller of protocol requirement into main actor-isolated implementation". It needs a decision about the isolation contract of that boundary. Stop and report the decision to the user. Do not treat it as a mechanical fix.
+- [Recurring patterns](references/patterns.md): timers, defaults, deinit, isolated conformances, closures, initializers, default arguments, framework callbacks, test isolation, fixtures, mocks, locks, module flips.
+- [Session service boundaries](references/session-services.md): POS eligibility, session construction, publishers, request handlers, protocol witnesses, async remotes, Action completions.
+- [Runtime boundaries](references/runtime-boundaries.md): language-mode switches, mixed Swift 5/6 callbacks, compiler crashes, OS runtimes, shared sources, callback-to-async changes.
+- [UI regression evidence](references/ui-regression-proof.md): changes to geometry, presentation or visible timing.
 
-Read the reference that applies to the change:
+For general concurrency guidance use the `swift-concurrency` skill if available, checked against the active toolchain.
 
-- [Recurring patterns](references/patterns.md): timers, environment and preference defaults, deinitialization, isolated conformances, initializers, default arguments, framework callbacks, test isolation, test fixtures, and test mocks. For a mutable mock, prefer `@MainActor`, then an actor; use a `Mutex` only when neither fits.
-- [Session service boundaries](references/session-services.md): POS eligibility, session construction, publishers, request handlers for non-Sendable owners, protocol witnesses, legacy async remotes, and Action completions.
-- [Runtime boundaries](references/runtime-boundaries.md): language-mode switches, mixed Swift 5/6 callbacks, compiler crashes, supported OS runtimes, shared target sources, and callback-to-async changes.
+## Compatibility annotations
 
-For general Swift concurrency guidance, use the `swift-concurrency` skill if available. Otherwise, read the public [Swift Concurrency skill](https://github.com/AvdLee/Swift-Concurrency-Agent-Skill/blob/main/skills/swift-concurrency/SKILL.md). Read only the reference needed for the diagnostic. Resolve its relative links from the upstream skill directory. Check guidance against the active toolchain. Keep this repository's scope and verification rules.
+`@preconcurrency`, `@unchecked Sendable` and `nonisolated(unsafe)` need evidence that every access path is safe; a `let` reference does not make the object thread-safe. Prefer an annotation on a declaration or conformance. Use `@preconcurrency import` only for third-party modules that have no usable concurrency contract, when a narrower annotation is not enough; never for this repository's modules. Do not add `@unchecked Sendable` to silence a diagnostic. Add a nearby comment naming the missing contract and when to remove the annotation, and state the remaining risk in the PR.
 
-If complete isolation needs a larger migration, use a limited adapter when possible. The compiler must check its isolation, and it must keep the same behavior. Describe the remaining work and when to remove the adapter. Expand `ServiceLocator` or `StoresManager` only when the required ownership change justifies it.
+`@preconcurrency` on a conformance does not move execution to an actor: a synchronous protocol call can compile and then fail a runtime isolation check (SE-0423). Test the real protocol or callback path. `MainActor.assumeIsolated` checks the executor and does not move work; use it only where a documented contract guarantees main-actor execution.
 
-## Check compatibility annotations
+## Done
 
-For `@preconcurrency`, `@unchecked Sendable`, and `nonisolated(unsafe)`, provide evidence that access is safe. Prefer an annotation on a declaration or conformance. Use `@preconcurrency import` only for third-party modules, never for this repository's own modules. Use it only if the dependency has no usable concurrency contract and a more specific annotation is insufficient. Do not add `@unchecked Sendable` only to silence a diagnostic. Fix the type, or isolate it.
+- Zero warnings in the requested scope, and no new warning occurrences in files built under comparable conditions. Compare diagnostic text, not only counts: a lower total can hide new warnings in the same file or in callers. A new file must have zero warnings. Check the PR's "New build warnings detected" comment, which compares the default build with the merge base of the PR's base branch. In a stack, separate the parent PR's warnings.
+- Build and test with default settings too: complete checking accepts code that the default Swift 5 build rejects, such as isolated default arguments.
+- Lint, run affected module tests, and verify user flows when scheduling, navigation, lifecycle or visible timing changed, including flows outside the named feature that the isolation change touched.
+- For a new race or cancellation test, remove the protecting code temporarily, confirm the test fails, then restore it.
+- Before you report that no compatibility annotations or `assumeIsolated` were added, search the whole branch diff against the base.
 
-For an unchecked reference or conformance, check every alias and access path. Show how each path protects mutable state. A `let` reference does not make the referenced object thread-safe. Add a nearby comment. State which concurrency contract is missing and when to remove the annotation. Describe the remaining risk in the PR.
+Report the root cause, per-file warning counts before and after, new warnings, passed, failed and inconclusive checks, and each compatibility annotation with its removal condition.
 
-`@preconcurrency` on a conformance does not move execution to an actor. A synchronous protocol call can compile and then fail a runtime isolation check. Confirm which actor executes each entry point. Test the actual protocol or callback path. Build the callers again. See [SE-0423](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0423-dynamic-actor-isolation.md).
+## Baseline
 
-Use `MainActor.assumeIsolated` only where a documented contract guarantees main-actor execution. It checks the current executor. It does not move work to the main actor. For app-owned construction and calls, use isolation declarations that the compiler checks.
+- Update `Scripts/StrictConcurrency/baseline.json` from a clean local `count-warnings.sh` run, changing only entries for files the PR touches: lower or remove them, raise them only with a stated reason. Applying the whole local result would change unrelated entries, because the local toolchain differs from CI.
+- When the CI guard reports, correct entries with `update-baseline.sh` and the guard's artifact, then check with `compare-baseline.sh`. The script treats missing files as zero, so input from a smaller scope removes unrelated entries.
+- After a rebase conflict in `baseline.json`, take one side and rerun `update-baseline.sh` with a new artifact; do not merge counts by hand.
+- `update-baseline.sh` only lowers counts. To reset inherited increases, copy a trunk artifact (or the reset PR's own) over `baseline.json` and expect equal totals from `compare-baseline.sh`.
+- `.buildkite/commands/should-skip-job.sh` skips the guard for `.md`, `.txt` and `docs/`-only changes, so a commit meant to trigger CI must touch something else.
 
-## Verify the complete change
-
-The target result is zero warnings in the requested scope. There must be no new warning occurrences in files built under comparable conditions. A new file has no baseline entry, so it must have zero warnings. Compare diagnostic text as well as counts. A lower total can hide new warnings in callers. It can also hide new warnings in the same file: in WOOMOB-4178, `JetpackSetupCoordinator` went from 83 to 5 warnings while gaining three new ones in the default build. Check the "New build warnings detected" PR comment, which compares the default build with trunk. An unchanged file count can hide a different unsafe operation. If dependencies prevent completion, report the remaining warnings and proposed work. Explain each baseline increase separately. Warnings removed elsewhere do not justify an increase.
-
-1. Repeat the strict build with the baseline settings. Compare warnings in the changed files and direct callers.
-2. Run the relevant tests with default build settings too. Changed strict-build settings can change which isolation warnings appear.
-3. If changes cross module boundaries, run the affected module tests. Run the repository lint workflow.
-4. For changes to scheduling, navigation, lifecycle, or visible timing, verify the affected user flow. For layout or presentation changes, use [UI regression evidence](references/ui-regression-proof.md).
-5. For a new race or cancellation test, temporarily remove the code that prevents the failure. Confirm that the test fails. Restore the code before you continue.
-6. Review all changes against the requested base. Include earlier branch commits and current edits. Search all these changes for compatibility annotations and `assumeIsolated` before you report that none were added.
-
-Report failed checks as failed. Report blocked checks as inconclusive. A passing test with a smaller scope does not change these results.
-
-When you create the PR, a local measurement is enough to update the baseline. Run `Scripts/StrictConcurrency/count-warnings.sh` on a clean build, then change only the entries for files the PR touches: lower or remove them, and raise them only with a stated reason. Do not apply the whole local result, because the local toolchain can differ from CI and would change unrelated entries. Correct the entries when the CI guard reports back, with `update-baseline.sh` and the guard's artifact. The script treats missing files as zero warnings, and input from a smaller scope would remove unrelated baseline entries. Use `compare-baseline.sh` to check the result. Do not use partial measurements with that script to claim workspace improvements.
-
-- After a rebase conflict in `baseline.json`, take one side of the file. Then run `update-baseline.sh` with a new artifact. Do not merge the counts by hand.
-- `update-baseline.sh` only lowers counts. To reset a baseline that has inherited increases from trunk, copy the trunk artifact over `baseline.json`. Then run `compare-baseline.sh` and expect equal totals. Use an artifact from trunk or from the reset PR's own run, never from another PR. See [the first reset](https://github.com/woocommerce/woocommerce-ios/pull/17902).
-- A commit that only triggers CI must change more than `.md`, `.txt`, or `docs/` files. `should-skip-job.sh` skips the guard for those changes.
-
-## Report evidence
-
-Report the root cause first. Give warning counts before and after for each file in scope. Identify new warnings. Include passed, failed, and inconclusive checks. List compatibility annotations and when to remove them.
-
-Explain changes outside the named feature that were necessary after isolation changed. Verify their user flows too. Reviewers can miss these changes, as shown in [the onboarding review](https://github.com/woocommerce/woocommerce-ios/pull/17880#discussion_r4035767670).
-
-Include generated logs, screenshots, and local notes in the change only when requested. Update baselines, issue state, PRs, or remote branches only when the user authorizes that action.
+Update baselines, issues, PRs or remote branches only when the user asks.

@@ -484,6 +484,43 @@ final class OrdersRemoteTests: XCTestCase {
         assertEqual(received, expected)
     }
 
+    func test_update_order_when_shipping_line_has_instanceID_then_encodes_instance_id() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        let shipping = ShippingLine(shippingID: 333, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3", total: "35", totalTax: "", taxes: [])
+        let order = Order.fake().copy(shippingLines: [shipping])
+
+        // When
+        remote.updateOrder(from: 123, order: order, giftCard: nil, fields: [.shippingLines]) { _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let received = try XCTUnwrap(request.parameters["shipping_lines"] as? [[String: AnyHashable]]).first
+        let expected: [String: AnyHashable] = [
+            "id": shipping.shippingID,
+            "method_title": shipping.methodTitle,
+            "method_id": "flat_rate",
+            "instance_id": "3",
+            "total": shipping.total
+        ]
+        assertEqual(received, expected)
+    }
+
+    func test_update_order_when_shipping_line_has_no_instanceID_then_omits_instance_id() throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        let shipping = ShippingLine(shippingID: 333, methodTitle: "Flat rate", methodID: "flat_rate", instanceID: nil, total: "35", totalTax: "", taxes: [])
+        let order = Order.fake().copy(shippingLines: [shipping])
+
+        // When
+        remote.updateOrder(from: 123, order: order, giftCard: nil, fields: [.shippingLines]) { _ in }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        let received = try XCTUnwrap(request.parameters["shipping_lines"] as? [[String: AnyHashable]]).first
+        XCTAssertNil(received?["instance_id"])
+    }
+
     func test_update_order_properly_encodes_fee_lines_for_removal_from_order() throws {
         // Given
         let remote = OrdersRemote(network: network)

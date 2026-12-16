@@ -310,10 +310,7 @@ private extension SimplePaymentsSummaryViewModel {
 
         let currencyCode = currencySettings.currencyCode
         let currencySymbol = currencySettings.symbol(from: currencyCode)
-        // Amounts next to a right-to-left symbol are wrapped in directional controls for display only.
-        let amountWithoutSymbol = BidirectionalText.removingDirectionalControls(
-            from: amount.replacingOccurrences(of: currencySymbol, with: "")
-        )
+        let amountWithoutSymbol = amount.replacingOccurrences(of: currencySymbol, with: "")
 
         let formattedAmount = currencyFormatter.formatCurrency(using: amountWithoutSymbol,
                                                                currencyPosition: currencySettings.currencyPosition,

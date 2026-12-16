@@ -123,20 +123,21 @@ public class CurrencyFormatter {
 
         // Remove all occurrences of the minus sign from the string amount.
         // We want to position the minus sign manually.
-        let unsignedAmount = amount.replacingOccurrences(of: "-", with: "")
-        let hasRightToLeftSymbol = BidirectionalText.containsStrongRightToLeftCharacter(in: symbol)
+        //
+        // A plain space between digit groups is direction-neutral, so next to right-to-left text (an Arabic
+        // currency symbol, or any amount in a right-to-left layout) the groups are reordered: 9 000,00 shows
+        // as 000,00 9. A no-break space is a number separator like "." and ",", which keeps the digits in order.
+        let amount = amount
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: space)
 
-        if isNegative && hasRightToLeftSymbol {
-            return formatNegativeCurrencyWithStrongRightToLeftSymbol(using: unsignedAmount,
+        if isNegative && BidirectionalText.containsStrongRightToLeftCharacter(in: symbol) {
+            return formatNegativeCurrencyWithStrongRightToLeftSymbol(using: amount,
                                                                      currencyPosition: position,
                                                                      currencySymbol: symbol,
                                                                      space: space)
         }
 
-        // Next to an RTL symbol, a space thousand separator splits the digits into runs that are laid out
-        // right to left (9 000,00 shows as 000,00 9). Isolating the amount keeps it together without
-        // adding a right-to-left mark, so the symbol stays on the side the store settings put it.
-        let amount = hasRightToLeftSymbol ? BidirectionalText.isolateLeftToRight(unsignedAmount) : unsignedAmount
         let negative = isNegative ? negativePrefix(for: locale) : ""
 
         switch position {

@@ -33,15 +33,4 @@ struct BidirectionalTextTests {
         // Then
         #expect(result == formattedAmount)
     }
-
-    @Test func removingDirectionalControls_when_amount_is_isolated_then_returns_plain_amount() {
-        // Given
-        let formattedAmount = BidirectionalText.rightToLeftMark + BidirectionalText.isolateLeftToRight("-9 000,00")
-
-        // When
-        let result = BidirectionalText.removingDirectionalControls(from: formattedAmount)
-
-        // Then
-        #expect(result == "-9 000,00")
-    }
 }

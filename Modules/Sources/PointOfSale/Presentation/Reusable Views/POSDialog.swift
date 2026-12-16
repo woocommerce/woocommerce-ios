@@ -42,14 +42,14 @@ struct POSDialog {
         case errorXMark
     }
 
-    let icon: Icon?
+    let icon: Icon
     let title: String
     let message: String
     let primaryAction: Action
     let dismissal: Dismissal
     let maximumDynamicTypeSize: DynamicTypeSize
 
-    init(icon: Icon? = nil,
+    init(icon: Icon,
          title: String,
          message: String,
          primaryAction: Action,
@@ -107,8 +107,6 @@ struct POSDialogView: View {
                 POSErrorExclamationMark(size: .dialog)
             case .errorXMark:
                 POSErrorXMark(size: .dialog)
-            case nil:
-                EmptyView()
             }
 
             ViewThatFits(in: .vertical) {
@@ -140,15 +138,7 @@ struct POSDialogView: View {
 }
 
 #if DEBUG
-#Preview("Compact") {
-    POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
-                                message: "Any orders in progress will be lost.",
-                                primaryAction: .init(title: "Exit", action: {}),
-                                dismissal: .closeButton(.init(accessibilityLabel: "Close", action: {}))))
-    .environment(\.horizontalSizeClass, .compact)
-}
-
-#Preview("With icon") {
+#Preview("Close and secondary action") {
     POSDialogView(dialog: .init(icon: .exclamationMark,
                                 title: "Receipt didn't print",
                                 message: "The printer is out of paper.",
@@ -157,11 +147,11 @@ struct POSDialogView: View {
                                                         secondaryAction: .init(title: "Email receipt", action: {}))))
 }
 
-#Preview("Regular") {
-    POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
-                                message: "Any orders in progress will be lost.",
-                                primaryAction: .init(title: "Exit", action: {}),
+#Preview("Cancel button") {
+    POSDialogView(dialog: .init(icon: .errorXMark,
+                                title: "Catalog update failed",
+                                message: "Check your connection and try again.",
+                                primaryAction: .init(title: "Retry", action: {}),
                                 dismissal: .button(.init(title: "Cancel", action: {}))))
-    .environment(\.horizontalSizeClass, .regular)
 }
 #endif

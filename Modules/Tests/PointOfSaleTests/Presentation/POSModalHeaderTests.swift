@@ -145,4 +145,36 @@ struct POSModalHeaderTests {
         // Then
         #expect(headerTitle == .hidden)
     }
+
+    @Test func test_overlaysContent_when_regular_without_title_and_back_then_returns_true() {
+        // When
+        let overlays = POSModalHeader.overlaysContent(isCompact: false, title: .hidden, hasBack: false)
+
+        // Then
+        #expect(overlays)
+    }
+
+    @Test func test_overlaysContent_when_regular_with_title_then_returns_false() {
+        // When
+        let overlays = POSModalHeader.overlaysContent(isCompact: false, title: title, hasBack: false)
+
+        // Then
+        #expect(!overlays)
+    }
+
+    @Test func test_overlaysContent_when_regular_with_back_then_returns_false() {
+        // When
+        let overlays = POSModalHeader.overlaysContent(isCompact: false, title: .hidden, hasBack: true)
+
+        // Then
+        #expect(!overlays)
+    }
+
+    @Test func test_overlaysContent_when_compact_then_returns_false() {
+        // When
+        let overlays = POSModalHeader.overlaysContent(isCompact: true, title: .hidden, hasBack: false)
+
+        // Then
+        #expect(!overlays)
+    }
 }

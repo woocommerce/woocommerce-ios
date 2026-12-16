@@ -105,7 +105,7 @@ private struct POSModalHeaderModifier: ViewModifier {
     }
 
     private var overlaysContent: Bool {
-        horizontalSizeClass != .compact && headerTitle == .hidden && backAction == nil
+        POSModalHeader.overlaysContent(isCompact: horizontalSizeClass == .compact, title: headerTitle, hasBack: backAction != nil)
     }
 
     private var headerTitle: POSModalHeaderTitle {
@@ -138,6 +138,10 @@ enum POSModalHeader: Equatable {
         case (nil, nil):
             self = .title(title)
         }
+    }
+
+    static func overlaysContent(isCompact: Bool, title: POSModalHeaderTitle, hasBack: Bool) -> Bool {
+        !isCompact && title == .hidden && !hasBack
     }
 
     static func closeAction(content: POSModalFlowAction?, dismiss: POSModalFlowAction?, hasDismissButton: Bool) -> POSModalFlowAction? {

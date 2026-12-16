@@ -27,12 +27,14 @@ struct POSModalPadding: ViewModifier {
                 .padding(.horizontal, metrics.padding.xxLarge)
                 .posFooterBottomPadding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if hasHeader && !headerOverlaysContent {
-            content
-                .padding([.horizontal, .bottom], metrics.padding.xxLarge)
         } else {
             content
-                .padding(metrics.padding.xxLarge)
+                .padding([.horizontal, .bottom], metrics.padding.xxLarge)
+                .padding(.top, topPadding)
         }
+    }
+
+    private var topPadding: CGFloat {
+        hasHeader && !headerOverlaysContent ? metrics.padding.none : metrics.padding.xxLarge
     }
 }

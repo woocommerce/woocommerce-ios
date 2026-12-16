@@ -277,7 +277,7 @@ extension OrdersSplitViewWrapperController: @MainActor DeepLinkNavigator {
         case .createOrder:
             presentOrderCreationFlow()
         case .orderList:
-            return
+            showOrderList()
         }
     }
 }

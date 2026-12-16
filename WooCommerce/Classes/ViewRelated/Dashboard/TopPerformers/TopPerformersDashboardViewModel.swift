@@ -112,17 +112,17 @@ final class TopPerformersDashboardViewModel: ObservableObject {
         guard timeRange != newTimeRange else { return }
         saveLastTimeRange(newTimeRange)
         didChangeSharedTimeRange(newTimeRange)
-    }
-
-    /// Follows the range owned by My store, without saving it as this card's own range.
-    func didChangeSharedTimeRange(_ newTimeRange: StatsTimeRangeV4) {
-        guard timeRange != newTimeRange else { return }
-        timeRange = newTimeRange
-        updateResultsController()
 
         Task { [weak self] in
             await self?.reloadDataIfNeeded()
         }
+    }
+
+    /// Follows My store's range without saving or loading it; My store reloads the card when it shows.
+    func didChangeSharedTimeRange(_ newTimeRange: StatsTimeRangeV4) {
+        guard timeRange != newTimeRange else { return }
+        timeRange = newTimeRange
+        updateResultsController()
     }
 
     /// Reloads the card data if significantly time has passed.

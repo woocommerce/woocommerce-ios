@@ -420,6 +420,37 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_analyticsTimeRange_when_top_performers_card_is_not_shown_then_does_not_load_its_stats() async throws {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // A hidden card must not send requests or loading events when the range changes on another card.
+        try await assertNoStatsSync()
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_top_performers_card_is_shown_then_loads_the_new_range() async throws {
+        // Given
+        DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: StatsTimeRangeV4.lastWeek.timestampRange)
+        DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: StatsTimeRangeV4.lastQuarter.timestampRange)
+        storedAnalyticsTimeRange = .lastQuarter
+        insertSampleOrder(readOnlyOrder: Order.fake().copy(siteID: sampleSiteID))
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastQuarter) }
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // My store is the only place that loads a shown card for the range picked on the other card.
+        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastWeek) }
+    }
+
+    @MainActor
     func test_topPerformersViewModel_when_redesign_is_off_then_keeps_its_own_range() async throws {
         // Given
         let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false)
@@ -787,6 +818,13 @@ final class DashboardViewModelTests: XCTestCase {
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
                            application: application)
+    }
+
+    private var requestedTopEarnerStatsRanges: [StatsTimeRangeV4] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveTopEarnerStats(_, timeRange, _, _, _, _, _, _, _) = action as? StatsActionV4 else { return nil }
+            return timeRange
+        }
     }
 
     private var savedAnalyticsTimeRanges: [StatsTimeRangeV4] {

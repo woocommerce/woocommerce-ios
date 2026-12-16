@@ -36,7 +36,7 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         // When
         let viewModel = makeViewModel(sharedTimeRange: .lastMonth)
         let startingRange = viewModel.timeRange
-        viewModel.didChangeSharedTimeRange(.thisMonth)
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
         try await eventually { topEarnerLoads.pending.count == 1 }
         topEarnerLoads.completeAll()
 
@@ -56,7 +56,7 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         DashboardTimestampStore.saveTimestamp(Date(), for: .topPerformers, at: StatsTimeRangeV4.thisMonth.timestampRange, store: timestampStore)
 
         // When
-        viewModel.didChangeSharedTimeRange(.thisMonth)
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
         try await eventually { viewModel.syncingData == false }
         topEarnerLoads.completeAll()
         await olderLoad.value
@@ -89,7 +89,7 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         let viewModel = makeViewModel(sharedTimeRange: .today)
         let olderLoad = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
         try await eventually { topEarnerLoads.pending.count == 1 }
-        viewModel.didChangeSharedTimeRange(.thisMonth)
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
         try await eventually { topEarnerLoads.pending.count == 2 }
 
         // When
@@ -118,7 +118,7 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         let viewModel = makeViewModel(sharedTimeRange: .today)
         let olderLoad = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
         try await eventually { topEarnerLoads.pending.count == 1 }
-        viewModel.didChangeSharedTimeRange(.thisMonth)
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
         try await eventually { topEarnerLoads.pending.count == 2 }
 
         // When
@@ -136,7 +136,7 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         let viewModel = makeViewModel(sharedTimeRange: .today)
         let olderLoad = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
         try await eventually { topEarnerLoads.pending.count == 1 }
-        viewModel.didChangeSharedTimeRange(.thisMonth)
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
         try await eventually { topEarnerLoads.pending.count == 2 }
 
         // When
@@ -160,6 +160,12 @@ private extension TopPerformersDashboardViewModelSharedRangeTests {
                                         analytics: WooAnalytics(analyticsProvider: analyticsProvider),
                                         sharedTimeRange: sharedTimeRange,
                                         timestampStore: timestampStore)
+    }
+
+    /// Mirrors My store, which moves the card to the new range and reloads it when the card shows.
+    func changeSharedTimeRange(of viewModel: TopPerformersDashboardViewModel, to timeRange: StatsTimeRangeV4) {
+        viewModel.didChangeSharedTimeRange(timeRange)
+        Task { await viewModel.reloadDataIfNeeded() }
     }
 
     var hasLoadedOwnTimeRange: Bool {

@@ -135,6 +135,10 @@ final class DashboardViewModel: ObservableObject {
             guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
             analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
             topPerformersViewModel.didChangeSharedTimeRange(analyticsTimeRange)
+            let visibleTopPerformers = showOnDashboardCards.filter { $0.type == .topPerformers }
+            Task { [weak self] in
+                await self?.reloadCardsIfNeeded(visibleTopPerformers)
+            }
         }
     }
 

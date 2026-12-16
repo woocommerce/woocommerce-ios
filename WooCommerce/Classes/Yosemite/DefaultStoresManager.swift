@@ -1195,6 +1195,10 @@ private extension DefaultStoresManager {
             guard case let .success(siteLoadResult) = result else {
                 return
             }
+            // A slower load for a previously selected store must not replace the current store's site.
+            guard siteID == sessionManager.defaultStoreID else {
+                return
+            }
             sessionManager.defaultSite = siteLoadResult.site
             updateAndReloadWidgetInformation(with: siteID)
 
@@ -1203,6 +1207,9 @@ private extension DefaultStoresManager {
                 guard let self else { return }
                 switch result {
                 case .success(let siteAPI):
+                    guard siteID == sessionManager.defaultStoreID else {
+                        return
+                    }
                     let updatedSite = siteLoadResult.site.copy(applicationPasswordAvailable: siteAPI.applicationPasswordAvailable)
                     sessionManager.defaultSite = updatedSite
                     trackSiteConnectionType()

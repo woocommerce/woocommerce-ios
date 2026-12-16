@@ -112,6 +112,7 @@ public extension WordPressSite {
               isJetpackConnected: false,
               isWooCommerceActive: isWooCommerceActive,
               isWordPressComStore: false,
+              isWordPressComStagingSite: false,
               jetpackConnectionActivePlugins: [],
               timezone: timezone,
               gmtOffset: Double(gmtOffset) ?? 0,

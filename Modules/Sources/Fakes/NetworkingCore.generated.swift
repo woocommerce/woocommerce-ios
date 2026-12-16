@@ -705,6 +705,7 @@ extension NetworkingCore.Site {
             isJetpackConnected: .fake(),
             isWooCommerceActive: .fake(),
             isWordPressComStore: .fake(),
+            isWordPressComStagingSite: .fake(),
             jetpackConnectionActivePlugins: .fake(),
             timezone: .fake(),
             gmtOffset: .fake(),

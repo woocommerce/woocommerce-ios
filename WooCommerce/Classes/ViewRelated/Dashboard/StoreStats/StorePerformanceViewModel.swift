@@ -730,6 +730,9 @@ private extension StorePerformanceViewModel {
         /// The wait time before the `StoreStatsUsageTracksEventEmitter.interacted()` is called.
         static let chartValueSelectedEventsDebounce: TimeInterval = 0.5
     }
+}
+
+extension StorePerformanceViewModel {
     enum Localization {
         static let addCustomRange = NSLocalizedString(
             "storePerformanceViewModel.addCustomRange",

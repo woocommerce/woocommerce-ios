@@ -153,18 +153,21 @@ final class OneTimeApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertEqual(rejection, .init(code: "invalid_application_credentials", message: "Error: API login for user disabled."))
     }
 
-    func test_validateApplicationPassword_when_application_passwords_are_disabled_for_the_user_then_returns_invalid() async throws {
-        // Given
-        let response = Data(#"{"code":"application_passwords_disabled_for_user","message":"Not available for your account."}"#.utf8)
-        mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: 401)
-        let sut = createSUT(password: createTestPassword())
+    func test_validateApplicationPassword_when_application_passwords_are_disabled_then_returns_invalid() async throws {
+        // WordPress answers 401 when they're off for the user, and 501 when they're off for the whole site.
+        for (code, statusCode) in [("application_passwords_disabled_for_user", 401), ("application_passwords_disabled", 501)] {
+            // Given
+            let response = Data(#"{"code":"\#(code)","message":"Application passwords are not available."}"#.utf8)
+            mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: statusCode)
+            let sut = createSUT(password: createTestPassword())
 
-        // When
-        let result = try await sut.validateApplicationPassword()
+            // When
+            let result = try await sut.validateApplicationPassword()
 
-        // Then
-        guard case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled) = result else {
-            return XCTFail("Expected application passwords to be disabled, got \(result)")
+            // Then
+            guard case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled) = result else {
+                return XCTFail("Expected application passwords to be disabled for \(code), got \(result)")
+            }
         }
     }
 

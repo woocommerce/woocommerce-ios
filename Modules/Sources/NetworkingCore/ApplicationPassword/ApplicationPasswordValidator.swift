@@ -24,7 +24,7 @@ struct ApplicationPasswordValidator {
         guard let error = NetworkError(responseData: data, statusCode: httpResponse.statusCode) else {
             return .valid
         }
-        if error.errorCode == Constants.disabledForUserErrorCode {
+        if let errorCode = error.errorCode, Constants.disabledErrorCodes.contains(errorCode) {
             return .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled)
         }
         if let rejection = error.applicationPasswordRejection {
@@ -94,6 +94,6 @@ private extension ApplicationPasswordValidator {
     enum Constants {
         static let credentialInvalidStatusCodes = [401, 403]
         static let credentialInvalidErrorCodes = ["incorrect_password"]
-        static let disabledForUserErrorCode = "application_passwords_disabled_for_user"
+        static let disabledErrorCodes = ["application_passwords_disabled", "application_passwords_disabled_for_user"]
     }
 }

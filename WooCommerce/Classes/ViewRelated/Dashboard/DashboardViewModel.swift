@@ -164,6 +164,10 @@ final class DashboardViewModel: ObservableObject {
         analytics.track(.dashboardShareStoreButtonTapped)
     }
 
+    func trackAnalyticsHubButtonTapped() {
+        analytics.track(event: .Dashboard.analyticsHubButtonTapped(timeRange: analyticsTimeRange))
+    }
+
     private lazy var ordersResultsController: ResultsController<StorageOrder> = {
         let predicate = NSPredicate(format: "siteID == %lld", siteID)
         let sortDescriptorByID = NSSortDescriptor(keyPath: \StorageOrder.orderID, ascending: false)

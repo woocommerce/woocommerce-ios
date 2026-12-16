@@ -17,6 +17,7 @@ struct StoreDashboardActions {
     let jetpackBenefitsBannerTapped: ((Site) -> Void)?
     let customRangeRedactedViewTapped: (() -> Void)?
     let viewAllAnalyticsTapped: ((Int64, TimeZone, StatsTimeRangeV4) -> Void)?
+    let analyticsHubButtonTapped: (() -> Void)?
     let viewAllCouponsTapped: (() -> Void)?
     let couponDetailTapped: ((Coupon) -> Void)?
     let showAllInboxMessagesTapped: (() -> Void)?

@@ -90,6 +90,7 @@ final class SiteSettingsRemoteTests: XCTestCase {
 
     // MARK: - Load subscriptions settings tests
 
+    @MainActor
     func test_loadSubscriptionSettings_when_request_succeeds_then_returns_parsed_settings() async throws {
         // Given
         let remote = SiteSettingsRemote(network: network)
@@ -105,6 +106,7 @@ final class SiteSettingsRemoteTests: XCTestCase {
         XCTAssertEqual(settings.first { $0.settingID == "woocommerce_subscriptions_enable_variable_subscription" }?.value, "no")
     }
 
+    @MainActor
     func test_loadSubscriptionSettings_when_request_fails_then_throws_error() async {
         // Given
         let remote = SiteSettingsRemote(network: network)

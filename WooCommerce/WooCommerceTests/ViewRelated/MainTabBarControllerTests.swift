@@ -31,7 +31,10 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     override func tearDown() {
-        TestingAppDelegate.mockTabBarController = nil
+        // XCTest runs `tearDown` on the main thread.
+        MainActor.assumeIsolated {
+            TestingAppDelegate.mockTabBarController = nil
+        }
         window.resignKey()
         window.rootViewController = nil
 
@@ -580,6 +583,7 @@ final class MainTabBarControllerTests: XCTestCase {
         TestingAppDelegate.mockTabBarController = nil
     }
 
+    @MainActor
     func test_navigateToOrderList_when_orders_tab_has_a_pushed_screen_then_switches_to_orders_tab_and_pops_to_order_list() throws {
         // Given
         let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
@@ -591,6 +595,7 @@ final class MainTabBarControllerTests: XCTestCase {
         assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
     }
 
+    @MainActor
     func test_navigate_when_destination_is_orderList_then_switches_to_orders_tab_and_pops_to_order_list() throws {
         // Given
         let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
@@ -602,6 +607,7 @@ final class MainTabBarControllerTests: XCTestCase {
         assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
     }
 
+    @MainActor
     func test_SpotlightManager_handleUserActivity_when_activity_is_orders_then_switches_to_orders_tab_and_pops_to_order_list() throws {
         // Given
         let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
@@ -1084,6 +1090,7 @@ final class MainTabBarControllerTests: XCTestCase {
 
 private extension MainTabBarControllerTests {
     /// Returns a tab bar controller showing My store, with a screen pushed onto the Orders tab's order list.
+    @MainActor
     func makeTabBarControllerWithScreenPushedOnOrdersTab() throws -> (MainTabBarController, UINavigationController) {
         let siteID: Int64 = 256
         stores.updateDefaultStore(storeID: siteID)
@@ -1114,6 +1121,7 @@ private extension MainTabBarControllerTests {
         return (tabBarController, ordersNavigationController)
     }
 
+    @MainActor
     func assertOrdersTabShowsOrderList(tabBarController: MainTabBarController, ordersNavigationController: UINavigationController) {
         waitUntil {
             tabBarController.selectedIndex == WooTab.orders.visibleIndex(isPOSTabVisible: false)

@@ -71,11 +71,13 @@ struct POSRolesStartupCleanupTests {
         let suiteName = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        let (entered, continuation) = AsyncStream<Void>.makeStream()
+        let entered = DispatchSemaphore(value: 0)
+        let writerStarted = DispatchSemaphore(value: 0)
         let proceed = DispatchSemaphore(value: 0)
+        let (written, writerFinished) = AsyncStream<Result<Void, Error>>.makeStream()
         let cleanup = POSRolesStartupCleanup(deletePINs: {
             try storage.removeAll(if: $0, beforeDeleting: {
-                continuation.yield(())
+                entered.signal()
                 #expect(proceed.wait(timeout: .now() + 5) == .success)
             })
         })
@@ -85,24 +87,26 @@ struct POSRolesStartupCleanupTests {
         settings.update { $0.inactivityTimeout = .never }
 
         // When a writer starts while deletion holds the fence
-        var events = entered.makeAsyncIterator()
-        await events.next()
-        cleanup.cancel()
-        let (writing, writerStarted) = AsyncStream<Void>.makeStream()
-        let (written, writerFinished) = AsyncStream<Result<Void, Error>>.makeStream()
-        // Use a dispatch worker so a blocked native write cannot exhaust the cooperative pool.
+        // Release off-main and outside the cooperative pool: other tests may block either executor on this fence.
         DispatchQueue.global().async {
-            writerStarted.yield(())
-            writerStarted.finish()
-            let result = Result {
-                try POSLocalPINStore(siteID: 123, storage: storage.reopened(), iterations: 1).setPIN("1111", for: .admin)
+            defer { proceed.signal() }
+            do {
+                try #require(entered.wait(timeout: .now() + 5) == .success)
+                cleanup.cancel()
+                DispatchQueue.global().async {
+                    writerStarted.signal()
+                    let result = Result {
+                        try POSLocalPINStore(siteID: 123, storage: storage.reopened(), iterations: 1).setPIN("1111", for: .admin)
+                    }
+                    writerFinished.yield(result)
+                    writerFinished.finish()
+                }
+                try #require(writerStarted.wait(timeout: .now() + 5) == .success)
+            } catch {
+                writerFinished.yield(.failure(error))
+                writerFinished.finish()
             }
-            writerFinished.yield(result)
-            writerFinished.finish()
         }
-        var starts = writing.makeAsyncIterator()
-        await starts.next()
-        proceed.signal()
         await work.value
         var results = written.makeAsyncIterator()
         try #require(await results.next()).get()

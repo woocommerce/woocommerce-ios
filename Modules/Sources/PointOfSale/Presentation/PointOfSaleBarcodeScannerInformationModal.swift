@@ -156,9 +156,9 @@ private enum Localization {
     )
 
     static let productBarcodeInfoHeading = NSLocalizedString(
-        "pos.barcodeScannerSetup.productBarcodeInfo.title",
-        value: "How to set up barcodes on products",
-        comment: "Title format for a product barcode setup step"
+        "pos.barcodeScannerSetup.productBarcodeInfo.headerTitle",
+        value: "Barcodes on products",
+        comment: "Header title of the barcode scanner setup step that explains how to add barcodes to products"
     )
 
     static let legacyBarcodeInfoIntroMessage = NSLocalizedString(

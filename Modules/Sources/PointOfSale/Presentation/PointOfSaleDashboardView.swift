@@ -146,14 +146,14 @@ struct PointOfSaleDashboardView: View {
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         }
-        .posDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
-                   onDismissCompleted: { request in
+        .posQuestionDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
+                           onDismissCompleted: { request in
             exitFlow.confirmationDismissed(request, session: session, reason: POSManagerOverrideHandler.exitReason) {
                 analytics.track(.pointOfSaleExitConfirmed)
                 dismiss()
             }
         }) { request in
-            .exitPOS(exit: { exitFlow.confirm(request) }, close: { exitFlow.cancelConfirmation() })
+            .exitPOS(exit: { exitFlow.confirm(request) }, cancel: { exitFlow.cancelConfirmation() })
         }
         .posRootModal()
         .posManagerOverrideModal(handler: exitFlow.approvalHandler)

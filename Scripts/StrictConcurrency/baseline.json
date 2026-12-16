@@ -60,6 +60,7 @@
     "Modules/Sources/Yosemite/Stores/Helpers/CouponStoreMethods.swift": 13,
     "Modules/Sources/Yosemite/Stores/JustInTimeMessageStore.swift": 10,
     "Modules/Sources/Yosemite/Stores/MetaDataStore.swift": 10,
+    "Modules/Sources/Yosemite/Stores/NotificationStore.swift": 2,
     "Modules/Sources/Yosemite/Stores/OrderFulfillmentStore.swift": 1,
     "Modules/Sources/Yosemite/Stores/OrderNoteStore.swift": 8,
     "Modules/Sources/Yosemite/Stores/OrderStatusStore.swift": 5,

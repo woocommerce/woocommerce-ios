@@ -11,10 +11,19 @@ struct DashboardSyncBackgroundTask {
 
     let stores: StoresManager
 
-    init(siteID: Int64, siteTimezone: TimeZone = .siteTimezone, stores: StoresManager = ServiceLocator.stores) {
+    private let timestampStore: UserDefaults
+    private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
+
+    init(siteID: Int64,
+         siteTimezone: TimeZone = .siteTimezone,
+         stores: StoresManager = ServiceLocator.stores,
+         timestampStore: UserDefaults = .standard,
+         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.stores = stores
+        self.timestampStore = timestampStore
+        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
     }
 
     /// Runs the sync task.
@@ -23,6 +32,8 @@ struct DashboardSyncBackgroundTask {
     func dispatch() async throws {
         DDLogInfo("📱 Synchronizing dashboard cards in the background...")
         let dashboardCards = await loadDashboardCardsFromStorage()
+        // `nil` lets each card use its own last range.
+        let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled ? await loadSharedAnalyticsTimeRange() : nil
 
         try await withThrowingTaskGroup(of: Void.self) { group in
 
@@ -30,15 +41,15 @@ struct DashboardSyncBackgroundTask {
 
                 switch card.type {
                 case .performance:
-                    group.addTask { try await performanceTask() }
+                    group.addTask { try await performanceTask(timeRange: sharedTimeRange) }
                 case .topPerformers:
-                    group.addTask { try await topPerformersTask() }
+                    group.addTask { try await topPerformersTask(timeRange: sharedTimeRange) }
                 case .blaze, .coupons, .googleAds, .inbox, .lastOrders, .onboarding, .reviews, .stock:
                     DDLogInfo("⚠️ Synchronizing \(card.type.name) card in the background is not yet supported...")
-                    return
+                    continue
                 case .inAppFeedback, .shareStore, .newCardsNotice, .connectWPCom, .aiAssistant:
                     // no syncing needed
-                    return
+                    continue
                 }
             }
 
@@ -54,10 +65,14 @@ struct DashboardSyncBackgroundTask {
     /// Run the performance card update task.
     ///
     @MainActor
-    private func performanceTask() async throws {
+    private func performanceTask(timeRange: StatsTimeRangeV4?) async throws {
         do {
             DDLogInfo("📱 Synchronizing Performance card in the background...")
-            let useCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: siteTimezone, stores: stores)
+            let useCase = PerformanceCardDataSyncUseCase(siteID: siteID,
+                                                         siteTimezone: siteTimezone,
+                                                         timeRange: timeRange,
+                                                         stores: stores,
+                                                         timestampStore: timestampStore)
             try await useCase.sync()
             DDLogInfo("📱 Successfully synchronized Performance card in the background")
         } catch {
@@ -69,15 +84,28 @@ struct DashboardSyncBackgroundTask {
     /// Run the top performers card update task.
     ///
     @MainActor
-    private func topPerformersTask() async throws {
+    private func topPerformersTask(timeRange: StatsTimeRangeV4?) async throws {
         do {
             DDLogInfo("📱 Synchronizing Top Performers card in the background...")
-            let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID, siteTimezone: siteTimezone, stores: stores)
+            let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID,
+                                                           siteTimezone: siteTimezone,
+                                                           timeRange: timeRange,
+                                                           stores: stores,
+                                                           timestampStore: timestampStore)
             try await useCase.sync()
             DDLogInfo("📱 Successfully synchronized Top Performers card in the background")
         } catch {
             DDLogError("⛔️ Error synchronizing Top Performers card in the background: \(error)")
             throw error
+        }
+    }
+
+    @MainActor
+    private func loadSharedAnalyticsTimeRange() async -> StatsTimeRangeV4 {
+        await withCheckedContinuation { continuation in
+            stores.dispatch(AppSettingsAction.loadLastSelectedAnalyticsTimeRange(siteID: siteID) { timeRange in
+                continuation.resume(returning: timeRange)
+            })
         }
     }
 

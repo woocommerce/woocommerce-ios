@@ -297,6 +297,28 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_showsRedesignedAnalyticsCards_when_created_then_uses_saved_value_and_refreshes_for_next_launch() async throws {
+        // Given
+        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: true)
+
+        // When
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           storageManager: storageManager,
+                                           blazeEligibilityChecker: blazeEligibilityChecker,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           analyticsCardsRedesignChecker: redesignChecker)
+        let showsCardsAtCreation = viewModel.showsRedesignedAnalyticsCards
+        redesignChecker.isEnabled = false
+        try await assertEventually { redesignChecker.refreshCallCount == 1 }
+
+        // Then
+        // Reading the saved value at creation keeps My store from swapping cards after the fetch lands.
+        XCTAssertTrue(showsCardsAtCreation)
+        XCTAssertTrue(viewModel.showsRedesignedAnalyticsCards)
+    }
+
+    @MainActor
     func test_fetch_failure_analytics_logged_when_just_in_time_message_errors() async {
         // Given
         let error = DotcomError.noRestRoute()

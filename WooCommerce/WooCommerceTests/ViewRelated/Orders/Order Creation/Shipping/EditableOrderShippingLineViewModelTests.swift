@@ -62,7 +62,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         XCTAssertTrue(shippingMethodsSynced)
     }
 
-    func test_init_when_remote_flag_not_resolved_then_syncs_shipping_zones() async {
+    func test_init_when_remote_flag_not_resolved_then_syncs_shipping_zones() async throws {
         // Given
         var shippingZonesSynced = false
         stores.whenReceivingAction(ofType: ShippingZoneAction.self) { action in
@@ -80,11 +80,11 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
                                                            stores: stores)
 
         // Then
-        await until { viewModel.isZoneMethodsEnabled }
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
         XCTAssertTrue(shippingZonesSynced)
     }
 
-    func test_init_when_remote_flag_is_off_then_does_not_sync_shipping_zones() async {
+    func test_init_when_remote_flag_is_off_then_does_not_sync_shipping_zones() async throws {
         // Given
         stores.resolveRemoteFeatureFlag(returning: false)
         var shippingZonesSynced = false
@@ -101,7 +101,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         let subscription = viewModel.$isZoneMethodsEnabled.dropFirst().sink { _ in
             flagResolved = true
         }
-        await until { flagResolved }
+        try await waitUntilCondition { flagResolved }
         subscription.cancel()
 
         // Then
@@ -219,7 +219,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
                                                            flow: .creation,
                                                            orderSynchronizer: orderSynchronizer,
                                                            stores: stores)
-        await until { viewModel.isZoneMethodsEnabled }
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
 
         // When
         viewModel.addShippingLine()
@@ -243,7 +243,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
                                                            flow: .creation,
                                                            orderSynchronizer: orderSynchronizer,
                                                            stores: stores)
-        await until { shippingZonesSyncFailed }
+        try await waitUntilCondition { shippingZonesSyncFailed }
 
         // When
         viewModel.addShippingLine()
@@ -266,7 +266,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         let subscription = viewModel.$isZoneMethodsEnabled.dropFirst().sink { _ in
             flagResolved = true
         }
-        await until { flagResolved }
+        try await waitUntilCondition { flagResolved }
         subscription.cancel()
 
         // When
@@ -320,7 +320,7 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
                                                                                                       flow: .editing(initialOrder: order),
                                                                                                       stores: stores),
                                                            stores: stores)
-        await until { viewModel.isZoneMethodsEnabled }
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
 
         // When
         viewModel.shippingLineRows.first?.editShippingLine()
@@ -504,6 +504,21 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         assertEqual([WooAnalyticsStat.featureFeedbackBanner.rawValue], analytics.receivedEvents)
         assertEqual("order_form_shipping_lines", analytics.receivedProperties.first?["context"] as? String)
         assertEqual("dismissed", analytics.receivedProperties.first?["action"] as? String)
+    }
+}
+
+private extension EditableOrderShippingLineViewModelTests {
+    /// Polls on the main actor; TestKit's `until` sends the closure off it, which strict concurrency flags.
+    func waitUntilCondition(file: StaticString = #filePath,
+                            line: UInt = #line,
+                            _ condition: () -> Bool) async throws {
+        for _ in 0..<500 {
+            if condition() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition(), "Condition not met in time", file: file, line: line)
     }
 }
 

@@ -33,9 +33,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
     private var regularBody: some View {
         VStack(spacing: metrics.spacing.xxLarge) {
-            titleText
-                .frame(maxWidth: .infinity, alignment: .leading)
-
             ScrollView {
                 modalContent
                     .measureHeight { height in
@@ -49,8 +46,9 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
             okButton
         }
-        .padding(contentPadding)
+        .posModalCardPadding(contentPadding)
         .background(Color.posSurfaceBright)
+        .posModalStepTitle(String(title.characters))
     }
 
     /// The phone bottom sheet adds the padding.
@@ -92,7 +90,12 @@ struct PointOfSaleInformationModal<Content: View>: View {
             Text(Localization.okButtonTitle)
         }
         .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+        .posModalDismissButton()
     }
+}
+
+extension POSModalStyle {
+    static let informationModal = POSModalStyle(size: .large, height: .hug, header: .untitled, compactStyle: .bottomSheet)
 }
 
 struct PointOfSaleInformationModalParagraphView<Content: View>: View {

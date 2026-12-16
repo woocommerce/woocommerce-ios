@@ -22,6 +22,12 @@ struct DashboardTimestampStore {
         case month
         case year
         case custom
+        case yesterday
+        case lastWeek
+        case lastMonth
+        case quarterToDate
+        case lastQuarter
+        case lastYear
     }
 
     /// Creates a conjoint key for the timestamp.
@@ -69,6 +75,12 @@ extension StatsTimeRangeV4 {
         case .thisMonth: return .month
         case .thisYear: return .year
         case .custom: return .custom
+        case .yesterday: return .yesterday
+        case .lastWeek: return .lastWeek
+        case .lastMonth: return .lastMonth
+        case .quarterToDate: return .quarterToDate
+        case .lastQuarter: return .lastQuarter
+        case .lastYear: return .lastYear
         }
     }
 }

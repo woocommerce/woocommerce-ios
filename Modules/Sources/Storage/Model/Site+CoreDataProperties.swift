@@ -18,6 +18,7 @@ extension Site {
     @NSManaged public var isAIAssitantFeatureActive: Bool
     @NSManaged public var isWooCommerceActive: NSNumber?
     @NSManaged public var isWordPressStore: NSNumber?
+    @NSManaged public var isWordPressComStagingSite: Bool
     @NSManaged public var timezone: String?
     @NSManaged public var gmtOffset: Double
     @NSManaged public var isJetpackConnected: Bool

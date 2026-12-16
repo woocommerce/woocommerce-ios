@@ -11,9 +11,9 @@ private extension StatsTimeRangeV4 {
     func timeRangeText(startDate: Date, endDate: Date, timezone: TimeZone) -> String {
         let dateFormatter = timeRangeDateFormatter(timezone: timezone)
         switch self {
-        case .today, .thisMonth, .thisYear:
+        case .today, .yesterday, .thisMonth, .lastMonth, .thisYear, .lastYear:
             return dateFormatter.string(from: startDate)
-        case .thisWeek:
+        case .thisWeek, .lastWeek, .quarterToDate, .lastQuarter:
             let startDateString = dateFormatter.string(from: startDate)
             let endDateString = dateFormatter.string(from: endDate)
             let format = NSLocalizedString("%1$@ – %2$@", comment: "Displays a date range for a stats interval")
@@ -35,15 +35,15 @@ private extension StatsTimeRangeV4 {
     func timeRangeDateFormatter(timezone: TimeZone) -> DateFormatter {
         let dateFormatter: DateFormatter
         switch self {
-        case .today:
+        case .today, .yesterday:
             let formatter = DateFormatter()
             formatter.setLocalizedDateFormatFromTemplate("EEEE, MMM d")
             dateFormatter = formatter
-        case .thisWeek:
+        case .thisWeek, .lastWeek, .quarterToDate, .lastQuarter:
             dateFormatter = DateFormatter.Charts.chartAxisDayFormatter
-        case .thisMonth:
+        case .thisMonth, .lastMonth:
             dateFormatter = DateFormatter.Charts.chartAxisFullMonthFormatter
-        case .thisYear:
+        case .thisYear, .lastYear:
             dateFormatter = DateFormatter.Charts.chartAxisYearFormatter
         case .custom:
             let formatter = DateFormatter()
@@ -129,6 +129,8 @@ struct StatsTimeRangeBarViewModel: Equatable {
                 now.startOfYear(timezone: timezone)
             case let .custom(start, _):
                 start
+            case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+                timeRange.earliestDate(latestDate: timeRange.latestDate(currentDate: now, siteTimezone: timezone), siteTimezone: timezone)
             }
         }()
 
@@ -144,6 +146,8 @@ struct StatsTimeRangeBarViewModel: Equatable {
                 now.endOfYear(timezone: timezone)
             case let .custom(_, end):
                 end
+            case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+                timeRange.latestDate(currentDate: now, siteTimezone: timezone)
             }
         }()
 

@@ -948,6 +948,9 @@ extension SiteCredentialsViewController {
             let message = NSLocalizedString("It looks like this username/password isn't associated with this site.",
                                             comment: "An error message shown during log in when the username or password is incorrect.")
             displayError(message: message, moveVoiceOverFocus: true)
+        } else if let oauthError = error as? WordPressComOAuthError, oauthError.authenticationFailureKind == .invalidRequest {
+            // The WordPress.com username fallback gets wrong credentials as an HTTP 400 `invalid_request`, not a 403.
+            displayError(message: oauthError.loginErrorMessage, moveVoiceOverFocus: true)
         } else {
             displayError(error, sourceTag: sourceTag)
         }

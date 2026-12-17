@@ -684,6 +684,25 @@ class LoginViewControllerTests: XCTestCase {
         XCTAssertEqual(loginFields.siteAddress, LoginFields.wpComSiteAddress)
         XCTAssertEqual(loginFields.siteAddressForEpilogue, "https://example.com")
     }
+
+    func test_site_credentials_controller_when_wpcom_fallback_rejects_credentials_then_shows_backend_message_inline() throws {
+        // Given the WP.com username and password fallback, and the HTTP 400 WordPress.com returns for a wrong password
+        let controller = try makeSiteCredentialsController(delegate: WordPressAuthenticatorDelegateSpy())
+        controller.loginFields.siteAddress = LoginFields.wpComSiteAddress
+        let backendMessage = "Incorrect username or password."
+        let error: WordPressComOAuthError = .endpointError(AuthenticationFailure(apiJSONResponse: [
+            "error": "invalid_request" as AnyObject,
+            "error_description": backendMessage as AnyObject
+        ]))
+
+        // When
+        controller.displayRemoteError(error)
+
+        // Then the message is shown on the form instead of the generic error alert
+        let cells = try renderedCells(in: controller)
+        XCTAssertTrue(cells.contains { labelText(in: $0) == backendMessage })
+        XCTAssertNil(controller.navigationController?.presentedViewController)
+    }
 }
 
 private extension LoginViewControllerTests {

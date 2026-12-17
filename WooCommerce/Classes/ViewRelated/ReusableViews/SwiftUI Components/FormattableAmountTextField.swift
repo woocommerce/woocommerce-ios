@@ -32,12 +32,13 @@ struct FormattableAmountTextField: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: Layout.inputHeight(size: viewModel.amountTextSize.fontSize, scale: scale))
 
-            Text(BidirectionalText.isolateLeftToRightNumericRuns(in: viewModel.formattedAmount,
-                                                                 separators: viewModel.numericTextSeparators))
+            let amount = viewModel.formattedAmountAroundCursor
+            HiddenInputText(beforeCursor: amount.before,
+                            afterCursor: amount.after,
+                            numericTextSeparators: viewModel.numericTextSeparators,
+                            isFocused: isFocused.wrappedValue)
                 .font(style.font ?? .system(size: Layout.amountFontSize(size: viewModel.amountTextSize.fontSize, scale: scale), weight: .bold))
                 .foregroundColor(Color(viewModel.amountTextColor))
-                .minimumScaleFactor(0.1)
-                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: style.textAlignment)
                 .padding(5)
                 .allowsHitTesting(false)
@@ -211,6 +212,16 @@ struct FocusableHiddenInputTextField: UIViewRepresentable {
             }
 
             parent.isFocused = false
+        }
+
+        /// The merchant sees neither this field's text nor its selection, so typing always continues at the end, where the visible cursor is.
+        func textFieldDidChangeSelection(_ textField: UITextField) {
+            let end = textField.endOfDocument
+            guard let selection = textField.selectedTextRange,
+                  textField.compare(selection.start, to: end) != .orderedSame else {
+                return
+            }
+            textField.selectedTextRange = textField.textRange(from: end, to: end)
         }
 
         func textFieldDidMoveToWindow(_ textField: UITextField) {

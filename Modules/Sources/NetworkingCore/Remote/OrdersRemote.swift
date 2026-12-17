@@ -706,8 +706,8 @@ public extension OrdersRemote {
         /// Order fetches whose consumers only need `_payment_status` from order metadata (e.g. `BookingOrderInfo`)
         /// limit `meta_data` to that key to keep responses small on stores with heavy metadata.
         static let paymentStatusIncludedMetaKeys = "_payment_status"
-        /// Parked cart lists read only the POS parking meta keys (see `POSParkedCartMetaKey`).
-        static let parkedCartIncludedMetaKeys = "pos_parked,pos_parked_name,pos_parked_at,pos_parked_cart"
+        /// Parked cart lists read only the POS parking meta keys.
+        static let parkedCartIncludedMetaKeys = POSParkedCartMetaKey.all.joined(separator: ",")
         /// POS order lists don't consume any order metadata (see `POSOrderMapper`), so `meta_data` is
         /// excluded from the requested fields to keep responses small on stores with heavy metadata.
         static let posOrderFieldValues: String = commonOrderFieldValues

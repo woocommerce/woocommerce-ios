@@ -22,9 +22,11 @@ struct ApiCredentials {
     ///
     static let sentryDSN = "%{sentry_dsn}"
 
+#if DEBUG || ALPHA
     /// Sentry DSN for non-production builds
     ///
     static let sentryDSNInternal = "%{sentry_dsn_internal}"
+#endif
 
     /// Zendesk App ID
     ///

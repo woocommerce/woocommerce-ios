@@ -68,7 +68,11 @@ struct WatchCrashLoggingStack: CrashLoggingStack {
 class WatchCrashLoggingDataProvider: CrashLoggingDataProvider {
 
     var sentryDSN: String {
+#if DEBUG || ALPHA
         BuildConfiguration.current.isProduction ? ApiCredentials.sentryDSN : ApiCredentials.sentryDSNInternal
+#else
+        ApiCredentials.sentryDSN
+#endif
     }
 
     var userHasOptedOut: Bool = false

@@ -169,7 +169,11 @@ class WCCrashLoggingDataProvider: CrashLoggingDataProvider {
     /// computes latest and next releases when an automation marks an issue as solved there.
     ///
     var sentryDSN: String {
+#if DEBUG || ALPHA
         return buildConfiguration.isProduction ? ApiCredentials.sentryDSN : ApiCredentials.sentryDSNInternal
+#else
+        return ApiCredentials.sentryDSN
+#endif
     }
 
     var buildType: String {

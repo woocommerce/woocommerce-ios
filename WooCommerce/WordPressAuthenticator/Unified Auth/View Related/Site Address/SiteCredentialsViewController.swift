@@ -38,6 +38,14 @@ final class SiteCredentialsViewController: LoginViewController {
         return loginFields.siteAddress == LoginFields.wpComSiteAddress
     }
 
+    /// In WP.com mode `loginFields.username` arrives holding the email from the magic link screen,
+    /// so only a username typed on this screen counts.
+    private var hasEnteredWPComUsername = false
+
+    private var enteredUsername: String {
+        isWPCom && !hasEnteredWPComUsername ? "" : loginFields.username
+    }
+
     init?(coder: NSCoder,
           isDismissible: Bool,
           configuration: WordPressAuthenticatorConfiguration = WordPressAuthenticator.shared.configuration,
@@ -172,7 +180,7 @@ final class SiteCredentialsViewController: LoginViewController {
         if recoveryEndpoint != nil {
             submitButton?.isEnabled = !animating && recoveryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         } else {
-            submitButton?.isEnabled = !animating && !loginFields.username.isEmpty && !loginFields.password.isEmpty
+            submitButton?.isEnabled = !animating && !enteredUsername.isEmpty && !loginFields.password.isEmpty
         }
     }
 
@@ -396,7 +404,7 @@ private extension SiteCredentialsViewController {
     func configureUsernameTextField(_ cell: TextFieldTableViewCell) {
         cell.configure(withStyle: .username,
                        placeholder: WordPressAuthenticator.shared.displayStrings.usernamePlaceholder,
-                       text: isWPCom ? nil : loginFields.username)
+                       text: enteredUsername)
 
         // Save a reference to the textField so it can becomeFirstResponder.
         usernameField = cell.textField
@@ -404,6 +412,7 @@ private extension SiteCredentialsViewController {
         cell.textField.delegate = self
 
         cell.onChangeSelectionHandler = { [weak self] textfield in
+            self?.hasEnteredWPComUsername = true
             self?.loginFields.username = textfield.nonNilTrimmedText()
             self?.configureSubmitButton(animating: false)
         }
@@ -594,9 +603,7 @@ private extension SiteCredentialsViewController {
 
         // Is everything filled out?
         if !loginFields.validateFieldsPopulatedForSignin() {
-            let errorMsg = NSLocalizedString("Please fill out all the fields",
-                                             comment: "A short prompt asking the user to properly fill out all login fields.")
-            displayError(message: errorMsg)
+            displayError(message: Localization.missingFieldsError)
 
             return
         }
@@ -852,6 +859,8 @@ private extension SiteCredentialsViewController {
     }
 
     enum Localization {
+        static let missingFieldsError = NSLocalizedString("Please fill out all the fields",
+                                                          comment: "A short prompt asking the user to properly fill out all login fields.")
         static let loginRecoveryTitle = NSLocalizedString(
             "com.woocommerce.siteCredentials.recovery.login.title", value: "Where do you sign in to your store?",
             comment: "Title shown when asking for a custom WordPress sign-in address.")
@@ -922,6 +931,10 @@ extension SiteCredentialsViewController {
             } else {
                 validateRecoveryURL()
             }
+        } else if enteredUsername.isEmpty {
+            // The Return key reaches here even while Continue is disabled.
+            view.endEditing(true)
+            displayError(message: Localization.missingFieldsError)
         } else {
             validateFormAndLogin()
         }

@@ -28,7 +28,7 @@
 - [*] POS: Success and error icons on result screens share one size, bigger on iPhone and for errors on iPad. Dialog icons are smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18555]
 - [*] POS: On iPhone, Settings and Orders details have the same background as their lists, so the color no longer changes when you open or close them. [https://github.com/woocommerce/woocommerce-ios/pull/18569]
 - [*] Orders and POS: See when a refund went through even if WooCommerce could not finish updating the order. [https://github.com/woocommerce/woocommerce-ios/pull/18575]
-- [*] Products: Product images that a store serves over http:// now show in the new Products list instead of a placeholder. [https://github.com/woocommerce/woocommerce-ios/pull/XXXXX]
+- [*] Products: Product images that a store serves over http:// now show in the new Products list instead of a placeholder. [https://github.com/woocommerce/woocommerce-ios/pull/18651]
 
 26.2
 -----

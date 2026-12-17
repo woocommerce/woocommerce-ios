@@ -194,11 +194,11 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(analytics.events.last?.properties["pos_time_since_payment_confirmed_ms"] as? Int, 75)
     }
 
-    func test_interac_confirmation_during_cancellation_when_no_newer_pos_confirmation_then_preserves_legacy_event_without_timing() async throws {
+    func test_interac_confirmation_during_cancellation_when_no_newer_pos_confirmation_then_omits_success_and_timing() async throws {
         try await assertInteracConfirmationDuringCancellation(newerPOSConfirmation: false)
     }
 
-    func test_interac_confirmation_during_cancellation_when_newer_pos_confirmation_exists_then_preserves_event_and_timestamp() async throws {
+    func test_interac_confirmation_during_cancellation_when_newer_pos_confirmation_exists_then_omits_success_and_preserves_timestamp() async throws {
         try await assertInteracConfirmationDuringCancellation(newerPOSConfirmation: true)
     }
 
@@ -1262,7 +1262,7 @@ private extension CollectOrderPaymentUseCaseTests {
         milliseconds = 250
         pending.confirm(PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: .interacPresent(details: .fake()))]))
         // Then
-        XCTAssertEqual(analytics.events.filter { $0.eventName == "card_interac_collect_payment_success" }.count, 1)
+        XCTAssertFalse(analytics.events.contains { $0.eventName == "card_interac_collect_payment_success" })
         // When
         pending.finishCancellation(.failure(TestError.cancellationFailed))
         milliseconds = 300

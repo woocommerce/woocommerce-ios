@@ -328,6 +328,43 @@ final class POSLockPresentationTests {
         #expect(pinWindow(in: source) == nil)
     }
 
+    @Test(arguments: [POSLockReason.manual, .inactivity, .afterSale])
+    func test_foreground_lock_when_scene_deactivates_then_removes_sale_snapshot_and_keeps_pin_window(_ reason: POSLockReason) async throws {
+        // Given
+        defer { unmount() }
+        let host = try await mount(WindowPresentationState())
+        let scene = try #require(host.windowScene)
+        let source = SnapshotWindow(windowScene: scene)
+        source.rootViewController = UIViewController()
+        source.makeKeyAndVisible()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let coordinator = POSLockPresentationCoordinator()
+        defer { coordinator.detach(); source.isHidden = true }
+        coordinator.update(session: session, content: AnyView(Color.posSurfaceBright))
+        coordinator.attach(to: source)
+
+        // When
+        session.lock(reason: reason)
+        let gate = try #require(pinWindow(in: source))
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+        if scene.activationState == .foregroundActive && UIView.areAnimationsEnabled && !UIAccessibility.isReduceMotionEnabled {
+            #expect(source.snapshot.window === gate)
+            #expect(!source.snapshot.isUserInteractionEnabled)
+            #expect(source.snapshot.accessibilityElementsHidden)
+        } else {
+            #expect(source.snapshot.superview == nil)
+        }
+        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
+
+        // Then
+        #expect(source.snapshot.superview == nil)
+        #expect(gate.isKeyWindow)
+        #expect(session.isLocked)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+    }
+
     @Test func test_background_during_unlock_then_keeps_new_lock_after_transition_cleanup() async throws {
         // Given
         defer { unmount() }
@@ -554,6 +591,14 @@ final class POSLockPresentationTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(condition())
+    }
+}
+
+private final class SnapshotWindow: UIWindow {
+    let snapshot = UIView()
+
+    override func snapshotView(afterScreenUpdates afterUpdates: Bool) -> UIView? {
+        snapshot
     }
 }
 

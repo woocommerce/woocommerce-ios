@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import PointOfSale
@@ -5,6 +6,26 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct DefaultPOSAccessSessionTests {
+    @Test func test_lock_when_already_locked_then_does_not_restart_the_transition() async throws {
+        // Given
+        let sut = makeSUT(authenticator: MockPOSPINAuthenticator())
+        try await sut.session.signIn(withPIN: "1234")
+        var locks: [POSLockReason] = []
+        let subscription = sut.session.lockEvents.sink { reason in
+            #expect(sut.session.isLocked)
+            #expect(sut.session.currentStaff == nil)
+            locks.append(reason)
+        }
+        defer { subscription.cancel() }
+
+        // When
+        sut.session.lock(reason: .inactivity)
+        sut.session.lock()
+
+        // Then
+        #expect(locks == [.inactivity])
+    }
+
     @Test func test_lock_when_presentation_repeats_then_tracks_each_lock_once() async throws {
         // Given
         let analytics = MockPOSAnalytics()

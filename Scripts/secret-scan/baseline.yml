@@ -1,6 +1,17 @@
 # Each approval needs a reviewed detector, digest and reason for shipping the value.
 #
 # Paths start with `Applications/` in the archive and with the app in the IPA, hence `{Applications/,}`.
+#
+# See p91TBi-ea0-p2
+
+- detector: URLWithCredentials
+  digest: 59e6b2c8921f0ad9
+  reason: >-
+    Production Sentry DSN (`sentryDSN`), in the app and the Watch app.
+    A DSN only allows sending events, so it is public by design.
+- detector: BareHexKey
+  digest: 1c3b68bd458721ca
+  reason: Zendesk Support SDK app ID (`zendeskAppId`). WOOMOB-4682 tracks what it allows without a user identity.
 
 - detector: BareHexKey
   path: '{Applications/,}WooCommerce.app/Frameworks/StripeTerminal.framework/StripeTerminal'

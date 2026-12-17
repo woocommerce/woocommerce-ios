@@ -214,7 +214,8 @@ final class DashboardViewModel: ObservableObject {
                                                      stores: stores,
                                                      storageManager: storageManager,
                                                      blazeEligibilityChecker: blazeEligibilityChecker)
-        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+            ?? AnalyticsCardsRedesignChecker(stores: stores, featureFlagService: featureFlags)
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
         self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
         let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
@@ -227,7 +228,8 @@ final class DashboardViewModel: ObservableObject {
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
                                             usageTracksEventEmitter: usageTracksEventEmitter,
-                                            sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil)
+                                            sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil,
+                                            timestampStore: userDefaults)
         self.inboxViewModel = InboxDashboardCardViewModel(siteID: siteID, stores: stores)
         self.reviewsViewModel = ReviewsDashboardCardViewModel(siteID: siteID, stores: stores)
         self.mostActiveCouponsViewModel = MostActiveCouponsCardViewModel(siteID: siteID, stores: stores)

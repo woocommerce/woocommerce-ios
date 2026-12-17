@@ -435,8 +435,6 @@ final class DashboardViewModelTests: XCTestCase {
     @MainActor
     func test_analyticsTimeRange_when_top_performers_card_is_shown_then_loads_the_new_range() async throws {
         // Given
-        DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: StatsTimeRangeV4.lastWeek.timestampRange)
-        DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: StatsTimeRangeV4.lastQuarter.timestampRange)
         storedAnalyticsTimeRange = .lastQuarter
         insertSampleOrder(readOnlyOrder: Order.fake().copy(siteID: sampleSiteID))
         let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)

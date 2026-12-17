@@ -33,6 +33,17 @@ struct POSParkedCartRowViewHelperTests {
         #expect(title == "Apples, Jam +2 more")
     }
 
+    @Test func test_title_when_no_name_and_three_items_then_returns_first_two_plus_one_more() {
+        // Given
+        let cart = makeCart(name: nil, itemNames: ["Apples", "Jam", "Bread"], itemCount: 3)
+
+        // When
+        let title = sut.title(for: cart)
+
+        // Then
+        #expect(title == "Apples, Jam +1 more")
+    }
+
     @Test func test_title_when_no_name_and_one_item_then_returns_item_name() {
         // Given
         let cart = makeCart(name: nil, itemNames: ["Apples"], itemCount: 1)

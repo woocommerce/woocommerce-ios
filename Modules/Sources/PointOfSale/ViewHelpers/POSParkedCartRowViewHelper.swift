@@ -43,15 +43,22 @@ private extension POSParkedCartRowViewHelper {
 
     func itemSummary(for cart: POSParkedCart) -> String? {
         let names = cart.itemNames
-        guard names.isNotEmpty else {
+        guard let first = names.first else {
             return nil
         }
-        let shown = Array(names.prefix(Self.maximumNamedItems))
-        let remaining = names.count - shown.count
-        guard remaining > 0 else {
-            return shown.joined(separator: ", ")
+        guard names.count > 1 else {
+            return first
         }
-        return String.localizedStringWithFormat(Localization.itemsAndMore, shown[0], shown[1], remaining)
+        let second = names[1]
+        let remaining = names.count - Self.maximumNamedItems
+        switch remaining {
+        case 0:
+            return String.localizedStringWithFormat(Localization.twoItems, first, second)
+        case 1:
+            return String.localizedStringWithFormat(Localization.itemsAndOneMore, first, second, remaining)
+        default:
+            return String.localizedStringWithFormat(Localization.itemsAndMore, first, second, remaining)
+        }
     }
 
     func itemCountText(for cart: POSParkedCart) -> String {
@@ -74,11 +81,23 @@ private extension POSParkedCartRowViewHelper {
             value: "Saved cart",
             comment: "Title of a saved cart row in Point of Sale when the cart has no name and no items to describe it."
         )
+        static let twoItems = NSLocalizedString(
+            "pos.savedCarts.row.twoItems",
+            value: "%1$@, %2$@",
+            comment: "Title of an unnamed saved cart row in Point of Sale when the cart has exactly two items. " +
+            "%1$@ and %2$@ are the item names."
+        )
+        static let itemsAndOneMore = NSLocalizedString(
+            "pos.savedCarts.row.itemsAndOneMore",
+            value: "%1$@, %2$@ +%3$d more",
+            comment: "Title of an unnamed saved cart row in Point of Sale when the cart has one item more than the two shown. " +
+            "%1$@ and %2$@ are the first two item names, %3$d is the number of other items (singular, always 1)."
+        )
         static let itemsAndMore = NSLocalizedString(
             "pos.savedCarts.row.itemsAndMore",
             value: "%1$@, %2$@ +%3$d more",
             comment: "Title of an unnamed saved cart row in Point of Sale. %1$@ and %2$@ are the first two item names, " +
-            "%3$d is how many other items the cart has."
+            "%3$d is how many other items the cart has (plural, 2 or more)."
         )
         static let itemCountSingular = NSLocalizedString(
             "pos.savedCarts.row.itemCount.singular",

@@ -6,12 +6,16 @@ import enum Yosemite.StatsTimeRangeV4
 struct StoreAnalyticsCardControls: View {
     let timeRangeOptions: [StatsTimeRangeV4]
     @Binding var timeRange: StatsTimeRangeV4
+    let settingsMenu: StoreAnalyticsSettingsMenu
     let accessibilityPrefix: String
 
     var body: some View {
-        StoreDashboardDateRangePicker(options: timeRangeOptions,
-                                      timeRange: $timeRange,
-                                      accessibilityPrefix: accessibilityPrefix)
+        HStack(spacing: StoreSpacing.s4) {
+            StoreDashboardDateRangePicker(options: timeRangeOptions,
+                                          timeRange: $timeRange,
+                                          accessibilityPrefix: accessibilityPrefix)
+            settingsMenu
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

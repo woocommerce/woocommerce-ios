@@ -110,7 +110,8 @@ struct RecentOrderCreationsTests {
 
     @Test
     func test_takeOrder_when_create_response_is_incomplete_or_paid_then_requires_fetch() {
-        for created in [order.copy(orderKey: ""), order.copy(currency: ""), order.copy(total: "invalid"),
+        for created in [order.copy(siteID: 0), order.copy(orderKey: ""), order.copy(currency: ""),
+                        order.copy(total: "invalid"), order.copy(total: "9.50USD"), order.copy(total: "9.5.0"),
                         order.copy(datePaid: Date()), order.copy(status: .processing), order.copy(chargeID: "charge")] {
             // Given
             sut.record(created)

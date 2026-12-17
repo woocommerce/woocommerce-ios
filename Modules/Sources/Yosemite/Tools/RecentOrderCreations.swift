@@ -64,7 +64,9 @@ public final class RecentOrderCreations: OrderMutationObserving {
 
             let created = creation.order
             guard created == order, created.orderID > 0,
+                  created.siteID > 0 || created.siteID == WooConstants.placeholderSiteID,
                   !created.orderKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  created.total.wholeMatch(of: #/-?[0-9]+(?:\.[0-9]+)?/#) != nil,
                   Decimal(string: created.total, locale: Locale(identifier: "en_US_POSIX")) != nil,
                   !created.currency.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, created.currency == order.currency,
                   created.status == .autoDraft || created.status == .pending,

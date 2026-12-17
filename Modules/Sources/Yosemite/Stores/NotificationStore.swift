@@ -3,21 +3,11 @@ import Networking
 import Storage
 
 
-// MARK: - OrderStore
-//
 public class NotificationStore: Store {
-    private let remote: NotificationsRemote
-    private let devicesRemote: DevicesRemote
-    private let pushNotificationPreferencesRemote: PushNotificationPreferencesRemoteProtocol
-
-    /// Shared private StorageType for use during then entire notification sync process
-    ///
-    private static var privateStorage: StorageType!
+    let requests: NotificationRequests
 
     override public init(dispatcher: Dispatcher, storageManager: StorageManagerType, network: Network) {
-        self.remote = NotificationsRemote(network: network)
-        self.devicesRemote = DevicesRemote(network: network)
-        self.pushNotificationPreferencesRemote = PushNotificationPreferencesRemote(network: network)
+        requests = NotificationRequests(network: network, storageManager: storageManager)
         super.init(dispatcher: dispatcher, storageManager: storageManager, network: network)
     }
 
@@ -35,6 +25,24 @@ public class NotificationStore: Store {
             return
         }
 
+        requests.onAction(action)
+    }
+}
+
+final class NotificationRequests: Sendable {
+    private let remote: NotificationsRemote
+    private let devicesRemote: DevicesRemote
+    private let pushNotificationPreferencesRemote: PushNotificationPreferencesRemote
+    private let storageManager: StorageManagerType
+
+    init(network: Network, storageManager: StorageManagerType) {
+        remote = NotificationsRemote(network: network)
+        devicesRemote = DevicesRemote(network: network)
+        pushNotificationPreferencesRemote = PushNotificationPreferencesRemote(network: network)
+        self.storageManager = storageManager
+    }
+
+    func onAction(_ action: NotificationAction) {
         switch action {
         case .registerDevice(let device,
                              let applicationId,
@@ -84,7 +92,7 @@ public class NotificationStore: Store {
 
 // MARK: - Services!
 //
-private extension NotificationStore {
+private extension NotificationRequests {
 
     /// Registers an APNS Device in the WordPress.com Delivery Subsystem.
     ///
@@ -153,7 +161,7 @@ private extension NotificationStore {
     /// Loads the current user's push notification preferences for a site.
     ///
     func loadPushNotificationPreferences(siteID: Int64,
-                                         onCompletion: @escaping (Result<PushNotificationPreferences, Error>) -> Void) {
+                                         onCompletion: @escaping @MainActor @Sendable (Result<PushNotificationPreferences, Error>) -> Void) {
         Task { @MainActor in
             do {
                 let preferences = try await pushNotificationPreferencesRemote.loadPreferences(siteID: siteID)
@@ -169,7 +177,7 @@ private extension NotificationStore {
     ///
     func updatePushNotificationPreferences(siteID: Int64,
                                            changes: PushNotificationPreferences,
-                                           onCompletion: @escaping (Result<PushNotificationPreferences, Error>) -> Void) {
+                                           onCompletion: @escaping @MainActor @Sendable (Result<PushNotificationPreferences, Error>) -> Void) {
         Task { @MainActor in
             do {
                 let preferences = try await pushNotificationPreferencesRemote.updatePreferences(siteID: siteID,
@@ -184,10 +192,10 @@ private extension NotificationStore {
 
     /// Retrieves the latest notifications (if any!).
     ///
-    func synchronizeNotifications(onCompletion: @escaping (Error?) -> Void) {
+    func synchronizeNotifications(onCompletion: @escaping @MainActor @Sendable (Error?) -> Void) {
         remote.loadHashes(pageSize: Constants.maximumPageSize) { [weak self] hashes, error in
             guard let hashes else {
-                onCompletion(error)
+                MainActor.assumeIsolated { onCompletion(error) }
                 return
             }
 
@@ -204,7 +212,7 @@ private extension NotificationStore {
                     }
                     switch result {
                     case .failure(let error):
-                        onCompletion(error)
+                        MainActor.assumeIsolated { onCompletion(error) }
                     case .success(let notes):
                         self.updateLocalNotes(with: notes) {
                             onCompletion(nil)
@@ -222,17 +230,18 @@ private extension NotificationStore {
     ///     - noteID: Notification ID of the note to be downloaded.
     ///     - onCompletion: Closure to be executed on completion.
     ///
-    func synchronizeNotification(with noteID: Int64, onCompletion: @escaping (Note?, Error?) -> Void) {
+    func synchronizeNotification(with noteID: Int64, onCompletion: @escaping @MainActor @Sendable (Note?, Error?) -> Void) {
         remote.loadNotes(noteIDs: [noteID]) { [weak self] result in
             guard let self else {
                 return
             }
             switch result {
             case .failure(let error):
-                onCompletion(nil, error)
+                MainActor.assumeIsolated { onCompletion(nil, error) }
             case .success(let notes):
+                let first = notes.first?.storageCopy
                 self.updateLocalNotes(with: notes) {
-                    onCompletion(notes.first, nil)
+                    onCompletion(first?(), nil)
                 }
             }
         }
@@ -250,7 +259,7 @@ private extension NotificationStore {
 
     /// Updates the read status for the given notification ID(s)
     ///
-    func updateReadStatus(for noteIDs: [Int64], read: Bool, onCompletion: @escaping (Error?) -> Void) {
+    func updateReadStatus(for noteIDs: [Int64], read: Bool, onCompletion: @escaping @MainActor @Sendable (Error?) -> Void) {
         /// Optimistically Update
         ///
         updateLocalNoteReadStatus(for: noteIDs, read: read) { [weak self] in
@@ -259,7 +268,7 @@ private extension NotificationStore {
             ///
             self?.remote.updateReadStatus(noteIDs: noteIDs, read: read) { [weak self] error in
                 guard let self else {
-                    return onCompletion(error)
+                    return MainActor.assumeIsolated { onCompletion(error) }
                 }
 
                 if let error {
@@ -267,7 +276,7 @@ private extension NotificationStore {
                         onCompletion(error)
                     }
                 } else {
-                    onCompletion(nil)
+                    MainActor.assumeIsolated { onCompletion(nil) }
                 }
             }
         }
@@ -276,7 +285,7 @@ private extension NotificationStore {
     /// Marks the provided notification as "currently being deleted" — no network call is made. This is
     /// useful for filtering on the notifications list.
     ///
-    func updateDeletedStatus(noteID: Int64, deleteInProgress: Bool, onCompletion: @escaping (Error?) -> Void) {
+    func updateDeletedStatus(noteID: Int64, deleteInProgress: Bool, onCompletion: @escaping @MainActor @Sendable (Error?) -> Void) {
         markLocalNoteAsDeleted(for: noteID, isDeleted: deleteInProgress) {
             onCompletion(nil)
         }
@@ -286,7 +295,7 @@ private extension NotificationStore {
 
 // MARK: - Persistence
 //
-extension NotificationStore {
+extension NotificationRequests {
 
     /// Deletes the collection of local notifications that cannot be found in a given collection of remote hashes.
     ///
@@ -294,7 +303,8 @@ extension NotificationStore {
     ///    - hashes: Collection of remote hashes to compare local notifications with.
     ///    - completion: Callback closure returning outdated note IDs.
     ///
-    func deleteLocalMissingNotes(from hashes: [NoteHash], completion: @escaping (([Int64]) -> Void)) {
+    func deleteLocalMissingNotes(from hashes: [NoteHash], completion: @escaping @MainActor @Sendable ([Int64]) -> Void) {
+        let hashes = hashes.map { (noteID: $0.noteID, hash: $0.hash) }
         storageManager.performAndSave({ [weak self] storage -> [Int64] in
             guard let self else { return [] }
             // The beauty of threadsafe Immutable Entities!!
@@ -307,11 +317,13 @@ extension NotificationStore {
             }
             return determineOutdatedNotes(using: hashes, in: storage)
         }, completion: { result in
-            switch result {
-            case .success(let outdatedNoteIDs):
-                completion(outdatedNoteIDs)
-            case .failure: // This case should not happen as no error is thrown above
-                completion([])
+            MainActor.assumeIsolated {
+                switch result {
+                case .success(let outdatedNoteIDs):
+                    completion(outdatedNoteIDs)
+                case .failure:
+                    completion([])
+                }
             }
         }, on: .main)
     }
@@ -322,30 +334,32 @@ extension NotificationStore {
     ///     - remoteNotes: Collection of Notes
     ///     - completion: Callback to be executed on completion
     ///
-    func updateLocalNotes(with remoteNotes: [Note], onCompletion: (() -> Void)? = nil) {
+    func updateLocalNotes(with remoteNotes: [Note], onCompletion: (@MainActor @Sendable () -> Void)? = nil) {
+        let copies = remoteNotes.map { $0.storageCopy }
         storageManager.performAndSave({ storage in
-            for remoteNote in remoteNotes {
+            for copy in copies {
+                let remoteNote = copy()
                 let localNote = storage.loadNotification(noteID: remoteNote.noteID) ?? storage.insertNewObject(ofType: Storage.Note.self)
                 localNote.update(with: remoteNote)
             }
-        }, completion: onCompletion, on: .main)
+        }, completion: { MainActor.assumeIsolated { onCompletion?() } }, on: .main)
     }
 
     /// Updates the read status for the specified Notifications. The callback happens on the Main Thread.
     ///
-    func updateLocalNoteReadStatus(for noteIDs: [Int64], read: Bool, onCompletion: @escaping (() -> Void)) {
+    func updateLocalNoteReadStatus(for noteIDs: [Int64], read: Bool, onCompletion: @escaping @MainActor @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             let notifications = noteIDs.compactMap { storage.loadNotification(noteID: $0) }
             for note in notifications {
                 note.read = read
             }
-        }, completion: onCompletion, on: .main)
+        }, completion: { MainActor.assumeIsolated { onCompletion() } }, on: .main)
     }
 
     /// Given a collection of NoteHash Entities, this method will determine the `.noteID`'s of those entities that
     /// are either not locally found, or got their `.hash` field outdated.
     ///
-    func determineOutdatedNotes(using hashes: [NoteHash], in storage: StorageType) -> [Int64] {
+    func determineOutdatedNotes(using hashes: [(noteID: Int64, hash: Int64)], in storage: StorageType) -> [Int64] {
 
         let remoteIds = hashes.map { $0.noteID }
         let predicate = NSPredicate(format: "noteID IN %@", remoteIds)
@@ -366,30 +380,41 @@ extension NotificationStore {
 
     /// Invalidates the Hash for the specified Notifications.
     ///
-    func invalidateCache(for noteIDs: [Int64], onCompletion: (() -> Void)? = nil) {
+    func invalidateCache(for noteIDs: [Int64], onCompletion: (@MainActor @Sendable () -> Void)? = nil) {
         storageManager.performAndSave({ storage in
             let notifications = noteIDs.compactMap { storage.loadNotification(noteID: $0) }
             for note in notifications {
                 note.noteHash = Int64.min
             }
-        }, completion: onCompletion, on: .main)
+        }, completion: { MainActor.assumeIsolated { onCompletion?() } }, on: .main)
     }
 
     /// Updates the deletion "status" for the specified Notification. The callback happens on the Main Thread.
     ///
-    func markLocalNoteAsDeleted(for noteID: Int64, isDeleted: Bool, onCompletion: (() -> Void)? = nil) {
+    func markLocalNoteAsDeleted(for noteID: Int64, isDeleted: Bool, onCompletion: (@MainActor @Sendable () -> Void)? = nil) {
         storageManager.performAndSave({ storage in
             let notification = storage.loadNotification(noteID: noteID)
             notification?.deleteInProgress = isDeleted
-        }, completion: onCompletion, on: .main)
+        }, completion: { MainActor.assumeIsolated { onCompletion?() } }, on: .main)
     }
 }
 
 // MARK: - Constants!
 //
-extension NotificationStore {
+extension NotificationRequests {
 
     enum Constants {
         static let maximumPageSize: Int = 100
+    }
+}
+
+// Note's decoded blocks contain type-erased values. Pass only their original data to the storage queue.
+private extension Note {
+    var storageCopy: @Sendable () -> Note {
+        { [noteID, hash, read, icon, noticon, timestamp, type, subtype, url, title, subjectAsData, headerAsData, bodyAsData, metaAsData] in
+            Note(noteID: noteID, hash: hash, read: read, icon: icon, noticon: noticon, timestamp: timestamp,
+                 type: type ?? "", subtype: subtype, url: url, title: title,
+                 subject: subjectAsData, header: headerAsData, body: bodyAsData, meta: metaAsData)
+        }
     }
 }

@@ -9,9 +9,9 @@ struct MockNotificationActionHandler: MockActionHandler {
 
     func handle(action: ActionType) {
         switch action {
-            /// Not implemented yet
             case .synchronizeNotifications(let onCompletion):
-                success(onCompletion)
+                // Match the synchronous dispatch on main used by the app's mock store.
+                MainActor.assumeIsolated { onCompletion(nil) }
 
             default: unimplementedAction(action: action)
         }

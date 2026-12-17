@@ -241,6 +241,7 @@ private extension ProductsSplitViewCoordinator {
                 self?.resyncProducts()
             },
             onDelete: { [weak self] in
+                self?.productsViewController.productWasDeleted(product)
                 self?.onSecondaryProductFormDeletion()
             },
             onDuplicate: { [weak self] duplicate in

@@ -62,7 +62,13 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         // Given
         let coupon = Networking.OrderCouponLine(couponID: 1, code: "", discount: "", discountTax: "")
         let refund = Networking.OrderRefundCondensed(refundID: 122, reason: "", total: "1.6")
-        let shippingLine = Networking.ShippingLine(shippingID: 25, methodTitle: "dodo", methodID: "", total: "2.1", totalTax: "0.8", taxes: [])
+        let shippingLine = Networking.ShippingLine(shippingID: 25,
+                                                   methodTitle: "dodo",
+                                                   methodID: "flat_rate",
+                                                   instanceID: "3",
+                                                   total: "2.1",
+                                                   totalTax: "0.8",
+                                                   taxes: [])
         let order = makeOrder().copy(orderID: 98, number: "dignissimos", shippingLines: [shippingLine], coupons: [coupon], refunds: [refund])
         let useCase = OrdersUpsertUseCase(storage: viewStorage)
 

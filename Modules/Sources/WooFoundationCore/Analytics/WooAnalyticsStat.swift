@@ -132,6 +132,7 @@ public enum WooAnalyticsStat: String {
     case dashboardNewOrdersButtonTapped = "dashboard_unfulfilled_orders_button_tapped"
     case dashboardShareStoreButtonTapped = "dashboard_share_your_store_button_tapped"
     case dashboardSeeMoreAnalyticsTapped = "dashboard_see_more_analytics_tapped"
+    case dashboardAnalyticsHubButtonTapped = "dashboard_analytics_hub_button_tapped"
 
     // MARK: Dashboard Data/Action Events
     //

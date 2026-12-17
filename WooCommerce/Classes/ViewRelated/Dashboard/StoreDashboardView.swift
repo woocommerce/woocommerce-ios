@@ -56,7 +56,15 @@ struct StoreDashboardView: View {
         .navigationTitle(Localization.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let url = viewModel.siteURLToShare {
+                if viewModel.showsRedesignedAnalyticsCards {
+                    Button {
+                        actions.analyticsHubButtonTapped?()
+                    } label: {
+                        StoreIcon.ChartSimple.regular.image(size: .largeIncreased)
+                    }
+                    .accessibilityLabel(Localization.analyticsHubButtonLabel)
+                    .accessibilityIdentifier("dashboard-analytics-hub-button")
+                } else if let url = viewModel.siteURLToShare {
                     ShareStoreButton(url: url, onTap: viewModel.trackShareStoreButtonTapped)
                 }
             }
@@ -183,9 +191,12 @@ private extension StoreDashboardView {
     @ViewBuilder
     func dashboardCard(for card: DashboardCard) -> some View {
         switch card.type {
-        case .performance where viewModel.showsRedesignedAnalyticsCards,
-             .topPerformers where viewModel.showsRedesignedAnalyticsCards:
-            StoreAnalyticsSkeletonCard(cardType: card.type)
+        case .performance where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsPerformanceCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                          timeRange: $viewModel.analyticsTimeRange)
+        case .topPerformers where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsTopPerformersCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                            timeRange: $viewModel.analyticsTimeRange)
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

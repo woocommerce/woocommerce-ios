@@ -33,7 +33,9 @@ struct DashboardSyncBackgroundTask {
         DDLogInfo("📱 Synchronizing dashboard cards in the background...")
         let dashboardCards = await loadDashboardCardsFromStorage()
         // `nil` lets each card use its own last range.
-        let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled ? await loadSharedAnalyticsTimeRange() : nil
+        let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled
+            ? DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadAnalyticsTimeRange()
+            : nil
 
         try await withThrowingTaskGroup(of: Void.self) { group in
 
@@ -97,15 +99,6 @@ struct DashboardSyncBackgroundTask {
         } catch {
             DDLogError("⛔️ Error synchronizing Top Performers card in the background: \(error)")
             throw error
-        }
-    }
-
-    @MainActor
-    private func loadSharedAnalyticsTimeRange() async -> StatsTimeRangeV4 {
-        await withCheckedContinuation { continuation in
-            stores.dispatch(AppSettingsAction.loadLastSelectedAnalyticsTimeRange(siteID: siteID) { timeRange in
-                continuation.resume(returning: timeRange)
-            })
         }
     }
 

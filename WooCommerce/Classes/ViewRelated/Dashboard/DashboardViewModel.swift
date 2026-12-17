@@ -108,6 +108,7 @@ final class DashboardViewModel: ObservableObject {
     private let userDefaults: UserDefaults
     private let pushNotesManager: PushNotesManager
     private let application: ApplicationAdapter
+    private let analyticsSettings: DashboardAnalyticsSettingsUseCase
     private let storageManager: StorageManagerType
     private let aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol
     private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
@@ -121,6 +122,20 @@ final class DashboardViewModel: ObservableObject {
 
     /// Read once at creation so My store never swaps its analytics cards mid-session.
     let showsRedesignedAnalyticsCards: Bool
+
+    /// The ranges the redesigned analytics cards offer, in the design's order.
+    let analyticsTimeRangeOptions: [StatsTimeRangeV4] = [
+        .custom(from: .now, to: .now), .today, .yesterday, .lastWeek, .lastMonth, .lastQuarter, .lastYear,
+        .thisWeek, .thisMonth, .quarterToDate, .thisYear
+    ]
+
+    /// Shared by the redesigned Performance and Top Performers cards.
+    @Published var analyticsTimeRange: StatsTimeRangeV4 {
+        didSet {
+            guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
+            analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
+        }
+    }
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -147,6 +162,10 @@ final class DashboardViewModel: ObservableObject {
 
     func trackShareStoreButtonTapped() {
         analytics.track(.dashboardShareStoreButtonTapped)
+    }
+
+    func trackAnalyticsHubButtonTapped() {
+        analytics.track(event: .Dashboard.analyticsHubButtonTapped(timeRange: analyticsTimeRange))
     }
 
     private lazy var ordersResultsController: ResultsController<StorageOrder> = {
@@ -211,6 +230,9 @@ final class DashboardViewModel: ObservableObject {
         let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
         self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
+        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
+        self.analyticsSettings = analyticsSettings
+        self.analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
         self.usageTracksEventEmitter = usageTracksEventEmitter
 
         self.blazeLocalNotificationScheduler = localNotificationScheduler ?? DefaultBlazeLocalNotificationScheduler(siteID: siteID,
@@ -893,7 +915,7 @@ private extension DashboardViewModel {
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
         do {
-            let mode = try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadUpdateMode()
+            let mode = try await analyticsSettings.loadUpdateMode()
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")

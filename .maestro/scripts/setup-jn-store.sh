@@ -248,6 +248,10 @@ if [ -z "$TOKEN" ]; then
   printf '%s\n' "$TOKRESP" | python3 -m json.tool 2>/dev/null | head -6 >&2
   die "could not obtain a WordPress.com token. The account must exist and have 2FA disabled."
 fi
+# The app falls back to a username login when WordPress.com refuses the email one.
+WPCOM_USERNAME="$(curl -s -H "Authorization: Bearer $TOKEN" https://public-api.wordpress.com/rest/v1.1/me \
+  | python3 -c "import sys,json;print(json.load(sys.stdin).get('username',''))" 2>/dev/null)"
+[ -n "$WPCOM_USERNAME" ] || die "could not read the WordPress.com username for $WPCOM_USER"
 
 curl -s -o /dev/null -X POST "https://public-api.wordpress.com/wpcom/v2/sites/$BLOG_ID/jetpack-remote-connect-user" \
   -H "Authorization: Bearer $TOKEN" \
@@ -417,7 +421,7 @@ if [ -f "$ENV_OUT" ]; then
 fi
 
 mkdir -p "$(dirname "$ENV_OUT")"
-SITE="$SITE" ADMIN_USER="$ADMIN_USER" WPCOM_USER="$WPCOM_USER" WPCOM_PASS="$WPCOM_PASS" \
+SITE="$SITE" ADMIN_USER="$ADMIN_USER" WPCOM_USER="$WPCOM_USER" WPCOM_PASS="$WPCOM_PASS" WPCOM_USERNAME="$WPCOM_USERNAME" \
 SITE_PASS="$SITE_PASS" CK="$CK" CS="$CS" APP_PASSWORD="$APP_PASSWORD" \
 NO_JETPACK_SITE="$NO_JETPACK_SITE" NO_JETPACK_PASS="$NO_JETPACK_PASS" \
 python3 - "$ENV_OUT" <<'PY' || die "could not write $ENV_OUT${BACKUP:+; the previous copy is $BACKUP}"
@@ -428,6 +432,7 @@ values = {
     "MAESTRO_WOO_LAB_JETPACK_STORE_URL": "https://" + os.environ["SITE"],
     "MAESTRO_WOO_LAB_WPCOM_EMAIL": os.environ["WPCOM_USER"],
     "MAESTRO_WOO_LAB_WPCOM_PASSWORD": os.environ["WPCOM_PASS"],
+    "MAESTRO_WOO_LAB_WPCOM_USERNAME": os.environ["WPCOM_USERNAME"],
     "MAESTRO_WOO_LAB_JETPACK_SITE_ADMIN_USERNAME": os.environ["ADMIN_USER"],
     "MAESTRO_WOO_LAB_JETPACK_SITE_ADMIN_PASSWORD": os.environ["SITE_PASS"],
     "MAESTRO_WOO_LAB_CONSUMER_KEY": os.environ["CK"],

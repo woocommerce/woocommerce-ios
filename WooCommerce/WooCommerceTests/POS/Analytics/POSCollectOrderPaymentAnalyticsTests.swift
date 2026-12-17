@@ -611,6 +611,52 @@ struct POSCollectOrderPaymentAnalyticsTests {
         #expect(property("country", in: "card_interac_collect_payment_success") == "CA")
     }
 
+    @Test(arguments: [false, true])
+    @MainActor func test_card_success_when_processing_finishes_before_capture_then_only_final_success_has_timing(isInterac: Bool) throws {
+        // Given
+        let clock = TestClock()
+        let sut = makeTimedAdaptor(clock: clock)
+        let payment = CardPresentCapturedPaymentData(paymentMethod: isInterac ? .interacPresent(details: .fake()) : .cardPresent(details: .fake()),
+                                                     receiptParameters: nil)
+        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: payment.paymentMethod)])
+        clock.now = 1
+        sut.trackCustomerInteractionStarted()
+        clock.now = 2
+        sut.trackCheckoutTapped()
+        clock.now = 3
+        sut.trackOrderSyncSuccess()
+        sut.prepareForCardPayment(order: Self.order)
+        clock.now = 4
+        sut.trackCardReaderReady()
+        clock.now = 5
+        sut.trackCardReaderTapped()
+
+        // When
+        clock.now = 6
+        sut.trackProcessingCompletion(intent: intent, recordPaymentConfirmation: true)
+        clock.now = 8
+        sut.trackSuccessfulCardPayment(capturedPaymentData: payment)
+
+        // Then
+        let processing = analytics.events.filter { $0.eventName == "card_interac_collect_payment_success" }
+        #expect(processing.count == (isInterac ? 1 : 0))
+        if let event = processing.first {
+            #expect(Set(event.properties.keys) == ["plugin_slug", "country", "card_reader_model"])
+        }
+        let successes = analytics.events.filter { $0.eventName == "card_present_collect_payment_success" }
+        #expect(successes.count == 1)
+        let properties = try #require(successes.first).properties
+        #expect(properties["payment_method_type"] as? String == (isInterac ? "card_interac" : "card"))
+        #expect(properties["milliseconds_since_customer_interaction_started"] as? String == "7000.0")
+        #expect(properties["pos_time_since_checkout_started_ms"] as? Int == 6000)
+        #expect(properties["pos_time_since_order_sync_completed_ms"] as? Int == 5000)
+        #expect(properties["milliseconds_since_order_sync_success"] as? String == "5000.0")
+        #expect(properties["milliseconds_from_order_sync_to_reader_ready"] as? Int == 1000)
+        #expect(properties["milliseconds_since_reader_ready_to_collect_payment"] as? String == "4000.0")
+        #expect(properties["milliseconds_since_card_tapped"] as? String == "3000.0")
+        #expect(properties["pos_time_since_payment_confirmed_ms"] as? Int == 2000)
+    }
+
     @Test @MainActor func test_track_processing_completion_when_payment_method_is_not_interac_then_tracks_nothing() {
         // Given
         let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics,

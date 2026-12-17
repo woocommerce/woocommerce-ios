@@ -39,7 +39,29 @@ The [payment store](../Modules/Sources/Yosemite/Stores/CardPresentPaymentStore.s
 
 For a canceled collection, the cancellation guard prevents a new confirmation timestamp. It does not suppress the supplemental Interac success event. POS and non-POS flows keep that event.
 
-Interac payments receive confirmation timing on the card payment success event. The separate `card_interac_collect_payment_success` event fires at processing completion. It is outside the outcome timing rules. Scan to Pay and Mark as Paid success events are also outside these rules.
+Scan to Pay and Mark as Paid success events are outside the outcome timing rules.
+
+## Query Interac sales
+
+Count only the final card success event. An Interac sale also sends `card_interac_collect_payment_success` at processing completion, before the store records payment. Counting both events would count the sale twice. The processing event can also precede a failure.
+
+Use this Tracks filter for iOS Interac sales. Remove the second line to include all card sales.
+
+```sql
+WHERE eventname = 'woocommerceios_pos_card_present_collect_payment_success'
+  AND element_at(eventprops, 'payment_method_type') = 'card_interac'
+```
+
+Use the same fields for both card types. Cast values to numbers before subtracting. Each result is in milliseconds.
+
+| Step | Calculation on the final success event |
+| --- | --- |
+| Order creation | `pos_time_since_checkout_started_ms` minus `pos_time_since_order_sync_completed_ms` |
+| Reader preparation | `milliseconds_from_order_sync_to_reader_ready` (excludes connection waiting) |
+| Waiting for the card | `milliseconds_since_reader_ready_to_collect_payment` minus `milliseconds_since_card_tapped` |
+| Card processing through success | `milliseconds_since_card_tapped` |
+
+If a repeat checkout reuses an unchanged order, omit that sale from the order creation calculation. Keep it for steps with valid timings. See [timing coverage](#timing-coverage).
 
 ## Timer resets
 

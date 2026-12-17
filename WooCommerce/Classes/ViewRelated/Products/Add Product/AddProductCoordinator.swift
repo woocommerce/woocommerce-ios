@@ -74,6 +74,7 @@ final class AddProductCoordinator: Coordinator {
          sourceNavigationController: UINavigationController,
          storage: StorageManagerType = ServiceLocator.storageManager,
          addProductWithAIEligibilityChecker: ProductCreationAIEligibilityCheckerProtocol = ProductCreationAIEligibilityChecker(),
+         wooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEligibilityCheckerProtocol? = nil,
          productImageUploader: ProductImageUploaderProtocol = ServiceLocator.productImageUploader,
          analytics: Analytics = ServiceLocator.analytics,
          isFirstProduct: Bool,
@@ -97,7 +98,8 @@ final class AddProductCoordinator: Coordinator {
         self.productImageUploader = productImageUploader
         self.storage = storage
         self.addProductWithAIEligibilityChecker = addProductWithAIEligibilityChecker
-        self.wooSubscriptionProductsEligibilityChecker = WooSubscriptionProductsEligibilityChecker(siteID: siteID, storage: storage)
+        self.wooSubscriptionProductsEligibilityChecker = wooSubscriptionProductsEligibilityChecker
+            ?? WooSubscriptionProductsEligibilityChecker(siteID: siteID, storage: storage)
         self.analytics = analytics
         self.isFirstProduct = isFirstProduct
         self.navigateToProductForm = navigateToProductForm
@@ -206,15 +208,7 @@ private extension AddProductCoordinator {
     /// Presents an action sheet with the option to start product creation with AI
     ///
     func presentActionSheetWithAI() {
-        let isEligibleForWooSubscriptionProducts = wooSubscriptionProductsEligibilityChecker.isSiteEligible()
-        let productTypes: [BottomSheetProductType] = [
-            .simple(isVirtual: false),
-            .simple(isVirtual: true),
-            isEligibleForWooSubscriptionProducts ? .subscription : nil,
-            .variable,
-            isEligibleForWooSubscriptionProducts ? .variableSubscription : nil,
-            .grouped,
-            .affiliate].compactMap { $0 }
+        let productTypes = BottomSheetProductType.selectableTypes(subscriptionProductsEligibilityChecker: wooSubscriptionProductsEligibilityChecker)
 
         let controller = AddProductWithAIActionSheetHostingController(
             productTypes: productTypes,

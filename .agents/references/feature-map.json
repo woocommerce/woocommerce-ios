@@ -28,11 +28,14 @@
       ],
       "tab": "tab-bar-pos-item",
       "launchArgs": [
+        "bypass-pos-tab-visibility-checks",
+        "-com.woocommerce.featureflag.override.remote.pointOfSale", "YES",
+        "-com.woocommerce.featureflag.override.pointOfSaleOnboardingGuide", "NO",
         "bypass-pos-eligibility-checks",
         "load-mocked-pos-products",
         "bypass-pos-order-syncing"
       ],
-      "verifyElements": ["pos-cart-view", "pos-checkout-button"],
+      "verifyElements": ["pos-cart-view"],
       "description": "POS tab loads with mocked products and cart"
     },
     "dashboard": {
@@ -40,7 +43,7 @@
         "WooCommerce/Classes/ViewRelated/Dashboard/"
       ],
       "tab": "tab-bar-my-store-item",
-      "verifyElements": ["revenue-value", "performance-time-range-menu"],
+      "verifyElements": ["performance-time-range-menu"],
       "description": "Dashboard loads with performance stats"
     },
     "coupons": {

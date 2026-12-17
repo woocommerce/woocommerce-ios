@@ -215,9 +215,11 @@ struct FocusableHiddenInputTextField: UIViewRepresentable {
         }
 
         /// The merchant sees neither this field's text nor its selection, so typing always continues at the end, where the visible cursor is.
+        /// VoiceOver users can still move through the digits, because VoiceOver reads each one and says where the insertion point is.
         func textFieldDidChangeSelection(_ textField: UITextField) {
             let end = textField.endOfDocument
-            guard let selection = textField.selectedTextRange,
+            guard UIAccessibility.isVoiceOverRunning == false,
+                  let selection = textField.selectedTextRange,
                   textField.compare(selection.start, to: end) != .orderedSame else {
                 return
             }

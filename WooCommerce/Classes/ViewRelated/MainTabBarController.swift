@@ -825,6 +825,14 @@ extension MainTabBarController {
         })
     }
 
+    /// Switches to the Orders tab and returns it to the order list. The tab's content is a split view
+    /// rather than a navigation controller, so switching tabs alone leaves its last screen on top.
+    static func navigateToOrderList() {
+        switchToOrdersTab {
+            ordersTabSplitViewWrapper()?.showOrderList()
+        }
+    }
+
     static func presentOrderCreationFlow(for customerID: Int64, billing: Address?, shipping: Address?) {
         switchToOrdersTab {
             let tabBar = AppDelegate.shared.tabBarController

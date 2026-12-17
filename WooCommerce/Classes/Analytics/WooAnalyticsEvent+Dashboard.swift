@@ -71,6 +71,12 @@ extension WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .dashboardTopPerformersDate, properties: rangeProperties(timeRange))
         }
 
+        /// Tracked when the Analytics Hub button in the My store toolbar is tapped.
+        /// - Parameter timeRange: the range the hub opens on, picked on the analytics cards.
+        static func analyticsHubButtonTapped(timeRange: StatsTimeRangeV4) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .dashboardAnalyticsHubButtonTapped, properties: rangeProperties(timeRange))
+        }
+
         /// Tracked when the dashboard is accessed with a device timezone different from the store timezone.
         /// - Parameter localTimezone: The current timezone offset in hours of the device running the app.
         /// - Parameter storeTimezone: The store timezone offset in hours defined by the API.

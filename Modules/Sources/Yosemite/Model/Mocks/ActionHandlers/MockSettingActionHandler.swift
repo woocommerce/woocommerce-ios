@@ -26,6 +26,8 @@ struct MockSettingActionHandler: MockActionHandler {
             synchronizeGeneralSiteSettings(siteID: siteID, onCompletion: onCompletion)
         case .retrieveGeneralSiteSettings(let siteID, let onCompletion):
             onCompletion(.success(objectGraph.siteSettings(for: siteID)))
+        case .synchronizeSubscriptionSiteSettings(_, let onCompletion):
+            onCompletion(.success(()))
         case .retrieveTaxBasedOnSetting(_, let onCompletion):
             onCompletion(.success(objectGraph.taxBasedOnSetting))
         case .isFeatureEnabled(_, let feature, let onCompletion):

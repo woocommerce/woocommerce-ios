@@ -1001,6 +1001,76 @@ final class SettingStoreTests: XCTestCase {
         XCTAssertEqual(allSettings?.count, 2)
     }
 
+    // MARK: - SettingAction.synchronizeSubscriptionSiteSettings
+
+    @MainActor
+    func test_synchronizeSubscriptionSiteSettings_when_request_succeeds_then_persists_settings_in_subscriptions_group() async throws {
+        // Given
+        let settingStore = SettingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "settings/subscriptions", filename: "settings-subscriptions")
+
+        // When
+        let result: Result<Void, Error> = try await waitForCompletion { completion in
+            settingStore.onAction(SettingAction.synchronizeSubscriptionSiteSettings(siteID: self.sampleSiteID, onCompletion: completion))
+        }
+
+        // Then
+        XCTAssertTrue(result.isSuccess)
+        let storedSettings = try XCTUnwrap(viewStorage.loadSiteSettings(siteID: sampleSiteID, settingGroupKey: "subscriptions"))
+        XCTAssertEqual(storedSettings.count, 3)
+        XCTAssertEqual(storedSettings.first { $0.settingID == "woocommerce_subscriptions_enable_simple_subscription" }?.value, "yes")
+        XCTAssertEqual(storedSettings.first { $0.settingID == "woocommerce_subscriptions_enable_variable_subscription" }?.value, "no")
+    }
+
+    @MainActor
+    func test_synchronizeSubscriptionSiteSettings_when_request_succeeds_then_replaces_stored_subscription_settings_only() async throws {
+        // Given
+        let settingStore = SettingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let staleSubscriptionSetting = SiteSetting.fake().copy(siteID: sampleSiteID, settingID: "stale_setting", settingGroupKey: "subscriptions")
+        let generalSetting = SiteSetting.fake().copy(siteID: sampleSiteID, settingID: "woocommerce_currency", settingGroupKey: "general")
+        await storageManager.performAndSaveAsync { storage in
+            storage.insertNewObject(ofType: Storage.SiteSetting.self).update(with: staleSubscriptionSetting)
+            storage.insertNewObject(ofType: Storage.SiteSetting.self).update(with: generalSetting)
+        }
+        network.simulateResponse(requestUrlSuffix: "settings/subscriptions", filename: "settings-subscriptions")
+
+        // When
+        let result: Result<Void, Error> = try await waitForCompletion { completion in
+            settingStore.onAction(SettingAction.synchronizeSubscriptionSiteSettings(siteID: self.sampleSiteID, onCompletion: completion))
+        }
+
+        // Then
+        XCTAssertTrue(result.isSuccess)
+        let subscriptionSettingIDs = viewStorage.loadSiteSettings(siteID: sampleSiteID, settingGroupKey: "subscriptions")?.compactMap { $0.settingID }
+        XCTAssertEqual(subscriptionSettingIDs?.count, 3)
+        XCTAssertEqual(subscriptionSettingIDs?.contains("stale_setting"), false)
+        XCTAssertEqual(viewStorage.loadSiteSettings(siteID: sampleSiteID, settingGroupKey: "general")?.count, 1)
+    }
+
+    @MainActor
+    func test_synchronizeSubscriptionSiteSettings_when_request_fails_then_returns_error_and_keeps_stored_settings() async throws {
+        // Given
+        let settingStore = SettingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let storedSetting = SiteSetting.fake().copy(siteID: sampleSiteID,
+                                                    settingID: "woocommerce_subscriptions_enable_simple_subscription",
+                                                    value: "no",
+                                                    settingGroupKey: "subscriptions")
+        await storageManager.performAndSaveAsync { storage in
+            storage.insertNewObject(ofType: Storage.SiteSetting.self).update(with: storedSetting)
+        }
+        network.simulateError(requestUrlSuffix: "settings/subscriptions", error: NetworkError.notFound())
+
+        // When
+        let result: Result<Void, Error> = try await waitForCompletion { completion in
+            settingStore.onAction(SettingAction.synchronizeSubscriptionSiteSettings(siteID: self.sampleSiteID, onCompletion: completion))
+        }
+
+        // Then
+        XCTAssertTrue(result.isFailure)
+        let storedSettings = viewStorage.loadSiteSettings(siteID: sampleSiteID, settingGroupKey: "subscriptions")
+        XCTAssertEqual(storedSettings?.map { $0.value }, ["no"])
+    }
+
     // MARK: - SettingAction.retrievePointOfSaleSettings
 
     @MainActor

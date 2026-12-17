@@ -1,4 +1,5 @@
 import XCTest
+import Combine
 import WooFoundation
 import Yosemite
 import Storage
@@ -59,6 +60,53 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(shippingMethodsSynced)
+    }
+
+    func test_init_when_remote_flag_not_resolved_then_syncs_shipping_zones() async throws {
+        // Given
+        var shippingZonesSynced = false
+        stores.whenReceivingAction(ofType: ShippingZoneAction.self) { action in
+            switch action {
+            case let .synchronizeShippingZones(_, completion):
+                shippingZonesSynced = true
+                completion(.success(()))
+            }
+        }
+
+        // When
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .creation,
+                                                           orderSynchronizer: orderSynchronizer,
+                                                           stores: stores)
+
+        // Then
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
+        XCTAssertTrue(shippingZonesSynced)
+    }
+
+    func test_init_when_remote_flag_is_off_then_does_not_sync_shipping_zones() async throws {
+        // Given
+        stores.resolveRemoteFeatureFlag(returning: false)
+        var shippingZonesSynced = false
+        stores.whenReceivingAction(ofType: ShippingZoneAction.self) { _ in
+            shippingZonesSynced = true
+        }
+
+        // When
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .creation,
+                                                           orderSynchronizer: orderSynchronizer,
+                                                           stores: stores)
+        var flagResolved = false
+        let subscription = viewModel.$isZoneMethodsEnabled.dropFirst().sink { _ in
+            flagResolved = true
+        }
+        try await waitUntilCondition { flagResolved }
+        subscription.cancel()
+
+        // Then
+        XCTAssertFalse(shippingZonesSynced)
+        XCTAssertFalse(viewModel.isZoneMethodsEnabled)
     }
 
     func test_use_case_inits_with_expected_shipping_line_row_from_order_shipping_line_and_stored_shipping_method() throws {
@@ -165,6 +213,70 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         XCTAssertFalse(detailsViewModel.isExistingShippingLine)
     }
 
+    func test_addShippingLine_when_remote_flag_not_resolved_then_details_show_zone_methods() async throws {
+        // Given
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .creation,
+                                                           orderSynchronizer: orderSynchronizer,
+                                                           stores: stores)
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
+
+        // When
+        viewModel.addShippingLine()
+
+        // Then
+        let detailsViewModel = try XCTUnwrap(viewModel.shippingLineDetails)
+        XCTAssertTrue(detailsViewModel.showsZoneMethods)
+    }
+
+    func test_addShippingLine_when_shipping_zones_sync_fails_then_details_still_show_zone_methods() async throws {
+        // Given
+        var shippingZonesSyncFailed = false
+        stores.whenReceivingAction(ofType: ShippingZoneAction.self) { action in
+            switch action {
+            case let .synchronizeShippingZones(_, completion):
+                completion(.failure(NSError(domain: "test", code: 0)))
+                shippingZonesSyncFailed = true
+            }
+        }
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .creation,
+                                                           orderSynchronizer: orderSynchronizer,
+                                                           stores: stores)
+        try await waitUntilCondition { shippingZonesSyncFailed }
+
+        // When
+        viewModel.addShippingLine()
+
+        // Then
+        XCTAssertTrue(viewModel.isZoneMethodsEnabled)
+        let detailsViewModel = try XCTUnwrap(viewModel.shippingLineDetails)
+        XCTAssertFalse(detailsViewModel.isExistingShippingLine)
+        XCTAssertTrue(detailsViewModel.showsZoneMethods)
+    }
+
+    func test_addShippingLine_when_remote_flag_is_off_then_details_hide_zone_methods() async throws {
+        // Given
+        stores.resolveRemoteFeatureFlag(returning: false)
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .creation,
+                                                           orderSynchronizer: orderSynchronizer,
+                                                           stores: stores)
+        var flagResolved = false
+        let subscription = viewModel.$isZoneMethodsEnabled.dropFirst().sink { _ in
+            flagResolved = true
+        }
+        try await waitUntilCondition { flagResolved }
+        subscription.cancel()
+
+        // When
+        viewModel.addShippingLine()
+
+        // Then
+        let detailsViewModel = try XCTUnwrap(viewModel.shippingLineDetails)
+        XCTAssertFalse(detailsViewModel.showsZoneMethods)
+    }
+
     // MARK: Shipping line rows
 
     func test_saveShippingLine_updates_shipping_line_rows() {
@@ -196,6 +308,26 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         let detailsViewModel = try XCTUnwrap(viewModel.shippingLineDetails)
         XCTAssertTrue(detailsViewModel.isExistingShippingLine)
         assertEqual(shippingLine.methodTitle, detailsViewModel.methodTitle)
+    }
+
+    func test_edited_shipping_line_row_when_remote_flag_not_resolved_then_details_show_zone_methods() async throws {
+        // Given
+        let shippingLine = ShippingLine.fake().copy(methodTitle: "2-Day", methodID: "flat_rate", instanceID: "3")
+        let order = Order.fake().copy(siteID: sampleSiteID, shippingLines: [shippingLine])
+        let viewModel = EditableOrderShippingLineViewModel(siteID: sampleSiteID,
+                                                           flow: .editing(initialOrder: order),
+                                                           orderSynchronizer: RemoteOrderSynchronizer(siteID: sampleSiteID,
+                                                                                                      flow: .editing(initialOrder: order),
+                                                                                                      stores: stores),
+                                                           stores: stores)
+        try await waitUntilCondition { viewModel.isZoneMethodsEnabled }
+
+        // When
+        viewModel.shippingLineRows.first?.editShippingLine()
+
+        // Then
+        let detailsViewModel = try XCTUnwrap(viewModel.shippingLineDetails)
+        XCTAssertTrue(detailsViewModel.showsZoneMethods)
     }
 
     func test_shipping_line_row_is_editable_for_new_order() throws {
@@ -372,6 +504,21 @@ final class EditableOrderShippingLineViewModelTests: XCTestCase {
         assertEqual([WooAnalyticsStat.featureFeedbackBanner.rawValue], analytics.receivedEvents)
         assertEqual("order_form_shipping_lines", analytics.receivedProperties.first?["context"] as? String)
         assertEqual("dismissed", analytics.receivedProperties.first?["action"] as? String)
+    }
+}
+
+private extension EditableOrderShippingLineViewModelTests {
+    /// Polls on the main actor; TestKit's `until` sends the closure off it, which strict concurrency flags.
+    func waitUntilCondition(file: StaticString = #filePath,
+                            line: UInt = #line,
+                            _ condition: () -> Bool) async throws {
+        for _ in 0..<500 {
+            if condition() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition(), "Condition not met in time", file: file, line: line)
     }
 }
 

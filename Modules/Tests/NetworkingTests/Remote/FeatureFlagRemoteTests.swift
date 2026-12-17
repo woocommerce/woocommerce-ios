@@ -116,6 +116,17 @@ final class FeatureFlagRemoteTests: XCTestCase {
         XCTAssertEqual(flag, .analyticsCardsRedesign)
     }
 
+    func test_rawValue_when_woo_order_shipping_zone_methods_then_maps_to_orderShippingZoneMethods_case() {
+        // Given
+        let key = "woo_order_shipping_zone_methods"
+
+        // When
+        let flag = RemoteFeatureFlag(rawValue: key)
+
+        // Then
+        XCTAssertEqual(flag, .orderShippingZoneMethods)
+    }
+
     func test_rawValue_when_retired_ipp_country_expansion_key_then_returns_nil() {
         let retiredKeys = [
             "woo_ipp_country_expansion",

@@ -234,6 +234,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
         performAfterDiscovery(for: convertedRequest) { [weak self] in
             self?.alamofireSession.request(convertedRequest)
                 .validateIfRestRequest(for: convertedRequest)
+                .recordResponseTime(routeReport?.responseTime)
                 .responseData { [weak self] response in
                     self?.errorHandler.handleFailureForDirectRequestIfNeeded(
                         originalRequest: sentRequest.originalResponseRequest,
@@ -483,6 +484,14 @@ extension AlamofireNetwork: RequestProcessorDelegate {
 
 
 private extension DataRequest {
+    func recordResponseTime(_ time: RouteReportingRequest.ResponseTime?) -> Self {
+        guard let time else { return self }
+        return validate { _, _, _ in
+            time.withLock { $0 = .now }
+            return .success(())
+        }
+    }
+
     /// Validates only for `RESTRequest`
     ///
     ///   Only `RESTRequest` needs to be checked for status codes and retried if applicable by `RequestProcessor`

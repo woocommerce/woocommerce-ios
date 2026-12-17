@@ -1,2 +1,20 @@
 # Each approval needs a reviewed detector, digest and reason for shipping the value.
-[]
+#
+# Paths start with `Applications/` in the archive and with the app in the IPA, hence `{Applications/,}`.
+
+- detector: BareHexKey
+  path: '{Applications/,}WooCommerce.app/Frameworks/StripeTerminal.framework/StripeTerminal'
+  reason: Card reader constants, such as P2PE and CAPK key profiles, in the Stripe Terminal SDK.
+- detector: BareHexKey
+  digest: 024d30ac6414a05f
+  reason: MD5 hash WordPressUI uses for the default Gravatar image.
+
+- detector: ZendeskShapedToken
+  path: '{Applications/,}WooCommerce.app/Frameworks/{SupportSDK,SupportProvidersSDK,ZendeskCoreSDK}.framework/**/*'
+  reason: Symbols and strings in the Zendesk SDK frameworks.
+- detector: ZendeskShapedToken
+  path: '**/_CodeSignature/CodeResources'
+  reason: Zendesk SDK resource file names in code-signing manifests.
+- detector: ZendeskShapedToken
+  digest: 3e47286963306fd0
+  reason: Swift identifier in the notification service extension.

@@ -53,6 +53,7 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
     case wooAIAssistant
     case qrCodeLogin
     case analyticsCardsRedesign
+    case orderShippingZoneMethods
 
     init?(rawValue: String) {
         switch rawValue {
@@ -72,6 +73,8 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
             self = .qrCodeLogin
         case "woo_analytics_cards_redesign":
             self = .analyticsCardsRedesign
+        case "woo_order_shipping_zone_methods":
+            self = .orderShippingZoneMethods
         default:
             return nil
         }

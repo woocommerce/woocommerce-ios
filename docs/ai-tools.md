@@ -8,8 +8,6 @@ Availability: `Repo` ships with the checkout (build and runtime prerequisites st
 
 Repository skills live in [`.agents/skills/`](../.agents/skills/). Each `SKILL.md` defines its purpose and trigger. `woo-ai-smoke` is manual-only, so agents do not start it on their own. Run `/woo-ai-smoke` (Claude Code) or `$woo-ai-smoke` (Codex).
 
-The [Swift 6 migration skill](../.agents/skills/woo-ios-swift-6-migration/SKILL.md) includes [isolation and cancellation patterns](../.agents/skills/woo-ios-swift-6-migration/references/patterns.md).
-
 ## Agents
 
 Subagent definitions live in `.agents/agents/`. Clients without native subagent support can read the definition and pass it to a delegated task.

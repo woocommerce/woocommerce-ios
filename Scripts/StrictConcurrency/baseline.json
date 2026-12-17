@@ -21,7 +21,6 @@
     "Modules/Sources/PointOfSale/Models/POSOrderListModel.swift": 1,
     "Modules/Sources/PointOfSale/Models/POSPrinterConnectionController.swift": 4,
     "Modules/Sources/PointOfSale/Models/PointOfSaleAggregateModel.swift": 6,
-    "Modules/Sources/PointOfSale/Presentation/Settings/POSSettingsLocalCatalogViewModel.swift": 2,
     "Modules/Sources/WordPressUI/BottomSheet/BottomSheetViewController.swift": 1,
     "Modules/Sources/WordPressUI/BottomSheet/DrawerPresentationController.swift": 14,
     "Modules/Sources/WordPressUI/Extensions/BlockEvents/UIBarButtonItem+BlockEvents.swift": 2,

@@ -31,7 +31,6 @@ A shared `static let` of a non-`Sendable` type is global mutable state. For a st
 Check whether the compiler and deployment target support `isolated deinit` (SE-0371); a nonisolated deinit cannot touch actor-owned non-`Sendable` state.
 
 - A token written once in init and read only in cleanup can take a temporary unsafe annotation, after checking aliases and removal behavior.
-- In a `@MainActor @Observable` class, observation turns a stored task handle into an isolated accessor. If no view observes the handle, use `@ObservationIgnored` so a nonisolated `deinit` can cancel the stored `Task` synchronously (`POSSettingsLocalCatalogViewModel`). The handle is `Sendable`.
 - To compare and clear shared state synchronously, consider `Synchronization.Mutex`; an async cleanup task changes when cleanup takes effect.
 - For a UI change with only `Sendable` inputs, a main-actor task works if delay is acceptable; test ordering when a new instance replaces the old one.
 - If an observer only needs release, stored-property destruction may be enough; confirm cancellation before removing explicit cleanup. A `deinit` that only cancels a `Set<AnyCancellable>` can go, because each `AnyCancellable` cancels on release; this also removes the "add '@preconcurrency'" warning for `Combine`.

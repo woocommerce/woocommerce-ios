@@ -57,7 +57,7 @@ public enum NotificationAction: Action {
                                                       deviceLocale: String,
                                                       appVersion: String,
                                                       availableAsRESTRequest: Bool,
-                                                      onCompletion: (Result<SelfDrivenPushRegistration, Error>) -> Void)
+                                                      onCompletion: @MainActor @Sendable (Result<SelfDrivenPushRegistration, Error>) -> Void)
 
     /// Removes a given tokenID from the the self-driven push notification system.
     ///
@@ -71,7 +71,7 @@ public enum NotificationAction: Action {
     case unregisterFromSelfDrivenPushNotifications(siteID: Int64,
                                                    tokenID: Int64,
                                                    availableAsRESTRequest: Bool,
-                                                   onCompletion: (Result<Void, Error>) -> Void)
+                                                   onCompletion: @MainActor @Sendable (Result<Void, Error>) -> Void)
 
     /// Loads the current user's push notification preferences for a site.
     ///

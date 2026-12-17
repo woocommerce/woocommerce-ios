@@ -3,6 +3,7 @@ import SwiftUI
 @testable import PointOfSale
 
 struct POSModalFlowStepsTests {
+    @MainActor
     @Test func test_edge_when_forward_then_new_page_comes_from_trailing_and_old_page_leaves_to_leading() {
         // Given
         let direction = POSFlowStepDirection.forward
@@ -16,6 +17,7 @@ struct POSModalFlowStepsTests {
         #expect(removalEdge == .leading)
     }
 
+    @MainActor
     @Test func test_edge_when_backward_then_new_page_comes_from_leading_and_old_page_leaves_to_trailing() {
         // Given
         let direction = POSFlowStepDirection.backward

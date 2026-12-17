@@ -4,6 +4,7 @@ import Yosemite
 import YosemiteTestHelpers
 @testable import WooCommerce
 
+@MainActor
 struct NotificationSettingsViewModelTests {
 
     @Test(arguments: [

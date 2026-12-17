@@ -301,13 +301,23 @@ private extension CollectOrderPaymentUseCase {
 
     func checkOrderIsStillEligibleForPayment(alertProvider paymentAlerts: any CardReaderTransactionAlertsProviding<AlertPresenter.AlertDetails>,
                                              onPaymentCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> (),
-                                             onCheckCompletion: @escaping (Result<Void, Error>) -> Void) {
+                                             onCheckCompletion: @escaping (Result<UUID?, Error>) -> Void) {
         alertsPresenter.present(viewModel: paymentAlerts.validatingOrder(onCancel: { [weak self] in
             self?.cancelPayment(from: .paymentValidatingOrder, alertProvider: paymentAlerts) {
                 onPaymentCompletion(.failure(CollectOrderPaymentUseCaseError.flowCanceledByUser))
             }
         }))
 
+        let attempt = creationAttempt
+        creationAttempt = nil
+        let created = recentOrders.takeOrder(for: order, attempt: attempt)
+        let matchingOrder = created?.siteID == siteID ? created : nil
+        validateOrderForPayment(created: matchingOrder) { result in
+            onCheckCompletion(result.map { matchingOrder == nil ? nil : attempt })
+        }
+    }
+
+    private func validateOrderForPayment(created: Order? = nil, onCheckCompletion: @escaping (Result<Void, Error>) -> Void) {
         let handleOrder: @MainActor @Sendable (Result<Order, Error>) -> Void = { [weak self] result in
             guard let self, isPaymentFlowCanceled == false else { return }
 
@@ -337,9 +347,7 @@ private extension CollectOrderPaymentUseCase {
             onCheckCompletion(.success(()))
         }
 
-        let created = recentOrders.takeOrder(for: order, attempt: creationAttempt)
-        creationAttempt = nil
-        if let created, created.siteID == siteID {
+        if let created {
             handleOrder(.success(created))
             return
         }
@@ -360,7 +368,7 @@ private extension CollectOrderPaymentUseCase {
                         readerType: CardReaderType,
                         channel: PaymentChannel,
                         onCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> ()) {
-        checkOrderIsStillEligibleForPayment(alertProvider: paymentAlerts, onPaymentCompletion: onCompletion) { [weak self] result in
+        let onPrepared: (Result<Bool, Error>) -> Void = { [weak self] result in
             guard let self, isPaymentFlowCanceled == false else { return }
             switch result {
             case .failure(let error):
@@ -370,15 +378,30 @@ private extension CollectOrderPaymentUseCase {
                                                                          readerType: readerType,
                                                                          channel: channel,
                                                                          onCompletion: onCompletion)
-            case .success:
-                self.terminalPaymentPreparationEnabled(paymentGatewayAccount: paymentGatewayAccount) { [weak self] terminalPaymentPreparationEnabled in
+            case .success(let enabled):
+                self.collectPayment(alertProvider: paymentAlerts,
+                                    paymentGatewayAccount: paymentGatewayAccount,
+                                    readerType: readerType,
+                                    terminalPaymentPreparationEnabled: enabled,
+                                    channel: channel,
+                                    onCompletion: onCompletion)
+            }
+        }
+
+        checkOrderIsStillEligibleForPayment(alertProvider: paymentAlerts, onPaymentCompletion: onCompletion) { [weak self] result in
+            guard let self, isPaymentFlowCanceled == false else { return }
+            switch result {
+            case .failure(let error):
+                onPrepared(.failure(error))
+            case .success(let attempt):
+                self.terminalPaymentPreparationEnabled(paymentGatewayAccount: paymentGatewayAccount) { [weak self] enabled in
                     guard let self, isPaymentFlowCanceled == false else { return }
-                    self.collectPayment(alertProvider: paymentAlerts,
-                                        paymentGatewayAccount: paymentGatewayAccount,
-                                        readerType: readerType,
-                                        terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
-                                        channel: channel,
-                                        onCompletion: onCompletion)
+                    // Route discovery can outlast the create response or overlap an order edit.
+                    if let attempt, !self.recentOrders.confirmPayment(for: self.order, attempt: attempt) {
+                        self.validateOrderForPayment { onPrepared($0.map { enabled }) }
+                    } else {
+                        onPrepared(.success(enabled))
+                    }
                 }
             }
         }

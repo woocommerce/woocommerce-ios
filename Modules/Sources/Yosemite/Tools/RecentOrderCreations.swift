@@ -10,10 +10,15 @@ public final class RecentOrderCreations: OrderMutationObserving {
         let orderID: Int64
     }
 
+    private enum Attempt: Equatable {
+        case claimed(UUID)
+        case preparing(UUID)
+    }
+
     private struct Creation {
         let order: Order
         let receivedAt: ContinuousClock.Instant
-        var attempt: UUID?
+        var attempt: Attempt?
 
         func isRecent(at time: ContinuousClock.Instant) -> Bool {
             (.zero ... .seconds(10)).contains(receivedAt.duration(to: time))
@@ -48,7 +53,7 @@ public final class RecentOrderCreations: OrderMutationObserving {
             }
 
             let attempt = UUID()
-            creation.attempt = attempt
+            creation.attempt = .claimed(attempt)
             entries[key] = creation
             return attempt
         }
@@ -57,8 +62,8 @@ public final class RecentOrderCreations: OrderMutationObserving {
     public func takeOrder(for order: Order, attempt: UUID?) -> Order? {
         let key = Key(siteID: order.siteID, orderID: order.orderID)
         return creations.withLock { entries in
-            guard let creation = entries.removeValue(forKey: key),
-                  let attempt, creation.attempt == attempt, creation.isRecent(at: now()) else {
+            guard var creation = entries.removeValue(forKey: key),
+                  let attempt, creation.attempt == .claimed(attempt), creation.isRecent(at: now()) else {
                 return nil
             }
 
@@ -73,7 +78,19 @@ public final class RecentOrderCreations: OrderMutationObserving {
                   created.datePaid == nil, created.chargeID == nil, order.chargeID == nil else {
                 return nil
             }
+            creation.attempt = .preparing(attempt)
+            entries[key] = creation
             return created
+        }
+    }
+
+    public func confirmPayment(for order: Order, attempt: UUID) -> Bool {
+        let key = Key(siteID: order.siteID, orderID: order.orderID)
+        return creations.withLock { entries in
+            guard let creation = entries.removeValue(forKey: key), creation.attempt == .preparing(attempt) else {
+                return false
+            }
+            return creation.isRecent(at: now())
         }
     }
 }

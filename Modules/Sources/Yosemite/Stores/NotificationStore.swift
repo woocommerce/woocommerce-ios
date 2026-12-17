@@ -120,7 +120,7 @@ private extension NotificationRequests {
                                                       deviceLocale: String,
                                                       appVersion: String,
                                                       availableAsRESTRequest: Bool,
-                                                      onCompletion: @escaping (Result<SelfDrivenPushRegistration, Error>) -> Void) {
+                                                      onCompletion: @escaping @MainActor @Sendable (Result<SelfDrivenPushRegistration, Error>) -> Void) {
         Task { @MainActor in
             do {
                 let registration = try await devicesRemote.registerForSelfDrivenPushNotifications(
@@ -143,7 +143,7 @@ private extension NotificationRequests {
     func unregisterFromSelfDrivenPushNotifications(siteID: Int64,
                                                    tokenID: Int64,
                                                    availableAsRESTRequest: Bool,
-                                                   onCompletion: @escaping (Result<Void, Error>) -> Void) {
+                                                   onCompletion: @escaping @MainActor @Sendable (Result<Void, Error>) -> Void) {
         Task { @MainActor in
             do {
                 try await devicesRemote.unregisterFromSelfDrivenPushNotifications(

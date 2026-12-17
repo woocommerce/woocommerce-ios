@@ -131,7 +131,7 @@ final class PushNotificationPreferencesViewModel {
 
     func checkNotificationPermission() async {
         let isEnabled = await withCheckedContinuation { continuation in
-            notificationCenter.loadAuthorizationStatus(queue: .main) { status in
+            notificationCenter.loadAuthorizationStatus { status in
                 switch status {
                 case .authorized:
                     continuation.resume(returning: true)

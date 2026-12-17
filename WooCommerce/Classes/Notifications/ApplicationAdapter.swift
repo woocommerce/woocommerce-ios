@@ -3,6 +3,7 @@ import UIKit
 
 /// ApplicationAdapter: Wraps UIApplication's API. Meant for Unit Testing Purposes.
 ///
+@MainActor
 protocol ApplicationAdapter: AnyObject {
 
     /// App's Badge Count

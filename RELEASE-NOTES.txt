@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
 - [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
 - [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]
 - [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]

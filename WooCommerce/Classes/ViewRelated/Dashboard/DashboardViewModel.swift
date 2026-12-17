@@ -84,6 +84,10 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var dismissedWPComConnectionSuggestion = false
 
     @Published private(set) var analyticsImportUpdateMode: AnalyticsImportUpdateMode?
+    @Published private(set) var analyticsOrderDateType: AnalyticsOrderDateType?
+    @Published private(set) var isSavingAnalyticsSettings = false
+    // Bumped when a save ends, so a load that overlapped a save drops its older answer.
+    private var analyticsSettingsSaveCount = 0
     @Published private var hasOrders = false
 
     @Published private(set) var isEligibleForStock = false
@@ -268,6 +272,9 @@ final class DashboardViewModel: ObservableObject {
 
         configureTapToPayAwarnessMomentPresentation()
         seedAnalyticsImportUpdateModeFromCache()
+        if showsRedesignedAnalyticsCards {
+            analyticsOrderDateType = AnalyticsOrderDateType.cachedValue(siteID: siteID, storageManager: storageManager)
+        }
 
         self.inAppFeedbackCardViewModel.onFeedbackGiven = { [weak self] feedback in
             self?.showingInAppFeedbackSurvey = feedback == .didntLike
@@ -483,6 +490,59 @@ final class DashboardViewModel: ObservableObject {
             self?.applyAnalyticsImportUpdateMode(mode)
         })
     }
+
+    @MainActor
+    func loadAnalyticsOrderDateType() async {
+        guard showsRedesignedAnalyticsCards else { return }
+        let saveCount = analyticsSettingsSaveCount
+        do {
+            let type = try await analyticsSettings.loadOrderDateType()
+            guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return }
+            analyticsOrderDateType = type
+        } catch {
+            DDLogWarn("Could not fetch analytics order date type: \(error)")
+        }
+    }
+
+    @MainActor
+    func saveAnalyticsImportUpdateMode(_ mode: AnalyticsImportUpdateMode) async {
+        guard mode != analyticsImportUpdateMode, !isSavingAnalyticsSettings else { return }
+        isSavingAnalyticsSettings = true
+        defer {
+            isSavingAnalyticsSettings = false
+            analyticsSettingsSaveCount += 1
+        }
+        do {
+            try await analyticsSettings.updateUpdateMode(mode)
+            applyAnalyticsImportUpdateMode(mode)
+        } catch {
+            DDLogError("⛔️ Error updating analytics import update mode: \(error)")
+            ServiceLocator.crashLogging.logError(error)
+            notice = analyticsSettingsErrorNotice(title: AnalyticsUpdateModeBottomSheet.updateErrorNotice) { [weak self] in
+                await self?.saveAnalyticsImportUpdateMode(mode)
+            }
+        }
+    }
+
+    @MainActor
+    func saveAnalyticsOrderDateType(_ type: AnalyticsOrderDateType) async {
+        guard type != analyticsOrderDateType, !isSavingAnalyticsSettings else { return }
+        isSavingAnalyticsSettings = true
+        defer {
+            isSavingAnalyticsSettings = false
+            analyticsSettingsSaveCount += 1
+        }
+        do {
+            try await analyticsSettings.updateOrderDateType(type)
+            analyticsOrderDateType = type
+        } catch {
+            DDLogError("⛔️ Error updating analytics order date type: \(error)")
+            ServiceLocator.crashLogging.logError(error)
+            notice = analyticsSettingsErrorNotice(title: PerformanceCardOrderTypeBottomSheet.Localization.updateError) { [weak self] in
+                await self?.saveAnalyticsOrderDateType(type)
+            }
+        }
+    }
 }
 
 // MARK: Dashboard card persistence
@@ -550,6 +610,9 @@ private extension DashboardViewModel {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { [weak self] in
                 await self?.loadAnalyticsImportUpdateMode()
+            }
+            group.addTask { [weak self] in
+                await self?.loadAnalyticsOrderDateType()
             }
             group.addTask { [weak self] in
                 guard let self else { return }
@@ -928,8 +991,10 @@ private extension DashboardViewModel {
 
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
+        let saveCount = analyticsSettingsSaveCount
         do {
             let mode = try await analyticsSettings.loadUpdateMode()
+            guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return }
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")
@@ -940,6 +1005,17 @@ private extension DashboardViewModel {
         analyticsImportUpdateMode = mode
         storePerformanceViewModel.setAnalyticsImportUpdateMode(mode)
         topPerformersViewModel.setAnalyticsImportUpdateMode(mode)
+    }
+
+    func analyticsSettingsErrorNotice(title: String, retry: @escaping @MainActor () async -> Void) -> Notice {
+        Notice(title: title,
+               feedbackType: .error,
+               actionTitle: Localization.retry,
+               actionHandler: {
+            Task { @MainActor in
+                await retry()
+            }
+        })
     }
 
     func showAnalyticsImportUpdateModeNoticeIfNeeded() {
@@ -1243,6 +1319,11 @@ private extension DashboardViewModel {
             "dashboardViewModel.analyticsImportUpdateModeNotice.learnMore",
             value: "Learn more",
             comment: "Action title on the dashboard notice about scheduled analytics updates."
+        )
+        static let retry = NSLocalizedString(
+            "dashboardViewModel.analyticsSettings.retry",
+            value: "Retry",
+            comment: "Action title on the dashboard notice shown when saving an analytics setting fails."
         )
     }
 }

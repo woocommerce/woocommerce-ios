@@ -2804,6 +2804,63 @@ extension Networking.ShippingLabelPurchase {
     }
 }
 
+extension Networking.ShippingZone {
+    public func copy(
+        siteID: CopiableProp<Int64> = .copy,
+        zoneID: CopiableProp<Int64> = .copy,
+        name: CopiableProp<String> = .copy,
+        order: CopiableProp<Int64> = .copy,
+        methods: CopiableProp<[ShippingZoneMethod]> = .copy
+    ) -> Networking.ShippingZone {
+        let siteID = siteID ?? self.siteID
+        let zoneID = zoneID ?? self.zoneID
+        let name = name ?? self.name
+        let order = order ?? self.order
+        let methods = methods ?? self.methods
+
+        return Networking.ShippingZone(
+            siteID: siteID,
+            zoneID: zoneID,
+            name: name,
+            order: order,
+            methods: methods
+        )
+    }
+}
+
+extension Networking.ShippingZoneMethod {
+    public func copy(
+        siteID: CopiableProp<Int64> = .copy,
+        zoneID: CopiableProp<Int64> = .copy,
+        instanceID: CopiableProp<Int64> = .copy,
+        methodID: CopiableProp<String> = .copy,
+        title: CopiableProp<String> = .copy,
+        order: CopiableProp<Int64> = .copy,
+        enabled: CopiableProp<Bool> = .copy,
+        cost: NullableCopiableProp<String> = .copy
+    ) -> Networking.ShippingZoneMethod {
+        let siteID = siteID ?? self.siteID
+        let zoneID = zoneID ?? self.zoneID
+        let instanceID = instanceID ?? self.instanceID
+        let methodID = methodID ?? self.methodID
+        let title = title ?? self.title
+        let order = order ?? self.order
+        let enabled = enabled ?? self.enabled
+        let cost = cost ?? self.cost
+
+        return Networking.ShippingZoneMethod(
+            siteID: siteID,
+            zoneID: zoneID,
+            instanceID: instanceID,
+            methodID: methodID,
+            title: title,
+            order: order,
+            enabled: enabled,
+            cost: cost
+        )
+    }
+}
+
 extension Networking.SitePlugin {
     public func copy(
         siteID: CopiableProp<Int64> = .copy,

@@ -668,6 +668,7 @@ extension NetworkingCore.ShippingLine {
             shippingID: .fake(),
             methodTitle: .fake(),
             methodID: .fake(),
+            instanceID: .fake(),
             total: .fake(),
             totalTax: .fake(),
             taxes: .fake(),

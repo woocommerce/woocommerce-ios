@@ -131,6 +131,48 @@ final class FormattableAmountTextFieldViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.formattedAmount, "€\(newInput)")
     }
 
+    func test_reset_when_amount_was_preset_then_formattedAmount_keeps_previous_amount() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+        let presetFormattedAmount = viewModel.formattedAmount
+
+        // When
+        viewModel.reset()
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "")
+        XCTAssertEqual(viewModel.formattedAmount, presetFormattedAmount)
+        XCTAssertNotEqual(viewModel.formattedAmount, "$0.00")
+    }
+
+    func test_clearAmountAndPlaceholder_when_amount_was_preset_then_formattedAmount_shows_placeholder() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+
+        // When
+        viewModel.clearAmountAndPlaceholder()
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "")
+        XCTAssertEqual(viewModel.formattedAmount, "$0.00")
+    }
+
+    func test_updateAmount_when_typing_after_clearAmountAndPlaceholder_then_starts_a_new_amount() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+        viewModel.clearAmountAndPlaceholder()
+
+        // When
+        viewModel.updateAmount("12")
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "12")
+        XCTAssertEqual(viewModel.formattedAmount, "$12")
+    }
+
     @MainActor
     func test_focus_when_focus_is_cleared_before_async_request_runs_then_does_not_refocus_text_field() {
         // Given

@@ -11,7 +11,6 @@ import Experiments
 import WordPressAuthenticator
 import enum NetworkingCore.RequestAuthenticationMode
 import enum PointOfSale.POSRolesPersistence
-import class PointOfSale.POSRolesStartupCleanup
 import enum PointOfSale.POSCustomAmountTaxPersistence
 import enum PointOfSale.POSOnboardingGuidePersistence
 
@@ -32,7 +31,6 @@ class DefaultStoresManager: StoresManager {
     private var _sessionManager: SessionManagerProtocol
 
     private let defaults: UserDefaults
-    private let startupPOSCleanup: POSRolesStartupCleanup
 
     /// Shared app-group defaults used by the notification service extension.
     private let pushNotificationDefaults: UserDefaults
@@ -180,7 +178,6 @@ class DefaultStoresManager: StoresManager {
     init(sessionManager: SessionManagerProtocol,
          notificationCenter: NotificationCenter = .default,
          defaults: UserDefaults = .standard,
-         startupPOSCleanup: POSRolesStartupCleanup = POSRolesStartupCleanup(),
          pushNotificationDefaults: UserDefaults = .group ?? .standard,
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
@@ -192,7 +189,6 @@ class DefaultStoresManager: StoresManager {
         self.state = stateFactory(sessionManager)
         self.notificationCenter = notificationCenter
         self.defaults = defaults
-        self.startupPOSCleanup = startupPOSCleanup
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
@@ -210,9 +206,6 @@ class DefaultStoresManager: StoresManager {
 
     /// This should only be invoked after all the ServiceLocator dependencies in this function are initialized to avoid circular reference.
     func initializeAfterDependenciesAreInitialized() {
-        if !isAuthenticated && needsDefaultStore {
-            startupPOSCleanup.start(userDefaults: defaults) { ServiceLocator.crashLogging.logError($0) }
-        }
         fullyDeauthenticateIfNeeded()
         restoreSessionAccountIfPossible()
         restoreSessionSiteIfPossible()
@@ -267,7 +260,6 @@ class DefaultStoresManager: StoresManager {
     @discardableResult
     func authenticate(credentials: Credentials,
                       cookieNonceAuthenticationEndpoints: CookieNonceAuthenticationEndpoints?) -> StoresManager {
-        startupPOSCleanup.cancel()
         let currentWPComToken = wpcomAuthToken(for: sessionManager.defaultCredentials)
         if currentWPComToken == nil || currentWPComToken != wpcomAuthToken(for: credentials) {
             PushNotificationRegistrationState(defaults: pushNotificationDefaults).clearConnectedSiteIDs()

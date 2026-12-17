@@ -75,12 +75,16 @@ public final class POSExternalViewContext {
     }
 
     public func confirmExit(then action: @escaping () -> Void) {
-        guard canExitPOS else { return }
+        guard canRequestExit else { return }
         requestExit?(action)
     }
 
-    public var canExitPOS: Bool {
-        !session.isLocked && session.allows(.exitPOS)
+    public var canRequestExit: Bool {
+        !session.isLocked
+    }
+
+    public var canExitWithoutApproval: Bool {
+        canRequestExit && session.allows(.exitPOS)
     }
 
     var canOpenAuthenticatedStorePage: Bool {

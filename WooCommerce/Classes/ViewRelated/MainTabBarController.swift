@@ -695,11 +695,11 @@ extension MainTabBarController {
 
     private func performStoreSwitch(to siteID: Int64, storedSiteOnly: Bool, onCompletion: @escaping (Bool?) -> Void) {
         guard !posContainment.blocksExit else { return onCompletion(nil) }
-        guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
 
         let generation = posContainment.presentationGeneration
         let proceed = { [weak self] in
             guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+            guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
             let switcher = SwitchStoreUseCase(stores: stores)
             let completed: (Bool) -> Void = { [weak self] siteChanged in
                 guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }

@@ -554,14 +554,69 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_navigateTo_when_pos_denies_exit_then_keeps_pos_and_discards_the_request() throws {
+    func test_navigateTo_when_cashier_then_only_the_approved_route_runs_after_dismissal() async throws {
+        // Given
+        let siteID: Int64 = 134
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        TestingAppDelegate.mockTabBarController = tabBar
+        defer { TestingAppDelegate.mockTabBarController = nil }
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        let context = POSExternalViewContext(session: session)
+        let flow = POSExitFlow()
+        context.requestExit = { flow.request(session: session, onExit: $0) }
+        pos.accessContext = context
+        tabBar.present(pos, animated: false)
+        let notification = try XCTUnwrap(WooCommerce.PushNotification.from(userInfo: [
+            "blog": siteID, "type": "store_order", "aps": ["alert": "New order"]
+        ]))
+        let initialTab = tabBar.selectedIndex
+
+        func confirmExit() throws {
+            let request = try XCTUnwrap(flow.confirmation)
+            flow.confirm(request)
+            flow.confirmationDismissed(request, session: session, reason: "Exit") { XCTFail("Unexpected manual exit") }
+            XCTAssertEqual(flow.approvalHandler.request?.capability, .exitPOS)
+        }
+
+        // When
+        XCTAssertFalse(POSContainment.blocksExternalRoutes)
+        XCTAssertTrue(POSContainment.blocksUnconfirmedRoutes)
+        MainTabBarController.switchStoreIfNeededAndPresentNotificationDetails(notification: notification)
+        try confirmExit()
+        flow.approvalHandler.cancel()
+        let routed = expectation(description: "Approved route")
+        tabBar.navigateTo(.products) {
+            XCTAssertNil(tabBar.presentedViewController)
+            routed.fulfill()
+        }
+        try confirmExit()
+        tabBar.navigateTo(.orders) { XCTFail("Second route during approval") }
+        XCTAssertTrue(tabBar.presentedViewController === pos)
+        XCTAssertEqual(tabBar.selectedIndex, initialTab)
+        await flow.approvalHandler.submit(pin: "1234")
+
+        // Then
+        await fulfillment(of: [routed], timeout: 2)
+        XCTAssertEqual(tabBar.selectedIndex, WooTab.products.visibleIndex(isPOSTabVisible: false))
+        XCTAssertEqual(session.managerApprovalCapabilities, [.exitPOS])
+        XCTAssertEqual(session.currentStaff, POSLocalRole.cashier.staff)
+    }
+
+    @MainActor
+    func test_navigateTo_when_pos_locked_then_keeps_pos_and_discards_the_request() throws {
         // Given
         let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
         window.rootViewController = tabBar
         let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
         pos.modalPresentationStyle = .fullScreen
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        let session = MockPOSAccessSession(isLocked: true)
         pos.accessContext = POSExternalViewContext(session: session)
+        pos.accessContext?.requestExit = { _ in XCTFail("Locked POS must not ask for approval") }
         defer { pos.accessContext = nil }
         tabBar.present(pos, animated: false)
         XCTAssertTrue(tabBar.presentedViewController === pos)
@@ -573,6 +628,7 @@ final class MainTabBarControllerTests: XCTestCase {
         tabBar.navigate(to: OrdersDestination.orderList)
         XCTAssertTrue(tabBar.posContainment.blocksExit)
         session.currentStaff = POSLocalRole.admin.staff
+        session.isLocked = false
 
         // Then
         XCTAssertTrue(tabBar.presentedViewController === pos)

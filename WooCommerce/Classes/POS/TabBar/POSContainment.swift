@@ -34,9 +34,17 @@ final class POSContainment {
         AppDelegate.shared.tabBarController?.posContainment.blocksExit ?? hasSavedReopen()
     }
 
+    // Authentication and local survey presentations do not go through the POS exit flow.
+    static var blocksUnconfirmedRoutes: Bool {
+        if let pos = AppDelegate.shared.tabBarController?.presentedViewController as? POSHostingController {
+            return pos.accessContext?.canExitWithoutApproval != true
+        }
+        return blocksExternalRoutes
+    }
+
     var blocksExit: Bool {
         if let pos = host.presentedViewController as? POSHostingController {
-            return pos.accessContext.map { !$0.canExitPOS } ?? featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles)
+            return pos.accessContext.map { !$0.canRequestExit } ?? featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles)
         }
         return needsLaunchReopen
     }
@@ -112,11 +120,6 @@ final class POSContainment {
             return action()
         }
         dismissPresentation(animated: false, then: action)
-    }
-
-    func dismissFromPOS(then action: @escaping () -> Void) {
-        guard !blocksExit, host.presentedViewController is POSHostingController else { return }
-        dismissCurrentPresentation(animated: false, then: action)
     }
 }
 

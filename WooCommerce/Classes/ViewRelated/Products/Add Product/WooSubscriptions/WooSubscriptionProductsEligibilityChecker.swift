@@ -33,18 +33,6 @@ final class WooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEl
         return resultsController
     }()
 
-    private lazy var settingsResultsController: ResultsController<StorageSiteSetting> = {
-        let predicate = NSPredicate(format: "siteID == %lld AND settingGroupKey ==[c] %@", siteID, SiteSettingGroup.subscriptions.rawValue)
-        let resultsController = ResultsController<StorageSiteSetting>(storageManager: storage, sortedBy: [])
-        resultsController.predicate = predicate
-        do {
-            try resultsController.performFetch()
-        } catch {
-            DDLogError("⛔️ Error fetching Woo Subscriptions settings: \(error)")
-        }
-        return resultsController
-    }()
-
     init(siteID: Int64,
          storage: StorageManagerType = ServiceLocator.storageManager) {
         self.siteID = siteID
@@ -80,7 +68,7 @@ private extension WooSubscriptionProductsEligibilityChecker {
         guard isWooSubscriptionsPluginActive() else {
             return false
         }
-        guard let setting = settingsResultsController.fetchedObjects.first(where: { $0.settingID == creationSettingID }) else {
+        guard let setting = storage.viewStorage.loadSiteSetting(siteID: siteID, settingID: creationSettingID) else {
             return true
         }
         return setting.value != Constants.disabledSettingValue

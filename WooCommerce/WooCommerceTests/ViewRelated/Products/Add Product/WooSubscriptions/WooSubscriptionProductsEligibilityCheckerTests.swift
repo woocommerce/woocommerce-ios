@@ -176,11 +176,10 @@ final class WooSubscriptionProductsEligibilityCheckerTests: XCTestCase {
         XCTAssertTrue(checker.canCreateVariableSubscriptionProducts())
     }
 
-    func test_creation_when_settings_are_disabled_for_another_site_or_group_then_both_types_can_be_created() {
+    func test_creation_when_settings_are_disabled_for_another_site_then_both_types_can_be_created() {
         // Given
         insertPlugin("woocommerce-subscriptions/woocommerce-subscriptions.php", active: true)
         insertCreationSettings(simpleSubscription: "no", variableSubscription: "no", siteID: 999)
-        insertCreationSettings(simpleSubscription: "no", variableSubscription: "no", group: .general)
 
         // When
         let checker = WooSubscriptionProductsEligibilityChecker(siteID: sampleSiteID, storage: storageManager)
@@ -194,15 +193,14 @@ final class WooSubscriptionProductsEligibilityCheckerTests: XCTestCase {
 private extension WooSubscriptionProductsEligibilityCheckerTests {
     func insertCreationSettings(simpleSubscription: String,
                                 variableSubscription: String,
-                                siteID: Int64? = nil,
-                                group: SiteSettingGroup = .subscriptions) {
+                                siteID: Int64? = nil) {
         let siteID = siteID ?? sampleSiteID
-        insertSetting(id: "woocommerce_subscriptions_enable_simple_subscription", value: simpleSubscription, siteID: siteID, group: group)
-        insertSetting(id: "woocommerce_subscriptions_enable_variable_subscription", value: variableSubscription, siteID: siteID, group: group)
+        insertSetting(id: "woocommerce_subscriptions_enable_simple_subscription", value: simpleSubscription, siteID: siteID)
+        insertSetting(id: "woocommerce_subscriptions_enable_variable_subscription", value: variableSubscription, siteID: siteID)
     }
 
-    func insertSetting(id: String, value: String, siteID: Int64, group: SiteSettingGroup = .subscriptions) {
-        let setting = SiteSetting.fake().copy(siteID: siteID, settingID: id, value: value, settingGroupKey: group.rawValue)
+    func insertSetting(id: String, value: String, siteID: Int64) {
+        let setting = SiteSetting.fake().copy(siteID: siteID, settingID: id, value: value, settingGroupKey: SiteSettingGroup.subscriptions.rawValue)
         let saved = expectation(description: "Save site setting")
         storageManager.performAndSave({ storage in
             storage.insertNewObject(ofType: StorageSiteSetting.self).update(with: setting)

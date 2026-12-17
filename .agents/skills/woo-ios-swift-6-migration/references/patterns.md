@@ -22,6 +22,10 @@ func startTimer() {
 
 Test timeout, cancellation after sleep returns, and restart by awaiting the task, not a fixed wait. For repeating async work, consider `AsyncTimerSequence` if the target already links swift-async-algorithms.
 
+## Waiting for one Combine value
+
+On Xcode 27.3, `publisher.values.first(where: { _ in true })` in a main-actor method produced transfer warnings for both the async publisher and the predicate. In `PushNotificationsManager.waitForDeviceToken()`, a `for await` loop that returns the first result kept iteration on the caller's actor. Keep the existing timeout operator and handle an empty sequence after the loop. Test a value delivered after registration starts as well as a value already available.
+
 ## Defaults
 
 A shared `static let` of a non-`Sendable` type is global mutable state. For a stateless default, use a computed `static var` or an immutable value type. Before you replace a default that reads `UIScreen.main.bounds`, check every reader and presentation path: a zero or estimated size changes sheets, full-screen covers and root views. Prefer the measured container size passed to the presented view.

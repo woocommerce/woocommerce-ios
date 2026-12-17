@@ -1561,6 +1561,57 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(sessionManager.cachedWooCommerceVersion, "11.1.0")
     }
 
+    // MARK: - Woo Subscriptions settings
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_active_then_synchronizes_subscription_settings_after_system_information() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: true)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertTrue(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_inactive_then_does_not_synchronize_subscription_settings() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: false)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
     // MARK: - Telemetry
 
     func test_updateDefaultStore_when_site_credentials_and_telemetry_unavailable_then_sends_telemetry() throws {
@@ -1654,10 +1705,14 @@ private extension StoresManagerTests {
     }
 
     func insertWooCommercePlugin(siteID: Int64, version: String) {
+        insertPlugin(siteID: siteID, plugin: "woocommerce/woocommerce.php", version: version, active: true)
+    }
+
+    func insertPlugin(siteID: Int64, plugin: String, version: String = "", active: Bool) {
         let plugin = SystemPlugin.fake().copy(siteID: siteID,
-                                              plugin: "woocommerce/woocommerce.php",
+                                              plugin: plugin,
                                               version: version,
-                                              active: true)
+                                              active: active)
         waitFor { promise in
             ServiceLocator.storageManager.performAndSave({ storage in
                 storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
@@ -1784,6 +1839,7 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
     private var orderStatusesCompletions: [Int64: (Result<[Yosemite.OrderStatus], Error>) -> Void] = [:]
     private var systemInformationCompletions: [Int64: (Result<SystemInformation, Error>) -> Void] = [:]
     private var paymentGatewaySyncSiteIDs: Set<Int64> = []
+    private var subscriptionSettingsSyncSiteIDs: Set<Int64> = []
     private var telemetryInfoCompletions: [Int64: (Bool, Date?) -> Void] = [:]
     private(set) var sentTelemetrySiteIDs: Set<Int64> = []
     private var telemetrySendCompletions: [Int64: (Result<Void, Error>) -> Void] = [:]
@@ -1812,6 +1868,8 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
                 generalSettingsCompletions[siteID] = onCompletion
             case let .synchronizeProductSiteSettings(siteID, onCompletion):
                 productSettingsCompletions[siteID] = onCompletion
+            case let .synchronizeSubscriptionSiteSettings(siteID, _):
+                subscriptionSettingsSyncSiteIDs.insert(siteID)
             default:
                 break
             }
@@ -1847,6 +1905,10 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
 
     func didStartNonEssentialSync(siteID: Int64) -> Bool {
         paymentGatewaySyncSiteIDs.contains(siteID)
+    }
+
+    func didSynchronizeSubscriptionSettings(siteID: Int64) -> Bool {
+        subscriptionSettingsSyncSiteIDs.contains(siteID)
     }
 
     func telemetryInfoCompletion(siteID: Int64) -> ((Bool, Date?) -> Void)? {

@@ -71,6 +71,13 @@ final class FormattableAmountTextFieldViewModel: ObservableObject {
         amount = ""
     }
 
+    /// Clears the amount and makes `formattedAmount` show the zero placeholder instead of the previous amount.
+    func clearAmountAndPlaceholder() {
+        priceFieldFormatter.reset()
+        resetAmountWithNewValue = false
+        amount = ""
+    }
+
     func presetAmount(_ newAmount: Decimal) {
         resetAmountWithNewValue = false
         amount = priceFieldFormatter.formatAmount(newAmount)

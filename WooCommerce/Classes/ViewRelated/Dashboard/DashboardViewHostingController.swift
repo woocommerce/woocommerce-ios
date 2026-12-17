@@ -310,7 +310,7 @@ private extension DashboardViewHostingController {
 private extension DashboardViewHostingController {
     func configureLastOrdersView() {
         rootView.onViewAllOrders = {
-            MainTabBarController.switchToOrdersTab()
+            MainTabBarController.navigateToOrderList()
         }
 
         rootView.onViewOrderDetail = { [weak self] order in

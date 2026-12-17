@@ -14,10 +14,11 @@ import UIKit
         #expect(sut.actionForeground == .storeOnAlertRed)
     }
 
-    @Test func test_error_tone_in_dark_mode_then_action_foreground_differs_from_background() {
+    @Test(arguments: [StoreNoticeBannerTone.error, .caution, .warning, .success, .info, .neutral])
+    func test_tone_in_dark_mode_then_action_foreground_differs_from_background(tone: StoreNoticeBannerTone) {
         // Given
         let traits = UITraitCollection(userInterfaceStyle: .dark)
-        let sut = StoreNoticeBannerTone.error.appearance
+        let sut = tone.appearance
 
         // When
         let background = UIColor(sut.actionBackground).resolvedColor(with: traits)

@@ -1,5 +1,4 @@
 import Testing
-import UIKit
 @testable import PointOfSale
 
 @MainActor
@@ -9,17 +8,17 @@ struct POSOnboardingGuideModelTests {
     private let analytics = MockPOSAnalytics()
 
     private func makeSUT(isFlagEnabled: Bool = true,
-                         deviceIdiom: UIUserInterfaceIdiom = .phone) -> POSOnboardingGuideModel {
+                         hasOpenedPOSBefore: Bool = false) -> POSOnboardingGuideModel {
         let featureFlags = MockFeatureFlagService()
         featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleOnboardingGuide] = isFlagEnabled
+        preferences.hasOpenedPOS = hasOpenedPOSBefore
         return POSOnboardingGuideModel(siteID: siteID,
                                        featureFlags: featureFlags,
-                                       deviceIdiom: deviceIdiom,
                                        preferences: preferences,
                                        analytics: analytics)
     }
 
-    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all }
+    private var steps: [POSOnboardingGuideStep] { POSOnboardingGuideStep.all(isPhone: true) }
 
     // MARK: - Visibility
 
@@ -42,15 +41,28 @@ struct POSOnboardingGuideModelTests {
         #expect(sut.visibility == .hidden)
     }
 
-    @Test func resolveVisibility_when_on_iPad_then_hides_guide_before_eligibility_is_known() {
+    @Test func resolveVisibility_when_POS_was_opened_before_then_hides_guide_before_eligibility_is_known() {
         // Given
-        let sut = makeSUT(deviceIdiom: .pad)
+        let sut = makeSUT(hasOpenedPOSBefore: true)
 
         // When
         sut.resolveVisibility(eligibilityState: nil)
 
         // Then
         #expect(sut.visibility == .hidden)
+        #expect(analytics.events.isEmpty)
+    }
+
+    @Test func resolveVisibility_when_POS_was_opened_before_and_store_is_eligible_then_guide_stays_hidden() {
+        // Given
+        let sut = makeSUT(hasOpenedPOSBefore: true)
+
+        // When
+        sut.resolveVisibility(eligibilityState: .eligible)
+
+        // Then
+        #expect(sut.visibility == .hidden)
+        #expect(sut.wasShown == false)
     }
 
     @Test func resolveVisibility_when_store_already_completed_guide_then_hides_guide() {
@@ -157,6 +169,7 @@ struct POSOnboardingGuideModelTests {
 
         // Then
         #expect(preferences.markedSiteIDs.isEmpty)
+        #expect(preferences.markPOSOpenedCallCount == 0)
         #expect(sut.visibility == .visible)
         let event = try #require(analytics.events.last)
         #expect(event.eventName == "pos_onboarding_exit_tapped")
@@ -189,5 +202,28 @@ struct POSOnboardingGuideModelTests {
         let event = try #require(analytics.events.last)
         #expect(event.eventName == "pos_onboarding_video_tapped")
         #expect(event.properties["step"] as? String == "step_3")
+    }
+
+    @Test func posLoaded_then_marks_POS_as_opened() {
+        // Given
+        let sut = makeSUT()
+
+        // When
+        sut.posLoaded()
+
+        // Then
+        #expect(preferences.markPOSOpenedCallCount == 1)
+    }
+
+    @Test func resolveVisibility_when_POS_loads_after_the_model_is_created_then_uses_the_value_from_before() {
+        // Given
+        let sut = makeSUT(hasOpenedPOSBefore: false)
+        sut.posLoaded()
+
+        // When
+        sut.resolveVisibility(eligibilityState: .eligible)
+
+        // Then
+        #expect(sut.visibility == .visible)
     }
 }

@@ -11,6 +11,8 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var errorToReturn: Error?
         // This does not replace the previous `errorToReturn`/`orderToReturn` only to keep the changes small.
         var resultToReturn: Result<Void, Error> = .success(())
+        /// Returned by the payment completion calls in place of the order they receive, when set.
+        var updatedOrderToReturn: Order?
 
         var syncOrderWasCalled = false
         var syncOrderCallCount = 0
@@ -110,21 +112,23 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         }
     }
 
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {
-        let result = state.withLock {
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
             $0.spyCashPaymentChangeDueAmount = changeDueAmount
-            return $0.resultToReturn
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
+        return updatedOrder ?? order
     }
 
-    func markOrderAsCompletedManually(order: Order) async throws {
-        let result = state.withLock {
+    func markOrderAsCompletedManually(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
             $0.markOrderAsCompletedManuallyWasCalled = true
             $0.spyMarkOrderAsCompletedManuallyOrder = order
-            return $0.resultToReturn
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
+        return updatedOrder ?? order
     }
 
     func promoteOrderToPending(order: Order) async throws -> Order {
@@ -149,13 +153,14 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         try result.get()
     }
 
-    func recordScanToPayPaymentMethod(order: Order) async throws {
-        let result = state.withLock {
+    func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
             $0.recordScanToPayPaymentMethodWasCalled = true
             $0.spyRecordScanToPayPaymentMethodOrder = order
-            return $0.recordScanToPayPaymentMethodResult ?? $0.resultToReturn
+            return ($0.recordScanToPayPaymentMethodResult ?? $0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
+        return updatedOrder ?? order
     }
 }
 

@@ -9,7 +9,7 @@ struct SpotlightManager {
             MainTabBarController.switchToMyStoreTab()
             type = WooActivityType.dashboard
         case WooActivityType.orders.rawValue:
-            MainTabBarController.switchToOrdersTab()
+            MainTabBarController.navigateToOrderList()
             type = WooActivityType.orders
         case WooActivityType.products.rawValue:
             MainTabBarController.switchToProductsTab()

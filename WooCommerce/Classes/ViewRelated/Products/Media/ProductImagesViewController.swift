@@ -3,6 +3,7 @@ import Photos
 import UIKit
 import Yosemite
 import protocol Experiments.FeatureFlagService
+import protocol WooFoundation.Analytics
 
 /// Displays Product images with edit functionality.
 ///
@@ -22,6 +23,7 @@ final class ProductImagesViewController: UIViewController {
     private let productImageActionHandler: ProductImageActionHandler
     private let productUIImageLoader: ProductUIImageLoader
     private let featureFlagService: FeatureFlagService
+    private let analytics: Analytics
 
     private let originalProductImages: [ProductImage]
     private var productImageStatuses: [ProductImageStatus] = []
@@ -86,6 +88,7 @@ final class ProductImagesViewController: UIViewController {
          productImageActionHandler: ProductImageActionHandler,
          productUIImageLoader: ProductUIImageLoader,
          featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
+         analytics: Analytics = ServiceLocator.analytics,
          completion: @escaping Completion) {
         self.product = product
         self.siteID = product.siteID
@@ -93,6 +96,7 @@ final class ProductImagesViewController: UIViewController {
         self.productImageActionHandler = productImageActionHandler
         self.productUIImageLoader = productUIImageLoader
         self.featureFlagService = featureFlagService
+        self.analytics = analytics
         self.originalProductImages = product.images
         self.onCompletion = completion
         super.init(nibName: nil, bundle: nil)
@@ -234,7 +238,7 @@ private extension ProductImagesViewController {
 private extension ProductImagesViewController {
 
     @objc func addTapped() {
-        ServiceLocator.analytics.track(.productImageSettingsAddImagesButtonTapped)
+        analytics.track(.productImageSettingsAddImagesButtonTapped)
         showOptionsMenu()
     }
 
@@ -277,7 +281,7 @@ private extension ProductImagesViewController {
         alert.addAction(discard)
 
         let retry = UIAlertAction(title: Localization.ImageUploadError.retry, style: .default, handler: { [weak self] _ in
-            ServiceLocator.analytics.track(.productImageUploadRetryButtonTapped)
+            self?.analytics.track(.productImageUploadRetryButtonTapped)
             self?.productImageActionHandler.retryUpload(asset: asset)
         })
         alert.addAction(retry)
@@ -382,11 +386,12 @@ private extension ProductImagesViewController {
     }
 
     func showImageEditor(for productImage: ProductImage) {
-        ServiceLocator.analytics.track(.productImageRemoveBackgroundButtonTapped)
+        analytics.track(.productImageRemoveBackgroundButtonTapped)
 
         let viewModel = ProductImageEditorViewModel(productImage: productImage,
                                                     replacesExistingImage: allowsMultipleImages == false,
-                                                    imageLoader: productUIImageLoader) { [weak self] outcome in
+                                                    imageLoader: productUIImageLoader,
+                                                    analytics: analytics) { [weak self] outcome in
             self?.onImageEditorCompletion(outcome, for: productImage)
         }
         let imageEditorViewController = ProductImageEditorHostingController(viewModel: viewModel)

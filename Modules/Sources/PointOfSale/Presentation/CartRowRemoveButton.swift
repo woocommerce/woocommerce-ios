@@ -17,6 +17,7 @@ struct CartRowRemoveButton: View {
             Text(Image(systemName: "trash"))
                 .font(.posButtonSymbolSmall)
         })
+        .buttonStyle(.posPlain)
         .accessibilityLabel(Localization.removeFromCartAccessibilityLabel)
         .foregroundColor(Color.posOnSurfaceVariantHighest)
 

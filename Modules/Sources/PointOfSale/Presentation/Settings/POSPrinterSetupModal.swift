@@ -110,17 +110,17 @@ private struct POSPrinterSetupContent: View {
     var body: some View {
         switch state {
         case .idle:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: pairContent.title,
                            message: pairContent.message)
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
                            message: Localization.noPrintersMessage)
         case .foundOne(let device):
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: String(format: Localization.foundPrinterFormat, device.name),
                            message: Localization.foundPrinterMessage)
         case .foundMultiple(let devices):
@@ -128,11 +128,11 @@ private struct POSPrinterSetupContent: View {
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -149,13 +149,17 @@ private struct POSPrinterSetupContent: View {
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
+    private var printerIcon: some View {
+        PointOfSaleAssets.printer.decorativeImage
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .foregroundStyle(Color.posOnSurface)
+    }
+
+    private func messageContent(icon: some View, title: String, message: String) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
-                .foregroundStyle(Color.posOnSurface)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(title)

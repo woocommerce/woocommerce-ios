@@ -194,6 +194,33 @@ struct QRLoginCoordinatorTests {
         #expect(nav.viewControllers.contains { $0 === scanner } == false)
     }
 
+    @Test(arguments: [
+        QRLoginPayload.appLoginUsername(siteURL: "https://example.com", username: "merchant"),
+        QRLoginPayload.appLoginWPCom(siteURL: "https://example.com", email: "merchant@example.com")
+    ])
+    func legacy_app_login_payload_when_handed_off_from_bar_less_prologue_then_shows_navigation_bar(payload: QRLoginPayload) {
+        // Given — the bar-less prologue on screen. A window is needed here so UIKit
+        // drives the appearance callbacks that hide and show the bar.
+        WordPressAuthenticator.initializeAuthenticator()
+        let nav = UINavigationController()
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = nav
+        window.isHidden = false
+        let coordinator = makeCoordinator(mode: .camera, navigationController: nav, spies: Spies())
+        coordinator.start()
+        nav.view.layoutIfNeeded()
+        #expect(nav.isNavigationBarHidden)
+
+        // When — a legacy app-login QR routes to the pre-filled password screen.
+        coordinator.presentDeepLink(payload: payload)
+        nav.view.layoutIfNeeded()
+
+        // Then — the merchant gets a navigation bar to go back with. (WOOMOB-4858)
+        #expect(nav.viewControllers.count == 2)
+        #expect(nav.isNavigationBarHidden == false)
+        withExtendedLifetime(window) {}
+    }
+
     @Test func prologue_when_reappears_then_reasserts_loginQR_flow_and_step_without_tracking() {
         // Given — the prologue is shown, and a screen pushed on top of it (e.g. the
         // site-address fallback) has since switched the shared flow to its own.

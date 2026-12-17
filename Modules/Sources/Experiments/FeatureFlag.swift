@@ -10,52 +10,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case updateOrderOptimistically
 
-    /// Enables Tap to Pay on iPhone flow in In-Person Payments, on eligible devices.
-    /// This flag needs to be retained, as we cannot enable TTPoI on the Enterprise certificate,
-    /// so `.alpha` builds must be excluded.
-    ///
-    case tapToPayOnIPhone
-
-    // MARK: - Performance Monitoring
-    //
-    // These flags are not transient. That is, they are not here to help us rollout a feature,
-    // but to serve a safety switches to granularly turn off performance monitoring if it looks
-    // like we are consuming too many events.
-
-    /// Whether to enable performance monitoring.
-    ///
-    case performanceMonitoring
-
-    /// Whether to enable performance monitoring for Core Data operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringCoreData
-
-    /// Whether to enable performance monitoring for file IO operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringFileIO
-
-    /// Whether to enable performance monitoring for networking operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringNetworking
-
-    /// Whether to enable performance monitoring for user interaction events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringUserInteraction
-
-    /// Whether to enable performance monitoring for `UIViewController` life-cycle events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`.
-    case performanceMonitoringViewController
-
-
-    /// Enables the custom login UI when user enters an existing email address during account creation.
-    ///
-    case customLoginUIForAccountCreation
-
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
     case pointOfSale
@@ -96,11 +50,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Enables age range verification features
-    /// https://developer.apple.com/news/?id=2ezb6jhj
-    ///
-    case ageRangeRequirementsCompliance
-
     /// Legacy booking reschedule entry point flag.
     ///
     case ciabBookingReschedule
@@ -108,14 +57,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
-
-    /// Enables the WooAI Assistant.
-    ///
-    case wooAIAssistant
-
-    /// Enables smarter (AI-powered) push notifications.
-    ///
-    case smarterNotifications
 
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem

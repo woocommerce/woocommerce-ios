@@ -37,6 +37,7 @@ extension WooAnalyticsEvent {
             static let sourceViewType = "source_type"
             static let resultsCount = "results_count"
             static let millisecondsSinceRequestSent = "milliseconds_since_request_sent"
+            static let millisecondsSincePrintStarted = "milliseconds_since_print_started"
             static let totalItems = "total_items"
             static let amountNormalized = "amount_normalized"
             static let currency = "currency"
@@ -646,6 +647,17 @@ extension WooAnalyticsEvent {
         static func receiptPrinterConnected(source: POSPrinterSetupSource?) -> WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .pointOfSaleReceiptPrinterConnected,
                               properties: source.map { [Key.sourceView: $0.rawValue] } ?? [:])
+        }
+
+        static func receiptPrintSuccess(millisecondsSincePrintStarted: Int) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .receiptPrintSuccess,
+                              properties: [Key.millisecondsSincePrintStarted: "\(millisecondsSincePrintStarted)"])
+        }
+
+        static func receiptPrintFailed(millisecondsSincePrintStarted: Int, error: Error) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .receiptPrintFailed,
+                              properties: [Key.millisecondsSincePrintStarted: "\(millisecondsSincePrintStarted)"],
+                              error: error)
         }
 
         // MARK: - Orders Analytics Events

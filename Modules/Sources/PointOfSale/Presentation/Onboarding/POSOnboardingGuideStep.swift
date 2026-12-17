@@ -7,11 +7,12 @@ struct POSOnboardingGuideStep: Equatable {
     let title: String
     let message: String
 
-    static let all: [POSOnboardingGuideStep] = [
+    /// Tap to Pay on iPhone isn't available for a sale started on an iPad, so only phones mention it.
+    static func all(isPhone: Bool) -> [POSOnboardingGuideStep] { [
         .init(analyticsValue: "step_1",
               illustration: .store,
               title: Localization.sellInPersonTitle,
-              message: Localization.sellInPersonMessage),
+              message: isPhone ? Localization.sellInPersonMessage : Localization.sellInPersonMessageWithoutTapToPay),
         .init(analyticsValue: "step_2",
               illustration: .tshirtsSync,
               title: Localization.sameStoreTitle,
@@ -20,7 +21,7 @@ struct POSOnboardingGuideStep: Equatable {
               illustration: .readyForPayment,
               title: Localization.simpleSaleTitle,
               message: Localization.simpleSaleMessage)
-    ]
+    ] }
 }
 
 private extension POSOnboardingGuideStep {
@@ -34,6 +35,11 @@ private extension POSOnboardingGuideStep {
             "pos.onboardingGuide.sellInPerson.message",
             value: "Take payments with Tap to Pay on iPhone, a card reader, or cash.",
             comment: "Message of the first step of the POS onboarding guide shown on iPhone."
+        )
+        static let sellInPersonMessageWithoutTapToPay = NSLocalizedString(
+            "pos.onboardingGuide.sellInPerson.messageWithoutTapToPay",
+            value: "Take payments with a card reader or cash.",
+            comment: "Message of the first step of the POS onboarding guide shown on iPad, where Tap to Pay isn't available."
         )
         static let sameStoreTitle = NSLocalizedString(
             "pos.onboardingGuide.sameStore.title",

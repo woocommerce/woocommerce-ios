@@ -10,8 +10,6 @@ import SwiftUI
 ///   style and the VoiceOver `.isSelected` trait, whether the tap toggles the filter or opens further
 ///   options — so a chip that only opens a sheet passes `true` only while its filter is in effect.
 public struct StoreFilterChip: View {
-    @Environment(\.isEnabled) private var isEnabled
-
     private let title: String
     private let icon: StoreIconImage?
     private let isSelected: Bool
@@ -38,20 +36,83 @@ public struct StoreFilterChip: View {
 
     public var body: some View {
         Button(action: action) {
-            chip
-                .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
-                .contentShape(Rectangle())
+            StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
         }
         .buttonStyle(StorePressFeedbackButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
 
-    private var appearance: StoreFilterChipAppearance {
-        StoreFilterChipAppearance(isSelected: isSelected, isEnabled: isEnabled)
+/// ``StoreFilterChip`` that opens a menu of options; the caller updates `title` from the picked option.
+public struct StoreFilterChipMenu<Content: View>: View {
+    private let title: String
+    private let icon: StoreIconImage?
+    private let isSelected: Bool
+    private let trailingIcon: StoreIconImage?
+    private let content: Content
+
+    public init(_ title: String,
+                icon: StoreIconImage? = nil,
+                isSelected: Bool,
+                trailingIcon: StoreIconImage? = StoreIcon.AngleDown.regular,
+                @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.icon = icon
+        self.isSelected = isSelected
+        self.trailingIcon = trailingIcon
+        self.content = content()
     }
 
-    /// The visible chip. Icons are decorative: the title alone is the VoiceOver label.
-    private var chip: some View {
+    public var body: some View {
+        Menu {
+            content
+        } label: {
+            StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
+        }
+        .modifier(MenuLabelResizeFix(title: title))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// iOS 26 `Menu` draws a label that changed width clipped to its old width for ~1.5 s (FB19434107);
+/// invisible interactive glass makes it resize live. iOS 27 fixed the bug.
+private struct MenuLabelResizeFix: ViewModifier {
+    let title: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 27, *) {
+            content
+        } else if #available(iOS 26, *) {
+            content
+                .glassEffect(.identity.interactive(), in: RoundedRectangle(cornerRadius: StoreRadius.large))
+                .animation(.smooth, value: title)
+        } else {
+            content
+        }
+    }
+}
+
+/// The visible chip shared by ``StoreFilterChip`` and ``StoreFilterChipMenu``.
+/// Icons are decorative: the title alone is the VoiceOver label.
+struct StoreFilterChipLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    private let title: String
+    private let icon: StoreIconImage?
+    private let isSelected: Bool
+    private let trailingIcon: StoreIconImage?
+
+    init(_ title: String,
+         icon: StoreIconImage? = nil,
+         isSelected: Bool,
+         trailingIcon: StoreIconImage? = nil) {
+        self.title = title
+        self.icon = icon
+        self.isSelected = isSelected
+        self.trailingIcon = trailingIcon
+    }
+
+    var body: some View {
         HStack(spacing: StoreSpacing.s3) {
             icon?.image(size: Constants.iconSize)
                 .accessibilityHidden(true)
@@ -72,10 +133,16 @@ public struct StoreFilterChip: View {
                     .strokeBorder(border, lineWidth: StoreStrokeWidth.regular)
             }
         }
+        .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
+        .contentShape(Rectangle())
+    }
+
+    private var appearance: StoreFilterChipAppearance {
+        StoreFilterChipAppearance(isSelected: isSelected, isEnabled: isEnabled)
     }
 }
 
-private extension StoreFilterChip {
+private extension StoreFilterChipLabel {
     enum Constants {
         static let textStyle: StoreTextStyle = .bodyMedium.emphasized
         static let iconSize: StoreIconSize = .extraSmall
@@ -93,6 +160,7 @@ private extension StoreFilterChip {
 
 private struct FilterChipPreview: View {
     @State private var isSelected = false
+    @State private var menuOption = "All"
 
     var body: some View {
         VStack(alignment: .leading, spacing: StoreSpacing.s3) {
@@ -115,6 +183,11 @@ private struct FilterChipPreview: View {
             .disabled(true)
             StoreFilterChip("Toggle me", icon: StoreIcon.BarsFilter.regular, isSelected: isSelected) {
                 isSelected.toggle()
+            }
+            StoreFilterChipMenu(menuOption, icon: StoreIcon.BarsFilter.regular, isSelected: false) {
+                ForEach(["All", "Processing", "Completed"], id: \.self) { option in
+                    Button(option) { menuOption = option }
+                }
             }
         }
         .padding(StorePadding.p5)

@@ -54,7 +54,7 @@ final class WooShippingServiceViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.serviceTabs[1].cards.count, 1)
 
         let rate = try XCTUnwrap(viewModel.serviceTabs[0].cards[0])
-        XCTAssertEqual(rate.selected, false)
+        XCTAssertEqual(rate.selected, true)
         XCTAssertEqual(rate.signatureRequirement, .none)
         XCTAssertEqual(rate.title, "USPS - Media Mail")
         XCTAssertEqual(rate.daysToDeliveryLabel, "7 business days")
@@ -271,6 +271,124 @@ final class WooShippingServiceViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(selectedRate?.rate, sampleStandardRates()[1])
+    }
+
+    func test_loadLabelRates_when_no_rate_selected_then_preselects_first_rate_and_calls_onSelectRate() {
+        // Given
+        var selectedRate: WooShippingSelectedRate?
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores) { rate in
+            selectedRate = rate
+        }
+
+        // When
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        let expectedRate = WooShippingSelectedRate(rate: sampleStandardRates()[0])
+        XCTAssertEqual(viewModel.selectedRate, expectedRate)
+        XCTAssertEqual(selectedRate, expectedRate)
+        XCTAssertEqual(viewModel.displayedServiceCards.map(\.selected), [true, false])
+    }
+
+    func test_loadLabelRates_when_sorted_by_delivery_time_then_preselects_fastest_rate() {
+        // Given
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores)
+        viewModel.sortOrder = .deliveryTime
+
+        // When
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedRate?.rate, sampleStandardRates()[1])
+    }
+
+    func test_loadLabelRates_when_another_carrier_tab_is_displayed_then_preselects_first_rate_of_that_tab() {
+        // Given
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores)
+        viewModel.selectedTabIndex = 1
+
+        // When
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedRate?.rate, sampleStandardRates()[2])
+    }
+
+    func test_loadLabelRates_when_rate_already_selected_then_keeps_selection() {
+        // Given
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores)
+        viewModel.loadLabelRates(for: samplePackage)
+        viewModel.selectRate(sampleStandardRates()[1],
+                             signatureRate: sampleSignatureRates().first,
+                             adultSignatureRate: nil,
+                             carbonNeutralRate: nil,
+                             saturdayDeliveryRate: nil,
+                             additionalHandlingRate: nil)
+
+        // When
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedRate?.rate, sampleStandardRates()[1])
+        XCTAssertEqual(viewModel.selectedRate?.signatureRate, sampleSignatureRates().first)
+    }
+
+    func test_loadLabelRates_when_selection_cleared_then_preselects_first_rate_again() {
+        // Given
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores)
+        viewModel.loadLabelRates(for: samplePackage)
+        viewModel.selectRate(sampleStandardRates()[1],
+                             signatureRate: nil,
+                             adultSignatureRate: nil,
+                             carbonNeutralRate: nil,
+                             saturdayDeliveryRate: nil,
+                             additionalHandlingRate: nil)
+
+        // When
+        viewModel.clearSelectedRate()
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        XCTAssertEqual(viewModel.selectedRate?.rate, sampleStandardRates()[0])
+    }
+
+    func test_loadLabelRates_when_request_fails_then_does_not_preselect_rate() {
+        // Given
+        stores.whenReceivingAction(ofType: WooShippingAction.self) { action in
+            if case let .loadLabelRates(_, _, _, _, packages, completion) = action {
+                completion(packages, .failure(NetworkError.timeout()))
+            }
+        }
+        var onSelectRateCalled = false
+        let viewModel = WooShippingServiceViewModel(order: Order.fake(),
+                                                    originAddress: WooShippingAddress.fake(),
+                                                    destinationAddress: sampleDestinationAddress(),
+                                                    stores: stores,
+                                                    onSelectRate: { _ in
+            onSelectRateCalled = true
+        })
+
+        // When
+        viewModel.loadLabelRates(for: samplePackage)
+
+        // Then
+        XCTAssertNil(viewModel.selectedRate)
+        XCTAssertFalse(onSelectRateCalled)
     }
 
     func test_sortShipping_by_price_returns_sorted_list() {

@@ -52,22 +52,22 @@ private extension POSPINSetupFlow.Configuration {
                                                           comment: "Title while choosing a Cashier PIN in POS.")
         static let confirmCashierTitle = NSLocalizedString("pos.pinSetup.cashier.confirm.title", value: "Confirm the Cashier PIN",
                                                            comment: "Title while confirming a Cashier PIN in POS.")
-        static let cashierSavedTitle = NSLocalizedString("pos.pinSetup.cashier.saved.title", value: "The cashier PIN is set",
+        static let cashierSavedTitle = NSLocalizedString("pos.pinSetup.cashier.completed.title", value: "The Cashier PIN is set",
                                                          comment: "Title after the Cashier PIN is saved in POS.")
-        static let cashierSavedMessage = NSLocalizedString("pos.pinSetup.cashier.saved.message",
-                                                           value: "Your team can use this PIN to unlock Point of Sale and process sales. " +
-                                                           "Creating coupons, issuing refunds, and exiting Point of Sale require admin approval.",
+        static let cashierSavedMessage = NSLocalizedString("pos.pinSetup.cashier.permissions.message",
+                                                           value: "Your team can use this PIN to unlock POS and process sales. " +
+                                                           "Creating coupons, issuing refunds, and exiting POS require Admin approval.",
                                                            comment: "Explains what the saved Cashier PIN permits in POS.")
         static let done = NSLocalizedString("pos.pinSetup.saved.done", value: "Done",
                                             comment: "Closes Cashier PIN setup or an Admin PIN change after saving.")
-        static let chooseTitle = NSLocalizedString("pos.adminPINOnboarding.choose.title", value: "Choose your admin PIN",
+        static let chooseTitle = NSLocalizedString("pos.pinSetup.admin.choose.title", value: "Choose your Admin PIN",
                                                    comment: "Title while choosing an admin PIN in POS.")
-        static let confirmTitle = NSLocalizedString("pos.adminPINOnboarding.confirm.title", value: "Confirm your admin PIN",
+        static let confirmTitle = NSLocalizedString("pos.pinSetup.admin.confirm.title", value: "Confirm your Admin PIN",
                                                     comment: "Title while re-entering an admin PIN in POS.")
-        static let savedTitle = NSLocalizedString("pos.adminPINOnboarding.saved.title", value: "Your admin PIN is set",
+        static let savedTitle = NSLocalizedString("pos.pinSetup.admin.completed.title", value: "Your Admin PIN is set",
                                                   comment: "Title after an admin PIN is saved in POS.")
-        static let savedMessage = NSLocalizedString("pos.adminPINOnboarding.saved.message",
-                                                    value: "Use your admin PIN to unlock Point of Sale with full access.",
+        static let savedMessage = NSLocalizedString("pos.pinSetup.admin.permissions.message",
+                                                    value: "Use your Admin PIN to unlock POS with full access.",
                                                     comment: "Explanation after an admin PIN is saved in POS.")
         static let continueAction = NSLocalizedString("pos.adminPINOnboarding.saved.continue", value: "Continue",
                                                       comment: "Button after the admin PIN is saved. Shows the Guided Access offer.")

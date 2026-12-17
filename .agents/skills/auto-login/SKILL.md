@@ -24,7 +24,7 @@ when one is unavailable. Keep its app and runtime frameworks together.
 Install it with `xcrun simctl install <UDID> <path-to-.app>` before launch.
 Use Xcode's standard signed simulator build. Simulator Keychain entitlements can be embedded in
 the executable; empty `codesign` entitlement output alone does not justify re-signing the app.
-For helper errors, timeouts, device identity, and runtime frameworks, follow `.agents/rules/verification.md`.
+For helper errors, timeouts and device identity, follow `/verify`. For runtime frameworks, follow `.agents/rules/verification.md`.
 
 ## WireMock UI Login
 
@@ -38,6 +38,37 @@ This flow uses mocked authentication, simulated 2FA, and fixture data.
 4. Confirm the tab bar and expected fixture data. Relaunch without `logout-at-launch` to check persistence.
 
 ## Live Site
+
+### Auto-Login Profile
+
+When no site is specified, first try the local auto-login profile:
+`$XDG_CONFIG_HOME/woocommerce-ios/auto-login/profiles/<name>.json`, or `~/.config/...` when `XDG_CONFIG_HOME`
+is unset. The name defaults to `default`. The format matches the Android agent auto-login profile; only
+`WP_API` is supported:
+
+```json
+{
+  "connection": "WP_API",
+  "site_url": "https://example.invalid",
+  "username": "<WordPress login>",
+  "password": "<dedicated application password>"
+}
+```
+
+The user creates it once with mode `600`, in a `700` directory, using a local editor so the password stays out
+of shell history and chat. Use an application password made only for this profile, not one shared with the
+Android profile. Check it with an authenticated GET to `/wp-json/wp/v2/users/me` and expect JSON: an expired
+site can answer 200 with an HTML page.
+
+```bash
+bash .agents/skills/auto-login/Scripts/launch.sh --profile <UDID> [profile-name]
+```
+
+The DEBUG login replaces an existing session for the same store, so do not log out first. Logging out of the
+app (including `logout-at-launch`) deletes the application password on the site, and the profile stops working.
+To switch to another store, uninstall and reinstall the app or use another simulator: self-hosted stores share
+one store ID, and the cached data of the previous store is cleared only on logout.
+If there is no profile or it fails, continue with the steps below.
 
 ### Select a Site
 
@@ -117,8 +148,7 @@ The existing positional interface remains supported:
 launch.sh <UDID> <site-address> <username> <secret> [auth-type] [store-id]
 ```
 
-The legacy positional `applicationPassword` mode uses an API password already stored by the app.
-It does not install the supplied secret as the stored API password; use `WP_PASSWORD` for a clean simulator.
+The positional `applicationPassword` mode saves the supplied application password, as `--profile` does.
 Use `wpcom` for a token and real store ID. Positional secrets can be visible in process arguments;
 prefer the protected-file interface. If the site's cookie/nonce handshake fails, report that failure
 and use an authorized login UI for the same store or request working access. Offer another test site

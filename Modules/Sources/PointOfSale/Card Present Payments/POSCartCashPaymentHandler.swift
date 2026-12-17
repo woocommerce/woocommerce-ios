@@ -4,7 +4,7 @@ import struct Yosemite.Order
 struct POSCartCashPaymentHandler: POSCashPaymentHandling {
     let orderController: PointOfSaleOrderControllerProtocol
 
-    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws {
+    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws -> Order {
         try await orderController.collectCashPayment(changeDueAmount: changeDueAmount)
     }
 }

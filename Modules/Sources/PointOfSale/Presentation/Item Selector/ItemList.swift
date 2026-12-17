@@ -125,6 +125,7 @@ struct ItemListRow: View {
             }, label: {
                 SimpleProductCardView(product: product)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-product-card-\(product.productID)")
         case let .variableParentProduct(parentProduct):
             NavigationLink(value: item) {
@@ -132,6 +133,7 @@ struct ItemListRow: View {
                                       imageSource: parentProduct.productImageSource,
                                       detailText: Localization.variationsAvailable)
             }
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-variable-product-card-\(parentProduct.productID)")
             .simultaneousGesture(TapGesture().onEnded {
                 UIApplication.shared.posDismissKeyboard()
@@ -143,6 +145,7 @@ struct ItemListRow: View {
             }, label: {
                 VariationCardView(variation: variation)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-variation-card-\(variation.productVariationID)")
         case let .searchResultVariation(variation, parentProduct):
             Button(action: {
@@ -151,6 +154,7 @@ struct ItemListRow: View {
             }, label: {
                 SearchResultVariationCardView(variation: variation, parentProduct: parentProduct)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-search-variation-card-\(variation.productVariationID)")
         case let .coupon(coupon):
             Button(action: {
@@ -165,6 +169,7 @@ struct ItemListRow: View {
             }, label: {
                 CouponCardView(coupon: coupon, isApplied: isApplied(coupon))
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-coupon-card-\(coupon.id.itemID)")
         }
     }

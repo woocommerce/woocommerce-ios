@@ -198,6 +198,9 @@ final class POSPaymentModel {
     /// "still loading the URL" from "no URL available".
     private(set) var isPreparingScanToPay: Bool = false
     private var scanToPayPollingTask: Task<Void, Never>?
+    /// Finishes a payment detected by polling, ending with the payment method title write.
+    /// Printing waits for it so the receipt shows the recorded title.
+    private var scanToPayDetectedPaymentTask: Task<Order?, Never>?
     private var scanToPayGeneration = UUID()
 
     /// Coalesces concurrent silent-TTP pre-connect attempts. Without this,
@@ -831,7 +834,7 @@ extension POSPaymentModel {
             order = paymentOrder.order
             currentOrder = order
         }
-        try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
+        currentOrder = try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
         try? await postPaymentStep?()
         cashPaymentSuccess(order: order)
     }
@@ -926,7 +929,8 @@ extension POSPaymentModel {
             currentOrder = try await orderProvider.provideOrder().order
         }
         guard let order = currentOrder else { return }
-        try await scanToPayHandler.completeScanToPayPayment()
+        let recordedOrder = try await scanToPayHandler.completeScanToPayPayment()
+        applyPaymentMethodTitle(of: recordedOrder)
         try? await postPaymentStep?()
         scanToPayPaymentSuccess(order: order)
     }
@@ -1009,12 +1013,23 @@ extension POSPaymentModel {
         currentOrder = order
         analytics.track(.pointOfSaleScanToPayPaymentDetectedViaPolling)
         paymentState.scanToPay = .showingQRCode(verification: .confirming)
-        Task { @MainActor [weak self] in
+        scanToPayDetectedPaymentTask = Task { @MainActor [weak self] in
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
-            await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            self?.applyPaymentMethodTitle(of: recordedOrder)
+            return recordedOrder
         }
+    }
+
+    /// Takes only the title, because the merchant may have sent a receipt email or started a new order
+    /// while it was being recorded.
+    private func applyPaymentMethodTitle(of recordedOrder: Order?) {
+        guard let recordedOrder, let latestOrder = currentOrder, latestOrder.orderID == recordedOrder.orderID else {
+            return
+        }
+        currentOrder = latestOrder.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
     }
 }
 
@@ -1082,7 +1097,7 @@ extension POSPaymentModel {
             }
             analytics.track(.pointOfSaleMarkAsPaidConfirmed)
             paymentState.markAsPaid = .processing
-            try await markAsPaidHandler.markOrderAsPaid(for: order, note: note)
+            currentOrder = try await markAsPaidHandler.markOrderAsPaid(for: order, note: note)
             try? await postPaymentStep?()
             markAsPaidPaymentSuccess(order: order)
         } catch {
@@ -1107,17 +1122,28 @@ extension POSPaymentModel {
             throw POSPaymentError.noOrder
         }
         try await receiptSender.sendReceipt(orderID: order.orderID, recipientEmail: emailAddress)
-        currentOrder = order.copy(billingAddress: order.billingAddress?.copy(email: emailAddress))
+        // Takes only the email, because the Scan to Pay title may have been recorded or a new order started while sending.
+        guard let latestOrder = currentOrder, latestOrder.orderID == order.orderID else {
+            return
+        }
+        currentOrder = latestOrder.copy(billingAddress: latestOrder.billingAddress?.copy(email: emailAddress))
     }
 
     /// Prints the current order's receipt on the connected printer. The aggregate model supplies
     /// best-effort `storeInformation`; the printer assembles the receipt content from the order.
     func printReceipt(storeInformation: ReceiptStoreInformation) async throws {
-        guard let order = currentOrder else {
+        guard let tappedOrder = currentOrder else {
             throw POSPaymentError.noOrder
         }
         guard let receiptPrinter else {
             return
+        }
+        // The title write keeps its result even if the merchant starts a new order before it finishes.
+        var order = tappedOrder
+        if let titleWrite = scanToPayDetectedPaymentTask,
+           let recordedOrder = await titleWrite.value,
+           recordedOrder.orderID == tappedOrder.orderID {
+            order = tappedOrder.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
         }
         let cardDetails = cardPaymentDetails?.orderID == order.orderID ? cardPaymentDetails?.cardDetails : nil
         try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: cardDetails)
@@ -1176,6 +1202,7 @@ extension POSPaymentModel {
         paymentState = .idle
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
+        scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
         formattedOrderTotalPrice = nil
         scanToPayURL = nil

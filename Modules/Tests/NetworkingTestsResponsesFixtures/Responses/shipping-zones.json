@@ -1,0 +1,40 @@
+{
+    "data": [
+        {
+            "id": 0,
+            "name": "Locations not covered by your other zones",
+            "order": 0,
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/0"
+                    }
+                ]
+            }
+        },
+        {
+            "id": 1,
+            "name": "US",
+            "order": 1,
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/1"
+                    }
+                ]
+            }
+        },
+        {
+            "id": 2,
+            "name": "Europe",
+            "order": 2,
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/2"
+                    }
+                ]
+            }
+        }
+    ]
+}

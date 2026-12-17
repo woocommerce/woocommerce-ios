@@ -111,13 +111,13 @@ nonisolated final class POSOrderServiceScreenshotMock: POSOrderServiceProtocol {
 
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {}
 
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {}
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order { order }
 
-    func markOrderAsCompletedManually(order: Order) async throws {}
+    func markOrderAsCompletedManually(order: Order) async throws -> Order { order }
 
     func promoteOrderToPending(order: Order) async throws -> Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Order) async throws {}
+    func recordScanToPayPaymentMethod(order: Order) async throws -> Order { order }
 }

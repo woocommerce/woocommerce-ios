@@ -41,24 +41,16 @@ final class WPComConnectionSetupHandler: WPComConnectionSetupHandlerProtocol {
          stores: StoresManager = ServiceLocator.stores,
          jetpackConnectionService: JetpackConnectionServiceProtocol? = nil,
          pluginVersionChecker: PluginVersionCheckerProtocol? = nil,
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager) {
         self.siteURL = siteURL
         self.siteAlreadyConnected = siteAlreadyConnected
         self.stores = stores
         self.jetpackConnectionService = jetpackConnectionService ?? JetpackConnectionService(siteID: siteID)
-        let minimumVersion: String = {
-            #if DEBUG
-            if let override: String = UserDefaults.standard[.debugMinWooVersionForSelfDrivenPushNotifications],
-               !override.isEmpty {
-                return override
-            }
-            #endif
-            return WooPluginRequirements.minimumVersion
-        }()
         self.pluginVersionChecker = pluginVersionChecker ?? PluginVersionChecker(
             siteID: siteID,
             pluginPath: WooPluginRequirements.pluginPath,
-            minimumVersion: minimumVersion
+            minimumVersion: remoteConfig.value(for: .pushNotificationsMinWooVersion)
         )
         self.pushNotesManager = pushNotesManager
     }

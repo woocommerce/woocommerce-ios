@@ -63,6 +63,9 @@ final class ProductImageEditorViewModel {
 
     var edits = ProductImageEdits() {
         didSet {
+            guard edits != oldValue else {
+                return
+            }
             applyEdits()
         }
     }
@@ -112,9 +115,7 @@ final class ProductImageEditorViewModel {
 
     private var cutout: ProductImageCutout?
     private var isApplyingEdits = false
-
-    /// The tools that were tapped, as selecting a tool is tracked once for each time the editor is opened.
-    private var trackedTools: Set<ProductImageEditorTool> = []
+    private var openedTools: Set<ProductImageEditorTool> = []
 
     /// - Parameter replacesExistingImage: whether saving replaces the product's image instead of adding a copy, as for a variation.
     init(productImage: ProductImage,
@@ -144,6 +145,10 @@ final class ProductImageEditorViewModel {
             original = try await imageLoader.requestImage(productImage: productImage)
         } catch {
             return fail(with: error, step: .imageLoad, message: Localization.imageLoadFailed)
+        }
+        // The screen can be left while the image loads, and then there is no one to remove the background for.
+        guard hasCompleted == false else {
+            return
         }
         state = .removingBackground(original: original)
 
@@ -179,12 +184,14 @@ final class ProductImageEditorViewModel {
     }
 
     /// Shows the tool's controls. A tool with a slider that is off is turned on when it has an amount to turn on at,
-    /// so that tapping it has a visible effect.
+    /// so that tapping it has a visible effect. That happens the first time only: a tool that was turned off
+    /// from its slider stays off when coming back to it.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
-        if trackedTools.insert(tool).inserted {
-            analytics.track(event: .ProductImageEditor.toolSelected(tool))
+        guard openedTools.insert(tool).inserted else {
+            return
         }
+        analytics.track(event: .ProductImageEditor.toolSelected(tool))
         if let adjustment = tool.adjustment, isOn(tool) == false, adjustment.defaultAmount != 0 {
             edits[keyPath: adjustment.amount] = adjustment.defaultAmount
         }
@@ -307,7 +314,7 @@ private extension ProductImageEditorViewModel {
     }
 
     func fail(with error: Error, step: WooAnalyticsEvent.ProductImageEditor.ErrorStep, message: String) {
-        // Leaving the screen does not stop the work, so a failure after that has nothing left to report to.
+        // Leaving the screen does not stop the step under way, so a failure after that has nothing left to report to.
         guard hasCompleted == false else {
             return
         }

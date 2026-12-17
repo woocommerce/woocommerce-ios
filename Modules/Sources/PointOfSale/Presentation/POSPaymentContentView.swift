@@ -95,6 +95,7 @@ struct POSPaymentContentView: View {
                     .foregroundColor(.posOnSurface)
                     .padding(metrics.padding.small)
             }
+            .buttonStyle(.posPlain)
             .padding(metrics.padding.medium)
         }
     }
@@ -156,8 +157,7 @@ struct POSPaymentContentView: View {
 
                 Spacer().frame(height: metrics.spacing.medium)
 
-                Divider()
-                    .overlay(Color.posOutlineVariant)
+                POSDivider()
 
                 Spacer().frame(height: metrics.spacing.medium)
 

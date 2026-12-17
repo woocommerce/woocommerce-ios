@@ -22,6 +22,7 @@ enum WooShippingCreateLabelSelection {
 
 /// Provides view data for `WooShippingCreateLabelsView`.
 ///
+@MainActor
 final class WooShippingCreateLabelsViewModel: ObservableObject {
     enum ContentState {
         case loading
@@ -352,7 +353,6 @@ final class WooShippingCreateLabelsViewModel: ObservableObject {
         }
     }
 
-    @MainActor
     func loadRequiredData() async {
         state = .loading
         await withTaskGroup(of: Void.self) { group in
@@ -404,7 +404,6 @@ final class WooShippingCreateLabelsViewModel: ObservableObject {
     }
 
     /// Purchases a shipping label with the provided label details and settings.
-    @MainActor
     func purchaseLabel(shouldRefreshPackageAndRate: Bool) async {
         guard let currentShipmentDetailsViewModel else {
             return
@@ -524,7 +523,6 @@ final class WooShippingCreateLabelsViewModel: ObservableObject {
 private extension WooShippingCreateLabelsViewModel {
 
     /// Updates store options (weight and dimensions units) with remote settings or fall back to cache results if failed.
-    @MainActor
     func loadStoreOptions() async {
         let settings: WooShippingAccountSettings? = await withCheckedContinuation { continuation in
             let action = WooShippingAction.loadAccountSettings(siteID: order.siteID) { result in
@@ -545,7 +543,6 @@ private extension WooShippingCreateLabelsViewModel {
 
     /// Syncs origin addresses to use for shipping label from remote.
     ///
-    @MainActor
     func loadOriginAddresses() async {
         let addresses = await withCheckedContinuation { continuation in
             let action = WooShippingAction.loadOriginAddresses(siteID: order.siteID) { result in
@@ -595,14 +592,12 @@ private extension WooShippingCreateLabelsViewModel {
 
 // MARK: Service status notices
 extension WooShippingCreateLabelsViewModel {
-    @MainActor
     func dismissServiceStatusNotice(id: String) {
         dismissedServiceStatusNoticeIDs.insert(id)
         serviceStatusNotices.removeAll { $0.id == id }
     }
 
     /// Fetches the active carrier incidents, reusing the request already in flight.
-    @MainActor
     @discardableResult
     func refreshServiceStatusNotices() -> Task<Void, Never> {
         if let serviceStatusRefreshTask {
@@ -618,7 +613,6 @@ extension WooShippingCreateLabelsViewModel {
 }
 
 private extension WooShippingCreateLabelsViewModel {
-    @MainActor
     func loadServiceStatusNotices() async {
         do {
             let notices = try await withCheckedThrowingContinuation { continuation in
@@ -635,7 +629,6 @@ private extension WooShippingCreateLabelsViewModel {
     }
 
     /// Refetches the notices, waiting at most `serviceStatusRefreshTimeout`, and returns the most severe warning or error.
-    @MainActor
     func activeServiceStatusIncident() async -> WooShippingServiceStatusNotice? {
         let refresh = refreshServiceStatusNotices()
         let timeout = serviceStatusRefreshTimeout

@@ -1034,6 +1034,26 @@ private extension DefaultStoresManager {
         dispatch(action)
     }
 
+    /// Synchronizes the Woo Subscriptions settings, which decide whether each legacy subscription product type can be created.
+    /// The settings group only exists while the plugin is active, so this has to run after the system plugins sync.
+    ///
+    func synchronizeSubscriptionSettingsIfNeeded(siteID: Int64) {
+        let activeSubscriptionsPlugin = ServiceLocator.storageManager.viewStorage.loadSystemPlugin(
+            siteID: siteID,
+            fileNameWithoutExtension: Plugin.wooSubscriptions.fileNameWithoutExtension,
+            active: true
+        )
+        guard activeSubscriptionsPlugin != nil else {
+            return
+        }
+        let action = SettingAction.synchronizeSubscriptionSiteSettings(siteID: siteID) { result in
+            if let error = result.failure {
+                DDLogError("⛔️ Failed to sync Woo Subscriptions settings for siteID: \(siteID). Error: \(error)")
+            }
+        }
+        dispatch(action)
+    }
+
     /// Loads the stored `storeUUID` from the `AppSettings` store.
     ///
     func loadStoreUUID(siteID: Int64) {
@@ -1136,6 +1156,7 @@ private extension DefaultStoresManager {
                 synchronizePaymentGateways(siteID: siteID)
                 synchronizeAddOnsGroups(siteID: siteID)
                 synchronizeSitePlugins(siteID: siteID)
+                synchronizeSubscriptionSettingsIfNeeded(siteID: siteID)
                 sendTelemetryIfNeeded(siteID: siteID)
             }
         }
@@ -1195,6 +1216,10 @@ private extension DefaultStoresManager {
             guard case let .success(siteLoadResult) = result else {
                 return
             }
+            // A slower load for a previously selected store must not replace the current store's site.
+            guard siteID == sessionManager.defaultStoreID else {
+                return
+            }
             sessionManager.defaultSite = siteLoadResult.site
             updateAndReloadWidgetInformation(with: siteID)
 
@@ -1203,6 +1228,9 @@ private extension DefaultStoresManager {
                 guard let self else { return }
                 switch result {
                 case .success(let siteAPI):
+                    guard siteID == sessionManager.defaultStoreID else {
+                        return
+                    }
                     let updatedSite = siteLoadResult.site.copy(applicationPasswordAvailable: siteAPI.applicationPasswordAvailable)
                     sessionManager.defaultSite = updatedSite
                     trackSiteConnectionType()

@@ -43,22 +43,30 @@ protocol PointOfSaleOrderControllerProtocol {
     func syncOrder(for cart: Cart, retryHandler: @escaping () async -> Void) async -> Result<SyncOrderState, Error>
     func sendReceipt(recipientEmail: String) async throws
     func clearOrder()
-    func collectCashPayment(changeDueAmount: String?) async throws
+    /// Returns the paid order from the server, so the printed receipt shows its payment method.
+    @discardableResult
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order
     /// Marks the order as paid manually.
     ///
     /// - Parameter note: Optional merchant-supplied free-form note (e.g. "Bank transfer from
     ///   Maria"). When non-nil/non-empty it is appended to the order as a private note via
     ///   `addOrderNote`, separately from the order completion call.
-    func markOrderAsPaidManually(note: String?) async throws
+    /// - Returns: The paid order from the server, so the printed receipt shows its payment method.
+    @discardableResult
+    func markOrderAsPaidManually(note: String?) async throws -> Order
     /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
     /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
     /// flipped the status yet. The note is best-effort: only a missing order throws.
-    func confirmScanToPayPayment() async throws
+    /// Returns the cached order with its payment method title, as `recordScanToPayPaymentMethod()` does.
+    @discardableResult
+    func confirmScanToPayPayment() async throws -> Order?
     /// Records Scan to Pay as the cached order's visible payment method title, but only when the
     /// order does not already carry a gateway-supplied title. This is best-effort display
     /// metadata: neither its failures nor its latency should block payment success, so callers
     /// run it after the success transition rather than before it.
-    func recordScanToPayPaymentMethod() async
+    /// Returns the cached order, with the recorded title when one was recorded, or `nil` when there is no order.
+    @discardableResult
+    func recordScanToPayPaymentMethod() async -> Order?
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
     /// when the gateway webhook has flipped the order to `.processing`/`.completed`.
     func reloadCurrentOrder() async throws -> Order
@@ -191,20 +199,22 @@ protocol PointOfSaleOrderControllerProtocol {
         orderState = .idle
     }
 
-    func collectCashPayment(changeDueAmount: String?) async throws {
+    @discardableResult
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order {
         guard let order = orderState.order else {
             throw PointOfSaleOrderControllerError.noOrder
         }
 
         do {
-            try await orderService.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: changeDueAmount)
+            return try await orderService.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: changeDueAmount)
         } catch {
             analytics.track(.pointOfSaleCashPaymentFailed)
             throw error
         }
     }
 
-    func markOrderAsPaidManually(note: String?) async throws {
+    @discardableResult
+    func markOrderAsPaidManually(note: String?) async throws -> Order {
         guard let order = orderState.order else {
             throw PointOfSaleOrderControllerError.noOrder
         }
@@ -212,14 +222,14 @@ protocol PointOfSaleOrderControllerProtocol {
         // Failure analytics is fired from `POSPaymentModel.confirmMarkAsPaidPayment()` so all
         // mark-as-paid failure paths (this call, plus `orderProvider.provideOrder()`) funnel
         // through a single event. Re-throw so the model can roll back state.
-        try await orderService.markOrderAsCompletedManually(order: order)
+        let paidOrder = try await orderService.markOrderAsCompletedManually(order: order)
 
         // Order note attaches separately from completion. We only attempt it if the merchant
         // supplied content; the order completion is the critical path, and a stale note can
         // be added manually in admin if this network call drops, so we log-and-move-on rather
         // than throwing the merchant back to a "retry" prompt.
         let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard trimmed.isEmpty == false else { return }
+        guard trimmed.isEmpty == false else { return paidOrder }
         do {
             try await orderService.addOrderNote(orderID: order.orderID,
                                                 isCustomerNote: false,
@@ -227,14 +237,16 @@ protocol PointOfSaleOrderControllerProtocol {
         } catch {
             DDLogWarn("⚠️ [MarkAsPaid] Order completed but failed to attach merchant note: \(error)")
         }
+        return paidOrder
     }
 
-    func confirmScanToPayPayment() async throws {
+    @discardableResult
+    func confirmScanToPayPayment() async throws -> Order? {
         guard let order = orderState.order else {
             throw PointOfSaleOrderControllerError.noOrder
         }
 
-        await recordScanToPayPaymentMethod()
+        let recordedOrder = await recordScanToPayPaymentMethod()
 
         do {
             try await orderService.addOrderNote(orderID: order.orderID,
@@ -243,22 +255,25 @@ protocol PointOfSaleOrderControllerProtocol {
         } catch {
             DDLogWarn("⚠️ [ScanToPay] Payment confirmed but failed to attach the audit-trail note: \(error)")
         }
+        return recordedOrder
     }
 
-    func recordScanToPayPaymentMethod() async {
+    @discardableResult
+    func recordScanToPayPaymentMethod() async -> Order? {
         guard let order = orderState.order else {
             DDLogWarn("⚠️ [ScanToPay] Could not record payment method title because there is no current order")
-            return
+            return nil
         }
 
         guard order.hasReplaceablePaymentMethodTitle else {
-            return
+            return order
         }
 
         do {
-            try await orderService.recordScanToPayPaymentMethod(order: order)
+            return try await orderService.recordScanToPayPaymentMethod(order: order)
         } catch {
             DDLogWarn("⚠️ [ScanToPay] Failed to record payment method title: \(error)")
+            return order
         }
     }
 

@@ -50,6 +50,7 @@ struct POSModalCloseButton: View {
             Text(Image(systemName: "xmark"))
                 .font(fontStyle)
         })
+        .buttonStyle(.posPlain)
         .foregroundColor(foregroundColor)
         .accessibilityLabel(accessibilityLabel)
         .accessibilitySortPriority(-1)

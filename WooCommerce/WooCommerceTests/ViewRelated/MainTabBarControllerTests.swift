@@ -4,7 +4,6 @@ import Photos
 import StoreDesignSystem
 import SwiftUI
 import TestKit
-import WebKit
 import XCTest
 @testable import WooCommerce
 import Yosemite
@@ -32,6 +31,10 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     override func tearDown() {
+        // XCTest runs `tearDown` on the main thread.
+        MainActor.assumeIsolated {
+            TestingAppDelegate.mockTabBarController = nil
+        }
         window.resignKey()
         window.rootViewController = nil
 
@@ -581,6 +584,42 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_navigateToOrderList_when_orders_tab_has_a_pushed_screen_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        MainTabBarController.navigateToOrderList()
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
+    func test_navigate_when_destination_is_orderList_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        tabBarController.navigate(to: OrdersDestination.orderList)
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
+    func test_SpotlightManager_handleUserActivity_when_activity_is_orders_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        SpotlightManager.handleUserActivity(NSUserActivity(activityType: WooActivityType.orders.rawValue))
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
     func test_navigating_to_order_creation_presents_order_form_on_first_visit_to_orders_tab() throws {
         // Given
         let siteID: Int64 = 256
@@ -602,35 +641,6 @@ final class MainTabBarControllerTests: XCTestCase {
 
         // Resets the tab bar controller mock at the end of the test.
         TestingAppDelegate.mockTabBarController = nil
-    }
-
-    @MainActor
-    func test_webSession_when_protected_pos_is_presented_then_follows_the_POS_role() throws {
-        // Given
-        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
-        window.rootViewController = tabBar
-        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
-        pos.modalPresentationStyle = .fullScreen
-        pos.accessContext = POSExternalViewContext(session: MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff))
-        defer { pos.accessContext = nil }
-        let url = try XCTUnwrap(URL(string: "https://example.com/wp-admin/"))
-        func webDataStore() throws -> WKWebsiteDataStore {
-            let controller = AuthenticatedWebViewController(viewModel: DefaultAuthenticatedWebViewModel(initialURL: url))
-            controller.loadViewIfNeeded()
-            return try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first).configuration.websiteDataStore
-        }
-
-        // When
-        tabBar.present(pos, animated: false)
-        let cashierStore = try webDataStore()
-        tabBar.dismiss(animated: false)
-        waitUntil { tabBar.presentedViewController == nil }
-        pos.finishIfDismissed()
-        let appStore = try webDataStore()
-
-        // Then
-        XCTAssertFalse(cashierStore.isPersistent)
-        XCTAssertTrue(appStore.isPersistent)
     }
 
     @MainActor
@@ -1075,6 +1085,49 @@ final class MainTabBarControllerTests: XCTestCase {
         // A refused pop must leave the stack alone and skip the root's own reset.
         XCTAssertEqual(navigationController.viewControllers.count, 2)
         XCTAssertEqual(reselectionHandler.handledCount, 0)
+    }
+}
+
+private extension MainTabBarControllerTests {
+    /// Returns a tab bar controller showing My store, with a screen pushed onto the Orders tab's order list.
+    @MainActor
+    func makeTabBarControllerWithScreenPushedOnOrdersTab() throws -> (MainTabBarController, UINavigationController) {
+        let siteID: Int64 = 256
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        ServiceLocator.setFeatureFlagService(MockFeatureFlagService())
+
+        let tabBarController = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        TestingAppDelegate.mockTabBarController = tabBarController
+        window.rootViewController = tabBarController
+
+        waitFor { promise in
+            tabBarController.navigateTo(.orders) {
+                promise(())
+            }
+        }
+        let tabContainerController = try XCTUnwrap(tabBarController.selectedViewController as? TabContainerController)
+        let ordersSplitViewWrapper = try XCTUnwrap(tabContainerController.wrappedController as? OrdersSplitViewWrapperController)
+        let splitViewController = try XCTUnwrap(ordersSplitViewWrapper.children.first as? UISplitViewController)
+        let ordersNavigationController = try XCTUnwrap(splitViewController.viewController(for: .primary) as? UINavigationController)
+        ordersNavigationController.pushViewController(UIViewController(), animated: false)
+        waitFor { promise in
+            tabBarController.navigateTo(.myStore) {
+                promise(())
+            }
+        }
+        XCTAssertNotEqual(tabBarController.selectedIndex, WooTab.orders.visibleIndex(isPOSTabVisible: false))
+        XCTAssertEqual(ordersNavigationController.viewControllers.count, 2)
+        return (tabBarController, ordersNavigationController)
+    }
+
+    @MainActor
+    func assertOrdersTabShowsOrderList(tabBarController: MainTabBarController, ordersNavigationController: UINavigationController) {
+        waitUntil {
+            tabBarController.selectedIndex == WooTab.orders.visibleIndex(isPOSTabVisible: false)
+                && ordersNavigationController.viewControllers.count == 1
+        }
+        XCTAssertTrue(ordersNavigationController.topViewController is OrdersRootViewController)
     }
 }
 

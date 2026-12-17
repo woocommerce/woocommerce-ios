@@ -136,6 +136,7 @@ class AuthenticatedState: StoresManagerState {
             ShipmentStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             ShippingLabelStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             ShippingMethodStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
+            ShippingZoneStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             SitePluginStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             SitePostStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             SiteStore(dotcomClientID: ApiCredentials.dotcomAppId,
@@ -303,11 +304,13 @@ private extension AuthenticatedState {
         let resetProductsSettings = AppSettingsAction.resetProductsSettings
         let resetGeneralStoreSettings = AppSettingsAction.resetGeneralStoreSettings
         let resetBookingFilters = AppSettingsAction.resetBookingFilters
+        let resetHasPOSBeenOpened = AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce
         ServiceLocator.stores.dispatch([resetStoredProviders,
                                         resetOrdersSettings,
                                         resetProductsSettings,
                                         resetGeneralStoreSettings,
-                                        resetBookingFilters])
+                                        resetBookingFilters,
+                                        resetHasPOSBeenOpened])
     }
 }
 

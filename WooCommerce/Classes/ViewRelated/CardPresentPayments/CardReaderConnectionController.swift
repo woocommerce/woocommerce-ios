@@ -175,13 +175,24 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
         subscriptions.removeAll()
     }
 
-    func searchAndConnect(onCompletion: @escaping (Result<CardReaderConnectionResult, Error>) -> Void) {
+    func searchAndConnect(isSearchAllowed: @escaping () -> Bool = { true },
+                          onCompletion: @escaping (Result<CardReaderConnectionResult, Error>) -> Void) {
         Task { @MainActor [weak self] in
             guard let self else { return }
             await self.cancelReconnection()
+            guard isSearchAllowed() else { return }
             self.onCompletion = onCompletion
             self.state = .initializing
         }
+    }
+
+    func stopSearchAndConnect() {
+        if case .idle = state { return }
+        onCompletion = nil
+        subscriptions.removeAll()
+        locationService.stopObservingPermissionChanges()
+        state = .idle
+        stores.dispatch(CardPresentPaymentAction.cancelCardReaderDiscovery { _ in })
     }
 
     private func cancelReconnection() async {

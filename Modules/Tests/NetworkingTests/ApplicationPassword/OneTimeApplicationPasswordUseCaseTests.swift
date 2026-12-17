@@ -314,6 +314,15 @@ final class OneTimeApplicationPasswordUseCaseTests: XCTestCase {
 // MARK: - Helper Methods
 private extension OneTimeApplicationPasswordUseCaseTests {
     func createSUT(password: ApplicationPassword? = nil, siteAddress: String? = nil) -> OneTimeApplicationPasswordUseCase {
+        guard let password else {
+            return OneTimeApplicationPasswordUseCase(
+                username: "testuser",
+                siteAddress: siteAddress ?? self.siteAddress,
+                injectedStorage: storage,
+                session: mockSession,
+                discovery: { _ in nil }
+            )
+        }
         return OneTimeApplicationPasswordUseCase(
             applicationPassword: password,
             siteAddress: siteAddress ?? self.siteAddress,

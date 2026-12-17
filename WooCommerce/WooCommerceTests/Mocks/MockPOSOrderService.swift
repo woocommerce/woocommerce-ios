@@ -50,11 +50,11 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         throw MockPOSOrderServiceError.notImplemented
     }
 
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }
 
-    func markOrderAsCompletedManually(order: Order) async throws {
+    func markOrderAsCompletedManually(order: Order) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }
 
@@ -66,7 +66,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         throw MockPOSOrderServiceError.notImplemented
     }
 
-    func recordScanToPayPaymentMethod(order: Order) async throws {
+    func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }
 }

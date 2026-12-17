@@ -2,7 +2,7 @@ import StoreDesignSystem
 import SwiftUI
 import enum Yosemite.StatsTimeRangeV4
 
-/// The analytics cards' chip row, under the card title.
+/// The analytics cards' chip row, under the card title. Each card applies its own padding.
 struct StoreAnalyticsCardControls: View {
     let timeRangeOptions: [StatsTimeRangeV4]
     @Binding var timeRange: StatsTimeRangeV4
@@ -13,7 +13,5 @@ struct StoreAnalyticsCardControls: View {
                                       timeRange: $timeRange,
                                       accessibilityPrefix: accessibilityPrefix)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, StorePadding.p5)
-        .padding(.bottom, StorePadding.p5)
     }
 }

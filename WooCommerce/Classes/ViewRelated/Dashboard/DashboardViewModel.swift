@@ -195,6 +195,7 @@ final class DashboardViewModel: ObservableObject {
          googleAdsEligibilityChecker: GoogleAdsEligibilityChecker = DefaultGoogleAdsEligibilityChecker(),
          aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol = AIAssistantEligibilityChecker(),
          analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil,
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          localNotificationScheduler: BlazeLocalNotificationScheduler? = nil,
          tapToPayAwarenessMomentDeterminer: TapToPayAwarenessMomentDetermining? = nil,
          clientSideBannerProvider: ClientSideBannerProvider? = nil,
@@ -228,6 +229,10 @@ final class DashboardViewModel: ObservableObject {
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
                                             usageTracksEventEmitter: usageTracksEventEmitter,
+                                            itemLimit: TopPerformersCardDataSyncUseCase.itemLimit(
+                                                isAnalyticsRedesignEnabled: showsRedesignedAnalyticsCards,
+                                                remoteConfig: remoteConfig
+                                            ),
                                             sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil,
                                             timestampStore: userDefaults)
         self.inboxViewModel = InboxDashboardCardViewModel(siteID: siteID, stores: stores)

@@ -3,11 +3,9 @@ import SwiftUI
 
 struct StoreTopPerformersPeriodView: View {
     @ObservedObject private var viewModel: TopPerformersPeriodViewModel
-    private let showsLastRowDivider: Bool
 
-    init(viewModel: TopPerformersPeriodViewModel, showsLastRowDivider: Bool = false) {
+    init(viewModel: TopPerformersPeriodViewModel) {
         self.viewModel = viewModel
-        self.showsLastRowDivider = showsLastRowDivider
     }
 
     var body: some View {
@@ -26,8 +24,7 @@ struct StoreTopPerformersPeriodView: View {
             if viewModel.rows.isNotEmpty {
                 VStack(spacing: StoreSpacing.s0) {
                     ForEach(viewModel.rows.indexed(), id: \.0) { index, row in
-                        StoreTopPerformersRow(data: row,
-                                              showsDivider: showsLastRowDivider || index < viewModel.rows.count - 1)
+                        StoreTopPerformersRow(data: row, showsDivider: index < viewModel.rows.count - 1)
                     }
                 }
                 .padding(.top, StorePadding.p3)

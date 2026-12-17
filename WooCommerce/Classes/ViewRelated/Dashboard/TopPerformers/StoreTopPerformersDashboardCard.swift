@@ -10,19 +10,13 @@ struct StoreTopPerformersDashboardCard: View {
 
     private let onViewAllAnalytics: (Int64, TimeZone, StatsTimeRangeV4) -> Void
     private let onAnalyticsImportUpdateModeInfoTapped: () -> Void
-    private let timeRangeOptions: [StatsTimeRangeV4]
-    private let sharedTimeRange: Binding<StatsTimeRangeV4>?
 
     init(viewModel: TopPerformersDashboardViewModel,
          onViewAllAnalytics: @escaping (Int64, TimeZone, StatsTimeRangeV4) -> Void,
-         onAnalyticsImportUpdateModeInfoTapped: @escaping () -> Void,
-         timeRangeOptions: [StatsTimeRangeV4] = [],
-         sharedTimeRange: Binding<StatsTimeRangeV4>? = nil) {
+         onAnalyticsImportUpdateModeInfoTapped: @escaping () -> Void) {
         self.viewModel = viewModel
         self.onViewAllAnalytics = onViewAllAnalytics
         self.onAnalyticsImportUpdateModeInfoTapped = onAnalyticsImportUpdateModeInfoTapped
-        self.timeRangeOptions = timeRangeOptions
-        self.sharedTimeRange = sharedTimeRange
     }
 
     var body: some View {
@@ -34,9 +28,8 @@ struct StoreTopPerformersDashboardCard: View {
                 } else {
                     StoreDashboardRangedCardContent(cardType: .topPerformers,
                                                     hasError: viewModel.syncingError != nil,
-                                                    reload: { await viewModel.reloadDataIfNeeded(forceRefresh: true) },
-                                                    showsRangeHeaderDivider: sharedTimeRange == nil) {
-                        rangeHeader
+                                                    reload: { await viewModel.reloadDataIfNeeded(forceRefresh: true) }) {
+                        dateRangeHeader
                     } content: {
                         topPerformersContent
                     }
@@ -61,26 +54,10 @@ struct StoreTopPerformersDashboardCard: View {
 private extension StoreTopPerformersDashboardCard {
     var header: some View {
         StoreDashboardCardHeader(DashboardCard.CardType.topPerformers.name,
-                                 showsError: !viewModel.analyticsEnabled || viewModel.syncingError != nil,
-                                 bottomPadding: showsChips ? StorePadding.p3 : StorePadding.p7) {
+                                 showsError: !viewModel.analyticsEnabled || viewModel.syncingError != nil) {
             StoreDashboardCardOverflowMenu(isDisabled: viewModel.syncingData) {
                 Button(Localization.hideCard, action: viewModel.dismissTopPerformers)
             }
-        }
-    }
-
-    var showsChips: Bool {
-        sharedTimeRange != nil && viewModel.analyticsEnabled
-    }
-
-    @ViewBuilder
-    var rangeHeader: some View {
-        if let sharedTimeRange {
-            StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
-                                       timeRange: sharedTimeRange,
-                                       accessibilityPrefix: "top-performers")
-        } else {
-            dateRangeHeader
         }
     }
 
@@ -101,7 +78,7 @@ private extension StoreTopPerformersDashboardCard {
 
     var topPerformersContent: some View {
         VStack(alignment: .leading, spacing: StoreSpacing.s0) {
-            StoreTopPerformersPeriodView(viewModel: viewModel.periodViewModel, showsLastRowDivider: sharedTimeRange != nil)
+            StoreTopPerformersPeriodView(viewModel: viewModel.periodViewModel)
                 .padding(.top, StorePadding.p5)
             StoreDashboardTimestamp(
                 text: timestampText,
@@ -110,14 +87,13 @@ private extension StoreTopPerformersDashboardCard {
                 onInfoTapped: showAnalyticsImportUpdateModeInfo
             )
             .padding(StorePadding.p5)
-            .renderedIf(sharedTimeRange == nil && viewModel.lastUpdatedTimestamp.isNotEmpty)
+            .renderedIf(viewModel.lastUpdatedTimestamp.isNotEmpty)
             .redacted(reason: viewModel.periodViewModel.redacted.rows ? .placeholder : [])
             .shimmering(active: viewModel.periodViewModel.redacted.rows)
             StoreDashboardCardFooterAction(Localization.viewAll, isDisabled: viewModel.syncingData) {
                 viewModel.trackInteraction()
                 onViewAllAnalytics(viewModel.siteID, viewModel.siteTimezone, viewModel.timeRange)
             }
-            .padding(.vertical, sharedTimeRange == nil ? StorePadding.p0 : StorePadding.p3)
             .redacted(reason: viewModel.periodViewModel.redacted.actionButton ? .placeholder : [])
             .shimmering(active: viewModel.periodViewModel.redacted.actionButton)
         }
@@ -164,21 +140,9 @@ private extension StoreTopPerformersDashboardCard {
     typealias Localization = TopPerformersDashboardView.Localization
 }
 
-#Preview("Redesigned") {
-    StoreTopPerformersDashboardCard(
-        viewModel: .init(siteID: 123, usageTracksEventEmitter: .init()),
-        onViewAllAnalytics: { _, _, _ in },
-        onAnalyticsImportUpdateModeInfoTapped: {},
-        timeRangeOptions: [.today, .thisWeek, .thisMonth],
-        sharedTimeRange: .constant(.today)
-    )
-    .padding(StorePadding.p5)
-    .background(Color.storeSurfaceDim)
-}
-
 #Preview {
     StoreTopPerformersDashboardCard(
-        viewModel: .init(siteID: 123, usageTracksEventEmitter: .init()),
+        viewModel: .init(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: TopPerformersCardDataSyncUseCase.topEarnerStatsLimit),
         onViewAllAnalytics: { _, _, _ in },
         onAnalyticsImportUpdateModeInfoTapped: {}
     )

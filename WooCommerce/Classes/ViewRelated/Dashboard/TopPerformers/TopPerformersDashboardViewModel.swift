@@ -30,6 +30,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let analytics: Analytics
     private let timestampStore: UserDefaults
+    private let itemLimit: Int
 
     private var resultsController: ResultsController<StorageTopEarnerStats>?
 
@@ -81,6 +82,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
          currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings),
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
+         itemLimit: Int,
          analytics: Analytics = ServiceLocator.analytics,
          sharedTimeRange: StatsTimeRangeV4? = nil,
          timestampStore: UserDefaults = .standard) {
@@ -93,6 +95,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
         self.analytics = analytics
         self.usageTracksEventEmitter = usageTracksEventEmitter
         self.timestampStore = timestampStore
+        self.itemLimit = itemLimit
 
         observeSyncingCompletion()
         observeProductChanges()
@@ -153,6 +156,7 @@ final class TopPerformersDashboardViewModel: ObservableObject {
             let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID,
                                                            siteTimezone: siteTimezone,
                                                            timeRange: timeRange,
+                                                           quantity: itemLimit,
                                                            stores: stores,
                                                            timestampStore: timestampStore)
             try await useCase.sync()
@@ -354,16 +358,21 @@ private extension TopPerformersDashboardViewModel {
         }
     }
 
+    /// Storage can hold more items than the card asks for, from an earlier, larger request.
+    var displayedItems: [TopEarnerStatsItem] {
+        Array((topEarnerStats?.items?.sorted(by: >) ?? []).prefix(itemLimit))
+    }
+
     func updateUIInLoadingState() {
-        let items = topEarnerStats?.items?.sorted(by: >) ?? []
-        periodViewModel.update(state: .loading(cached: items))
+        periodViewModel.update(state: .loading(cached: displayedItems))
     }
 
     func updateUIInLoadedState() {
         guard !syncingData else {
             return
         }
-        guard let items = topEarnerStats?.items?.sorted(by: >), items.isNotEmpty else {
+        let items = displayedItems
+        guard items.isNotEmpty else {
             entityListeners = [:]
             return periodViewModel.update(state: .loaded(rows: []))
         }

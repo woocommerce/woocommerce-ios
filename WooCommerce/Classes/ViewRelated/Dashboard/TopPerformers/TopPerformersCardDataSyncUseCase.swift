@@ -7,9 +7,15 @@ struct TopPerformersCardDataSyncUseCase {
 
     static let topEarnerStatsLimit: Int = 5
 
+    /// The only place that picks the card's limit: the remote count for the redesigned card, otherwise 5.
+    static func itemLimit(isAnalyticsRedesignEnabled: Bool, remoteConfig: RemoteConfigProviding) -> Int {
+        isAnalyticsRedesignEnabled ? Int(remoteConfig.value(for: .analyticsTopPerformersCount)) : topEarnerStatsLimit
+    }
+
     let siteID: Int64
     let siteTimezone: TimeZone
     let timeRange: StatsTimeRangeV4?
+    let quantity: Int
     let stores: StoresManager
     let timestampStore: UserDefaults
 
@@ -18,11 +24,13 @@ struct TopPerformersCardDataSyncUseCase {
     init(siteID: Int64,
          siteTimezone: TimeZone,
          timeRange: StatsTimeRangeV4? = nil,
+         quantity: Int,
          stores: StoresManager = ServiceLocator.stores,
          timestampStore: UserDefaults = .standard) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.timeRange = timeRange
+        self.quantity = quantity
         self.stores = stores
         self.timestampStore = timestampStore
     }
@@ -65,7 +73,7 @@ struct TopPerformersCardDataSyncUseCase {
                                                                  timeZone: siteTimezone,
                                                                  earliestDateToInclude: earliestDateToInclude,
                                                                  latestDateToInclude: latestDateToInclude,
-                                                                 quantity: Self.topEarnerStatsLimit,
+                                                                 quantity: quantity,
                                                                  forceRefresh: true,
                                                                  saveInStorage: true,
                                                                  onCompletion: { result in

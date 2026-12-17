@@ -16,5 +16,7 @@ struct StoreAnalyticsCardHeader: View {
         StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
                                    timeRange: $timeRange,
                                    accessibilityPrefix: accessibilityPrefix)
+        .padding(.horizontal, StorePadding.p5)
+        .padding(.bottom, StorePadding.p5)
     }
 }

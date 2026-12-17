@@ -463,6 +463,34 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_topPerformersViewModel_when_redesign_is_on_then_requests_the_remote_config_count() async {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true,
+                                      remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
+
+        // When
+        await viewModel.topPerformersViewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        // 7 rather than the default 3 shows the card size comes from remote config.
+        XCTAssertEqual(requestedTopEarnerStatsQuantities, [7])
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_off_then_requests_five_whatever_the_remote_config_count() async {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false,
+                                      remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
+
+        // When
+        await viewModel.topPerformersViewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        // The legacy card keeps its 5-item request until the redesign ships.
+        XCTAssertEqual(requestedTopEarnerStatsQuantities, [5])
+    }
+
+    @MainActor
     func test_fetch_failure_analytics_logged_when_just_in_time_message_errors() async {
         // Given
         let error = DotcomError.noRestRoute()
@@ -806,7 +834,8 @@ final class DashboardViewModelTests: XCTestCase {
 
     @MainActor
     private func makeViewModel(application: ApplicationAdapter = MockApplicationAdapter(),
-                               analyticsCardsRedesignEnabled: Bool = false) -> DashboardViewModel {
+                               analyticsCardsRedesignEnabled: Bool = false,
+                               remoteConfig: RemoteConfigProviding = MockRemoteConfig()) -> DashboardViewModel {
         DashboardViewModel(siteID: sampleSiteID,
                            stores: stores,
                            storageManager: storageManager,
@@ -815,6 +844,7 @@ final class DashboardViewModelTests: XCTestCase {
                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
+                           remoteConfig: remoteConfig,
                            application: application)
     }
 
@@ -822,6 +852,13 @@ final class DashboardViewModelTests: XCTestCase {
         stores.receivedActions.compactMap { action in
             guard case let .retrieveTopEarnerStats(_, timeRange, _, _, _, _, _, _, _) = action as? StatsActionV4 else { return nil }
             return timeRange
+        }
+    }
+
+    private var requestedTopEarnerStatsQuantities: [Int] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveTopEarnerStats(_, _, _, _, _, quantity, _, _, _) = action as? StatsActionV4 else { return nil }
+            return quantity
         }
     }
 

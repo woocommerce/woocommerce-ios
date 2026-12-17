@@ -9,8 +9,10 @@ import enum Networking.DotcomError
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct TopPerformersDashboardViewModelSharedRangeTests {
+    private let siteID: Int64 = 123
     private let stores = MockStoresManager(sessionManager: .makeForTesting())
     private let analyticsProvider = MockAnalyticsProvider()
+    private let storageManager = MockStorageManager()
     private let timestampStore: UserDefaults
     private let topEarnerLoads = TopEarnerLoads()
 
@@ -148,18 +150,51 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         try await eventually { loadedEventRanges.count == 2 }
         #expect(loadedEventRanges.sorted() == ["days", "months"])
     }
+
+    @Test func test_reloadDataIfNeeded_when_storage_holds_more_items_than_the_limit_then_shows_only_the_limit() async throws {
+        // Given
+        storeTopEarnerStats(itemCount: 5, for: .today)
+        DashboardTimestampStore.saveTimestamp(Date(), for: .topPerformers, at: StatsTimeRangeV4.today.timestampRange, store: timestampStore)
+        let viewModel = makeViewModel(sharedTimeRange: .today, itemLimit: 2)
+
+        // When
+        await viewModel.reloadDataIfNeeded()
+
+        // Then
+        // An earlier 5-item request leaves 5 items stored, but the card shows only its limit.
+        #expect(viewModel.periodViewModel.rows.count == 2)
+    }
 }
 
 private extension TopPerformersDashboardViewModelSharedRangeTests {
-    func makeViewModel(sharedTimeRange: StatsTimeRangeV4?) -> TopPerformersDashboardViewModel {
-        TopPerformersDashboardViewModel(siteID: 123,
+    func makeViewModel(sharedTimeRange: StatsTimeRangeV4?,
+                       itemLimit: Int = TopPerformersCardDataSyncUseCase.topEarnerStatsLimit) -> TopPerformersDashboardViewModel {
+        TopPerformersDashboardViewModel(siteID: siteID,
                                         siteTimezone: .current,
                                         stores: stores,
-                                        storageManager: MockStorageManager(),
+                                        storageManager: storageManager,
                                         usageTracksEventEmitter: .init(),
+                                        itemLimit: itemLimit,
                                         analytics: WooAnalytics(analyticsProvider: analyticsProvider),
                                         sharedTimeRange: sharedTimeRange,
                                         timestampStore: timestampStore)
+    }
+
+    func storeTopEarnerStats(itemCount: Int, for timeRange: StatsTimeRangeV4) {
+        let latestDate = timeRange.latestDate(currentDate: Date(), siteTimezone: .current)
+        let stats = TopEarnerStats.fake().copy(siteID: siteID,
+                                               date: StatsStoreV4.buildDateString(from: latestDate, timeRange: timeRange),
+                                               granularity: timeRange.topEarnerStatsGranularity,
+                                               items: (1...itemCount).map { TopEarnerStatsItem.fake().copy(productID: Int64($0), quantity: $0) })
+        storageManager.performAndSave({ storage in
+            let storedStats = storage.insertNewObject(ofType: StorageTopEarnerStats.self)
+            storedStats.update(with: stats)
+            stats.items?.forEach { item in
+                let storedItem = storage.insertNewObject(ofType: StorageTopEarnerStatsItem.self)
+                storedItem.update(with: item)
+                storedStats.addToItems(storedItem)
+            }
+        }, completion: nil, on: .main)
     }
 
     /// Mirrors My store, which moves the card to the new range and reloads it when the card shows.

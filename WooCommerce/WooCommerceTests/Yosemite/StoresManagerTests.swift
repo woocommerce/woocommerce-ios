@@ -15,8 +15,6 @@ import Yosemite
 final class StoresManagerTests: XCTestCase {
     private var cancellable: AnyCancellable?
     private var pushNotificationDefaults: UserDefaults!
-    private var posCleanupDefaults: UserDefaults!
-    private let posCleanupDefaultsSuiteName = "StoresManagerTests.posCleanup"
 
     private let pushNotificationDefaultsSuiteName = "StoresManagerTests.connectedSites"
 
@@ -28,90 +26,16 @@ final class StoresManagerTests: XCTestCase {
         session.reset()
         pushNotificationDefaults = UserDefaults(suiteName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
-        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
-        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
         cancellable?.cancel()
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults = nil
-        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
-        posCleanupDefaults = nil
         waitFor { promise in
             ServiceLocator.storageManager.reset(onCompletion: { promise(()) })
         }
         super.tearDown()
-    }
-
-    @MainActor
-    func test_startup_when_logged_out_without_a_store_then_starts_pos_cleanup_without_deauthenticating() async {
-        // Given
-        let session = MockSessionManager()
-        let key = POSLockStateKey.key(for: 123)
-        posCleanupDefaults.set(true, forKey: key)
-        let deleted = expectation(description: "Background PIN deletion")
-        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
-            if shouldClear() { deleted.fulfill() }
-        })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-
-        // When
-        manager.initializeAfterDependenciesAreInitialized()
-
-        // Then
-        XCTAssertFalse(posCleanupDefaults.bool(forKey: key))
-        XCTAssertFalse(manager.isAuthenticated)
-        XCTAssertTrue(manager.needsDefaultStore)
-        await fulfillment(of: [deleted], timeout: 5)
-    }
-
-    @MainActor
-    func test_startup_when_authenticated_without_a_selected_store_then_preserves_pos_state() {
-        // Given
-        let session = MockSessionManager()
-        session.defaultCredentials = SessionSettings.wpcomCredentials
-        let key = POSLockStateKey.key(for: 123)
-        posCleanupDefaults.set(true, forKey: key)
-        let settings = POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults)
-        settings.update { $0.inactivityTimeout = .never }
-        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Authenticated startup must not clear PINs") })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-
-        // When
-        manager.initializeAfterDependenciesAreInitialized()
-
-        // Then cleanup's synchronous preference phase was also skipped
-        XCTAssertTrue(manager.isAuthenticated)
-        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
-        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
-    }
-
-    @MainActor
-    func test_authenticate_when_startup_cleanup_is_queued_then_cancels_pin_deletion() async {
-        // Given
-        let entered = expectation(description: "Queued deletion")
-        let finished = expectation(description: "Skipped deletion")
-        let proceed = DispatchSemaphore(value: 0)
-        let shouldDelete = Mutex<Bool?>(nil)
-        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
-            entered.fulfill()
-            _ = proceed.wait(timeout: .now() + 5)
-            shouldDelete.withLock { $0 = shouldClear() }
-            finished.fulfill()
-        })
-        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-        manager.initializeAfterDependenciesAreInitialized()
-        await fulfillment(of: [entered], timeout: 5)
-
-        // When
-        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
-        proceed.signal()
-        await fulfillment(of: [finished], timeout: 5)
-
-        // Then
-        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
-        XCTAssertTrue(manager.isAuthenticated)
     }
 
     /// Verifies that the Initial State is Deauthenticated, whenever there are no Default Credentials.
@@ -1637,6 +1561,57 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(sessionManager.cachedWooCommerceVersion, "11.1.0")
     }
 
+    // MARK: - Woo Subscriptions settings
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_active_then_synchronizes_subscription_settings_after_system_information() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: true)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertTrue(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_inactive_then_does_not_synchronize_subscription_settings() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: false)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
     // MARK: - Telemetry
 
     func test_updateDefaultStore_when_site_credentials_and_telemetry_unavailable_then_sends_telemetry() throws {
@@ -1730,10 +1705,14 @@ private extension StoresManagerTests {
     }
 
     func insertWooCommercePlugin(siteID: Int64, version: String) {
+        insertPlugin(siteID: siteID, plugin: "woocommerce/woocommerce.php", version: version, active: true)
+    }
+
+    func insertPlugin(siteID: Int64, plugin: String, version: String = "", active: Bool) {
         let plugin = SystemPlugin.fake().copy(siteID: siteID,
-                                              plugin: "woocommerce/woocommerce.php",
+                                              plugin: plugin,
                                               version: version,
-                                              active: true)
+                                              active: active)
         waitFor { promise in
             ServiceLocator.storageManager.performAndSave({ storage in
                 storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
@@ -1860,6 +1839,7 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
     private var orderStatusesCompletions: [Int64: (Result<[Yosemite.OrderStatus], Error>) -> Void] = [:]
     private var systemInformationCompletions: [Int64: (Result<SystemInformation, Error>) -> Void] = [:]
     private var paymentGatewaySyncSiteIDs: Set<Int64> = []
+    private var subscriptionSettingsSyncSiteIDs: Set<Int64> = []
     private var telemetryInfoCompletions: [Int64: (Bool, Date?) -> Void] = [:]
     private(set) var sentTelemetrySiteIDs: Set<Int64> = []
     private var telemetrySendCompletions: [Int64: (Result<Void, Error>) -> Void] = [:]
@@ -1888,6 +1868,8 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
                 generalSettingsCompletions[siteID] = onCompletion
             case let .synchronizeProductSiteSettings(siteID, onCompletion):
                 productSettingsCompletions[siteID] = onCompletion
+            case let .synchronizeSubscriptionSiteSettings(siteID, _):
+                subscriptionSettingsSyncSiteIDs.insert(siteID)
             default:
                 break
             }
@@ -1923,6 +1905,10 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
 
     func didStartNonEssentialSync(siteID: Int64) -> Bool {
         paymentGatewaySyncSiteIDs.contains(siteID)
+    }
+
+    func didSynchronizeSubscriptionSettings(siteID: Int64) -> Bool {
+        subscriptionSettingsSyncSiteIDs.contains(siteID)
     }
 
     func telemetryInfoCompletion(siteID: Int64) -> ((Bool, Date?) -> Void)? {

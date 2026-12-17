@@ -2860,6 +2860,61 @@ final class MigrationTests: XCTestCase {
         try targetContext.save()
         XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, true)
     }
+
+    func test_migrating_from_140_to_141_adds_ShippingZone_entities_and_ShippingLine_instanceID() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let shippingLine = sourceContext.insert(entityName: "ShippingLine", properties: [
+            "shippingID": 1,
+            "methodID": "flat_rate",
+            "methodTitle": "2-Day"
+        ])
+        try sourceContext.save()
+
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "ShippingZone", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "ShippingZoneMethod", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(shippingLine.entity.attributesByName["instanceID"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZone"), 0)
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
+
+        let migratedShippingLine = try XCTUnwrap(targetContext.first(entityName: "ShippingLine"))
+        XCTAssertNil(migratedShippingLine.value(forKey: "instanceID"))
+        XCTAssertEqual(migratedShippingLine.value(forKey: "methodID") as? String, "flat_rate")
+
+        // Verify the instance ID can be set and saved.
+        migratedShippingLine.setValue("3", forKey: "instanceID")
+
+        // Verify a zone and its methods can be inserted, saved and read back in order.
+        let zone = insertShippingZone(to: targetContext)
+        let flatRate = insertShippingZoneMethod(instanceID: 3, methodID: "flat_rate", cost: "35", to: targetContext)
+        let freeShipping = insertShippingZoneMethod(instanceID: 4, methodID: "free_shipping", cost: nil, to: targetContext)
+        zone.setValue(NSOrderedSet(array: [flatRate, freeShipping]), forKey: "methods")
+        try targetContext.save()
+
+        XCTAssertEqual(migratedShippingLine.value(forKey: "instanceID") as? String, "3")
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 2)
+        XCTAssertEqual(zone.value(forKey: "methods") as? NSOrderedSet, NSOrderedSet(array: [flatRate, freeShipping]))
+        XCTAssertEqual(flatRate.value(forKey: "zone") as? NSManagedObject, zone)
+        XCTAssertEqual(zone.value(forKey: "name") as? String, "US")
+        XCTAssertEqual(zone.value(forKey: "zoneID") as? Int64, 1)
+        XCTAssertEqual(flatRate.value(forKey: "instanceID") as? Int64, 3)
+        XCTAssertEqual(flatRate.value(forKey: "title") as? String, "Method")
+        XCTAssertEqual(flatRate.value(forKey: "cost") as? String, "35")
+        XCTAssertNil(freeShipping.value(forKey: "cost"))
+
+        // Verify deleting the zone cascades to its methods.
+        targetContext.delete(zone)
+        try targetContext.save()
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
+    }
 }
 
 // MARK: - Persistent Store Setup and Migrations
@@ -3696,6 +3751,28 @@ private extension MigrationTests {
             "title": "Flat rate"
         ])
         return method
+    }
+
+    @discardableResult
+    func insertShippingZone(to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "ShippingZone", properties: [
+            "siteID": 1,
+            "zoneID": 1,
+            "name": "US",
+            "order": 0
+        ])
+    }
+
+    func insertShippingZoneMethod(instanceID: Int64, methodID: String, cost: String?, to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "ShippingZoneMethod", properties: [
+            "siteID": 1,
+            "zoneID": 1,
+            "instanceID": instanceID,
+            "methodID": methodID,
+            "title": "Method",
+            "order": 0,
+            "cost": cost
+        ])
     }
 
     @discardableResult

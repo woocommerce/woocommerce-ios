@@ -8,6 +8,7 @@ public enum SiteSettingGroup: Decodable, Hashable, GeneratedFakeable {
     case product
     case advanced
     case pointOfSale
+    case subscriptions
     case custom(String) // catch-all
 }
 
@@ -28,6 +29,8 @@ extension SiteSettingGroup: RawRepresentable {
             self = .advanced
         case Keys.pointOfSale:
             self = .pointOfSale
+        case Keys.subscriptions:
+            self = .subscriptions
         default:
             self = .custom(rawValue)
         }
@@ -41,6 +44,7 @@ extension SiteSettingGroup: RawRepresentable {
         case .product: return Keys.product
         case .advanced: return Keys.advanged
         case .pointOfSale: return Keys.pointOfSale
+        case .subscriptions: return Keys.subscriptions
         case .custom(let payload):  return payload
         }
     }
@@ -54,4 +58,5 @@ private enum Keys {
     static let product = "product"
     static let advanged = "advanced"
     static let pointOfSale = "point-of-sale"
+    static let subscriptions = "subscriptions"
 }

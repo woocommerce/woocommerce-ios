@@ -475,7 +475,9 @@ class CurrencyFormatterTests: XCTestCase {
         XCTAssertEqual("\(rightToLeftMark)\(settings.currencySymbol)\(noBreakSpace)\(expectedAmount)", actualResult)
     }
 
-    func test_formatCurrency_when_currency_symbol_is_rtl_then_does_not_add_directional_controls_to_positive_amount() {
+    /// Guards against isolating positive amounts again: formatted amounts are parsed back by price fields,
+    /// and a directional isolate makes them an invalid number.
+    func test_formatCurrency_when_currency_symbol_is_rtl_then_positive_amount_is_not_wrapped_in_directional_isolates() {
         // Given
         let symbol = sampleCurrencySettings.symbol(from: .QAR)
 

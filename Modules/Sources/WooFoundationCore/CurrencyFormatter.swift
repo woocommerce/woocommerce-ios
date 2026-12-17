@@ -127,6 +127,9 @@ public class CurrencyFormatter {
         // A plain space between digit groups is direction-neutral, so next to a right-to-left currency symbol
         // (like the Algerian dinar's) the groups are reordered: 9 000,00 shows as 000,00 9.
         // A no-break space is a number separator like "." and ",", which keeps the digits in order.
+        //
+        // This is done for every currency on purpose, not only for right-to-left symbols: the amount looks
+        // the same, and it is the space already used between the symbol and the amount.
         let amount = amount
             .replacingOccurrences(of: "-", with: "")
             .replacingOccurrences(of: " ", with: space)

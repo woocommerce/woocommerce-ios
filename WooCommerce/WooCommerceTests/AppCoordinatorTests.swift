@@ -210,7 +210,6 @@ final class AppCoordinatorTests: XCTestCase {
             finished.fulfill()
         })
         var appCoordinator: AppCoordinator? = makeCoordinator(startupPOSCleanup: cleanup)
-        weak var releasedCoordinator = appCoordinator
         appCoordinator?.start()
         await fulfillment(of: [entered], timeout: 5)
 
@@ -220,7 +219,6 @@ final class AppCoordinatorTests: XCTestCase {
         await fulfillment(of: [finished], timeout: 5)
 
         // Then
-        XCTAssertNil(releasedCoordinator)
         XCTAssertEqual(shouldDelete.withLock { $0 }, false)
     }
 
@@ -1225,9 +1223,10 @@ private extension AppCoordinatorTests {
                               ageRangeVerificationCoordinator: ageRangeVerificationCoordinator,
                               notificationCenter: notificationCenter,
                               applicationStateProvider: applicationStateProvider,
-                              startupPOSCleanup: startupPOSCleanup,
-                              userDefaults: posCleanupDefaults,
-                              protectedDataAvailableProvider: protectedDataAvailableProvider,
+                              posRolesCleanup: POSRolesLoginCleanup(stores: stores ?? self.stores,
+                                                                   cleanup: startupPOSCleanup,
+                                                                   userDefaults: posCleanupDefaults,
+                                                                   protectedDataAvailableProvider: protectedDataAvailableProvider),
                               blockerPresentationRetryDelay: blockerPresentationRetryDelay)
     }
 

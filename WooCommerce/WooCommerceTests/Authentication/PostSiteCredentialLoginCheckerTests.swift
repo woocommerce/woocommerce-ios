@@ -314,6 +314,26 @@ final class PostSiteCredentialLoginCheckerTests: XCTestCase {
         XCTAssertTrue(navigationController.presentedViewController is UIAlertController)
     }
 
+    func test_checkEligibility_when_the_store_rejects_the_application_password_then_shows_its_message_without_retry() throws {
+        // Given
+        let body = #"{"code":"invalid_application_credentials","message":"Error: API login for user disabled."}"#
+        let roleCheckUseCase = MockRoleEligibilityUseCase()
+        roleCheckUseCase.errorToReturn = .unknown(error: NetworkError.unacceptableStatusCode(statusCode: 401, response: Data(body.utf8)))
+        let checker = PostSiteCredentialLoginChecker(applicationPasswordUseCase: MockApplicationPasswordUseCase(mockGeneratedPassword: applicationPassword),
+                                                     roleEligibilityUseCase: roleCheckUseCase,
+                                                     previousViewController: nil)
+
+        // When
+        checker.checkEligibility(for: testURL, from: navigationController) {}
+        waitUntil { self.navigationController.presentedViewController != nil }
+
+        // Then
+        let alert = try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, "Your store rejected the app's sign-in")
+        XCTAssertEqual(alert.message, "Error: API login for user disabled.")
+        XCTAssertEqual(alert.actions.map(\.title), ["Contact Support", "Log In With Another Account"])
+    }
+
     func test_onSuccess_is_triggered_when_the_site_has_active_woo() {
         // Given
         let appPasswordUseCase = MockApplicationPasswordUseCase(mockGeneratedPassword: applicationPassword)

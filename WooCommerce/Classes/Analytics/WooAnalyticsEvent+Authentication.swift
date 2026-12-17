@@ -20,6 +20,9 @@ extension WooAnalyticsEvent {
             /// i.e. the site credentials are no longer valid.
             case applicationPasswordUnauthorized = "application_password_unauthorized"
 
+            /// The site doesn't allow application passwords for the user any more, so a new one can't replace it.
+            case applicationPasswordsDisabled = "application_passwords_disabled"
+
             /// The Sign in with Apple credential was revoked. This is an iOS-only sign-out
             /// path that has no equivalent on WooCommerce Android.
             case appleIDCredentialRevoked = "apple_id_credential_revoked"

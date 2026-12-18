@@ -3,12 +3,13 @@ import SwiftUI
 /// Asks for an optional name and parks the current cart, full screen like other single-field POS input.
 /// Closes itself when parking succeeds.
 struct POSParkCartView: View {
-    private let itemCount: Int
     /// Returns whether the cart was parked.
     private let onPark: (_ name: String?) async -> Bool
     private let onClose: () -> Void
-    private let viewHelper = CartViewHelper()
 
+    // Fixed when the screen opens: parking empties the cart before the screen closes,
+    // and a live count would drop the subtitle and move the layout during the success animation.
+    @State private var itemCountLabel: String?
     @State private var name: String
     @State private var buttonState: POSButtonState = .idle
     @State private var errorMessage: String?
@@ -18,9 +19,9 @@ struct POSParkCartView: View {
          errorMessage: String? = nil,
          onPark: @escaping (_ name: String?) async -> Bool,
          onClose: @escaping () -> Void) {
-        self.itemCount = itemCount
         self.onPark = onPark
         self.onClose = onClose
+        _itemCountLabel = State(initialValue: CartViewHelper().itemsInCartLabel(for: itemCount))
         _name = State(initialValue: name)
         _errorMessage = State(initialValue: errorMessage)
     }
@@ -44,7 +45,7 @@ struct POSParkCartView: View {
                                 submitLabel: .done,
                                 textFieldAccessibilityIdentifier: "pos-park-cart-name-field",
                                 submitButtonAccessibilityIdentifier: "pos-park-cart-confirm-button",
-                                subtitle: viewHelper.itemsInCartLabel(for: itemCount),
+                                subtitle: itemCountLabel,
                                 footnote: Localization.note)
         .posHeaderBackButtonIcon(systemName: "xmark")
     }

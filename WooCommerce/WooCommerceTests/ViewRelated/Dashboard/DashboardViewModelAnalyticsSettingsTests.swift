@@ -12,10 +12,8 @@ final class DashboardViewModelAnalyticsSettingsTests {
     private let siteID: Int64 = 122
     private let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
     private let storageManager = MockStorageManager()
-    private let timestampStore: UserDefaults
+    private let userDefaults: UserDefaults
 
-    private var orderDateTypeResult: Result<AnalyticsOrderDateType, Error> = .success(.completed)
-    private var orderDateTypeRetrievalCount = 0
     private var updateResult: Result<Void, Error> = .success(())
     private var updatedModes: [AnalyticsImportUpdateMode] = []
     private var updatedOrderDateTypes: [AnalyticsOrderDateType] = []
@@ -25,31 +23,20 @@ final class DashboardViewModelAnalyticsSettingsTests {
     private var heldUpdateCompletion: (@Sendable (Result<Void, Error>) -> Void)?
     private var onUpdateHeld: (() -> Void)?
 
-    // When set, order date type loads wait for `heldRetrievalCompletion` so a load stays in flight.
-    private var holdsOrderDateTypeRetrieval = false
-    private var heldRetrievalCompletion: ((Result<AnalyticsOrderDateType, Error>) -> Void)?
-    private var onRetrievalHeld: (() -> Void)?
-
     // When set, update mode loads wait for `heldUpdateModeRetrievalCompletion` so a load stays in flight.
     private var holdsUpdateModeRetrieval = false
     private var heldUpdateModeRetrievalCompletion: ((Result<AnalyticsImportUpdateMode, Error>) -> Void)?
     private var onUpdateModeRetrievalHeld: (() -> Void)?
 
     init() throws {
-        timestampStore = try #require(UserDefaults(suiteName: UUID().uuidString))
+        userDefaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         stores.updateDefaultStore(storeID: siteID)
         stores.whenReceivingAction(ofType: SettingAction.self) { [weak self] action in
             guard let self else { return }
             switch action {
             case let .retrieveAnalyticsOrderDateType(_, onCompletion):
-                orderDateTypeRetrievalCount += 1
-                guard holdsOrderDateTypeRetrieval else {
-                    return onCompletion(orderDateTypeResult)
-                }
-                heldRetrievalCompletion = onCompletion
-                let held = onRetrievalHeld
-                onRetrievalHeld = nil
-                held?()
+                // Matches the default, so the Performance card's own load leaves the type as it is.
+                onCompletion(.success(.paid))
             case let .retrieveAnalyticsImportUpdateMode(_, onCompletion):
                 guard holdsUpdateModeRetrieval else {
                     return onCompletion(.success(.immediate))
@@ -64,6 +51,19 @@ final class DashboardViewModelAnalyticsSettingsTests {
             case let .updateAnalyticsOrderDateType(_, type, onCompletion):
                 updatedOrderDateTypes.append(type)
                 complete(onCompletion)
+            default:
+                break
+            }
+        }
+        // A saved order date type reloads Performance's stats.
+        stores.whenReceivingAction(ofType: StatsActionV4.self) { action in
+            switch action {
+            case let .retrieveStats(_, _, _, _, _, _, _, onCompletion):
+                onCompletion(.success(()))
+            case let .retrieveSiteVisitStats(_, _, _, _, onCompletion):
+                onCompletion(.success(()))
+            case let .retrieveSiteSummaryStats(_, _, _, _, _, _, onCompletion):
+                onCompletion(.success(.fake()))
             default:
                 break
             }
@@ -97,9 +97,7 @@ final class DashboardViewModelAnalyticsSettingsTests {
         }
     }
 
-    // MARK: - Loading
-
-    @Test func test_init_when_redesign_is_on_then_seeds_order_date_type_from_cache() {
+    @Test func test_init_when_order_date_type_is_cached_then_menu_shows_it() {
         // Given
         cacheOrderDateType(.allOrders)
 
@@ -107,71 +105,9 @@ final class DashboardViewModelAnalyticsSettingsTests {
         let viewModel = makeViewModel()
 
         // Then
-        // The menu shows the saved type at once instead of an unknown value until the request lands.
+        // The menu mirrors the Performance card's value, so both show the saved type at once.
         #expect(viewModel.analyticsOrderDateType == .allOrders)
     }
-
-    @Test func test_loadAnalyticsOrderDateType_when_redesign_is_on_then_publishes_store_value() async {
-        // Given
-        cacheOrderDateType(.paid)
-        orderDateTypeResult = .success(.completed)
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.loadAnalyticsOrderDateType()
-
-        // Then
-        // The store wins over the cache, which is stale after a change on another device.
-        #expect(viewModel.analyticsOrderDateType == .completed)
-    }
-
-    @Test func test_loadAnalyticsOrderDateType_when_request_fails_then_keeps_cached_value() async {
-        // Given
-        cacheOrderDateType(.paid)
-        orderDateTypeResult = .failure(NSError(domain: "test", code: 1))
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.loadAnalyticsOrderDateType()
-
-        // Then
-        #expect(viewModel.analyticsOrderDateType == .paid)
-    }
-
-    @Test(arguments: [(storeType: AnalyticsOrderDateType.completed, clearsTimestamps: true),
-                      (storeType: AnalyticsOrderDateType.paid, clearsTimestamps: false)] as [(AnalyticsOrderDateType, Bool)])
-    func test_loadAnalyticsOrderDateType_when_store_value_loads_then_clears_performance_cache_only_if_type_changed(
-        storeType: AnalyticsOrderDateType,
-        clearsTimestamps: Bool
-    ) async {
-        // Given
-        cacheOrderDateType(.paid)
-        orderDateTypeResult = .success(storeType)
-        savePerformanceTimestamps()
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.loadAnalyticsOrderDateType()
-
-        // Then
-        // A type changed on another device makes cached numbers wrong; an unchanged one keeps them valid.
-        #expect(performanceTimestampCount() == (clearsTimestamps ? 0 : DashboardTimestampStore.TimeRange.allCases.count))
-    }
-
-    @Test func test_init_when_redesign_is_on_then_order_date_type_is_requested_once() async {
-        // Given
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.loadAnalyticsOrderDateType()
-        // Lets the tasks queued in init run, so a second request from the legacy card would be counted.
-        await Task.yield()
-
-        // Then
-        #expect(orderDateTypeRetrievalCount == 1)
-    }
-
-    // MARK: - Saving
 
     @Test func test_saveAnalyticsImportUpdateMode_when_save_succeeds_then_updates_mode_for_both_cards() async {
         // Given
@@ -189,9 +125,8 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.isSavingAnalyticsSettings == false)
     }
 
-    @Test func test_saveAnalyticsOrderDateType_when_save_succeeds_then_sets_type() async {
+    @Test func test_saveAnalyticsOrderDateType_when_save_succeeds_then_sets_type_on_menu_and_performance_card() async {
         // Given
-        cacheOrderDateType(.paid)
         let viewModel = makeViewModel()
 
         // When
@@ -200,6 +135,7 @@ final class DashboardViewModelAnalyticsSettingsTests {
         // Then
         #expect(updatedOrderDateTypes == [.completed])
         #expect(viewModel.analyticsOrderDateType == .completed)
+        #expect(viewModel.storePerformanceViewModel.orderType == .completed)
         #expect(viewModel.isSavingAnalyticsSettings == false)
     }
 
@@ -232,7 +168,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
     @Test func test_saveAnalyticsOrderDateType_when_save_fails_then_keeps_type_and_retry_saves_it_again() async throws {
         // Given
-        cacheOrderDateType(.paid)
         updateResult = .failure(NSError(domain: "test", code: 1))
         let viewModel = makeViewModel()
 
@@ -253,80 +188,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
             break
         }
         #expect(updatedOrderDateTypes == [.completed, .completed])
-    }
-
-    @Test func test_saveAnalyticsOrderDateType_when_save_succeeds_then_clears_every_performance_cache() async {
-        // Given
-        cacheOrderDateType(.paid)
-        savePerformanceTimestamps()
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.saveAnalyticsOrderDateType(.completed)
-
-        // Then
-        // Cached numbers were counted by the old type, so every range must load again.
-        #expect(performanceTimestampCount() == 0)
-    }
-
-    @Test func test_saveAnalyticsOrderDateType_when_save_fails_then_keeps_performance_caches() async {
-        // Given
-        cacheOrderDateType(.paid)
-        savePerformanceTimestamps()
-        updateResult = .failure(NSError(domain: "test", code: 1))
-        let viewModel = makeViewModel()
-
-        // When
-        await viewModel.saveAnalyticsOrderDateType(.completed)
-
-        // Then
-        #expect(performanceTimestampCount() == DashboardTimestampStore.TimeRange.allCases.count)
-    }
-
-    @Test func test_loadAnalyticsOrderDateType_when_a_save_succeeds_while_loading_then_keeps_saved_type() async {
-        // Given
-        cacheOrderDateType(.paid)
-        let viewModel = makeViewModel()
-        holdsOrderDateTypeRetrieval = true
-        let load = Task { await viewModel.loadAnalyticsOrderDateType() }
-        await withCheckedContinuation { continuation in
-            onRetrievalHeld = { continuation.resume() }
-        }
-
-        // When
-        await viewModel.saveAnalyticsOrderDateType(.completed)
-        heldRetrievalCompletion?(.success(.paid))
-        await load.value
-
-        // Then
-        // The load left before the save, so its answer is older than the saved value.
-        #expect(viewModel.analyticsOrderDateType == .completed)
-    }
-
-    @Test func test_loadAnalyticsOrderDateType_when_it_starts_during_a_save_and_ends_after_it_then_keeps_saved_type() async {
-        // Given
-        cacheOrderDateType(.paid)
-        let viewModel = makeViewModel()
-        holdsUpdates = true
-        let save = Task { await viewModel.saveAnalyticsOrderDateType(.completed) }
-        await withCheckedContinuation { continuation in
-            onUpdateHeld = { continuation.resume() }
-        }
-        holdsOrderDateTypeRetrieval = true
-        let load = Task { await viewModel.loadAnalyticsOrderDateType() }
-        await withCheckedContinuation { continuation in
-            onRetrievalHeld = { continuation.resume() }
-        }
-
-        // When
-        heldUpdateCompletion?(.success(()))
-        await save.value
-        heldRetrievalCompletion?(.success(.paid))
-        await load.value
-
-        // Then
-        // The server may have answered before the save committed, so the saved value wins.
-        #expect(viewModel.analyticsOrderDateType == .completed)
     }
 
     @Test func test_loadAnalyticsImportUpdateMode_when_a_save_succeeds_while_loading_then_keeps_saved_mode() async {
@@ -351,7 +212,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
     @Test func test_save_when_value_is_current_then_sends_no_request() async {
         // Given
-        cacheOrderDateType(.paid)
         let viewModel = makeViewModel()
         await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
 
@@ -360,14 +220,13 @@ final class DashboardViewModelAnalyticsSettingsTests {
         await viewModel.saveAnalyticsOrderDateType(.paid)
 
         // Then
-        // An order date type save clears every Performance cache, so re-picking must not send one.
+        // An order date type save reloads every Performance range, so re-picking must not send one.
         #expect(updatedModes == [.scheduled])
         #expect(updatedOrderDateTypes.isEmpty)
     }
 
     @Test func test_saveAnalyticsOrderDateType_when_update_mode_save_is_running_then_is_ignored() async {
         // Given
-        cacheOrderDateType(.paid)
         holdsUpdates = true
         let viewModel = makeViewModel()
         let modeSave = Task { await viewModel.saveAnalyticsImportUpdateMode(.scheduled) }
@@ -389,20 +248,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.analyticsImportUpdateMode == .scheduled)
         #expect(viewModel.isSavingAnalyticsSettings == false)
     }
-
-    @Test func test_saveAnalyticsOrderDateType_when_type_is_unknown_then_saves_and_sets_it() async {
-        // Given
-        let viewModel = makeViewModel()
-        #expect(viewModel.analyticsOrderDateType == nil)
-
-        // When
-        await viewModel.saveAnalyticsOrderDateType(.paid)
-
-        // Then
-        // An unknown value must not block a choice, even of the server default.
-        #expect(updatedOrderDateTypes == [.paid])
-        #expect(viewModel.analyticsOrderDateType == .paid)
-    }
 }
 
 private extension DashboardViewModelAnalyticsSettingsTests {
@@ -410,7 +255,7 @@ private extension DashboardViewModelAnalyticsSettingsTests {
         DashboardViewModel(siteID: siteID,
                            stores: stores,
                            storageManager: storageManager,
-                           userDefaults: timestampStore,
+                           userDefaults: userDefaults,
                            blazeEligibilityChecker: MockBlazeEligibilityChecker(isSiteEligible: true),
                            googleAdsEligibilityChecker: MockGoogleAdsEligibilityChecker(isEligible: false),
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
@@ -421,18 +266,6 @@ private extension DashboardViewModelAnalyticsSettingsTests {
                                                                                             settingID: "woocommerce_date_type",
                                                                                             value: type.rawValue,
                                                                                             settingGroupKey: "wc_admin"))
-    }
-
-    func savePerformanceTimestamps() {
-        for range in DashboardTimestampStore.TimeRange.allCases {
-            DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: range, store: timestampStore)
-        }
-    }
-
-    func performanceTimestampCount() -> Int {
-        DashboardTimestampStore.TimeRange.allCases.filter {
-            DashboardTimestampStore.loadTimestamp(for: .performance, at: $0, store: timestampStore) != nil
-        }.count
     }
 
     func complete(_ onCompletion: @escaping @Sendable (Result<Void, Error>) -> Void) {

@@ -7,7 +7,7 @@ import enum Yosemite.AnalyticsOrderDateType
 struct StoreAnalyticsSettingsMenu: View {
     let showsOrderDateType: Bool
     let updateMode: AnalyticsImportUpdateMode?
-    let orderDateType: AnalyticsOrderDateType?
+    let orderDateType: AnalyticsOrderDateType
     let isSaving: Bool
     let onSelectUpdateMode: (AnalyticsImportUpdateMode) -> Void
     let onSelectOrderDateType: (AnalyticsOrderDateType) -> Void

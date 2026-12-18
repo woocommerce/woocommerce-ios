@@ -7,7 +7,7 @@ import YosemiteTestHelpers
 @testable import WooCommerce
 
 @MainActor
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.serialized, .timeLimit(.minutes(5)))
 final class DashboardViewModelAnalyticsSettingsTests {
     private let siteID: Int64 = 122
     private let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))

@@ -14,37 +14,42 @@ struct StoreAnalyticsSettingsMenu: View {
     let accessibilityPrefix: String
 
     var body: some View {
-        StoreFilterChipMenu(Localization.settings, icon: StoreIcon.Gear.regular, isSelected: false) {
-            Menu {
-                ForEach(AnalyticsImportUpdateMode.allCases, id: \.self) { mode in
-                    option(mode.localizedTitle, Self.subtitle(for: mode), isOn: mode == updateMode) {
-                        onSelectUpdateMode(mode)
-                    }
-                    .accessibilityIdentifier("settings-update-mode-\(mode)")
-                }
-            } label: {
-                Text(Localization.updatesTitle)
-                Text(Localization.updatesSubtitle)
-            }
-            .accessibilityIdentifier("\(accessibilityPrefix)-settings-updates")
-
-            if showsOrderDateType {
-                Menu {
-                    ForEach(AnalyticsOrderDateType.allCases, id: \.self) { type in
-                        option(type.localizedTitle, Self.subtitle(for: type), isOn: type == orderDateType) {
-                            onSelectOrderDateType(type)
+        // Like the legacy cards, Updates is hidden while its value is unknown.
+        if updateMode != nil || showsOrderDateType {
+            StoreFilterChipMenu(Localization.settings, icon: StoreIcon.Gear.regular, isSelected: false) {
+                if updateMode != nil {
+                    Menu {
+                        ForEach(AnalyticsImportUpdateMode.allCases, id: \.self) { mode in
+                            option(mode.localizedTitle, Self.subtitle(for: mode), isOn: mode == updateMode) {
+                                onSelectUpdateMode(mode)
+                            }
+                            .accessibilityIdentifier("settings-update-mode-\(mode)")
                         }
-                        .accessibilityIdentifier("settings-order-date-type-\(type)")
+                    } label: {
+                        Text(Localization.updatesTitle)
+                        Text(Localization.updatesSubtitle)
                     }
-                } label: {
-                    Text(PerformanceCardOrderTypeBottomSheet.Localization.title)
-                    Text(Localization.orderDateTypeSubtitle)
+                    .accessibilityIdentifier("\(accessibilityPrefix)-settings-updates")
                 }
-                .accessibilityIdentifier("\(accessibilityPrefix)-settings-order-date-type")
+
+                if showsOrderDateType {
+                    Menu {
+                        ForEach(AnalyticsOrderDateType.allCases, id: \.self) { type in
+                            option(type.localizedTitle, Self.subtitle(for: type), isOn: type == orderDateType) {
+                                onSelectOrderDateType(type)
+                            }
+                            .accessibilityIdentifier("settings-order-date-type-\(type)")
+                        }
+                    } label: {
+                        Text(PerformanceCardOrderTypeBottomSheet.Localization.title)
+                        Text(Localization.orderDateTypeSubtitle)
+                    }
+                    .accessibilityIdentifier("\(accessibilityPrefix)-settings-order-date-type")
+                }
             }
+            .disabled(isSaving)
+            .accessibilityIdentifier("\(accessibilityPrefix)-settings-menu")
         }
-        .disabled(isSaving)
-        .accessibilityIdentifier("\(accessibilityPrefix)-settings-menu")
     }
 
     // A Toggle keeps the option subtitle and gets the menu tick; a Picker drops the subtitle.

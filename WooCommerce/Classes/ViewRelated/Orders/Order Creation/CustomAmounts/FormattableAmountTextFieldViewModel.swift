@@ -32,6 +32,12 @@ final class FormattableAmountTextFieldViewModel: ObservableObject {
         priceFieldFormatter.formattedAmount
     }
 
+    /// `formattedAmount` split where the cursor goes: before a placeholder, or right after the number the merchant entered.
+    ///
+    var formattedAmountAroundCursor: (before: String, after: String) {
+        amount.isEmpty ? ("", formattedAmount) : priceFieldFormatter.formattedAmountAroundCursor
+    }
+
     /// The amount in the format WooCommerce reads.
     ///
     var normalizedAmount: String {

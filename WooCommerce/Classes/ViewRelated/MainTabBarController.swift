@@ -695,11 +695,11 @@ extension MainTabBarController {
 
     private func performStoreSwitch(to siteID: Int64, storedSiteOnly: Bool, onCompletion: @escaping (Bool?) -> Void) {
         guard !posContainment.blocksExit else { return onCompletion(nil) }
-        guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
 
         let generation = posContainment.presentationGeneration
         let proceed = { [weak self] in
             guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+            guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
             let switcher = SwitchStoreUseCase(stores: stores)
             let completed: (Bool) -> Void = { [weak self] siteChanged in
                 guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
@@ -939,11 +939,13 @@ extension MainTabBarController: DeepLinkNavigator {
     }
 
     private func observeStoreConnectionError() {
-        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedSiteID
-            .map { $0 != nil }
+        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedError
             .removeDuplicates()
-            .sink { [weak self] isPresented in
-                isPresented ? self?.presentStoreConnectionErrorModal() : self?.dismissStoreConnectionErrorModal()
+            .sink { [weak self] error in
+                self?.dismissStoreConnectionErrorModal()
+                if let error {
+                    self?.presentStoreConnectionErrorModal(for: error)
+                }
             }
     }
 
@@ -954,14 +956,14 @@ extension MainTabBarController: DeepLinkNavigator {
     /// the warning covers every tab just the same, support is presented normally over it, and removing
     /// the warning never disturbs anything the merchant has open.
     ///
-    private func presentStoreConnectionErrorModal() {
-        guard storeConnectionErrorModal == nil else {
-            return
-        }
-
+    private func presentStoreConnectionErrorModal(for error: StoreConnectionError) {
         let modalView = StoreConnectionErrorModal(
+            error: error,
             onContactSupport: { [weak self] in
-                self?.presentStoreConnectionErrorSupportForm()
+                self?.presentStoreConnectionErrorSupportForm(for: error)
+            },
+            onLogOut: { [weak self] in
+                self?.storeConnectionErrorViewModel.logOutTapped()
             },
             onDismiss: { [weak self] in
                 self?.storeConnectionErrorViewModel.dismissTapped()
@@ -999,9 +1001,9 @@ extension MainTabBarController: DeepLinkNavigator {
 
     /// Opens support over the warning, which stays behind it so the merchant returns to it afterwards.
     ///
-    private func presentStoreConnectionErrorSupportForm() {
+    private func presentStoreConnectionErrorSupportForm(for error: StoreConnectionError) {
         let viewModel = SupportFormViewModel(sourceTag: StoreConnectionErrorSupport.sourceTag,
-                                             additionalTags: StoreConnectionErrorSupport.additionalTags,
+                                             additionalTags: StoreConnectionErrorSupport.additionalTags(for: error),
                                              mobileStatusReportProvider: MobileStatusReportProvider())
         SupportFormHostingController(viewModel: viewModel).show(from: self)
     }
@@ -1382,7 +1384,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureSavingProductAfterImageUploadNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1405,7 +1407,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureUploadingImageNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1417,13 +1419,9 @@ private extension MainTabBarController {
         }
     }
 
-    func showProductDetails(for error: ProductImageUploadErrorInfo) async {
-        // Switches to the correct store first if needed.
-        await withCheckedContinuation { continuation in
-            performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
-                if result != nil { self?.presentProductUploadError(error) }
-                continuation.resume()
-            }
+    func showProductDetails(for error: ProductImageUploadErrorInfo) {
+        performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
+            if result != nil { self?.presentProductUploadError(error) }
         }
     }
 

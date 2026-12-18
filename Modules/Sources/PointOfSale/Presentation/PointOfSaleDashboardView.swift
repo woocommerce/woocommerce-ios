@@ -8,10 +8,12 @@ struct PointOfSaleDashboardView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posExternalNavigation) private var navigation
     @Environment(\.posPINRecovery) private var pinRecovery
     @Environment(\.dismiss) private var dismiss
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posAccessSession) private var session
+    @Environment(\.posExternalViewContext) private var externalContext
     @Environment(\.posFeatureFlags) private var featureFlags
     @EnvironmentObject private var modalManager: POSModalManager
     @EnvironmentObject private var coverManager: POSFullScreenCoverManager
@@ -20,6 +22,7 @@ struct PointOfSaleDashboardView: View {
     @State private var showSupport: Bool = false
     @State private var showDocumentation: Bool = false
     @State private var settingsDestination: SettingsDestination?
+    @State private var createOrderAfterSettings = POSNativePresentationDismissal()
     @State private var showsPINSetupReminder = false
     @State private var didTrackPINSetupReminder = false
     @State private var waitingTimeTracker: WaitingTimeTracker?
@@ -157,7 +160,10 @@ struct PointOfSaleDashboardView: View {
         }
         .posRootModal()
         .posManagerOverrideModal(handler: exitFlow.approvalHandler)
-        .onDisappear { exitFlow.cancel() }
+        .onDisappear {
+            externalContext?.requestExit = nil
+            exitFlow.cancel()
+        }
         .onChange(of: ObjectIdentifier(session)) { exitFlow.cancel() }
         .onChange(of: session.accessScope) { exitFlow.cancel() }
         .posSheet(isPresented: $showSupport) {
@@ -167,11 +173,14 @@ struct PointOfSaleDashboardView: View {
         .posSheet(isPresented: $showDocumentation) {
             documentationView
         }
-        .posFullScreenCover(item: $settingsDestination, dismissOnLock: false) { destination in
+        .posFullScreenCover(item: $settingsDestination, dismissOnLock: false, onDismiss: {
+            createOrderAfterSettings.takeAction(in: session, action: { navigation.navigateToCreateOrder() })?()
+        }) { destination in
             POSSettingsView(settingsController: posModel.settingsController,
                             initialSelection: destination.initialSelection,
                             initialSecuritySource: destination.securitySource)
         }
+        .environment(\.posExternalNavigation, helpNavigation)
         .posFullScreenCover(isPresented: $showOrders, dismissOnLock: false) {
             POSOrdersView(isPresented: $showOrders)
         }
@@ -206,6 +215,14 @@ struct PointOfSaleDashboardView: View {
             refreshSecurityPresentation()
         }
         .onAppear {
+            externalContext?.requestExit = { [weak flow = exitFlow, weak payment = posModel.paymentModel,
+                                              weak modal = modalManager, weak cover = coverManager, session, analytics] action in
+                guard payment?.paymentState.isAutoLockSuppressing == false, modal?.isPresented == false, cover?.isPresented == false else { return }
+                flow?.request(session: session) {
+                    analytics.track(.pointOfSaleExitConfirmed)
+                    action()
+                }
+            }
             refreshSecurityPresentation()
             if hasAppeared {
                 trackTimeForInitialLoadingState()
@@ -757,6 +774,22 @@ struct PointOfSaleDashboardView: View {
 
     private var backgroundAppearance: POSBackgroundAppearanceKey.Appearance {
         posModel.paymentState.card != .processingPayment ? .primary : .secondary
+    }
+
+    private var helpNavigation: POSExternalNavigationProviding {
+        guard settingsDestination != nil else { return navigation }
+        return SettingsNavigation {
+            createOrderAfterSettings.presented(in: session)
+            settingsDestination = nil
+        }
+    }
+
+    private struct SettingsNavigation: POSExternalNavigationProviding {
+        let closeSettings: () -> Void
+
+        func navigateToCreateOrder() {
+            closeSettings()
+        }
     }
 
     private enum SettingsDestination: String, Identifiable {

@@ -191,8 +191,8 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
     public func requestCatalogGeneration(for siteID: Int64, forceGeneration: Bool, allowCellular: Bool) async throws -> POSCatalogRequestResponse {
         let path = "catalog/create"
         var parameters: RequestParameterConvertibleDictionary = [
-            ParameterKey.catalogProductFields: POSProduct.requestFields.joined(separator: ","),
-            ParameterKey.catalogVariationFields: POSProductVariation.requestFields.joined(separator: ",")
+            ParameterKey.catalogProductFields: CatalogFields.products,
+            ParameterKey.catalogVariationFields: CatalogFields.variations
         ]
         if forceGeneration {
             parameters[ParameterKey.force] = true
@@ -427,6 +427,20 @@ private extension POSCatalogSyncRemote {
         static let products = "products"
         static let variations = "variations"
     }
+}
+
+/// Field lists sent when requesting catalog generation.
+///
+/// The server keeps one catalog file per exact pair of field strings, so these must match the Android app's
+/// character for character (`WooPosProductRestClient.CATALOG_PRODUCT_FIELDS`). Otherwise a store using POS on both
+/// platforms generates and stores the catalog twice. Keep them sorted, and change both apps together.
+/// They include variation `name` and `status`, which only Android reads; the catalog parser ignores them.
+enum CatalogFields {
+    static let products = "attributes,description,downloadable,global_unique_id,id,images,manage_stock,name,parent_id,"
+        + "price,short_description,sku,status,stock_quantity,stock_status,type,variations"
+
+    static let variations = "attributes,description,downloadable,global_unique_id,id,image,manage_stock,name,parent_id,"
+        + "price,sku,status,stock_quantity,stock_status,type"
 }
 
 // MARK: - Response Models

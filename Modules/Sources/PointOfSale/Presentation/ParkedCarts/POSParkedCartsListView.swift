@@ -66,7 +66,7 @@ struct POSParkedCartsListView: View {
                 lastLoadedCarts = carts
             }
         }
-        .posDialog(item: $cartPendingReplacement) { cart in
+        .posQuestionDialog(item: $cartPendingReplacement) { cart in
             replaceDialog(for: cart)
         }
         .accessibilityIdentifier("pos-parked-carts-list")
@@ -200,31 +200,27 @@ private extension POSParkedCartsListView {
         }
     }
 
-    func replaceDialog(for cart: POSParkedCart) -> POSDialog {
-        let replaceAction = POSDialog.Action(title: Localization.replace, action: {
+    func replaceDialog(for cart: POSParkedCart) -> POSQuestionDialog {
+        let replaceAction = POSQuestionDialog.Action(title: Localization.replace, action: {
             cartPendingReplacement = nil
             resume(cart)
         })
-        let closeAction = POSDialog.CloseAction(accessibilityLabel: Localization.cancel, action: {
-            cartPendingReplacement = nil
-        })
         guard posModel.canParkCart else {
-            return POSDialog(title: Localization.replaceTitle,
-                             message: Localization.replaceMessage,
-                             primaryAction: replaceAction,
-                             secondaryAction: .init(title: Localization.cancel, action: {
-                                 cartPendingReplacement = nil
-                             }),
-                             closeAction: closeAction)
+            return POSQuestionDialog(title: Localization.replaceTitle,
+                                     message: Localization.replaceMessage,
+                                     primaryAction: replaceAction,
+                                     cancelAction: .init(title: Localization.cancel, action: {
+                                         cartPendingReplacement = nil
+                                     }))
         }
-        return POSDialog(title: Localization.parkFirstTitle,
-                         message: Localization.parkFirstMessage,
-                         primaryAction: .init(title: Localization.parkAndResume, action: {
-                             cartPendingReplacement = nil
-                             resume(cart, parkingCurrentCart: true)
-                         }),
-                         secondaryAction: replaceAction,
-                         closeAction: closeAction)
+        // The modal's dismiss button cancels, so the second button can offer Replace.
+        return POSQuestionDialog(title: Localization.parkFirstTitle,
+                                 message: Localization.parkFirstMessage,
+                                 primaryAction: .init(title: Localization.parkAndResume, action: {
+                                     cartPendingReplacement = nil
+                                     resume(cart, parkingCurrentCart: true)
+                                 }),
+                                 cancelAction: replaceAction)
     }
 }
 

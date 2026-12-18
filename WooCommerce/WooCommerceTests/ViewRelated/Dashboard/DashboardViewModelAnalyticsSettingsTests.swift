@@ -210,6 +210,49 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.storePerformanceViewModel.analyticsImportUpdateMode == .scheduled)
     }
 
+    @Test func test_loadAnalyticsImportUpdateMode_when_an_order_date_type_save_ends_while_loading_then_keeps_loaded_mode() async {
+        // Given
+        let viewModel = makeViewModel()
+        holdsUpdateModeRetrieval = true
+        let load = Task { await viewModel.loadAnalyticsImportUpdateMode() }
+        await withCheckedContinuation { continuation in
+            onUpdateModeRetrievalHeld = { continuation.resume() }
+        }
+
+        // When
+        await viewModel.saveAnalyticsOrderDateType(.completed)
+        heldUpdateModeRetrievalCompletion?(.success(.scheduled))
+        await load.value
+
+        // Then
+        // Otherwise Updates stays unknown on a first launch, which hides Top performers' Settings chip.
+        #expect(viewModel.analyticsImportUpdateMode == .scheduled)
+    }
+
+    @Test func test_loadAnalyticsImportUpdateMode_when_it_ends_during_an_order_date_type_save_then_keeps_loaded_mode() async {
+        // Given
+        let viewModel = makeViewModel()
+        holdsUpdateModeRetrieval = true
+        let load = Task { await viewModel.loadAnalyticsImportUpdateMode() }
+        await withCheckedContinuation { continuation in
+            onUpdateModeRetrievalHeld = { continuation.resume() }
+        }
+        holdsUpdates = true
+        let save = Task { await viewModel.saveAnalyticsOrderDateType(.completed) }
+        await withCheckedContinuation { continuation in
+            onUpdateHeld = { continuation.resume() }
+        }
+
+        // When
+        heldUpdateModeRetrievalCompletion?(.success(.scheduled))
+        await load.value
+        heldUpdateCompletion?(.success(()))
+        await save.value
+
+        // Then
+        #expect(viewModel.analyticsImportUpdateMode == .scheduled)
+    }
+
     @Test func test_save_when_value_is_current_then_sends_no_request() async {
         // Given
         let viewModel = makeViewModel()

@@ -23,6 +23,8 @@ public enum ApplicationPasswordUseCaseError: Error {
 public enum ApplicationPasswordValidationResult {
     case valid
     case invalid(Error)
+    /// The store refuses the password with its own error, so the password itself may be fine.
+    case rejected(ApplicationPasswordRejection)
 }
 
 public protocol ApplicationPasswordUseCase {
@@ -97,15 +99,22 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     ///
     private let discoveryTask: Task<Void, Never>?
 
+    /// Checks the saved password with a site authenticated by username and password.
+    /// `nil` for stores reached through WordPress.com, where the Jetpack tunnel is the fallback.
+    ///
+    private let validator: ApplicationPasswordValidator?
+
     /// Internal initializer
     public init(type: AuthenticationType,
                 network: Network,
                 passwordName: String? = nil,
                 storage: ApplicationPasswordStorageType? = nil,
                 rootCache: RESTAPIRootCaching = WordPressRESTAPIRootCache.shared,
+                validationSession: URLSessionProtocol = URLSession.shared,
                 detectUnexpectedResponses: Bool = false) {
         self.detectUnexpectedResponses = detectUnexpectedResponses
         self.authenticationType = type
+        self.validator = Self.makeValidator(for: type, rootCache: rootCache, session: validationSession)
         self.storage = storage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
         self.network = network
         self.applicationPasswordName = passwordName ?? Self.createPasswordName()
@@ -125,6 +134,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
                 network: Network? = nil,
                 storage: ApplicationPasswordStorageType? = nil,
                 rootCache: RESTAPIRootCaching = WordPressRESTAPIRootCache.shared,
+                validationSession: URLSessionProtocol = URLSession.shared,
                 detectUnexpectedResponses: Bool = false) throws {
         let defaultEndpoints: CookieNonceAuthenticationEndpoints
         do {
@@ -145,6 +155,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 
         self.detectUnexpectedResponses = detectUnexpectedResponses
         self.authenticationType = .wporg(username: username, password: password, siteAddress: siteAddress)
+        self.validator = Self.makeValidator(for: authenticationType, rootCache: rootCache, session: validationSession)
         self.storage = storage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
         self.applicationPasswordName = Self.createPasswordName()
 
@@ -174,6 +185,20 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
         }
     }
 
+    private static func makeValidator(for type: AuthenticationType,
+                                      rootCache: RESTAPIRootCaching,
+                                      session: URLSessionProtocol) -> ApplicationPasswordValidator? {
+        guard case let .wporg(_, _, siteAddress) = type else {
+            return nil
+        }
+        return ApplicationPasswordValidator(siteAddress: siteAddress, session: session) { _ in
+            if let cachedRoot = rootCache.root(for: siteAddress) {
+                return cachedRoot
+            }
+            return await WordPressAPIDiscovery().resolveRESTAPIRootURL(for: siteAddress)
+        }
+    }
+
     /// Returns the locally saved ApplicationPassword if available
     ///
     public var applicationPassword: ApplicationPassword? {
@@ -182,6 +207,17 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 
     /// Whether the use case is capable of re-generating password
     public var canRegenerateApplicationPassword: Bool { true }
+
+    public var canValidateApplicationPassword: Bool {
+        validator != nil && applicationPassword != nil
+    }
+
+    public func validateApplicationPassword() async throws -> ApplicationPasswordValidationResult {
+        guard let validator, let applicationPassword else {
+            throw ApplicationPasswordUseCaseError.notSupported
+        }
+        return try await validator.validate(applicationPassword)
+    }
 
     /// Generates new ApplicationPassword
     ///

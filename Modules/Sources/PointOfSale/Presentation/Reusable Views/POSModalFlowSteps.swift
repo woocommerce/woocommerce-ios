@@ -49,6 +49,11 @@ struct POSModalFlowSteps<Step: Hashable, Page: View>: View {
             }
         } else {
             page()
+                // The layout can change mid-slide, for example when a foldable unfolds, and nothing else ends that slide.
+                .onChange(of: step, initial: true) { _, step in
+                    pacer.showWithoutMotion(step)
+                    navigation?.follow(pacer)
+                }
         }
     }
 
@@ -103,6 +108,13 @@ struct POSModalFlowStepPacer<Step: Hashable> {
         } else {
             slideToLatest()
         }
+    }
+
+    mutating func showWithoutMotion(_ step: Step) {
+        shown = step
+        latest = step
+        isSliding = false
+        isModalArriving = false
     }
 
     private mutating func slideToLatest() {

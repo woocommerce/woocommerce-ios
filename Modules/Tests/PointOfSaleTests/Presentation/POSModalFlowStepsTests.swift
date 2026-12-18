@@ -58,6 +58,38 @@ struct POSModalFlowStepsTests {
         #expect(sut.isSettled == false)
     }
 
+    @Test func test_showWithoutMotion_when_a_slide_is_running_then_pacer_and_navigation_are_settled_on_that_step() {
+        // Given
+        let navigation = POSModalFlowStepNavigation()
+        var sut = POSModalFlowStepPacer(step: "first")
+        sut.motionEnded()
+        sut.show("second")
+        navigation.follow(sut)
+
+        // When
+        sut.showWithoutMotion("third")
+        navigation.follow(sut)
+
+        // Then
+        #expect(sut.shown == "third")
+        #expect(sut.isSliding == false)
+        #expect(sut.isSettled)
+        #expect(navigation.isSettled)
+    }
+
+    @Test func test_show_when_a_step_was_shown_without_motion_then_slides_to_the_next_step() {
+        // Given
+        var sut = POSModalFlowStepPacer(step: "first")
+        sut.showWithoutMotion("second")
+
+        // When
+        sut.show("third")
+
+        // Then
+        #expect(sut.shown == "third")
+        #expect(sut.isSliding)
+    }
+
     @Test func test_pacer_when_steps_change_while_the_modal_arrives_then_shows_the_latest_without_sliding_once_it_arrived() {
         // Given
         var sut = POSModalFlowStepPacer(step: "opening")

@@ -679,12 +679,13 @@ struct SupportDiagnosticsServiceTests {
     }
 }
 
+@MainActor
 private final class MockPluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol {
     private let checker: MockPluginVersionChecker
     private(set) var minimumVersions: [String] = []
 
-    init(checker: MockPluginVersionChecker = MockPluginVersionChecker()) {
-        self.checker = checker
+    init(checker: MockPluginVersionChecker? = nil) {
+        self.checker = checker ?? MockPluginVersionChecker()
     }
 
     func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {

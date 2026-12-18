@@ -5,6 +5,7 @@ import Combine
 import Foundation
 
 /// View model for `Inbox` that handles actions that change the view state and provides view data.
+@MainActor
 final class InboxViewModel: ObservableObject {
     /// Trigger to perform any one time setups.
     let onLoadTrigger: PassthroughSubject<Void, Never> = PassthroughSubject()
@@ -106,7 +107,7 @@ private extension InboxViewModel {
     }
 }
 
-extension InboxViewModel: PaginationTrackerDelegate {
+extension InboxViewModel: @MainActor PaginationTrackerDelegate {
     func sync(pageNumber: Int, pageSize: Int, reason: String?, onCompletion: SyncCompletion?) {
         transitionToSyncingState()
 

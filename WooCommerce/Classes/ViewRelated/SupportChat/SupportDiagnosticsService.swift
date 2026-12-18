@@ -538,7 +538,7 @@ final class SupportDiagnosticsService {
 
     private func checkNotificationPermission() async -> Swift.Result<Void, NotificationPermissionError> {
         await withCheckedContinuation { continuation in
-            userNotificationCenter.loadAuthorizationStatus(queue: .main) { status in
+            userNotificationCenter.loadAuthorizationStatus { status in
                 if status == .authorized {
                     continuation.resume(returning: .success(()))
                 } else {

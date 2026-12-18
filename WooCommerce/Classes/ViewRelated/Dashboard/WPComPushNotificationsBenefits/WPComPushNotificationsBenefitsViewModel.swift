@@ -39,7 +39,7 @@ final class WPComPushNotificationsBenefitsViewModel {
     private let analytics: Analytics
     private let onDismiss: () -> Void
     private let jetpackConnectionService: JetpackConnectionServiceProtocol
-    private let pluginVersionChecker: PluginVersionCheckerProtocol
+    private let pluginVersionChecker: PluginVersionCheckerProtocol & Sendable
 
     private var pushNotificationSetupCoordinator: WooPushNotificationSetupCoordinator?
 
@@ -47,7 +47,7 @@ final class WPComPushNotificationsBenefitsViewModel {
          siteURL: String,
          stores: StoresManager = ServiceLocator.stores,
          jetpackConnectionService: JetpackConnectionServiceProtocol? = nil,
-         pluginVersionChecker: PluginVersionCheckerProtocol? = nil,
+         pluginVersionChecker: (PluginVersionCheckerProtocol & Sendable)? = nil,
          remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          analytics: Analytics = ServiceLocator.analytics,
          onDismiss: @escaping () -> Void) {

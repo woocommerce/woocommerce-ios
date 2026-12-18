@@ -76,6 +76,43 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
         XCTAssertFalse(shouldRetry)
     }
 
+    // MARK: - Recovery of self-hosted stores
+
+    func test_handleFailure_when_a_direct_request_succeeds_for_a_self_hosted_session_then_records_a_successful_connection() {
+        let allCredentials: [Credentials] = [.wporg(username: "user", password: "pass", siteAddress: "https://example.com"),
+                                             .applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com")]
+        for credentials in allCredentials {
+            // Given
+            let recorder = MockStoreConnectionErrorRecorder()
+            let sut = AlamofireNetworkErrorHandler(credentials: credentials, userDefaults: userDefaults, connectionErrorRecorder: recorder)
+
+            // When
+            sut.handleFailureForDirectRequestIfNeeded(originalRequest: createJetpackRequest(siteID: -1),
+                                                      convertedRequest: createRESTRequest(),
+                                                      failure: nil,
+                                                      statusCode: 200,
+                                                      onRetry: {},
+                                                      onCompletion: {})
+
+            // Then
+            XCTAssertEqual(recorder.successfulConnectionSiteIDs, [WooConstants.placeholderSiteID])
+        }
+    }
+
+    func test_recordConnectionIfNeeded_when_a_request_fails_or_goes_to_wpcom_then_records_nothing() {
+        // Given
+        let recorder = MockStoreConnectionErrorRecorder()
+        let credentials = Credentials.applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com")
+        let sut = AlamofireNetworkErrorHandler(credentials: credentials, userDefaults: userDefaults, connectionErrorRecorder: recorder)
+
+        // When
+        sut.recordConnectionIfNeeded(convertedRequest: createRESTRequest(), statusCode: 401)
+        sut.recordConnectionIfNeeded(convertedRequest: DotcomRequest(wordpressApiVersion: .mark1_1, method: .get, path: "me"), statusCode: 200)
+
+        // Then
+        XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
+    }
+
     func test_shouldRetryJetpackRequest_returns_true_for_expected_errors() {
         // Given
         let jetpackRequest = createJetpackRequest(siteID: 123)
@@ -469,6 +506,7 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
             originalRequest: jetpackRequest,
             convertedRequest: restRequest,
             failure: error,
+            statusCode: 500,
             onRetry: {
                 retryCallbackCalled = true
             },
@@ -496,6 +534,7 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
             originalRequest: jetpackRequest,
             convertedRequest: restRequest,
             failure: unexpectedError,
+            statusCode: nil,
             onRetry: {
                 retryCallbackCalled = true
             },

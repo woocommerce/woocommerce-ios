@@ -264,9 +264,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
         guard !uuids.isEmpty else {
             throw ApplicationPasswordUseCaseError.unableToFindPasswordUUID
         }
-        for uuid in uuids {
-            try await deleteApplicationPassword(uuid)
-        }
+        try await deleteApplicationPasswords(uuids)
     }
 }
 
@@ -397,19 +395,28 @@ private extension DefaultApplicationPasswordUseCase {
     /// Failures are only logged, as the new password works either way.
     ///
     func deletePasswords(otherThan uuid: String) async {
-        let staleUUIDs: [String]
         do {
-            staleUUIDs = try await fetchUUIDsForApplicationPassword(applicationPasswordName).filter { $0 != uuid }
+            let staleUUIDs = try await fetchUUIDsForApplicationPassword(applicationPasswordName).filter { $0 != uuid }
+            try await deleteApplicationPasswords(staleUUIDs)
         } catch {
-            DDLogWarn("⚠️ Could not list application passwords to delete replaced ones: \(error)")
-            return
+            DDLogWarn("⚠️ Could not delete replaced application passwords: \(error)")
         }
-        for staleUUID in staleUUIDs {
+    }
+
+    /// Deletes every password in `uuids` from the site, then throws the first failure.
+    /// One failure doesn't stop the others from being deleted.
+    ///
+    func deleteApplicationPasswords(_ uuids: [String]) async throws {
+        var firstError: Error?
+        for uuid in uuids {
             do {
-                try await deleteApplicationPassword(staleUUID)
+                try await deleteApplicationPassword(uuid)
             } catch {
-                DDLogWarn("⚠️ Could not delete a replaced application password: \(error)")
+                firstError = firstError ?? error
             }
+        }
+        if let firstError {
+            throw firstError
         }
     }
 

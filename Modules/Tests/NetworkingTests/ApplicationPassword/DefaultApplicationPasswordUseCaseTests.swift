@@ -390,6 +390,35 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertEqual(deletedUUIDs(), namedUUIDs)
     }
 
+    @MainActor
+    func test_deletePassword_without_uuid_when_one_deletion_fails_then_deletes_the_rest_and_throws() async throws {
+        // Given
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "get-application-passwords-with-replaced-passwords")
+        network.simulateError(requestUrlSuffix: URLSuffix.applicationPassword + "/" + ReplacedPasswords.staleUUIDs[0],
+                              error: AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 500)))
+        for uuid in [ReplacedPasswords.staleUUIDs[1], ReplacedPasswords.newUUID] {
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword + "/" + uuid,
+                                     filename: "delete-application-password-success")
+        }
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: MockApplicationPasswordStorage())
+
+        // When
+        var failure: Error?
+        do {
+            try await sut.deletePassword(uuid: nil)
+        } catch {
+            failure = error
+        }
+
+        // Then
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(deletedUUIDs(), ReplacedPasswords.staleUUIDs + [ReplacedPasswords.newUUID])
+    }
+
     // MARK: - Validation
 
     @MainActor

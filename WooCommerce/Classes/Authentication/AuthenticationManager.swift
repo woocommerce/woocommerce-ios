@@ -703,8 +703,12 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
             case .unexpectedResponse(let failure) where failure.kind == .unexpectedContent && endpointUnderVerification == .admin &&
                 loginEntryVerified && failure.step == .dashboardVerification:
                 _ = onRecovery(.admin(verifiedLoginURL: normalizedLoginURL, draftURL: normalizedAdminURL, error: .notFound))
-            case .unexpectedResponse:
-                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, offersBrowserAlternative)
+            case .unexpectedResponse(let failure):
+                // Away from the credentials step, the link is only offered when no address is being verified, matching Android.
+                // Offering it leaves the address prompt, which would drop a custom admin address that is still unproven.
+                let offersBrowserLink = offersBrowserAlternative &&
+                    (failure.step == .credentialsSubmission || endpointUnderVerification == nil)
+                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, offersBrowserLink)
                 trackSiteCredentialLoginFailure(error)
             case .inaccessibleLoginPage where endpointUnderVerification != .admin:
                 let inlineError: SiteCredentialRecoveryError? = endpointUnderVerification == .login ? .notFound : nil

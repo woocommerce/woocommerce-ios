@@ -2,6 +2,7 @@ import Combine
 import SwiftUI
 import WordPressUI
 import struct Yosemite.Site
+import enum Yosemite.StatsTimeRangeV4
 
 /// Hosting controller for the dashboard feature-flag boundary.
 ///
@@ -122,12 +123,22 @@ private extension DashboardViewHostingController {
         rootView.onViewAllAnalytics = { [weak self] siteID, siteTimeZone, timeRange in
             guard let self else { return }
             ServiceLocator.analytics.track(event: .AnalyticsHub.seeMoreAnalyticsTapped())
-            let analyticsHubVC = AnalyticsHubHostingViewController(siteID: siteID,
-                                                                   timeZone: siteTimeZone,
-                                                                   timeRange: timeRange,
-                                                                   usageTracksEventEmitter: usageTracksEventEmitter)
-            show(analyticsHubVC, sender: self)
+            showAnalyticsHub(siteID: siteID, timeZone: siteTimeZone, timeRange: timeRange)
         }
+
+        rootView.onAnalyticsHubButtonTapped = { [weak self] in
+            guard let self else { return }
+            viewModel.trackAnalyticsHubButtonTapped()
+            showAnalyticsHub(siteID: viewModel.siteID, timeZone: .siteTimezone, timeRange: viewModel.analyticsTimeRange)
+        }
+    }
+
+    func showAnalyticsHub(siteID: Int64, timeZone: TimeZone, timeRange: StatsTimeRangeV4) {
+        let analyticsHubVC = AnalyticsHubHostingViewController(siteID: siteID,
+                                                               timeZone: timeZone,
+                                                               timeRange: timeRange,
+                                                               usageTracksEventEmitter: usageTracksEventEmitter)
+        show(analyticsHubVC, sender: self)
     }
 
     func configureInboxCard() {
@@ -299,7 +310,7 @@ private extension DashboardViewHostingController {
 private extension DashboardViewHostingController {
     func configureLastOrdersView() {
         rootView.onViewAllOrders = {
-            MainTabBarController.switchToOrdersTab()
+            MainTabBarController.navigateToOrderList()
         }
 
         rootView.onViewOrderDetail = { [weak self] order in

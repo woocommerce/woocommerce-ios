@@ -35,6 +35,8 @@ struct DashboardRootView: View {
                               _ timeZone: TimeZone,
                               _ timeRange: StatsTimeRangeV4) -> Void)?
     /// Set externally in the hosting controller.
+    var onAnalyticsHubButtonTapped: (() -> Void)?
+    /// Set externally in the hosting controller.
     var onViewAllCoupons: (() -> Void)?
     /// Set externally in the hosting controller.
     var onViewCouponDetail: ((_ coupon: Coupon) -> Void)?
@@ -102,6 +104,7 @@ private extension DashboardRootView {
             jetpackBenefitsBannerTapped: jetpackBenefitsBannerTapped,
             customRangeRedactedViewTapped: onCustomRangeRedactedViewTap,
             viewAllAnalyticsTapped: onViewAllAnalytics,
+            analyticsHubButtonTapped: onAnalyticsHubButtonTapped,
             viewAllCouponsTapped: onViewAllCoupons,
             couponDetailTapped: onViewCouponDetail,
             showAllInboxMessagesTapped: onShowAllInboxMessages,

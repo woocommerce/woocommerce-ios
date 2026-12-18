@@ -35,6 +35,10 @@ struct POSRootModalViewModifier: ViewModifier {
         (modalManager.isFullScreen || horizontalSizeClass == .compact) && !isCompactDialog && !isCompactBottomSheet
     }
 
+    private var cardStyle: POSModalStyle? {
+        isFullScreen || horizontalSizeClass == .compact ? nil : modalManager.style
+    }
+
     /// Narrow iPad windows are compact too, but keep the iPad animation.
     private var slidesFromBottom: Bool {
         isFullScreen && horizontalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone
@@ -53,7 +57,7 @@ struct POSRootModalViewModifier: ViewModifier {
     }
 
     private var activeCompactStyle: POSModalCompactStyle? {
-        horizontalSizeClass == .compact && !modalManager.isFullScreen ? modalManager.compactStyle : nil
+        horizontalSizeClass == .compact && !modalManager.isFullScreen ? modalManager.style?.compactStyle : nil
     }
 
     private var dismissActionIfAllowed: (() -> Void)? {
@@ -103,6 +107,9 @@ struct POSRootModalViewModifier: ViewModifier {
                                         .environment(\.posModalDismissAction, { modalManager.dismiss() })
                                         .environment(\.posModalCompactStyle, activeCompactStyle)
                                         .posFullScreenFlowHeader(style: activeCompactStyle, dismissAction: dismissActionIfAllowed)
+                                        .posModalCardFrame(style: cardStyle,
+                                                           availableSize: CGSize(width: geometry.size.width - 2 * modalPadding,
+                                                                                 height: geometry.size.height - 2 * modalPadding))
                                         .accessibilityElement(children: .contain)
                                         .accessibilityAddTraits(.isModal)
                                         .background(isFullScreen ? Color.clear : Color.posSurfaceBright)
@@ -246,7 +253,7 @@ struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>:
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.posAccessSession) private var session
     @State private var owner = UUID()
-    let compactStyle: POSModalCompactStyle
+    let style: POSModalStyle
     @EnvironmentObject var modalManager: POSModalManager
     @EnvironmentObject var coverManager: POSFullScreenCoverManager
     @Binding var item: Item?
@@ -256,8 +263,8 @@ struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>:
 
     func body(content: Content) -> some View {
         content
-            .posDismissOnLock($item, to: nil, when: session.isLocked && !compactStyle.preservesOnLock)
-            .onChange(of: item, initial: compactStyle.preservesOnLock) { _, newItem in
+            .posDismissOnLock($item, to: nil, when: session.isLocked && !style.compactStyle.preservesOnLock)
+            .onChange(of: item, initial: style.compactStyle.preservesOnLock) { _, newItem in
                 if let newItem {
                     present(newItem)
                 } else if onDismissCompleted != nil, reduceMotion {
@@ -269,7 +276,7 @@ struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>:
                 }
             }
             .onChange(of: coverManager.isPresented) { _, hasCover in
-                if !hasCover, compactStyle.preservesOnLock, let item { present(item) }
+                if !hasCover, style.compactStyle.preservesOnLock, let item { present(item) }
             }
     }
 
@@ -277,7 +284,7 @@ struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>:
         // Don't show a modal if a full screen overlay is presented on top
         guard !coverManager.isPresented else { return }
         let completed = onDismissCompleted.map { completion in { completion(item) } }
-        modalManager.present(compactStyle: compactStyle, owner: owner, session: session, onDismiss: {
+        modalManager.present(style: style, owner: owner, session: session, onDismiss: {
             onDismiss?()
             self.item = nil
         }, onDismissCompleted: completed) {
@@ -301,17 +308,16 @@ extension View {
     ///
     /// Note that the content will not be redrawn in response to changes outside of the view builder.
     /// Use the `posModal(item: content:)` modifier to work around this limitation.
-    /// The content is responsible for setting its own size – it will be presented at that size, with minimal padding around it.
     ///
     /// This will only work in a view heirarchy containing a `posRootModal` modifier.
     ///
     /// - Parameters:
     ///   - isPresented: Binding to control when the modal is shown.
-    ///   - compactStyle: How the modal is shown on phone. Regular width always shows a centered card.
+    ///   - style: The card size and height in regular width, and how the modal is shown on phone.
     ///   - content: Content to show – note this will not update in response to changes outside the scope of the view builder
     /// - Returns: a modified view which can show the modal content specified, when applicable.
     func posModal<ModalContent: View>(isPresented: Binding<Bool>,
-                                      compactStyle: POSModalCompactStyle,
+                                      style: POSModalStyle,
                                       onDismiss: (() -> Void)? = nil,
                                       @ViewBuilder content: @escaping () -> ModalContent) -> some View {
         let item = Binding<POSModalPresence?>(get: {
@@ -319,29 +325,28 @@ extension View {
         }, set: {
             isPresented.wrappedValue = $0 != nil
         })
-        return posModal(item: item, compactStyle: compactStyle, onDismiss: onDismiss) { _ in content() }
+        return posModal(item: item, style: style, onDismiss: onDismiss) { _ in content() }
     }
 
     /// Shows a modal view over the Point of Sale experience.
     ///
     /// The content will update when the item changes.
-    /// The content is responsible for setting its own size – it will be presented at that size, with minimal padding around it.
     ///
     /// This will only work in a view heirarchy containing a `posRootModal` modifier.
     ///
     /// - Parameters:
     ///   - item: Binding to control when the modal is shown. When non-nil, the item is used to build the content.
-    ///   - compactStyle: How the modal is shown on phone. Regular width always shows a centered card.
+    ///   - style: The card size and height in regular width, and how the modal is shown on phone.
     ///   - content: Content to show
     /// - Returns: a modified view which can show the modal content specified, when applicable.
     func posModal<Item: Identifiable & Equatable, ModalContent: View>(
         item: Binding<Item?>,
-        compactStyle: POSModalCompactStyle,
+        style: POSModalStyle,
         onDismiss: (() -> Void)? = nil,
         onDismissCompleted: ((Item) -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> ModalContent) -> some View {
         self.modifier(
-            POSModalViewModifier(compactStyle: compactStyle,
+            POSModalViewModifier(style: style,
                                  item: item,
                                  onDismiss: onDismiss,
                                  onDismissCompleted: onDismissCompleted,
@@ -466,7 +471,7 @@ extension EnvironmentValues {
             showModal = true
         }
     }
-    .posModal(isPresented: $showModal, compactStyle: .cardReaderConnection) {
+    .posModal(isPresented: $showModal, style: .cardReaderConnection) {
         PointOfSaleCardPresentPaymentAlert(alertType: .connectionSuccess(
             viewModel: PointOfSaleCardPresentPaymentConnectionSuccessAlertViewModel(doneAction: {
             })
@@ -489,7 +494,7 @@ extension EnvironmentValues {
             showModal = true
         }
     }
-    .posModal(isPresented: $showModal, compactStyle: .barcodeScannerSetup) {
+    .posModal(isPresented: $showModal, style: .barcodeScannerSetup) {
         POSBarcodeScannerSetup(isPresented: $showModal, analytics: EmptyPOSAnalytics())
     }
     .posRootModal()

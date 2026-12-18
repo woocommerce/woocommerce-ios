@@ -144,7 +144,9 @@ struct POSOrderDetailsView: View {
         .background(backgroundColor)
         .navigationBarHidden(true)
         .posModal(item: $selectedRefundForDetail,
-                  compactStyle: .fullScreen(title: refundTitle(for: selectedRefundForDetail, in: order))) { refund in
+                  style: POSModalStyle(size: .large,
+                                       height: .hug,
+                                       compactStyle: .fullScreen(title: refundTitle(for: selectedRefundForDetail, in: order)))) { refund in
             POSRefundDetailView(
                 refund: refund,
                 title: refundTitle(for: refund, in: order),

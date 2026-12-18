@@ -79,7 +79,7 @@ struct POSSecurityPINPresentationTests {
 
         // Then
         #expect(sut.destination == .guidedAccessGuide)
-        #expect(sut.destination?.compactStyle == .fullScreen(title: ""))
+        #expect(sut.destination?.modalStyle == POSModalStyle(size: .medium, height: .fixed, compactStyle: .fullScreen(title: "")))
         sut.cancel()
         #expect(sut.destination == nil)
     }
@@ -90,18 +90,18 @@ struct POSSecurityPINPresentationTests {
         let editor = makeEditor(configuration: configuration)
 
         // When
-        let style = POSSecurityPINPresentation.Destination.editor(editor).compactStyle
+        let style = POSSecurityPINPresentation.Destination.editor(editor).modalStyle
 
         // Then
-        #expect(style == .pinEntry)
+        #expect(style == POSModalStyle(size: .medium, height: .fixed, compactStyle: .fullScreen(title: "")))
     }
 
     @Test func test_approval_when_presented_then_leaves_title_in_pin_content() {
         // When
-        let style = makeApproval().compactStyle
+        let style = makeApproval().modalStyle
 
         // Then
-        #expect(style == .pinEntry)
+        #expect(style == POSModalStyle(size: .small, height: .hug, compactStyle: .fullScreen(title: "")))
     }
 
     @Test(arguments: [false, true])

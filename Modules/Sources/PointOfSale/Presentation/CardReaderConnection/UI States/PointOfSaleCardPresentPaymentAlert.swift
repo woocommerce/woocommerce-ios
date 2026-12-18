@@ -9,7 +9,7 @@ struct PointOfSaleCardPresentPaymentAlert: View {
 
     var body: some View {
         alertContent
-            .posModalSizing()
+            .posModalPadding()
     }
 
     @ViewBuilder
@@ -67,13 +67,13 @@ struct PointOfSaleCardPresentPaymentAlert: View {
     private var animation: POSCardPresentPaymentAlertAnimation { .init(namespace: namespace) }
 }
 
-extension POSModalCompactStyle {
-    static var cardReaderConnection: POSModalCompactStyle {
-        .fullScreen(title: NSLocalizedString(
+extension POSModalStyle {
+    static var cardReaderConnection: POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, compactStyle: .fullScreen(title: NSLocalizedString(
             "pos.cardReaderConnection.modal.title",
             value: "Card reader",
             comment: "Title in the header of the full-screen card reader connection flow on phone."
-        ), preservesOnLock: true)
+        ), preservesOnLock: true))
     }
 }
 

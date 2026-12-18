@@ -6,7 +6,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
     @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
     let title: AttributedString
     let content: Content
 
@@ -51,7 +50,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
         }
         .padding(contentPadding)
         .background(Color.posSurfaceBright)
-        .frame(width: modalFrameWidth)
     }
 
     /// The phone bottom sheet adds the padding.
@@ -159,18 +157,6 @@ private extension PointOfSaleInformationModal {
 
     var contentPadding: CGFloat {
         metrics.padding.xxLarge
-    }
-
-    var modalFrameWidth: CGFloat {
-        min(Constants.modalFrameWidth, maxAvailableRegularWidth)
-    }
-
-    var maxAvailableRegularWidth: CGFloat {
-        max(parentSize.width - (metrics.padding.medium * 2), 0)
-    }
-
-    enum Constants {
-        static var modalFrameWidth: CGFloat { 896 }
     }
 }
 

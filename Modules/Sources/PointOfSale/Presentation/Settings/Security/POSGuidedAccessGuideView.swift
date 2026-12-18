@@ -34,7 +34,7 @@ struct POSGuidedAccessGuideView: View {
                 }
             }
         }
-        .posModalSizing(fillsAvailableSpace: usesAccessibilityFullScreen)
+        .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
         .accessibilityIdentifier("pos-guided-access-guide")
     }

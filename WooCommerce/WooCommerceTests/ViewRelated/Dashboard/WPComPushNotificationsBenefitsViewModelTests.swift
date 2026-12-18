@@ -480,7 +480,7 @@ final class WPComPushNotificationsBenefitsViewModelTests: XCTestCase {
     private func makeViewModel(
         isJCPSite: Bool = false,
         jetpackConnectionService: JetpackConnectionServiceProtocol? = nil,
-        pluginVersionChecker: PluginVersionCheckerProtocol? = nil,
+        pluginVersionChecker: (PluginVersionCheckerProtocol & Sendable)? = nil,
         analytics: Analytics = ServiceLocator.analytics
     ) -> WPComPushNotificationsBenefitsViewModel {
         let site = Site.fake().copy(isJetpackThePluginInstalled: !isJCPSite, isJetpackConnected: true)

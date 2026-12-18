@@ -58,7 +58,7 @@ private extension ShippingLabelDiscountInfoViewController {
     }
 }
 
-extension ShippingLabelDiscountInfoViewController: DrawerPresentable {
+extension ShippingLabelDiscountInfoViewController: @MainActor DrawerPresentable {
     var collapsedHeight: DrawerHeight {
         return .intrinsicHeight
     }

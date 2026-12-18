@@ -108,6 +108,13 @@ class PriceFieldFormatter {
         amountWithSymbol = setCurrencySymbol(to: amount)
         return amount
     }
+
+    /// Clears the amount so `formattedAmount` shows the placeholder again.
+    ///
+    func reset() {
+        amount = ""
+        amountWithSymbol = ""
+    }
 }
 
 // MARK: Helpers

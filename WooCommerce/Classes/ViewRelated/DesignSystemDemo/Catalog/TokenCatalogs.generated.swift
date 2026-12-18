@@ -75,6 +75,7 @@ extension Color {
         StoreColorToken(name: "storeOnSurface", color: .storeOnSurface),
         StoreColorToken(name: "storeOnSurfaceVariant", color: .storeOnSurfaceVariant),
         StoreColorToken(name: "storeOnSurfaceVariantLowest", color: .storeOnSurfaceVariantLowest),
+        StoreColorToken(name: "storeOnSurfaceVariantHighest", color: .storeOnSurfaceVariantHighest),
         StoreColorToken(name: "storeInverseSurface", color: .storeInverseSurface),
         StoreColorToken(name: "storeOnInverseSurface", color: .storeOnInverseSurface),
         StoreColorToken(name: "storeOverlayOpacity20", color: .storeOverlayOpacity20),

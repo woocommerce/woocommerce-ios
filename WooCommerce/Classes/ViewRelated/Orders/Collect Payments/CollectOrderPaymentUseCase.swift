@@ -634,7 +634,15 @@ private extension CollectOrderPaymentUseCase {
                 paymentMethod: refreshedIntent.paymentMethod() ?? .unknown,
                 receiptParameters: refreshedIntent.receiptParameters()
             )
-            handleSuccessfulPayment(capturedPaymentData: capturedPaymentData)
+            // A matching Stripe refresh can omit charge details. Keep the confirmed Interac label for POS analytics only.
+            if channel == .pos, capturedPaymentData.paymentMethod == .unknown,
+               let confirmedMethod = paymentIntentForServerCapture.paymentMethod(),
+               case .interacPresent = confirmedMethod {
+                handleSuccessfulPayment(capturedPaymentData: .init(paymentMethod: confirmedMethod,
+                                                                   receiptParameters: capturedPaymentData.receiptParameters))
+            } else {
+                handleSuccessfulPayment(capturedPaymentData: capturedPaymentData)
+            }
             onCompletion(.success(capturedPaymentData))
         }
         stores.dispatch(retrieveIntentAction)

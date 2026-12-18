@@ -4,15 +4,16 @@ import UserNotifications
 
 /// UserNotificationsCenterAdapter: Wraps UNUserNotificationCenter API. Meant for Unit Testing Purposes.
 ///
+@MainActor
 protocol UserNotificationsCenterAdapter {
 
     /// Loads the Notifications Authorization Status
     ///
-    func loadAuthorizationStatus(queue: DispatchQueue, completion: @escaping (_ status: UNAuthorizationStatus) -> Void)
+    func loadAuthorizationStatus(completion: @escaping @MainActor @Sendable (_ status: UNAuthorizationStatus) -> Void)
 
     /// Requests Push Notifications Authorization
     ///
-    func requestAuthorization(queue: DispatchQueue, includesProvisionalAuth: Bool, completion: @escaping (Bool) -> Void)
+    func requestAuthorization(includesProvisionalAuth: Bool, completion: @escaping @MainActor @Sendable (Bool) -> Void)
 
     /// Removes all push notifications that have been delivered or scheduled
     func removeAllNotifications()
@@ -39,20 +40,21 @@ extension UNUserNotificationCenter: UserNotificationsCenterAdapter {
 
     /// Loads the Notifications Authorization Status
     ///
-    func loadAuthorizationStatus(queue: DispatchQueue = .main, completion: @escaping (_ status: UNAuthorizationStatus) -> Void) {
+    func loadAuthorizationStatus(completion: @escaping @MainActor @Sendable (_ status: UNAuthorizationStatus) -> Void) {
         getNotificationSettings { settings in
-            queue.async {
-                completion(settings.authorizationStatus)
+            let status = settings.authorizationStatus
+            DispatchQueue.main.async {
+                completion(status)
             }
         }
     }
 
     /// Requests Push Notifications Authorization
     ///
-    func requestAuthorization(queue: DispatchQueue = .main, includesProvisionalAuth: Bool, completion: @escaping (Bool) -> Void) {
+    func requestAuthorization(includesProvisionalAuth: Bool, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         let options: UNAuthorizationOptions = includesProvisionalAuth ? [.badge, .sound, .alert, .provisional]: [.badge, .sound, .alert]
         requestAuthorization(options: options) { allowed, _ in
-            queue.async {
+            DispatchQueue.main.async {
                 completion(allowed)
             }
         }

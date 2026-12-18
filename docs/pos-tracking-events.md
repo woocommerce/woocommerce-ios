@@ -16,6 +16,7 @@ The table shows the `WooAnalyticsStat` names without prefixes. In POS mode, [Tra
 | Event | Outcome |
 | --- | --- |
 | `card_present_collect_payment_success` | The card payment succeeded. This includes Interac. |
+| `card_interac_collect_payment_success` | The same Interac sale, with the same timings and no order ID, amount or currency. |
 | `card_present_collect_payment_failed` | The card payment failed. |
 | `cash_collect_payment_success` | The cash payment succeeded. |
 
@@ -29,7 +30,7 @@ The table shows the `WooAnalyticsStat` names without prefixes. In POS mode, [Tra
 
 Each field records integer milliseconds from its start time to the outcome event. These periods overlap. They do not measure first display or physical card touch.
 
-The timers use `ContinuousClock`. This clock includes device sleep and does not depend on date or time corrections. The adaptor reads the clock again for each outcome event. Zero is valid. If a start time is unavailable or a duration is negative, the event wrapper omits the field and removes any previous value for it.
+The timers use `ContinuousClock`. This clock includes device sleep and does not depend on date or time corrections. The adaptor reads the clock once per outcome. Both Interac events use the same reading. Zero is valid. If a start time is unavailable or a duration is negative, the event wrapper omits the field and removes any previous value for it.
 
 Cash events omit confirmation timing. The adaptor also omits `pos_time_since_reader_ready_ms` because the reader callback does not identify the payment operation.
 
@@ -37,9 +38,34 @@ Cash events omit confirmation timing. The adaptor also omits `pos_time_since_rea
 
 The [payment store](../Modules/Sources/Yosemite/Stores/CardPresentPaymentStore.swift) calls processing completion after it receives a confirmed intent and before backend capture. Android native card and Tap to Pay flows check the receipt URL before capture. iOS does not require this check. The adaptor records the confirmation time before it checks the payment method.
 
-For a canceled collection, the cancellation guard prevents a new confirmation timestamp. It does not suppress the supplemental Interac success event. POS and non-POS flows keep that event.
+Canceled collections do not set a new confirmation timestamp. Scan to Pay and Mark as Paid success events are outside the outcome timing rules.
 
-Interac payments receive confirmation timing on the card payment success event. The separate `card_interac_collect_payment_success` event fires at processing completion. It is outside the outcome timing rules. Scan to Pay and Mark as Paid success events are also outside these rules.
+## Query Interac sales
+
+Both iOS events measure through the app's final payment success callback. After a capture error, the app can verify success with Stripe without checking whether the store saved the payment. If the refreshed intent has no known method, POS analytics keeps the original Interac label only after the intent ID and order match and Stripe confirms success.
+
+Count only the generic card success to avoid counting the sale twice. Remove the second line to include all cards.
+
+```sql
+WHERE eventname = 'woocommerceios_pos_card_present_collect_payment_success'
+  AND element_at(eventprops, 'payment_method_type') = 'card_interac'
+```
+
+Older iOS builds sent the supplemental event at processing completion without timings. Android's native reader flow still does this. For cross-platform analysis, use the generic success on each platform. iOS marks the tap when processing starts. Android's native reader flow marks it later, at capture.
+
+Cast elapsed values to numbers before subtracting. The legacy fields `milliseconds_since_order_sync_success` (sync), `milliseconds_since_reader_ready_to_collect_payment` (ready) and `milliseconds_since_card_tapped` (tap) can be zero when a marker is missing. Zero is valid for the newer checkout and preparation timers.
+
+| Step | Milliseconds | When to include the step |
+| --- | --- | --- |
+| Order creation | `pos_time_since_checkout_started_ms` minus `pos_time_since_order_sync_completed_ms` | Both exist and the result is nonnegative. |
+| Order sync to reader ready, including connection time | sync minus ready | This checkout has `pos_time_since_order_sync_completed_ms` and sync ≥ ready > 0. |
+| Reader preparation alone | `milliseconds_from_order_sync_to_reader_ready` | The field exists. |
+| Waiting for the card | ready minus tap | ready ≥ tap > 0. |
+| Card processing through success | tap | tap > 0. |
+
+On builds that send `reader_ready_signal`, require it for calculations that use ready. A retry can retain an earlier attempt's legacy timestamp. If checkout reuses an unchanged order, omit order creation and the full sync-to-ready interval. Keep the sale for all other valid steps.
+
+Do not add `milliseconds_waiting_for_reader_connection` to preparation. Connection waiting starts at the first customer interaction and can overlap order creation.
 
 ## Timer resets
 
@@ -55,7 +81,7 @@ The app receives gateway and reader metadata before collection. The outcome call
 
 ## Reader-ready timing
 
-The adaptor adds these fields to `reader_ready_for_card_payment`, `card_present_collect_payment_success` and `card_present_collect_payment_failed`. Android sends the same names.
+The adaptor adds these fields to `reader_ready_for_card_payment`, both card success events and `card_present_collect_payment_failed`.
 
 | Optional field | Meaning |
 | --- | --- |

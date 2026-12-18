@@ -33,7 +33,7 @@ private final class OrderStoreRequestHandler: Sendable {
     let storageManager: StorageManagerType
 
     init(storageManager: StorageManagerType, network: Network) {
-        self.remote = OrdersRemote(network: network)
+        self.remote = OrdersRemote(network: network, mutations: RecentOrderCreations.shared)
         self.storageManager = storageManager
     }
 

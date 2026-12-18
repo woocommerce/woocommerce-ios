@@ -54,7 +54,7 @@ public final class POSOrderService: POSOrderServiceProtocol {
                                        selectedSite: selectedSite,
                                        appPasswordSupportState: appPasswordSupportState)
         self.init(siteID: siteID,
-                  ordersRemote: OrdersRemote(network: network))
+                  ordersRemote: OrdersRemote(network: network, mutations: RecentOrderCreations.shared))
     }
 
     public init(siteID: Int64,

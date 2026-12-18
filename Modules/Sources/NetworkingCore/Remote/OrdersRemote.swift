@@ -9,9 +9,26 @@ public protocol BookingOrdersRemoteProtocol: Sendable {
     ) async throws -> [Order]
 }
 
+package protocol OrderMutationObserving: Sendable {
+    func record(_ order: Order, at time: ContinuousClock.Instant)
+    func invalidate(siteID: Int64, orderID: Int64)
+}
+
 /// Order: Remote Endpoints
 ///
 public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Sendable {
+    private let mutations: OrderMutationObserving?
+
+    override public init(network: Network) {
+        mutations = nil
+        super.init(network: network)
+    }
+
+    package init(network: Network, mutations: OrderMutationObserving) {
+        self.mutations = mutations
+        super.init(network: network)
+    }
+
     /// The source of the order creation.
     public enum OrderCreationSource {
         case storeManagement
@@ -292,7 +309,12 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
                                          path: path,
                                          parameters: parameters,
                                          availableAsRESTRequest: true)
-            enqueue(request, mapper: mapper, completion: completion)
+            enqueue(request, mapper: mapper) { [mutations] result in
+                if case .success(let created) = result {
+                    mutations?.record(created, at: .now)
+                }
+                completion(result)
+            }
         } catch {
             completion(.failure(error))
         }
@@ -307,6 +329,7 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
     ///     - completion: Closure to be executed upon completion.
     ///
     public func updateOrder(from siteID: Int64, orderID: Int64, statusKey: OrderStatusEnum, completion: @escaping (Order?, Error?) -> Void) {
+        mutations?.invalidate(siteID: siteID, orderID: orderID)
         let path = "\(Constants.ordersPath)/" + String(orderID)
         let parameters = [
             ParameterKeys.statusKey: statusKey.rawValue,
@@ -341,6 +364,7 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
                             fields: [UpdateOrderField],
                             requestCurrency: String? = nil,
                             completion: @escaping (Result<Order, Error>) -> Void) {
+        mutations?.invalidate(siteID: siteID, orderID: order.orderID)
         do {
             let path = "\(Constants.ordersPath)/\(order.orderID)"
             let mapper = OrderMapper(siteID: siteID)
@@ -443,6 +467,7 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
     ///   - completion: Closure to be executed upon completion.
     ///
     public func deleteOrder(for siteID: Int64, orderID: Int64, force: Bool, completion: @escaping (Result<Order, Error>) -> Void) {
+        mutations?.invalidate(siteID: siteID, orderID: orderID)
         let path = "\(Constants.ordersPath)/\(orderID)"
         let parameters = [ParameterKeys.force: String(force)]
         let request = JetpackRequest(wooApiVersion: .mark3,
@@ -524,6 +549,7 @@ extension OrdersRemote: POSOrdersRemoteProtocol {
     }
 
     public func updatePOSOrderEmail(siteID: Int64, orderID: Int64, emailAddress: String) async throws {
+        mutations?.invalidate(siteID: siteID, orderID: orderID)
         let billing: RequestParameterValue = [
             "email": emailAddress
         ]

@@ -10,17 +10,20 @@ struct StoreAnalyticsTopPerformersCard: View {
     @ObservedObject private var viewModel: TopPerformersDashboardViewModel
     private let timeRangeOptions: [StatsTimeRangeV4]
     @Binding private var timeRange: StatsTimeRangeV4
+    private let settingsMenu: StoreAnalyticsSettingsMenu
     private let onViewAllAnalytics: (Int64, TimeZone, StatsTimeRangeV4) -> Void
     private let analytics: Analytics
 
     init(viewModel: TopPerformersDashboardViewModel,
          timeRangeOptions: [StatsTimeRangeV4],
          timeRange: Binding<StatsTimeRangeV4>,
+         settingsMenu: StoreAnalyticsSettingsMenu,
          onViewAllAnalytics: @escaping (Int64, TimeZone, StatsTimeRangeV4) -> Void,
          analytics: Analytics = ServiceLocator.analytics) {
         self.viewModel = viewModel
         self.timeRangeOptions = timeRangeOptions
         self._timeRange = timeRange
+        self.settingsMenu = settingsMenu
         self.onViewAllAnalytics = onViewAllAnalytics
         self.analytics = analytics
     }
@@ -33,6 +36,7 @@ struct StoreAnalyticsTopPerformersCard: View {
             } else {
                 StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
                                            timeRange: $timeRange,
+                                           settingsMenu: settingsMenu,
                                            accessibilityPrefix: "top-performers")
                 .padding(.horizontal, StorePadding.p7)
                 .padding(.bottom, StorePadding.p3)
@@ -194,6 +198,7 @@ private struct StoreAnalyticsTopPerformersRow: View {
         }(),
         timeRangeOptions: [.today, .thisWeek, .thisMonth],
         timeRange: .constant(.today),
+        settingsMenu: .preview(showsOrderDateType: false),
         onViewAllAnalytics: { _, _, _ in }
     )
     .padding(StorePadding.p5)
@@ -205,6 +210,7 @@ private struct StoreAnalyticsTopPerformersRow: View {
         viewModel: .init(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: 3),
         timeRangeOptions: [.today, .thisWeek, .thisMonth],
         timeRange: .constant(.today),
+        settingsMenu: .preview(showsOrderDateType: false),
         onViewAllAnalytics: { _, _, _ in }
     )
     .padding(StorePadding.p5)

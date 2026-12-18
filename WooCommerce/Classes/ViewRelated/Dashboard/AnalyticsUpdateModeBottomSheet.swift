@@ -143,6 +143,8 @@ extension AnalyticsImportUpdateMode {
 }
 
 extension AnalyticsUpdateModeBottomSheet {
+    static let updateErrorNotice = Localization.updateErrorNotice
+
     enum Constants {
         static let learnMoreURL = "https://woocommerce.com/document/woocommerce-analytics/#section-24"
         static let learnMoreWebViewModel = WebViewSheetViewModel(

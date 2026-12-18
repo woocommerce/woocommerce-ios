@@ -9,7 +9,7 @@ struct PushNotificationsConfiguration {
 
     /// Wraps UIApplication's API. Why not use the SDK directly?: Unit Tests!
     ///
-    var application: ApplicationAdapter {
+    @MainActor var application: ApplicationAdapter {
         return applicationClosure()
     }
 
@@ -33,7 +33,7 @@ struct PushNotificationsConfiguration {
 
     /// Application Closure: Returns a reference to the ApplicationAdapter
     ///
-    private let applicationClosure: () -> ApplicationAdapter
+    private let applicationClosure: @MainActor () -> ApplicationAdapter
 
     /// UserDefaults Closure: Returns a reference to UserDefaults
     ///
@@ -52,7 +52,7 @@ struct PushNotificationsConfiguration {
     /// Why do we use @autoclosure? because the `UIApplication.shared` property, if executed during the AppDelegate instantiation
     /// will cause a circular reference (and hence a crash!).
     ///
-    init(application: @autoclosure @escaping () -> ApplicationAdapter,
+    init(application: @autoclosure @escaping @MainActor () -> ApplicationAdapter,
          defaults: @autoclosure @escaping () -> UserDefaults,
          storesManager: @autoclosure @escaping () -> StoresManager,
          userNotificationsCenter: @autoclosure @escaping () -> UserNotificationsCenterAdapter) {
@@ -71,6 +71,7 @@ extension PushNotificationsConfiguration {
 
     /// Returns the Default PushNotificationsConfiguration
     ///
+    @MainActor
     static var `default`: PushNotificationsConfiguration {
         return PushNotificationsConfiguration(application: UIApplication.shared,
                                               defaults: .group ?? .standard,

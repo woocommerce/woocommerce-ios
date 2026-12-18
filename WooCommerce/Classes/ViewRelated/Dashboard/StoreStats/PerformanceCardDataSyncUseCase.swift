@@ -69,8 +69,15 @@ struct PerformanceCardDataSyncUseCase {
         // Revenue stats are awaited first so that their failure is the one reported when several requests fail:
         // the card can't show anything without them, while it only hides the visitor values when Jetpack stats fail.
         try await syncStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
-        try await siteVisitStats
-        try await siteSummaryStats
+        do {
+            try await siteVisitStats
+            try await siteSummaryStats
+        } catch {
+            // The revenue stats were just replaced, so a timestamp from an earlier sync no longer describes the stored data.
+            // Dropping it makes the next reload of this range sync again instead of showing visitor values from before the failure.
+            DashboardTimestampStore.removeTimestamp(for: .performance, at: timeRange.timestampRange, store: timestampStore)
+            throw error
+        }
 
         DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: timeRange.timestampRange, store: timestampStore)
     }

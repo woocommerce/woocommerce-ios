@@ -432,6 +432,37 @@ final class StorePerformanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_reloadDataIfNeeded_when_returning_to_a_range_whose_visitor_stats_failed_then_syncs_that_range_again() async {
+        // Given — Today has a fresh full sync, then its visitor stats fail on a forced refresh.
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+
+        // Another range loads fine in the meantime.
+        mockSyncAllStats(with: stores)
+        viewModel.didSelectTimeRange(.thisWeek)
+        await viewModel.reloadDataIfNeeded()
+        XCTAssertEqual(viewModel.siteVisitStatMode, .default)
+        let todayRequestCount = visitStatsRequestCount(in: stores, timeRange: .today)
+
+        // When
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+        viewModel.didSelectTimeRange(.today)
+        await viewModel.reloadDataIfNeeded()
+
+        // Then
+        XCTAssertGreaterThan(visitStatsRequestCount(in: stores, timeRange: .today), todayRequestCount)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .today)
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .week)
+    }
+
+    @MainActor
     func test_didSelectStatsInterval_when_visitor_stats_failed_for_custom_range_then_visit_stats_stay_hidden() async throws {
         // Given
         let defaultSite = Site.fake().copy(isJetpackThePluginInstalled: true,
@@ -1215,12 +1246,12 @@ private extension StorePerformanceViewModelTests {
         }
     }
 
-    func visitStatsRequestCount(in stores: MockStoresManager) -> Int {
+    func visitStatsRequestCount(in stores: MockStoresManager, timeRange: StatsTimeRangeV4? = nil) -> Int {
         stores.receivedActions.filter { action in
-            guard case .retrieveSiteVisitStats = action as? StatsActionV4 else {
+            guard case let .retrieveSiteVisitStats(_, _, requestedTimeRange, _, _) = action as? StatsActionV4 else {
                 return false
             }
-            return true
+            return timeRange == nil || requestedTimeRange == timeRange
         }.count
     }
 

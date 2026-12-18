@@ -103,6 +103,37 @@ struct PerformanceCardDataSyncUseCaseTests {
         #expect(!isCurrentStatsFresh)
     }
 
+    @Test func sync_when_visitor_stats_fail_after_a_full_sync_then_the_earlier_timestamp_is_no_longer_fresh() async throws {
+        // Given
+        try await makeUseCase(stores: makeStores()).sync()
+        #expect(DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+        let useCase = makeUseCase(stores: makeStores(visitStatsError: SiteStatsStoreError.unknown))
+
+        // When
+        await #expect(throws: SiteStatsStoreError.self) {
+            try await useCase.sync()
+        }
+
+        // Then
+        // Revenue stats are newer than the visitor stats now, so the range must sync again on the next reload.
+        #expect(!DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+    }
+
+    @Test func sync_when_revenue_stats_fail_after_a_full_sync_then_the_earlier_timestamp_stays_fresh() async throws {
+        // Given
+        try await makeUseCase(stores: makeStores()).sync()
+        let useCase = makeUseCase(stores: makeStores(delayedRevenueStatsError: NSError(domain: "revenue", code: 1)))
+
+        // When
+        await #expect(throws: NSError.self) {
+            try await useCase.sync()
+        }
+
+        // Then
+        // The stored stats are still the ones from the earlier sync, so they can keep being served as cached data.
+        #expect(DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+    }
+
     @Test func sync_when_visitor_stats_fail_before_revenue_stats_then_throws_the_revenue_stats_error() async {
         // Given
         let revenueStatsError = NSError(domain: "revenue", code: 1)

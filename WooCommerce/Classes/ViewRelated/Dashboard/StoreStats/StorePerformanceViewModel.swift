@@ -222,10 +222,8 @@ final class StorePerformanceViewModel: ObservableObject {
         // Preemptively show any cached content
         periodViewModel?.loadCachedContent()
 
-        // Stop if data is relatively new (unless forceRefresh).
-        // A timestamp left by an earlier full sync stays fresh after visitor stats fail to load,
-        // so sync again in that case instead of showing the visitor values cached before the failure.
-        if !forceRefresh && !failedToLoadVisitStats && DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange) {
+        // Stop if data is relatively new (unless forceRefresh)
+        if !forceRefresh && DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange) {
 
             // We can show the cached data since we know it's available from the timestamp.
             // Clear any error left by a previous range so switching ranges recovers from it.

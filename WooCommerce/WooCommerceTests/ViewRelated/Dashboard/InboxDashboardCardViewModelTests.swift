@@ -3,30 +3,24 @@ import Yosemite
 import YosemiteTestHelpers
 @testable import WooCommerce
 import protocol Storage.StorageManagerType
-import protocol Storage.StorageType
 
+@MainActor
 final class InboxDashboardCardViewModelTests: XCTestCase {
     private let sampleSiteID: Int64 = 134
 
     /// Mock Storage: InMemory
     private var storageManager: StorageManagerType!
 
-    /// View storage for tests
-    private var storage: StorageType {
-        storageManager.viewStorage
-    }
-
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         storageManager = MockStorageManager()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         storageManager = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
-    @MainActor
     func test_syncingData_is_updated_correctly() async {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -49,7 +43,6 @@ final class InboxDashboardCardViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.syncingData)
     }
 
-    @MainActor
     func test_syncingError_is_updated_correctly() async {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -72,7 +65,6 @@ final class InboxDashboardCardViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.syncingError as? NSError, error)
     }
 
-    @MainActor
     func test_noteRowViewModels_match_loaded_notes() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -96,10 +88,11 @@ final class InboxDashboardCardViewModelTests: XCTestCase {
 
 extension InboxDashboardCardViewModelTests {
     func insertInboxNotes(_ readOnlyInboxNotes: [InboxNote]) {
-        readOnlyInboxNotes.forEach { inboxNote in
-            let newInboxNote = storage.insertNewObject(ofType: StorageInboxNote.self)
-            newInboxNote.update(with: inboxNote)
-        }
-        storage.saveIfNeeded()
+        storageManager.performAndSave({ storage in
+            for note in readOnlyInboxNotes {
+                let storedNote = storage.insertNewObject(ofType: StorageInboxNote.self)
+                storedNote.update(with: note)
+            }
+        }, completion: {}, on: .main)
     }
 }

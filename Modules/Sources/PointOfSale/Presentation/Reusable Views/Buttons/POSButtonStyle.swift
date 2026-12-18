@@ -95,6 +95,18 @@ struct POSTonalButtonStyle: ButtonStyle {
     }
 }
 
+struct POSTextButtonStyle: ButtonStyle {
+    private let size: POSButtonSize
+
+    init(size: POSButtonSize) {
+        self.size = size
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        POSButtonStyleInternal(configuration: configuration, variant: .text, size: size, state: .idle)
+    }
+}
+
 /// For buttons whose label draws its own look, such as tappable rows, cards, links and icon buttons.
 struct POSPlainButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -151,6 +163,7 @@ fileprivate enum POSButtonVariant {
     case outlined
     case infoCardOutlined
     case tonal
+    case text
 }
 
 private struct POSButtonStyleInternal: View {
@@ -228,6 +241,8 @@ private struct POSButtonStyleInternal: View {
                 .posSurface
         case (.tonal, false):
                 .posDisabledContainer
+        case (.text, _):
+                .clear
         }
     }
 
@@ -248,6 +263,10 @@ private struct POSButtonStyleInternal: View {
         case (.tonal, true):
                 .posOnSurface
         case (.tonal, false):
+                .posOnDisabledContainer
+        case (.text, true):
+                .posOnSurface
+        case (.text, false):
                 .posOnDisabledContainer
         }
     }
@@ -342,6 +361,9 @@ struct POSButtonStyle_Previews: View {
                 previewSection(title: "Outlined Buttons - Extra Small",
                                variant: .outlined, size: .extraSmall)
 
+                previewSection(title: "Text Buttons - Normal",
+                               variant: .text, size: .normal)
+
                 LoadingPreviewSection(title: "Loading Buttons - Normal", size: .normal)
 
                 LoadingPreviewSection(title: "Loading Buttons - Extra Small", size: .extraSmall)
@@ -399,6 +421,13 @@ struct POSButtonStyle_Previews: View {
 
                 Button("Disabled Button") {}
                     .buttonStyle(POSTonalButtonStyle(size: size))
+                    .disabled(true)
+            case .text:
+                Button("Enabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
+
+                Button("Disabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
                     .disabled(true)
             }
         }

@@ -291,6 +291,38 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertNil(storage.applicationPassword)
     }
 
+    // MARK: - Validation
+
+    @MainActor
+    func test_validateApplicationPassword_when_signed_in_with_site_credentials_then_asks_the_site_with_the_saved_password() async throws {
+        // Given
+        let root = "https://test.com/wp-json/"
+        let session = MockURLSession()
+        session.simulateResponse(for: root + "wp/v2/users/me/application-passwords/introspect",
+                                 data: Data(#"{"code":"blocked_by_plugin","message":"Blocked"}"#.utf8),
+                                 statusCode: 401)
+        let storage = MockApplicationPasswordStorage()
+        storage.saveApplicationPassword(.init(wpOrgUsername: "demo", password: Secret("app-password"), uuid: "uuid"),
+                                        for: .site(address: "https://test.com", username: "demo"))
+        let sut = DefaultApplicationPasswordUseCase(type: .wporg(username: "demo", password: "site-password", siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    storage: storage,
+                                                    rootCache: MockRESTAPIRootCache(stubbedRoot: root),
+                                                    validationSession: session)
+
+        // When
+        let result = try await sut.validateApplicationPassword()
+
+        // Then
+        guard case .rejected(let rejection) = result else {
+            return XCTFail("Expected a rejection, got \(result)")
+        }
+        XCTAssertEqual(rejection, .init(code: "blocked_by_plugin", message: "Blocked"))
+        let request = try XCTUnwrap(session.lastRequest)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic " + Data("demo:app-password".utf8).base64EncodedString())
+        XCTAssertFalse(request.httpShouldHandleCookies)
+    }
+
     func test_wporg_initializer_with_mismatched_endpoint_site_throws() throws {
         // Given
         let endpoints = try CookieNonceAuthenticationEndpoints(

@@ -6,6 +6,7 @@ import Foundation
 /// or structure. Checkbox rendering is the responsibility of each carrier's call site
 /// via `@ViewBuilder` injection into `CarrierTermsView`.
 ///
+@MainActor
 protocol CarrierTermsViewModel: ObservableObject {
     /// The title displayed at the top of the terms view.
     var title: String { get }

@@ -74,6 +74,25 @@ final class UnitInputViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.unitPosition, .afterInputWithoutSpace)
     }
 
+    func test_regular_price_view_model_when_rtl_currency_symbol_and_space_thousand_separator_then_value_is_an_editable_number() throws {
+        // Given
+        let currencySettings = CurrencySettings(currencyCode: .DZD,
+                                                currencyPosition: .leftSpace,
+                                                thousandSeparator: " ",
+                                                decimalSeparator: ",",
+                                                numberOfDecimals: 2)
+
+        // When
+        let viewModel = Product.createRegularPriceViewModel(regularPrice: "9000",
+                                                            using: currencySettings,
+                                                            onInputChange: { _ in })
+
+        // Then
+        let value = try XCTUnwrap(viewModel.value)
+        XCTAssertEqual(value, "9000,00")
+        XCTAssertTrue(viewModel.inputFormatter.isValid(input: value))
+    }
+
     func test_bulk_price_view_model_when_right_space_position_and_rtl_currency_symbol_then_places_unit_before_input() {
         // Given
         let currencySettings = CurrencySettings(currencyCode: .QAR,

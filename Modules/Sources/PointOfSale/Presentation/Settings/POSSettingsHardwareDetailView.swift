@@ -79,13 +79,13 @@ struct POSSettingsHardwareDetailView: View {
         .onChange(of: posModel.cardReaderConnectionStatus) {
             isCancellingReconnection = false
         }
-        .posModal(item: $posModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
+        .posModal(item: $posModel.cardPresentPaymentAlertViewModel, style: .cardReaderConnection, onDismiss: {
             posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
         }, content: { alertType in
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         })
-        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, style: .cardPaymentsOnboarding, onDismiss: {
             posModel.cancelCardPaymentsOnboarding()
         }, content: { viewContainer in
             paymentsOnboardingView(from: viewContainer)
@@ -192,7 +192,7 @@ private struct POSSettingsCardReadersDetailView: View {
                 }
             }
 
-            Divider()
+            POSDivider()
                 .padding(.top, metrics.padding.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -316,7 +316,7 @@ private struct POSSettingsPrintersDetailView: View {
                                 action: { showPrinterSetupModal = true })
             }
         }
-        .posModal(isPresented: $showPrinterSetupModal, compactStyle: .receiptPrinterSetup) {
+        .posModal(isPresented: $showPrinterSetupModal, style: .receiptPrinterSetup) {
             POSPrinterSetupModal(isPresented: $showPrinterSetupModal, controller: controller, source: .settings)
         }
     }
@@ -441,7 +441,7 @@ private struct POSSettingsScannersDetailView: View {
 
             Spacer()
         }
-        .posModal(isPresented: $showBarcodeScanningSetupModal, compactStyle: .barcodeScannerSetup) {
+        .posModal(isPresented: $showBarcodeScanningSetupModal, style: .barcodeScannerSetup) {
             POSBarcodeScannerSetup(isPresented: $showBarcodeScanningSetupModal, analytics: analytics)
         }
         .posFullScreenCover(isPresented: $showBarcodeScanningDocumentationModal) {

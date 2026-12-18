@@ -61,6 +61,7 @@ public extension ShapeStyle where Self == Color {
     static var storeOnSurface: Color { bundledColor("storeOnSurface") }
     static var storeOnSurfaceVariant: Color { bundledColor("storeOnSurfaceVariant") }
     static var storeOnSurfaceVariantLowest: Color { bundledColor("storeOnSurfaceVariantLowest") }
+    static var storeOnSurfaceVariantHighest: Color { bundledColor("storeOnSurfaceVariantHighest") }
     static var storeInverseSurface: Color { bundledColor("storeInverseSurface") }
     static var storeOnInverseSurface: Color { bundledColor("storeOnInverseSurface") }
 

@@ -5,13 +5,30 @@
 -----
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
+- [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]
+- [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
+- [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
+- [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
+- [*] Design system colours now match the design: lighter section headers in the Orders list, and updated borders and error buttons in dark mode. [https://github.com/woocommerce/woocommerce-ios/pull/18647]
+- [*] Products: When the store rejects a product's details, such as a SKU already in use, the "Product was not saved" alert no longer offers Retry, which only showed the same error again. [https://github.com/woocommerce/woocommerce-ios/pull/18644]
+- [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
+- [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]
+- [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
+- [*] Point of Sale shows the card prompt again when you reconnect a reader during checkout. [https://github.com/woocommerce/woocommerce-ios/pull/18656]
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
+- [*] Login: When a store gives an unexpected response while loading its login page or right after accepting your site credentials, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18606]
 - [*] Order details now shows additional checkout fields: address fields under the billing and shipping addresses, and contact and order fields in a new "Additional checkout information" section. [https://github.com/woocommerce/woocommerce-ios/pull/18523]
+- [*] Login: When a store rejects the app's sign-in, the app now says so instead of showing a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18632]
+- [Internal] Removed Sentry Performance Monitoring. Crash and error reporting are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18615]
+- [*] Products: Simple subscription and Variable subscription product types now follow the Woo Subscriptions store settings when adding a product or changing a product's type. [https://github.com/woocommerce/woocommerce-ios/pull/18624]
+- [*] Store picker: WordPress.com staging sites no longer show the "Site plan expired" alert, and the alert now names the affected store. [https://github.com/woocommerce/woocommerce-ios/pull/18623]
+- [*] Orders: "View all orders" on My store, Spotlight, the Orders home screen shortcut and order list links now open the order list instead of the last screen viewed in the Orders tab. [https://github.com/woocommerce/woocommerce-ios/pull/18635]
 
 
 26.3
 -----
+- [*] Dashboard: The Performance card now keeps showing revenue and orders when visitor stats can't be loaded, instead of showing an error. [https://github.com/woocommerce/woocommerce-ios/pull/18664]
 - [**] Added PIN protection to Point of Sale, with Admin and Cashier roles to control access to protected settings and actions, such as refunds. [https://github.com/woocommerce/woocommerce-ios/pull/18578]
 - [*] Widgets: The store stats widget now loads stores you haven't opened in the app. [https://github.com/woocommerce/woocommerce-ios/pull/18551]
 - [*] In-Person Payments: Show the updated order after a successful card payment. [https://github.com/woocommerce/woocommerce-ios/pull/18213]

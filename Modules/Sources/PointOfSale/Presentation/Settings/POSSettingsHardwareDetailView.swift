@@ -192,7 +192,7 @@ private struct POSSettingsCardReadersDetailView: View {
                 }
             }
 
-            Divider()
+            POSDivider()
                 .padding(.top, metrics.padding.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

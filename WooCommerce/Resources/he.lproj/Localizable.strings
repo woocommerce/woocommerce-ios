@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-12-01 09:55:35+0000 */
+/* Translation-Revision-Date: 2026-12-15 11:54:57+0000 */
 /* Plural-Forms: nplurals=2; plural=n != 1; */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: he_IL */
@@ -446,8 +446,7 @@ which should be translated separately and considered part of this sentence. */
 /* Footer of text field section in Add Attribute Options screen */
 "Add each option and press return" = "יש להוסיף כל אפשרות בנפרד ולהקיש Return";
 
-/* Title of the bottom sheet from the product form to add more product details.
-   Title of the button at the bottom of the product form to add more product details. */
+/* Title of the button at the bottom of the product form to add more product details. */
 "Add more details" = "להוסיף עוד פרטים";
 
 /* Voiceover accessibility label for the tags field in product tags. */
@@ -6769,9 +6768,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 /* Message from the in-person payment card reader prompting user to retry a payment using the same card because it was removed too early. */
 "The payment card was removed too early, please try again." = "כרטיס התשלום הוסר מהר מדי, יש לנסות שוב.";
 
-/* In Refund Confirmation, The message shown to the user to inform them that they have to issue the refund manually. */
-"The payment method does not support automatic refunds. Complete the refund by transferring the money to the customer manually." = "אמצעי התשלום אינו תומך בהחזרים כספיים אוטומטיים. יש להשלים את ההחזר הכספי על-ידי העברה ידנית ללקוח.";
-
 /* Error message when the cancel button on the reader is used. */
 "The payment was canceled on the reader." = "התשלום בוטל דרך הקורא";
 
@@ -10750,6 +10746,18 @@ which should be translated separately and considered part of this sentence. */
 /* Cell title on the beta features screen to enable the POS local catalog feature */
 "experimentalFeatures.posLocalCatalog.title" = "קטלוג מקומי של POS";
 
+/* Accessibility hint for the button shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.button.accessibilityHint" = "הסבר כיצד להציג את המקלדת שעל גבי המסך.";
+
+/* Accessibility label for the button shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.button.accessibilityLabel" = "עזרה במקלדת על גבי המסך";
+
+/* Message of the tip shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.tooltip.message" = "ב-iOS, המקלדת שעל המסך מוסתרת כאשר סורק ברקודים מחובר. יש ללחוץ לחיצה כפולה על הכפתור בסורק כדי להציג אותו.";
+
+/* Title of the tip shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.tooltip.title" = "המקלדת מוסתרת";
+
 /* Title of dismiss button for redaction information alert in Custom Range stats tab */
 "fancyAlertViewControllerStats.dismissButton" = "אישור";
 
@@ -11209,6 +11217,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
 "issueRefund.preview.failed" = "לא ניתן היה לחשב את ההחזר הכספי. יש לנסות שוב.";
+
+/* Button that dismisses the warning after a refund was sent and the store could not finish updating the order. */
+"issueRefund.refundSentOrderUpdateFailed.dismiss" = "אישור";
 
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "לחבר את Jetpack";
@@ -11842,6 +11853,21 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title shown when a merchant tries to refund an order paid with a gift card */
 "orderDetails.issueRefund.giftCardUnsupported.alert.title" = "החזר כספי ממנהל החנות שלך";
+
+/* Instructions for refunding the original payment when the app can only record the refund. */
+"orderDetails.refundConfirmation.manualRefundInstructions" = "אם עדיין נדרש ממך החזר כספי, יש לבצע אותו מחוץ לאפליקציה באמצעות שיטת התשלום המקורית.";
+
+/* Title for a manual refund. The placeholder is the payment method name. */
+"orderDetails.refundConfirmation.manualRefundVia" = "החזר כספי ידני דרך %1$@";
+
+/* Button that records a refund without sending money to the customer. */
+"orderDetails.refundConfirmation.recordRefund" = "רישום החזר כספי";
+
+/* Message on the confirmation alert for recording a refund without sending money. */
+"orderDetails.refundConfirmation.recordRefundConfirmationMessage" = "השירות של WooCommerce ישמור את ההחזר הכספי בהזמנה זו. לא יישלח כסף ללקוח.";
+
+/* Title of the alert for recording a refund. The placeholder is the formatted total. */
+"orderDetails.refundConfirmation.recordRefundConfirmationTitle" = "האם לרשום החזר כספי של %1$@?";
 
 /* Title in Order Attribution Section on Order Details screen. */
 "orderDetailsDataSource.attributionInfo.campaign" = "קמפיין";
@@ -12950,8 +12976,8 @@ which should be translated separately and considered part of this sentence. */
 /* Button to dismiss the payments onboarding sheet from the POS dashboard. */
 "pointOfSaleDashboard.payments.onboarding.cancel" = "ביטול";
 
-/* Phone-only floating button to open the cart from the items list. %1$d is the cart item count. */
-"pointOfSaleDashboard.phone.cart" = "עגלת קניות (⁦%1$d⁩)";
+/* Phone-only floating button to open the cart from the items list. The cart item count is shown next to it. */
+"pointOfSaleDashboard.phone.cartTitle" = "עגלת קניות";
 
 /* Phone-only header title shown above the totals view during checkout. */
 "pointOfSaleDashboard.phone.checkoutTitle" = "תשלום בקופה";
@@ -12977,8 +13003,8 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the payment method used when collecting cash payment in Point of Sale. */
 "pointOfSaleOrderController.collectCashPayment.paymentMethodTitle" = "לשלם באופן אישי";
 
-/* Title for the payment method used when manually marking an order as paid in Point of Sale. */
-"pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.1" = "ההזמנה סומנה כ'שולמה'";
+/* Title for the payment method used when manually marking an order as paid in Point of Sale. Matches the Other payment method in the WooCommerce admin order screen. */
+"pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.2" = "אחר";
 
 /* Title for the payment method used when a Point of Sale order is paid through Scan to Pay. */
 "pointOfSaleOrderController.scanToPay.paymentMethodTitle" = "סריקה לתשלום";
@@ -13190,14 +13216,8 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label of the button that returns to choosing the admin PIN. */
 "pos.adminPINOnboarding.back" = "חזרה";
 
-/* Title while choosing an admin PIN in POS. */
-"pos.adminPINOnboarding.choose.title" = "יש לבחור את קוד ה-PIN של מנהל המערכת";
-
 /* Accessibility label of the button that closes admin PIN setup. */
 "pos.adminPINOnboarding.close" = "סגירה";
-
-/* Title while re-entering an admin PIN in POS. */
-"pos.adminPINOnboarding.confirm.title" = "יש לאשר את קוד ה-PIN של מנהל המערכת";
 
 /* Button that skips the Guided Access offer and returns to Security. */
 "pos.adminPINOnboarding.guidedAccess.maybeLater" = "אולי מאוחר יותר";
@@ -13214,11 +13234,11 @@ which should be translated separately and considered part of this sentence. */
 /* Button after the admin PIN is saved. Shows the Guided Access offer. */
 "pos.adminPINOnboarding.saved.continue" = "המשך";
 
-/* Explanation after an admin PIN is saved in POS. */
-"pos.adminPINOnboarding.saved.message" = "יש להשתמש בקוד ה-PIN של מנהל המערכת כדי לבטל את נעילת מערכת Point of Sale ולקבל גישה מלאה.";
+/* Explains that authenticated store pages require the Admin PIN to unlock Point of Sale. */
+"pos.authenticatedStorePage.restricted.message" = "עמודי החנות נפתחים רק לאחר ביטול הנעילה של מערכת POS באמצעות קוד ה-PIN של מנהל המערכת.";
 
-/* Title after an admin PIN is saved in POS. */
-"pos.adminPINOnboarding.saved.title" = "קוד ה-PIN של מנהל המערכת הוגדר";
+/* Title shown when the current Point of Sale operator cannot open an authenticated store page. */
+"pos.authenticatedStorePage.restricted.title" = "נדרשת גישה של מנהל מערכת";
 
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "סריקת ברקוד";
@@ -13523,9 +13543,6 @@ which should be translated separately and considered part of this sentence. */
 /* Second step of the Guided Access guide. */
 "pos.guidedAccessGuide.separatePasscode.caption" = "יש להפעיל את 'גישה מודרכת' ולהגדיר את קוד הגישה שלה. קוד זה נפרד מקוד ה-PIN של מערכת POS.";
 
-/* Explains that Settings may open this app's page, requiring Back navigation first. */
-"pos.guidedAccessGuide.settingsDestinationHint" = "יש לפתוח את הגדרות. יש לחזור למסך הראשי במידת הצורך.";
-
 /* First step of the Guided Access guide. Names the path in the iOS Settings app. */
 "pos.guidedAccessGuide.settingsPath.caption" = "בהגדרות, יש לעבור אל 'נגישות ← גישה מודרכת'.";
 
@@ -13664,6 +13681,24 @@ which should be translated separately and considered part of this sentence. */
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "לצאת מ-POS";
 
+/* Button on the POS lock screen that offers logging out to remove POS PINs. */
+"pos.lockScreen.forgotPIN.button" = "שכחת את ה-PIN?";
+
+/* Closes the log out confirmation and keeps POS locked. */
+"pos.lockScreen.forgotPIN.cancel" = "ביטול";
+
+/* Accessibility label of the button that dismisses the Forgot PIN dialog and keeps POS locked. */
+"pos.lockScreen.forgotPIN.close" = "סגירה";
+
+/* Confirms logging out to remove POS PINs and lock settings on this device. */
+"pos.lockScreen.forgotPIN.logOut" = "התנתקות";
+
+/* Explains the consequences of logging out from the POS PIN lock to remove forgotten PINs. */
+"pos.lockScreen.forgotPIN.logOutConfirmation.message" = "פעולה זו תסיר את כל קודי ה-PIN והגדרות הנעילה של מערכת POS במכשיר זה. כל ההזמנות שבתהליך יאבדו. יהיה עליך להתחבר מחדש כדי להשתמש במערכת POS.";
+
+/* Title of the confirmation before logging out from the POS PIN lock to remove forgotten PINs. */
+"pos.lockScreen.forgotPIN.logOutConfirmation.title" = "האם לבצע יציאה ולהסיר את קודי ה-PIN?";
+
 /* Title shown on the POS lock screen. */
 "pos.lockScreen.unlockPOS.title" = "יש להזין את ה-PIN שלך כדי לבטל את הנעילה של POS";
 
@@ -13702,6 +13737,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Message of the first step of the POS onboarding guide shown on iPhone. */
 "pos.onboardingGuide.sellInPerson.message" = "אפשר לקבל תשלומים באמצעות Tap to Pay ב-iPhone, קורא כרטיסים או מזומן.";
+
+/* Message of the first step of the POS onboarding guide shown on iPad, where Tap to Pay isn't available. */
+"pos.onboardingGuide.sellInPerson.messageWithoutTapToPay" = "אפשר לגבות תשלומים בקורא כרטיסים או במזומן.";
 
 /* Title of the first step of the POS onboarding guide shown on iPhone. */
 "pos.onboardingGuide.sellInPerson.title" = "מכירה פנים אל פנים באמצעות מערכת Point of Sale";
@@ -13937,17 +13975,44 @@ which should be translated separately and considered part of this sentence. */
 /* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
 "pos.pinEntry.unavailable.retrying" = "משהו השתבש. מנסה שוב…";
 
+/* Accessibility label for dismissing the PIN setup reminder without opening POS Settings. */
+"pos.pinRecovery.setupReminder.close" = "סגירה";
+
+/* Closes the PIN setup reminder without opening POS Settings. */
+"pos.pinRecovery.setupReminder.maybeLater" = "אולי מאוחר יותר";
+
+/* Explains that POS PINs must be set up again after a Forgot PIN log out. */
+"pos.pinRecovery.setupReminder.pinsRemoved.message" = "היציאה הסירה את כל קודי ה-PIN ממכשיר זה. מערכת POS לא תבקש קוד PIN עד להגדרת קוד PIN של מנהל מערכת.";
+
+/* Closes the PIN setup reminder and opens POS Settings, Security. */
+"pos.pinRecovery.setupReminder.setUpPINs" = "הגדרת קודי PIN";
+
+/* Title of the reminder after returning to POS following a Forgot PIN log out. */
+"pos.pinRecovery.setupReminder.setUpPINsAgain.title" = "הגדרה חוזרת של קודי PIN";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.pinSetup.admin.choose.title" = "בחירת קוד ה-PIN של מנהל המערכת";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.pinSetup.admin.completed.title" = "קוד ה-PIN של מנהל המערכת הוגדר";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.pinSetup.admin.confirm.title" = "אישור קוד ה-PIN של מנהל המערכת";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.pinSetup.admin.permissions.message" = "יש להשתמש בקוד ה-PIN של מנהל המערכת כדי לפתוח את מערכת POS עם גישה מלאה.";
+
 /* Title while choosing a Cashier PIN in POS. */
 "pos.pinSetup.cashier.choose.title" = "בחירת קוד PIN לקופאי";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.completed.title" = "קוד ה-PIN של הקופאי הוגדר";
 
 /* Title while confirming a Cashier PIN in POS. */
 "pos.pinSetup.cashier.confirm.title" = "אישור קוד ה-PIN של הקופאי";
 
 /* Explains what the saved Cashier PIN permits in POS. */
-"pos.pinSetup.cashier.saved.message" = "הצוות שלך יוכל להשתמש בקוד PIN זה כדי לבטל את נעילת מערכת Point of Sale ולבצע מכירות. יצירת קופונים, הנפקת החזרים כספיים ויציאה ממערכת Point of Sale מחייבות אישור מנהל מערכת.";
-
-/* Title after the Cashier PIN is saved in POS. */
-"pos.pinSetup.cashier.saved.title" = "קוד ה-PIN של הקופאי הוגדר";
+"pos.pinSetup.cashier.permissions.message" = "הצוות שלך יכול להשתמש בקוד PIN זה כדי לפתוח את מערכת POS ולבצע מכירות. יצירת קופונים, ביצוע החזרים כספיים ויציאה מ-POS מחייבים אישור של מנהל המערכת.";
 
 /* Closes Cashier PIN setup or an Admin PIN change after saving. */
 "pos.pinSetup.saved.done" = "בוצע";
@@ -14486,9 +14551,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the Security card with automatic lock settings. */
 "pos.security.lockSettings" = "הגדרות נעילה";
-
-/* Switch that locks POS whenever it opens. */
-"pos.security.lockWhenPOSOpens" = "דרישת קוד PIN להפעלת מערכת POS";
 
 /* PIN confirmation mismatch. */
 "pos.security.pinMismatchRetry" = "קודי ה-PIN אינם תואמים. יש לנסות שוב.";
@@ -15063,6 +15125,42 @@ which should be translated separately and considered part of this sentence. */
 /* Label indicating the cover image of a product */
 "productImageCollectionViewCell.tagLabel.text" = "כיסוי";
 
+/* Button to leave the product image editor without saving. */
+"productImageEditor.cancel" = "ביטול";
+
+/* Button on the alert to leave the product image editor without saving the result. */
+"productImageEditor.discard.confirm" = "ביטול שינויים";
+
+/* Button on the alert to stay on the product image editor. */
+"productImageEditor.discard.keepEditing" = "המשך עריכה";
+
+/* Message of the alert shown when leaving the product image editor without saving the result. */
+"productImageEditor.discard.message" = "התמונה עם הרקע שהוסר לא תישמר.";
+
+/* Title of the alert shown when leaving the product image editor without saving the result. */
+"productImageEditor.discard.title" = "האם לבטל את השינויים בתמונה?";
+
+/* Error message when a product image cannot be loaded to remove its background. */
+"productImageEditor.error.imageLoadFailed" = "טעינת התמונה נכשלה";
+
+/* Error message when no subject is found in a product image, so its background cannot be removed. */
+"productImageEditor.error.noSubjectDetected" = "לא זוהה נושא ברור. יש לנסות שוב עם תמונה שונה.";
+
+/* Error message when removing the background of a product image fails. */
+"productImageEditor.error.processingFailed" = "לא ניתן היה להסיר את הרקע. יש לנסות שוב.";
+
+/* Progress message shown over a product image while its background is being removed. */
+"productImageEditor.removingBackground" = "הסרת רקע";
+
+/* Button to replace the image of a product variation with the version that has its background removed. */
+"productImageEditor.replaceImage" = "החלפת תמונה";
+
+/* Button to save a product image with its background removed as a new image on the product. */
+"productImageEditor.saveCopy" = "שמירת עותק";
+
+/* Title of the screen to edit a product image. */
+"productImageEditor.title" = "עריכת תמונה";
+
 /* Button to dismiss the product image picker screen */
 "productImagePickerView.cancel" = "ביטול";
 
@@ -15077,6 +15175,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Alert message to inform the user that they must wait for all image uploads to complete before they can reorder the images. */
 "productImagesCollectionViewController.notice" = "יש להמתין שכל ההעלאות יסתיימו לפני שינוי סדר התמונות.";
+
+/* Accessibility label of the button to edit the product image on screen. */
+"productImagesGallery.editPhoto" = "עריכת תמונה";
 
 /* Drag and drop helper text above photo list in Product images screen */
 "productImagesViewController.dragAndDropHelperText" = "לגרור ולשחרר כדי לשנות את הסדר של התמונות. התמונה הראשונה תוגדר בתוך הכיסוי.";
@@ -15564,7 +15665,7 @@ which should be translated separately and considered part of this sentence. */
 /* Order number line on a printed receipt. %1$@ is the order ID. */
 "receipt.orderNumber" = "הזמנה מס׳ %1$@";
 
-/* Label above the card payment method on a printed receipt. */
+/* Label above the payment method (card brand and last 4 digits, or the order's payment method title) on a printed receipt. */
 "receipt.paymentMethod" = "אמצעי תשלום";
 
 /* Title of the view containing a receipt preview. */
@@ -15587,6 +15688,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Error shown when a refund is rejected because the requested total exceeds the order's remaining refundable amount. */
 "refundAPIError.refundExceedsRemaining" = "סכום ההחזר הכספי גבוה מהסכום שנותר לביצוע החזר כספי עבור הזמנה זו.";
+
+/* Message shown when the payment provider refunded the customer, but the store failed to finish updating the order afterwards. */
+"refundAPIError.refundSentOrderUpdateFailed.message" = "ההחזר הכספי נשלח ללקוח. אין לבצע החזר כספי עבור הזמנה זו שוב. יש לבדוק את פרטי ההזמנה. ייתכן שהלקוח לא יקבל אימייל על ההחזר הכספי.";
+
+/* Title shown when the payment provider refunded the customer, but the store failed to finish updating the order afterwards. */
+"refundAPIError.refundSentOrderUpdateFailed.title" = "ההחזר הכספי נשלח, אבל עדכון ההזמנה נכשל";
 
 /* Error shown when a refund is rejected because the requested amount exceeds what is left to refund on an item. */
 "refundAPIError.refundTotalExceedsLine" = "סכום ההחזר הכספי גבוה מהסכום שנותר לביצוע החזר כספי עבור פריט זה.";

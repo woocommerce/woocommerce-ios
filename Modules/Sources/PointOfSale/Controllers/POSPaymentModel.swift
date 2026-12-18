@@ -601,8 +601,9 @@ extension POSPaymentModel {
                 .removeDuplicates()
                 .sink { [weak self, generation, method] _ in
                     Task { @MainActor [weak self] in
-                        guard self?.startPaymentGeneration == generation else { return }
-                        await self?.cancelThenCollectCardPayment(generation: generation, using: method)
+                        guard let self, startPaymentGeneration == generation, isActive,
+                              paymentState.allowsAutomaticCardPaymentStartOnReaderChange else { return }
+                        await cancelThenCollectCardPayment(generation: generation, using: method)
                     }
                 }
             return
@@ -724,6 +725,10 @@ extension POSPaymentModel {
                 if !Task.isCancelled {
                     connectCardReaderTask = nil
                 }
+            }
+            if isActive, currentPaymentMethod == .bluetooth, cardReaderConnectionStatus == .disconnected,
+               paymentState.activePaymentMethod == .card, paymentState.card == .idle {
+                await startPaymentFlow(using: .bluetooth)
             }
             if await connectReader(using: .bluetooth), !Task.isCancelled, isCompactCardPaymentSelectionEnabled {
                 selectedCardPaymentRail = .bluetoothReader

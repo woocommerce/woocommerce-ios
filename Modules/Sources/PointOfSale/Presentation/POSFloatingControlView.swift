@@ -134,7 +134,7 @@ private extension POSFloatingControlView {
         .accessibilityIdentifier("pos-exit-menu-item")
 
         if let staff = session.currentStaff {
-            Divider()
+            POSDivider()
 
             POSStaffMenuRow(staff: staff)
                 .posPadding(\.medium)

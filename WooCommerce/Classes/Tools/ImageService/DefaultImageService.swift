@@ -166,6 +166,13 @@ struct DefaultImageService: ImageService {
         let scheme = originalURL?.scheme ?? "none"
         return "Image load failed. Host: \(host), original scheme: \(scheme), error: \(errorCode)"
     }
+
+    static func logLoadFailure(originalURL: URL?, error: Error) {
+        guard let description = loadFailureDescription(originalURL: originalURL, error: error) else {
+            return
+        }
+        DDLogError(description)
+    }
 }
 
 private extension DefaultImageService {
@@ -183,13 +190,6 @@ private extension DefaultImageService {
     /// Caches under the caller's URL, so `retrieveImageFromCache` and `storeImageInCache` with that URL still match.
     static func httpsResource(for url: URL) -> KF.ImageResource {
         KF.ImageResource(downloadURL: httpsURL(from: url), cacheKey: url.imageCacheKey)
-    }
-
-    static func logLoadFailure(originalURL: URL?, error: Error) {
-        guard let description = loadFailureDescription(originalURL: originalURL, error: error) else {
-            return
-        }
-        DDLogError(description)
     }
 }
 

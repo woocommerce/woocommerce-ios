@@ -4,53 +4,41 @@ import Yosemite
 import protocol WooFoundation.Analytics
 
 enum ProductImageEditorTool: CaseIterable {
+    case background
     case enhance
     case exposure
     case contrast
     case saturation
     case shadow
 
-    var amount: WritableKeyPath<ProductImageEdits, Double> {
+    /// The amount the tool's slider sets. A tool without one has its own controls.
+    var adjustment: ProductImageEditorAdjustment? {
         switch self {
+        case .background:
+            nil
         case .enhance:
-            \.enhanceAmount
+            ProductImageEditorAdjustment(amount: \.enhanceAmount, range: 0...2, defaultAmount: 1)
         case .exposure:
-            \.exposure
+            ProductImageEditorAdjustment(amount: \.exposure, range: -1...1, defaultAmount: 0)
         case .contrast:
-            \.contrast
+            ProductImageEditorAdjustment(amount: \.contrast, range: -1...1, defaultAmount: 0)
         case .saturation:
-            \.saturation
+            ProductImageEditorAdjustment(amount: \.saturation, range: -1...1, defaultAmount: 0)
         case .shadow:
-            \.shadowOpacity
+            ProductImageEditorAdjustment(amount: \.shadowOpacity, range: 0...0.8, defaultAmount: 0.35)
         }
     }
+}
 
+struct ProductImageEditorAdjustment {
+    let amount: WritableKeyPath<ProductImageEdits, Double>
     /// The tool is off at 0. A range that starts below it is for a tool that goes both ways.
-    var amountRange: ClosedRange<Double> {
-        switch self {
-        case .enhance:
-            0...2
-        case .exposure, .contrast, .saturation:
-            -1...1
-        case .shadow:
-            0...0.8
-        }
-    }
-
+    let range: ClosedRange<Double>
     /// The amount the tool is turned on at when it is tapped. A tool that goes both ways stays off, as neither way is the expected one.
-    var defaultAmount: Double {
-        switch self {
-        case .enhance:
-            1
-        case .exposure, .contrast, .saturation:
-            0
-        case .shadow:
-            0.35
-        }
-    }
+    let defaultAmount: Double
 
     var goesBothWays: Bool {
-        amountRange.lowerBound < 0
+        range.lowerBound < 0
     }
 }
 
@@ -71,6 +59,7 @@ final class ProductImageEditorViewModel {
 
     private(set) var state: State = .loadingImage
     var isDiscardConfirmationPresented = false
+    var isBackgroundPhotoErrorPresented = false
 
     var edits = ProductImageEdits() {
         didSet {
@@ -80,8 +69,13 @@ final class ProductImageEditorViewModel {
             applyEdits()
         }
     }
-    /// The tool whose slider is shown.
+    /// The tool whose controls are shown.
     private(set) var selectedTool: ProductImageEditorTool?
+
+    /// The photos picked on this screen, latest first, then the presets.
+    private(set) var backgrounds = ProductImageBackground.presets
+    private(set) var backgroundThumbnails: [ProductImageBackground: UIImage] = [:]
+    private(set) var isLoadingBackgroundPhoto = false
 
     let saveButtonTitle: String
 
@@ -100,8 +94,9 @@ final class ProductImageEditorViewModel {
         result == nil
     }
 
+    /// A photo that is still loading is not in the result yet, so saving waits for it like it does for edits being rendered.
     var isSaveEnabled: Bool {
-        result != nil && isApplyingEdits == false
+        result != nil && isApplyingEdits == false && isLoadingBackgroundPhoto == false
     }
 
     var areEditsEnabled: Bool {
@@ -109,6 +104,7 @@ final class ProductImageEditorViewModel {
     }
 
     private let productImage: ProductImage
+    private let replacesExistingImage: Bool
     private let imageLoader: ProductUIImageLoader
     private let backgroundRemover: ProductImageBackgroundRemoverProtocol
     private let analytics: Analytics
@@ -119,6 +115,7 @@ final class ProductImageEditorViewModel {
 
     private var cutout: ProductImageCutout?
     private var isApplyingEdits = false
+    private var openedTools: Set<ProductImageEditorTool> = []
 
     /// - Parameter replacesExistingImage: whether saving replaces the product's image instead of adding a copy, as for a variation.
     init(productImage: ProductImage,
@@ -128,6 +125,7 @@ final class ProductImageEditorViewModel {
          analytics: Analytics = ServiceLocator.analytics,
          onCompletion: @escaping (Outcome) -> Void) {
         self.productImage = productImage
+        self.replacesExistingImage = replacesExistingImage
         self.saveButtonTitle = replacesExistingImage ? Localization.replaceImage : Localization.saveCopy
         self.imageLoader = imageLoader
         self.backgroundRemover = backgroundRemover
@@ -140,12 +138,13 @@ final class ProductImageEditorViewModel {
             return
         }
         hasStarted = true
+        let startDate = Date()
 
         let original: UIImage
         do {
             original = try await imageLoader.requestImage(productImage: productImage)
         } catch {
-            return fail(with: error, message: Localization.imageLoadFailed)
+            return fail(with: error, step: .imageLoad, message: Localization.imageLoadFailed)
         }
         // The screen can be left while the image loads, and then there is no one to remove the background for.
         guard hasCompleted == false else {
@@ -158,10 +157,14 @@ final class ProductImageEditorViewModel {
             let result = try await backgroundRemover.render(cutout, edits: edits)
             self.cutout = cutout
             state = .finished(result: result)
+            // A result that arrives after the screen is left is not seen, so it does not count as one.
+            if hasCompleted == false {
+                analytics.track(event: .ProductImageEditor.completed(duration: Date().timeIntervalSince(startDate)))
+            }
         } catch ProductImageBackgroundRemoverError.noSubjectDetected {
-            fail(with: ProductImageBackgroundRemoverError.noSubjectDetected, message: Localization.noSubjectDetected)
+            fail(with: ProductImageBackgroundRemoverError.noSubjectDetected, step: .backgroundRemoval, message: Localization.noSubjectDetected)
         } catch {
-            fail(with: error, message: Localization.processingFailed)
+            fail(with: error, step: .backgroundRemoval, message: Localization.processingFailed)
         }
     }
 
@@ -169,41 +172,81 @@ final class ProductImageEditorViewModel {
         guard isSaveEnabled, let result else {
             return
         }
-        analytics.track(.productImageRemoveBackgroundSaveButtonTapped)
+        analytics.track(event: .ProductImageEditor.saveButtonTapped(edits: edits, replacesExistingImage: replacesExistingImage))
         complete(with: .saved(image: result))
     }
 
     func isOn(_ tool: ProductImageEditorTool) -> Bool {
-        edits[keyPath: tool.amount] != 0
+        guard let adjustment = tool.adjustment else {
+            return edits.background != .white
+        }
+        return edits[keyPath: adjustment.amount] != 0
     }
 
-    /// Shows the tool's slider. A tool that is off is turned on when it has an amount to turn on at, so that tapping it has a visible effect.
+    /// Shows the tool's controls. A tool with a slider that is off is turned on when it has an amount to turn on at,
+    /// so that tapping it has a visible effect. That happens the first time only: a tool that was turned off
+    /// from its slider stays off when coming back to it.
     func toolTapped(_ tool: ProductImageEditorTool) {
         selectedTool = tool
-        if isOn(tool) == false, tool.defaultAmount != 0 {
-            edits[keyPath: tool.amount] = tool.defaultAmount
+        guard openedTools.insert(tool).inserted else {
+            return
+        }
+        analytics.track(event: .ProductImageEditor.toolSelected(tool))
+        if let adjustment = tool.adjustment, isOn(tool) == false, adjustment.defaultAmount != 0 {
+            edits[keyPath: adjustment.amount] = adjustment.defaultAmount
         }
     }
 
     /// Sets the amount of the tool from its slider. A slider that goes both ways is hard to bring back to exactly 0,
     /// where the tool is off, so the amount snaps to it when it is close.
     func setAmount(_ amount: Double, of tool: ProductImageEditorTool) {
-        let snapsToZero = tool.goesBothWays && abs(amount) < Constants.snapDistance
-        edits[keyPath: tool.amount] = snapsToZero ? 0 : amount
+        guard let adjustment = tool.adjustment else {
+            return
+        }
+        let snapsToZero = adjustment.goesBothWays && abs(amount) < Constants.snapDistance
+        edits[keyPath: adjustment.amount] = snapsToZero ? 0 : amount
     }
 
     /// The amount of a tool that goes both ways as a signed percentage, such as "+20", which tells where 0 is.
     func amountText(of tool: ProductImageEditorTool) -> String? {
-        guard tool.goesBothWays else {
+        guard let adjustment = tool.adjustment, adjustment.goesBothWays else {
             return nil
         }
-        let percentage = Int((edits[keyPath: tool.amount] * 100).rounded())
+        let percentage = Int((edits[keyPath: adjustment.amount] * 100).rounded())
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         if percentage > 0 {
             formatter.positivePrefix = formatter.plusSign
         }
         return formatter.string(from: NSNumber(value: percentage))
+    }
+
+    func loadBackgroundThumbnails() async {
+        for background in backgrounds where backgroundThumbnails[background] == nil {
+            await loadThumbnail(of: background)
+        }
+    }
+
+    /// Uses the photo as the background, and keeps it among the backgrounds to choose from.
+    /// - Parameter loadData: loads the data of the photo that was picked.
+    func backgroundPhotoPicked(loadData: @Sendable () async throws -> Data?) async {
+        isLoadingBackgroundPhoto = true
+        defer {
+            isLoadingBackgroundPhoto = false
+        }
+        do {
+            guard let data = try await loadData(), let image = UIImage(data: data) else {
+                throw ProductImageBackgroundRemoverError.processingFailed
+            }
+            let background = ProductImageBackground.photo(try await backgroundRemover.prepareBackground(image))
+            backgrounds.insert(background, at: 0)
+            edits.background = background
+            await loadThumbnail(of: background)
+        } catch {
+            DDLogError("⛔️ Product image editing failed to use a photo as the background: \(error)")
+            track(error, step: .backgroundPhoto)
+            isBackgroundPhotoErrorPresented = true
+        }
     }
 
     func cancelTapped() {
@@ -215,7 +258,7 @@ final class ProductImageEditorViewModel {
     }
 
     func discard() {
-        analytics.track(.productImageRemoveBackgroundDiscarded)
+        analytics.track(event: .ProductImageEditor.discarded(edits: edits, resultShown: result != nil))
         complete(with: .discarded)
     }
 }
@@ -226,6 +269,15 @@ private extension ProductImageEditorViewModel {
             return nil
         }
         return result
+    }
+
+    func loadThumbnail(of background: ProductImageBackground) async {
+        do {
+            backgroundThumbnails[background] = try await backgroundRemover.thumbnail(of: background)
+        } catch {
+            // The background can still be chosen from a swatch without its image.
+            DDLogError("⛔️ Product image editing failed to render the thumbnail of \(background): \(error)")
+        }
     }
 
     func applyEdits() {
@@ -255,20 +307,24 @@ private extension ProductImageEditorViewModel {
             } catch {
                 // The last image that rendered stays on screen, so the editor remains usable.
                 DDLogError("⛔️ Product image editing failed to apply \(edits): \(error)")
-                analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+                track(error, step: .editRender)
             }
             renderedEdits = edits
         }
     }
 
-    func fail(with error: Error, message: String) {
+    func fail(with error: Error, step: WooAnalyticsEvent.ProductImageEditor.ErrorStep, message: String) {
         // Leaving the screen does not stop the step under way, so a failure after that has nothing left to report to.
         guard hasCompleted == false else {
             return
         }
         DDLogError("⛔️ Product image editing failed: \(error)")
-        analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self)))
+        track(error, step: step)
         complete(with: .failed(message: message))
+    }
+
+    func track(_ error: Error, step: WooAnalyticsEvent.ProductImageEditor.ErrorStep) {
+        analytics.track(event: .ProductImageEditor.error(error, context: String(describing: Self.self), step: step))
     }
 
     enum Constants {

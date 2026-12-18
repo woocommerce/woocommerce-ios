@@ -12,8 +12,10 @@ final class DashboardViewModelAnalyticsSettingsTests {
     private let siteID: Int64 = 122
     private let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
     private let storageManager = MockStorageManager()
+    private let timestampStore: UserDefaults
 
     private var orderDateTypeResult: Result<AnalyticsOrderDateType, Error> = .success(.completed)
+    private var orderDateTypeRetrievalCount = 0
     private var updateResult: Result<Void, Error> = .success(())
     private var updatedModes: [AnalyticsImportUpdateMode] = []
     private var updatedOrderDateTypes: [AnalyticsOrderDateType] = []
@@ -28,12 +30,19 @@ final class DashboardViewModelAnalyticsSettingsTests {
     private var heldRetrievalCompletion: ((Result<AnalyticsOrderDateType, Error>) -> Void)?
     private var onRetrievalHeld: (() -> Void)?
 
-    init() {
+    // When set, update mode loads wait for `heldUpdateModeRetrievalCompletion` so a load stays in flight.
+    private var holdsUpdateModeRetrieval = false
+    private var heldUpdateModeRetrievalCompletion: ((Result<AnalyticsImportUpdateMode, Error>) -> Void)?
+    private var onUpdateModeRetrievalHeld: (() -> Void)?
+
+    init() throws {
+        timestampStore = try #require(UserDefaults(suiteName: UUID().uuidString))
         stores.updateDefaultStore(storeID: siteID)
         stores.whenReceivingAction(ofType: SettingAction.self) { [weak self] action in
             guard let self else { return }
             switch action {
             case let .retrieveAnalyticsOrderDateType(_, onCompletion):
+                orderDateTypeRetrievalCount += 1
                 guard holdsOrderDateTypeRetrieval else {
                     return onCompletion(orderDateTypeResult)
                 }
@@ -42,7 +51,13 @@ final class DashboardViewModelAnalyticsSettingsTests {
                 onRetrievalHeld = nil
                 held?()
             case let .retrieveAnalyticsImportUpdateMode(_, onCompletion):
-                onCompletion(.success(.immediate))
+                guard holdsUpdateModeRetrieval else {
+                    return onCompletion(.success(.immediate))
+                }
+                heldUpdateModeRetrievalCompletion = onCompletion
+                let held = onUpdateModeRetrievalHeld
+                onUpdateModeRetrievalHeld = nil
+                held?()
             case let .updateAnalyticsImportUpdateMode(_, mode, onCompletion):
                 updatedModes.append(mode)
                 complete(onCompletion)
@@ -121,6 +136,39 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
         // Then
         #expect(viewModel.analyticsOrderDateType == .paid)
+    }
+
+    @Test(arguments: [(storeType: AnalyticsOrderDateType.completed, clearsTimestamps: true),
+                      (storeType: AnalyticsOrderDateType.paid, clearsTimestamps: false)] as [(AnalyticsOrderDateType, Bool)])
+    func test_loadAnalyticsOrderDateType_when_store_value_loads_then_clears_performance_cache_only_if_type_changed(
+        storeType: AnalyticsOrderDateType,
+        clearsTimestamps: Bool
+    ) async {
+        // Given
+        cacheOrderDateType(.paid)
+        orderDateTypeResult = .success(storeType)
+        savePerformanceTimestamps()
+        let viewModel = makeViewModel()
+
+        // When
+        await viewModel.loadAnalyticsOrderDateType()
+
+        // Then
+        // A type changed on another device makes cached numbers wrong; an unchanged one keeps them valid.
+        #expect(performanceTimestampCount() == (clearsTimestamps ? 0 : DashboardTimestampStore.TimeRange.allCases.count))
+    }
+
+    @Test func test_init_when_redesign_is_on_then_order_date_type_is_requested_once() async {
+        // Given
+        let viewModel = makeViewModel()
+
+        // When
+        await viewModel.loadAnalyticsOrderDateType()
+        // Lets the tasks queued in init run, so a second request from the legacy card would be counted.
+        await Task.yield()
+
+        // Then
+        #expect(orderDateTypeRetrievalCount == 1)
     }
 
     // MARK: - Saving
@@ -210,8 +258,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
     @Test func test_saveAnalyticsOrderDateType_when_save_succeeds_then_clears_every_performance_cache() async {
         // Given
         cacheOrderDateType(.paid)
-        // Matching the cache keeps the legacy card's own load from clearing the timestamps.
-        orderDateTypeResult = .success(.paid)
         savePerformanceTimestamps()
         let viewModel = makeViewModel()
 
@@ -226,8 +272,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
     @Test func test_saveAnalyticsOrderDateType_when_save_fails_then_keeps_performance_caches() async {
         // Given
         cacheOrderDateType(.paid)
-        // Matching the cache keeps the legacy card's own load from clearing the timestamps.
-        orderDateTypeResult = .success(.paid)
         savePerformanceTimestamps()
         updateResult = .failure(NSError(domain: "test", code: 1))
         let viewModel = makeViewModel()
@@ -237,16 +281,12 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
         // Then
         #expect(performanceTimestampCount() == DashboardTimestampStore.TimeRange.allCases.count)
-        DashboardAnalyticsSettingsUseCase.removePerformanceTimestamps()
     }
 
     @Test func test_loadAnalyticsOrderDateType_when_a_save_succeeds_while_loading_then_keeps_saved_type() async {
         // Given
         cacheOrderDateType(.paid)
         let viewModel = makeViewModel()
-        for await type in viewModel.storePerformanceViewModel.$orderType.values where type == .completed {
-            break
-        }
         holdsOrderDateTypeRetrieval = true
         let load = Task { await viewModel.loadAnalyticsOrderDateType() }
         await withCheckedContinuation { continuation in
@@ -267,9 +307,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
         // Given
         cacheOrderDateType(.paid)
         let viewModel = makeViewModel()
-        for await type in viewModel.storePerformanceViewModel.$orderType.values where type == .completed {
-            break
-        }
         holdsUpdates = true
         let save = Task { await viewModel.saveAnalyticsOrderDateType(.completed) }
         await withCheckedContinuation { continuation in
@@ -290,6 +327,26 @@ final class DashboardViewModelAnalyticsSettingsTests {
         // Then
         // The server may have answered before the save committed, so the saved value wins.
         #expect(viewModel.analyticsOrderDateType == .completed)
+    }
+
+    @Test func test_loadAnalyticsImportUpdateMode_when_a_save_succeeds_while_loading_then_keeps_saved_mode() async {
+        // Given
+        let viewModel = makeViewModel()
+        holdsUpdateModeRetrieval = true
+        let load = Task { await viewModel.loadAnalyticsImportUpdateMode() }
+        await withCheckedContinuation { continuation in
+            onUpdateModeRetrievalHeld = { continuation.resume() }
+        }
+
+        // When
+        await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
+        heldUpdateModeRetrievalCompletion?(.success(.immediate))
+        await load.value
+
+        // Then
+        // The load left before the save, so its answer is older than the saved mode.
+        #expect(viewModel.analyticsImportUpdateMode == .scheduled)
+        #expect(viewModel.storePerformanceViewModel.analyticsImportUpdateMode == .scheduled)
     }
 
     @Test func test_save_when_value_is_current_then_sends_no_request() async {
@@ -353,6 +410,7 @@ private extension DashboardViewModelAnalyticsSettingsTests {
         DashboardViewModel(siteID: siteID,
                            stores: stores,
                            storageManager: storageManager,
+                           userDefaults: timestampStore,
                            blazeEligibilityChecker: MockBlazeEligibilityChecker(isSiteEligible: true),
                            googleAdsEligibilityChecker: MockGoogleAdsEligibilityChecker(isEligible: false),
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
@@ -367,13 +425,13 @@ private extension DashboardViewModelAnalyticsSettingsTests {
 
     func savePerformanceTimestamps() {
         for range in DashboardTimestampStore.TimeRange.allCases {
-            DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: range)
+            DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: range, store: timestampStore)
         }
     }
 
     func performanceTimestampCount() -> Int {
         DashboardTimestampStore.TimeRange.allCases.filter {
-            DashboardTimestampStore.loadTimestamp(for: .performance, at: $0) != nil
+            DashboardTimestampStore.loadTimestamp(for: .performance, at: $0, store: timestampStore) != nil
         }.count
     }
 

@@ -7,6 +7,7 @@ import Yosemite
 struct DashboardAnalyticsSettingsUseCase {
     let siteID: Int64
     let stores: StoresManager
+    var timestampStore: UserDefaults = .standard
 
     func loadOrderDateType() async throws -> AnalyticsOrderDateType {
         try await withCheckedThrowingContinuation { continuation in
@@ -22,13 +23,13 @@ struct DashboardAnalyticsSettingsUseCase {
                 continuation.resume(with: result)
             })
         }
-        Self.removePerformanceTimestamps()
+        Self.removePerformanceTimestamps(store: timestampStore)
     }
 
     /// The server counts stats by order date type, so a type change makes every range's cache stale.
-    static func removePerformanceTimestamps() {
+    static func removePerformanceTimestamps(store: UserDefaults = .standard) {
         for range in DashboardTimestampStore.TimeRange.allCases {
-            DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
+            DashboardTimestampStore.removeTimestamp(for: .performance, at: range, store: store)
         }
     }
 

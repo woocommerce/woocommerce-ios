@@ -131,26 +131,14 @@ private extension StoreAnalyticsSettingsMenu {
     }
 }
 
-#Preview("Performance") {
-    StoreAnalyticsSettingsMenu(showsOrderDateType: true,
-                               updateMode: .scheduled,
-                               orderDateType: .paid,
-                               isSaving: false,
-                               onSelectUpdateMode: { _ in },
-                               onSelectOrderDateType: { _ in },
-                               accessibilityPrefix: "preview")
-    .padding(StorePadding.p7)
-    .background(Color.storeSurface)
-}
-
-#Preview("Top Performers") {
-    StoreAnalyticsSettingsMenu(showsOrderDateType: false,
-                               updateMode: .immediate,
-                               orderDateType: nil,
-                               isSaving: false,
-                               onSelectUpdateMode: { _ in },
-                               onSelectOrderDateType: { _ in },
-                               accessibilityPrefix: "preview")
-    .padding(StorePadding.p7)
-    .background(Color.storeSurface)
+extension StoreAnalyticsSettingsMenu {
+    static func preview(showsOrderDateType: Bool) -> StoreAnalyticsSettingsMenu {
+        StoreAnalyticsSettingsMenu(showsOrderDateType: showsOrderDateType,
+                                   updateMode: .scheduled,
+                                   orderDateType: .paid,
+                                   isSaving: false,
+                                   onSelectUpdateMode: { _ in },
+                                   onSelectOrderDateType: { _ in },
+                                   accessibilityPrefix: "preview")
+    }
 }

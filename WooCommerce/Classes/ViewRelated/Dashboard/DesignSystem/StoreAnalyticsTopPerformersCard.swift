@@ -198,13 +198,7 @@ private struct StoreAnalyticsTopPerformersRow: View {
         }(),
         timeRangeOptions: [.today, .thisWeek, .thisMonth],
         timeRange: .constant(.today),
-        settingsMenu: .init(showsOrderDateType: false,
-                            updateMode: .scheduled,
-                            orderDateType: nil,
-                            isSaving: false,
-                            onSelectUpdateMode: { _ in },
-                            onSelectOrderDateType: { _ in },
-                            accessibilityPrefix: "top-performers"),
+        settingsMenu: .preview(showsOrderDateType: false),
         onViewAllAnalytics: { _, _, _ in }
     )
     .padding(StorePadding.p5)
@@ -216,13 +210,7 @@ private struct StoreAnalyticsTopPerformersRow: View {
         viewModel: .init(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: 3),
         timeRangeOptions: [.today, .thisWeek, .thisMonth],
         timeRange: .constant(.today),
-        settingsMenu: .init(showsOrderDateType: false,
-                            updateMode: .scheduled,
-                            orderDateType: nil,
-                            isSaving: false,
-                            onSelectUpdateMode: { _ in },
-                            onSelectOrderDateType: { _ in },
-                            accessibilityPrefix: "top-performers"),
+        settingsMenu: .preview(showsOrderDateType: false),
         onViewAllAnalytics: { _, _, _ in }
     )
     .padding(StorePadding.p5)

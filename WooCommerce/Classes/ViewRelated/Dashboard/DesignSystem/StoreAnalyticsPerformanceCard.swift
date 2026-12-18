@@ -36,13 +36,7 @@ struct StoreAnalyticsPerformanceCard: View {
 #Preview {
     StoreAnalyticsPerformanceCard(timeRangeOptions: [.today],
                                   timeRange: .constant(.today),
-                                  settingsMenu: .init(showsOrderDateType: true,
-                                                      updateMode: .scheduled,
-                                                      orderDateType: .paid,
-                                                      isSaving: false,
-                                                      onSelectUpdateMode: { _ in },
-                                                      onSelectOrderDateType: { _ in },
-                                                      accessibilityPrefix: "performance"))
+                                  settingsMenu: .preview(showsOrderDateType: true))
         .padding(StorePadding.p7)
         .background(Color.storeSurface)
 }

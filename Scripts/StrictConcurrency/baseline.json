@@ -339,7 +339,7 @@
     "WooCommerce/WooCommerceTests/Tools/ResultsControllerUIKitTests.swift": 69,
     "WooCommerce/WooCommerceTests/Tools/Support/SupportEscalationCoordinatorTests.swift": 1,
     "WooCommerce/WooCommerceTests/ViewModels/Authentication/AccountCreationFormViewModelTests.swift": 4,
-    "WooCommerce/WooCommerceTests/ViewModels/CardPresentPayments/CollectOrderPaymentUseCaseTests.swift": 13,
+    "WooCommerce/WooCommerceTests/ViewModels/CardPresentPayments/CollectOrderPaymentUseCaseTests.swift": 2,
     "WooCommerce/WooCommerceTests/ViewModels/CardPresentPayments/RefundSubmissionUseCaseTests.swift": 2,
     "WooCommerce/WooCommerceTests/ViewModels/Feature Announcement Cards/ClientSideBannerProviderTests.swift": 9,
     "WooCommerce/WooCommerceTests/ViewRelated/Bookings/BookingDetailsViewModelTests.swift": 9,

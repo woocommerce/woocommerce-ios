@@ -1,9 +1,8 @@
+import Combine
 import SwiftUI
 import UIKit
 
-/// Bridges the auto-lock controller into a UIWindow-level gesture observer so taps inside
-/// POS sheets and full-screen covers reset the inactivity timer too. The dashboard-level
-/// SwiftUI gesture only sees touches on its own view tree.
+/// Observes the POS window so activity in sheets and shared forms counts too.
 struct POSAutoLockWindowAttacher: UIViewRepresentable {
     let controller: POSAutoLockActivityController?
 
@@ -31,25 +30,47 @@ struct POSAutoLockWindowAttacher: UIViewRepresentable {
     @MainActor
     final class Coordinator {
         var controller: POSAutoLockActivityController?
+        private let activationState: @MainActor (UIWindow) -> UIScene.ActivationState?
         private weak var attachedWindow: UIWindow?
         private var recognizer: POSActivityGestureRecognizer?
+        private var textChanges: AnyCancellable?
+
+        init(activationState: @escaping @MainActor (UIWindow) -> UIScene.ActivationState? = { $0.windowScene?.activationState }) {
+            self.activationState = activationState
+        }
 
         func sync(window: UIWindow?) {
-            guard let window, let controller else {
+            guard let window, controller != nil else {
                 detach()
                 return
             }
             guard attachedWindow !== window else { return }
             detach()
-            let new = POSActivityGestureRecognizer { [weak controller] in
-                controller?.noteActivityThrottled()
+            let new = POSActivityGestureRecognizer { [weak self] in
+                self?.controller?.noteActivityThrottled()
             }
             window.addGestureRecognizer(new)
             attachedWindow = window
             recognizer = new
+
+            // Keyboard touches can occur outside the app window. UIKit reports user edits
+            // from either keyboard without counting assignments to the field's text.
+            let center = NotificationCenter.default
+            textChanges = center.publisher(for: UITextField.textDidChangeNotification)
+                .merge(with: center.publisher(for: UITextView.textDidChangeNotification))
+                .sink { [weak self] notification in
+                    guard let self, let attachedWindow, activationState(attachedWindow) == .foregroundActive,
+                          let input = notification.object as? UIView,
+                          input.window === attachedWindow, input.isFirstResponder else {
+                        return
+                    }
+                    // Even the last edit in a rapid burst gets the full interval.
+                    controller?.noteActivity()
+                }
         }
 
         func detach() {
+            textChanges = nil
             if let window = attachedWindow, let recognizer {
                 window.removeGestureRecognizer(recognizer)
             }

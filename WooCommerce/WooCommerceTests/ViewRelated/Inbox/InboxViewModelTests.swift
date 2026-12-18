@@ -1,12 +1,12 @@
 import Combine
 import class Networking.InboxNotesRemote
 import protocol Storage.StorageManagerType
-import protocol Storage.StorageType
 import XCTest
 import Yosemite
 import YosemiteTestHelpers
 @testable import WooCommerce
 
+@MainActor
 final class InboxViewModelTests: XCTestCase {
     private let sampleSiteID: Int64 = 322
     private var subscriptions: [AnyCancellable] = []
@@ -14,13 +14,8 @@ final class InboxViewModelTests: XCTestCase {
     /// Mock Storage: InMemory
     private var storageManager: StorageManagerType!
 
-    /// View storage for tests
-    private var storage: StorageType {
-        storageManager.viewStorage
-    }
-
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         storageManager = MockStorageManager()
         subscriptions = []
     }
@@ -338,10 +333,11 @@ final class InboxViewModelTests: XCTestCase {
 
 extension InboxViewModelTests {
     func insertInboxNotes(_ readOnlyInboxNotes: [InboxNote]) {
-        readOnlyInboxNotes.forEach { inboxNote in
-            let newInboxNote = storage.insertNewObject(ofType: StorageInboxNote.self)
-            newInboxNote.update(with: inboxNote)
-        }
-        storage.saveIfNeeded()
+        storageManager.performAndSave({ storage in
+            for note in readOnlyInboxNotes {
+                let storedNote = storage.insertNewObject(ofType: StorageInboxNote.self)
+                storedNote.update(with: note)
+            }
+        }, completion: {}, on: .main)
     }
 }

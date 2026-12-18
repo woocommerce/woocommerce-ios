@@ -357,7 +357,7 @@ struct POSParkedCartsControllerTests {
         let second = makeParkedCart(id: 6)
         orderService.loadParkedCartResult = .success(first)
         var itemsContinuation: CheckedContinuation<Void, Never>?
-        var firstResume: Task<POSResumedCart, Error>?
+        var firstResume: Task<Void, Error>?
         await withCheckedContinuation { started in
             itemResolver.onItemsCalled = {
                 await withCheckedContinuation { continuation in
@@ -366,7 +366,7 @@ struct POSParkedCartsControllerTests {
                 }
             }
             firstResume = Task {
-                try await sut.resume(first)
+                _ = try await sut.resume(first)
             }
         }
         itemResolver.onItemsCalled = nil
@@ -381,7 +381,7 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.deleteOrderWasCalled == false)
 
         itemsContinuation?.resume()
-        _ = try await #require(firstResume).value
+        try await #require(firstResume).value
         #expect(orderService.spyDeleteOrderID == 5)
         #expect(sut.isResuming == false)
     }

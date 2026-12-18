@@ -66,10 +66,10 @@ struct POSFloatingControlView: View {
                     .disabled(horizontalSizeClass != .regular)
             }
         }
-        .posModal(isPresented: $showProductRestrictionsModal, compactStyle: .bottomSheet) {
+        .posModal(isPresented: $showProductRestrictionsModal, style: .informationModal) {
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictionsModal)
         }
-        .posModal(isPresented: $showBarcodeScanningModal, compactStyle: .barcodeScannerSetup) {
+        .posModal(isPresented: $showBarcodeScanningModal, style: .barcodeScannerSetup) {
             POSBarcodeScannerSetup(isPresented: $showBarcodeScanningModal, analytics: analytics)
         }
         .frame(height: Constants.size)
@@ -151,7 +151,7 @@ private extension POSFloatingControlView {
         .accessibilityIdentifier("pos-exit-menu-item")
 
         if let staff = session.currentStaff {
-            Divider()
+            POSDivider()
 
             POSStaffMenuRow(staff: staff)
                 .posPadding(\.medium)

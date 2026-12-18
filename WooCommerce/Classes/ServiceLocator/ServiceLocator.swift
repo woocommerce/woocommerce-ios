@@ -70,7 +70,8 @@ final class ServiceLocator {
 
     /// Push Notifications Manager
     ///
-    private static var _pushNotesManager: PushNotesManager = PushNotificationsManager()
+    // AppDelegate initializes this service synchronously in willFinishLaunching.
+    private static var _pushNotesManager: PushNotesManager = MainActor.assumeIsolated { PushNotificationsManager() }
 
     /// Shipping Settings
     ///

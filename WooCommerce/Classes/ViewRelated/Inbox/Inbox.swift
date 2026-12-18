@@ -146,7 +146,8 @@ private final class PreviewInboxNotesStoresManager: DefaultStoresManager {
     private func onInboxNotesAction(action: InboxNotesAction) {
         switch action {
         case .loadAllInboxNotes(_, _, _, _, _, _, let completion):
-            completion(.success(inboxNotes))
+            // The preview dispatches synchronously from the Inbox view on the main actor.
+            MainActor.assumeIsolated { [inboxNotes] in completion(.success(inboxNotes)) }
             return
         default:
             return

@@ -4,6 +4,7 @@ import Foundation
 import Storage
 import WooFoundation
 
+@MainActor
 @Observable
 final class POSSettingsLocalCatalogViewModel {
     private(set) var catalogSize: String = ""
@@ -29,9 +30,8 @@ final class POSSettingsLocalCatalogViewModel {
         return formatter
     }()
 
-    private var syncStateObservationTask: Task<Void, Never>?
+    @ObservationIgnored private var syncStateObservationTask: Task<Void, Never>?
 
-    @MainActor
     private var currentSyncState: POSCatalogSyncState {
         syncStateModel.state[siteID] ?? .syncNeverDone(siteID: siteID)
     }
@@ -67,7 +67,6 @@ final class POSSettingsLocalCatalogViewModel {
         syncStateObservationTask?.cancel()
     }
 
-    @MainActor
     func setAllowFullSyncOnCellular(_ allowed: Bool, approvalHandler: POSManagerOverrideHandler) {
         guard allowed != allowFullSyncOnCellular else { return }
         approvalHandler.gate(.manageStoreSettings, reason: Localization.cellularSyncApprovalReason) { _ in
@@ -75,7 +74,6 @@ final class POSSettingsLocalCatalogViewModel {
         }
     }
 
-    @MainActor
     func loadCatalogData() async {
         isLoading = true
         defer { isLoading = false }
@@ -93,7 +91,6 @@ final class POSSettingsLocalCatalogViewModel {
         }
     }
 
-    @MainActor
     func refreshCatalog() async {
         isRefreshingCatalog = true
         catalogRefreshProgress = nil
@@ -120,7 +117,7 @@ final class POSSettingsLocalCatalogViewModel {
 
     /// Starts observing sync state changes to update UI when sync completes in background
     private func startObservingSyncState() {
-        syncStateObservationTask = Task { @MainActor in
+        syncStateObservationTask = Task {
             var previousState = currentSyncState
 
             while !Task.isCancelled {
@@ -161,7 +158,6 @@ final class POSSettingsLocalCatalogViewModel {
 
     /// Waits for the next change to the observed sync state.
     /// Re-registers observation each time it's called.
-    @MainActor
     private func observeNextStateChange() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             withObservationTracking {

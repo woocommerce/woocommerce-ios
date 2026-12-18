@@ -54,6 +54,25 @@ struct DashboardSyncBackgroundTaskTests {
         #expect(performanceRanges(in: stores) == [Ranges.performance])
         #expect(topPerformersRanges(in: stores) == [Ranges.topPerformers])
     }
+
+    @Test(arguments: [(true, 7), (false, 5)])
+    func test_dispatch_when_analytics_cards_redesign_toggles_then_requests_the_matching_top_performers_count(
+        isRedesignEnabled: Bool,
+        expectedQuantity: Int
+    ) async throws {
+        // Given
+        let stores = makeStores()
+        let task = makeTask(stores: stores,
+                            redesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled),
+                            remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
+
+        // When
+        try await task.dispatch()
+
+        // Then
+        // A fresh background sync stops the card from syncing, so it must fetch the count the card shows.
+        #expect(topPerformersQuantities(in: stores) == [expectedQuantity])
+    }
 }
 
 private extension DashboardSyncBackgroundTaskTests {
@@ -63,12 +82,15 @@ private extension DashboardSyncBackgroundTaskTests {
         static let topPerformers = StatsTimeRangeV4.thisMonth
     }
 
-    func makeTask(stores: MockStoresManager, redesignChecker: MockAnalyticsCardsRedesignChecker) -> DashboardSyncBackgroundTask {
+    func makeTask(stores: MockStoresManager,
+                  redesignChecker: MockAnalyticsCardsRedesignChecker,
+                  remoteConfig: RemoteConfigProviding = MockRemoteConfig()) -> DashboardSyncBackgroundTask {
         DashboardSyncBackgroundTask(siteID: siteID,
                                     siteTimezone: .gmt,
                                     stores: stores,
                                     timestampStore: timestampStore,
-                                    analyticsCardsRedesignChecker: redesignChecker)
+                                    analyticsCardsRedesignChecker: redesignChecker,
+                                    remoteConfig: remoteConfig)
     }
 
     func makeStores(cards: [DashboardCard.CardType] = [.performance, .topPerformers]) -> MockStoresManager {
@@ -118,6 +140,15 @@ private extension DashboardSyncBackgroundTaskTests {
                 return nil
             }
             return timeRange
+        }
+    }
+
+    func topPerformersQuantities(in stores: MockStoresManager) -> [Int] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveTopEarnerStats(_, _, _, _, _, quantity, _, _, _) = action as? StatsActionV4 else {
+                return nil
+            }
+            return quantity
         }
     }
 }

@@ -4,7 +4,7 @@ import UIKit
 import Yosemite
 
 protocol PushNotificationBackgroundSynchronizerProtocol {
-    func sync() async -> UIBackgroundFetchResult
+    @MainActor func sync() async -> UIBackgroundFetchResult
 }
 
 /// Type that fetches the necessary resources when a push notification arrives in the background.

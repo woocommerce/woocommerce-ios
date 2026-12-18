@@ -18,7 +18,7 @@ Claude Code loads these automatically; rules with `paths:` load when you open a 
 - `.agents/rules/localization.md`: reverse-DNS keys; when a string's value changes, change its key too.
 - `.agents/rules/analytics.md`: adding and tracking events.
 - `.agents/rules/data-model.md`: every Core Data model change needs a new model version, changelog entry and migration test.
-- `.agents/rules/pos.md`: the Point of Sale module has its own architecture.
+- `.agents/rules/pos.md`: Point of Sale architecture and [Roles](Modules/Sources/PointOfSale/README.md#roles-and-locking) for POS actions, API permissions, input, payments and PINs.
 - `Modules/Sources/WooAIAssistant/AGENTS.md`: the in-app assistant. It never loads automatically; read it only when you change that module.
 - `.agents/rules/verification.md`: build output and evidence paths, simulator app dependencies.
 - `.agents/rules/context-a8c.md`: optional internal context (Slack, P2, Linear, GitHub Enterprise).

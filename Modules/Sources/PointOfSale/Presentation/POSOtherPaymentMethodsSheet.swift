@@ -241,5 +241,5 @@ private extension POSOtherPaymentMethodsSheet {
 #endif
 
 extension POSModalStyle {
-    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, compactStyle: .bottomSheet)
+    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet)
 }

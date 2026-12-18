@@ -33,6 +33,7 @@ struct POSPINSetupFlowView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalHasHeader) private var hasHeader
     private let flow: POSPINSetupFlow
     @State private var pinContentHeightAboveKeypad: CGFloat = 0
     private let controller: POSSecuritySettingsController
@@ -51,16 +52,14 @@ struct POSPINSetupFlowView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.medium) {
-            if !isFullScreenFlow && flow.step != .saving {
-                modalControls
-                if !showsContentTitle && !title.isEmpty {
-                    pinEntryTitle
-                }
+            if !showsContentTitle && !title.isEmpty {
+                pinEntryTitle
             }
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .posModalFlowBackAction(enabled: isFullScreenFlow && flow.canGoBack) { flow.goBack() }
+        .posModalFlowBackAction(enabled: hasHeader && flow.canGoBack) { flow.goBack() }
+        .posModalFlowCloseAction(accessibilityIdentifier: "pos-pin-setup-close", action: closeFlow)
         .posModalPadding(fillsAvailableSpace: usesAccessibilityFullScreen)
         .posModalFullScreen(usesAccessibilityFullScreen)
         .posInteractiveDismissDisabled(flow.step == .saving || !flow.canClose)
@@ -94,21 +93,6 @@ private extension POSPINSetupFlowView {
         case .confirm: flow.configuration.copy.confirmTitle
         case .saving, .saved, .guidedAccessOffer: ""
         }
-    }
-
-    var modalControls: some View {
-        HStack(spacing: metrics.spacing.none) {
-            if flow.canGoBack {
-                POSPageHeaderBackButton(configuration: .init(state: .enabled,
-                                                             action: { flow.goBack() },
-                                                             accessibilityLabel: Localization.back))
-            }
-            POSModalCloseButton(accessibilityLabel: Localization.close,
-                                accessibilityIdentifier: "pos-pin-setup-close",
-                                closeAction: closeFlow)
-                .disabled(!flow.canClose)
-        }
-        .frame(minHeight: POSHeaderLayoutConstants.compactBackButtonSize)
     }
 
     @ViewBuilder
@@ -298,10 +282,6 @@ private extension POSPINSetupFlowView {
                                                          comment: "Button that starts setting up iOS Guided Access.")
         static let maybeLater = NSLocalizedString("pos.adminPINOnboarding.guidedAccess.maybeLater", value: "Maybe later",
                                                   comment: "Button that skips the Guided Access offer and returns to Security.")
-        static let back = NSLocalizedString("pos.adminPINOnboarding.back", value: "Back",
-                                            comment: "Accessibility label of the button that returns to choosing the admin PIN.")
-        static let close = NSLocalizedString("pos.adminPINOnboarding.close", value: "Close",
-                                             comment: "Accessibility label of the button that closes admin PIN setup.")
     }
 }
 

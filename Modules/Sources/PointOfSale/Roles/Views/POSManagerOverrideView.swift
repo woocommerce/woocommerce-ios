@@ -12,19 +12,15 @@ struct POSManagerOverrideView: View {
     let request: POSManagerOverrideRequest
 
     var body: some View {
-        VStack(spacing: metrics.spacing.small) {
-            if !isFullScreenFlow {
-                POSModalCloseButton(accessibilityLabel: Localization.close, closeAction: { handler.cancel() })
+        fittedContent
+            .posModalFlowCloseAction { handler.cancel() }
+            .frame(maxWidth: POSPINEntryView.contentWidth)
+            .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .task(id: request.id) {
+                handler.requestPresented(request.id)
+                await handler.observeWait()
             }
-            fittedContent
-        }
-        .frame(maxWidth: POSPINEntryView.contentWidth)
-        .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .task(id: request.id) {
-            handler.requestPresented(request.id)
-            await handler.observeWait()
-        }
     }
 }
 
@@ -85,14 +81,6 @@ private extension POSManagerOverrideView {
         static let regularKeySize: CGFloat = 90
         static let minimumKeySize: CGFloat = 44
     }
-
-    enum Localization {
-        static let close = NSLocalizedString(
-            "pos.managerOverride.close",
-            value: "Close",
-            comment: "Accessibility label for dismissing the POS manager approval screen."
-        )
-    }
 }
 
 private struct POSManagerOverrideHeader: View {
@@ -124,4 +112,8 @@ private struct POSManagerOverrideHeader: View {
             comment: "Title shown on the POS manager approval modal."
         )
     }
+}
+
+extension POSModalStyle {
+    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: .fullScreen())
 }

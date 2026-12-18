@@ -44,11 +44,12 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
                 Text(Localization.cancel)
             }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+            .posModalDismissButton()
             .padding(buttonPadding)
         }
         .padding(contentPadding)
         .accessibilityElement(children: .contain)
-        .posModalFlowHeaderTitle(Localization.headline)
+        .posModalStepTitle(isFullScreenFlow ? Localization.headline : nil)
         .onAppear {
             isTitleFocused = true
         }

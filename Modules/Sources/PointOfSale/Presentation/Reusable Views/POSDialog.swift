@@ -16,6 +16,27 @@ struct POSDialog {
         }
     }
 
+    enum Dismissal {
+        case button(Action)
+        case closeButton(CloseAction, secondaryAction: Action? = nil)
+
+        var secondaryAction: Action? {
+            switch self {
+            case .button(let action), .closeButton(_, let action?):
+                action
+            case .closeButton(_, nil):
+                nil
+            }
+        }
+
+        var closeAction: CloseAction? {
+            guard case .closeButton(let closeAction, _) = self else {
+                return nil
+            }
+            return closeAction
+        }
+    }
+
     enum Icon {
         case exclamationMark
         case errorXMark
@@ -25,29 +46,26 @@ struct POSDialog {
     let title: String
     let message: String
     let primaryAction: Action
-    let secondaryAction: Action?
-    let closeAction: CloseAction?
+    let dismissal: Dismissal
     let maximumDynamicTypeSize: DynamicTypeSize
 
     init(icon: Icon? = nil,
          title: String,
          message: String,
          primaryAction: Action,
-         secondaryAction: Action? = nil,
-         closeAction: CloseAction? = nil,
+         dismissal: Dismissal,
          maximumDynamicTypeSize: DynamicTypeSize = .accessibility5) {
         self.icon = icon
         self.title = title
         self.message = message
         self.primaryAction = primaryAction
-        self.secondaryAction = secondaryAction
-        self.closeAction = closeAction
+        self.dismissal = dismissal
         self.maximumDynamicTypeSize = maximumDynamicTypeSize
     }
 }
 
 extension POSModalStyle {
-    static let dialog = POSModalStyle(size: .medium, height: .hug, compactStyle: .dialog)
+    static let dialog = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .dialog)
 }
 
 extension View {
@@ -77,7 +95,7 @@ struct POSDialogView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            if let closeAction = dialog.closeAction {
+            if let closeAction = dialog.dismissal.closeAction {
                 POSModalCloseButton(accessibilityLabel: closeAction.accessibilityLabel,
                                     accessibilityIdentifier: closeAction.accessibilityIdentifier,
                                     fontStyle: .posButtonSymbolLarge,
@@ -100,7 +118,7 @@ struct POSDialogView: View {
                 }
             }
 
-            POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.secondaryAction))
+            POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.dismissal.secondaryAction))
         }
         .padding(metrics.padding.medium)
         .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
@@ -126,7 +144,7 @@ struct POSDialogView: View {
     POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
                                 message: "Any orders in progress will be lost.",
                                 primaryAction: .init(title: "Exit", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
+                                dismissal: .closeButton(.init(accessibilityLabel: "Close", action: {}))))
     .environment(\.horizontalSizeClass, .compact)
 }
 
@@ -135,16 +153,15 @@ struct POSDialogView: View {
                                 title: "Receipt didn't print",
                                 message: "The printer is out of paper.",
                                 primaryAction: .init(title: "Retry", action: {}),
-                                secondaryAction: .init(title: "Email receipt", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
+                                dismissal: .closeButton(.init(accessibilityLabel: "Close", action: {}),
+                                                        secondaryAction: .init(title: "Email receipt", action: {}))))
 }
 
 #Preview("Regular") {
     POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
                                 message: "Any orders in progress will be lost.",
                                 primaryAction: .init(title: "Exit", action: {}),
-                                secondaryAction: .init(title: "Cancel", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
+                                dismissal: .button(.init(title: "Cancel", action: {}))))
     .environment(\.horizontalSizeClass, .regular)
 }
 #endif

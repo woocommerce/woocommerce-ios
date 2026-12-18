@@ -62,10 +62,7 @@ struct POSLockScreenView: View {
                           dismissSignOutAlert()
                           pinRecovery.signOut()
                       }),
-                      secondaryAction: .init(title: Localization.cancel, action: dismissSignOutAlert),
-                      closeAction: .init(accessibilityLabel: Localization.close,
-                                         accessibilityIdentifier: "pos-pin-recovery-close",
-                                         action: dismissSignOutAlert))
+                      dismissal: .button(.init(title: Localization.cancel, action: dismissSignOutAlert)))
         }
         .posRootModal()
         .environmentObject(dialogManager)
@@ -225,10 +222,6 @@ private extension POSLockScreenView {
         static let cancel = NSLocalizedString(
             "pos.lockScreen.forgotPIN.cancel", value: "Cancel",
             comment: "Closes the log out confirmation and keeps POS locked."
-        )
-        static let close = NSLocalizedString(
-            "pos.lockScreen.forgotPIN.close", value: "Close",
-            comment: "Accessibility label of the button that dismisses the Forgot PIN dialog and keeps POS locked."
         )
         static let title = NSLocalizedString(
             "pos.lockScreen.unlockPOS.title",

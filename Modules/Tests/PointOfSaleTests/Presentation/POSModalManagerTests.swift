@@ -78,16 +78,17 @@ struct POSModalManagerTests {
         #expect(sut.style?.compactStyle == .dialog)
     }
 
-    @Test func test_present_when_compactStyle_is_fullScreen_then_stores_its_title() {
+    @Test func test_present_when_style_has_header_then_stores_its_title() {
         // Given
         let sut = POSModalManager()
 
         // When
-        sut.present(style: POSModalStyle(size: .medium, height: .fixed, compactStyle: .fullScreen(title: "Card reader")), onDismiss: {}) { EmptyView() }
+        sut.present(style: POSModalStyle(size: .medium, height: .fixed, header: .shown(title: "Card reader"), compactStyle: .fullScreen()),
+                    onDismiss: {}) { EmptyView() }
 
         // Then
-        #expect(sut.style?.compactStyle == .fullScreen(title: "Card reader"))
-        #expect(sut.style?.compactStyle.fullScreenTitle == "Card reader")
+        #expect(sut.style?.header == .shown(title: "Card reader"))
+        #expect(sut.style?.compactStyle == .fullScreen())
     }
 
     @Test func test_dismiss_when_dialog_was_presented_then_resets_compactStyle_and_calls_onDismiss() {

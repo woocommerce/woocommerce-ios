@@ -54,7 +54,7 @@ struct POSBarcodeScannerSetup: View {
         ) {
             modalContent
                 .posModalCloseButton(action: close)
-                .padding(metrics.padding.xLarge)
+                .posModalCardPadding(metrics.padding.xLarge)
                 .background(Color.posSurfaceBright)
         }
         // `.posModalFullScreen(isCompactWidth)` is intentionally not called here —
@@ -148,11 +148,7 @@ struct POSBarcodeScannerSetup: View {
 
 extension POSModalStyle {
     static var barcodeScannerSetup: POSModalStyle {
-        POSModalStyle(size: .medium, height: .hug, compactStyle: .fullScreen(title: NSLocalizedString(
-            "pos.barcodeScannerSetup.modal.title",
-            value: "Barcode scanner",
-            comment: "Title in the header of the full-screen barcode scanner setup flow on phone."
-        )))
+        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen())
     }
 }
 

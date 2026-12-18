@@ -104,10 +104,10 @@ struct POSOrdersView: View {
                           cancelActiveRefundSelectionAndSelect(order)
                       }
                   }),
-                  closeAction: .init(accessibilityLabel: Localization.keepEditingRefundButton, action: {
+                  dismissal: .closeButton(.init(accessibilityLabel: Localization.keepEditingRefundButton, action: {
                       isCancelRefundConfirmationPresented = false
                       pendingOrderSelection = nil
-                  }))
+                  })))
     }
 
     @ViewBuilder

@@ -69,7 +69,7 @@ struct POSPrinterSetupModal: View {
                 // Same padding as the other phone flows, so the buttons line up.
                 core.posModalPadding()
             } else {
-                core.padding(metrics.padding.xLarge)
+                core.posModalCardPadding(metrics.padding.xLarge)
             }
         }
         .background(Color.posSurfaceBright)
@@ -216,7 +216,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
-        .posModalFlowHeaderTitle(Localization.severalPrintersTitle)
+        .posModalStepTitle(isFullScreenFlow ? Localization.severalPrintersTitle : nil)
     }
 
     private var scanningIndicator: some View {
@@ -394,11 +394,7 @@ private extension POSPrinterSetupModal {
 
 extension POSModalStyle {
     static var receiptPrinterSetup: POSModalStyle {
-        POSModalStyle(size: .medium, height: .hug, compactStyle: .fullScreen(title: NSLocalizedString(
-            "pos.printerSetup.modal.title",
-            value: "Receipt printer",
-            comment: "Title in the header of the full-screen receipt printer setup flow on phone."
-        ), preservesOnLock: true))
+        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 

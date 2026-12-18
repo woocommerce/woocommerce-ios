@@ -308,26 +308,19 @@ extension POSParkedCartsListView {
             .posItemCardBorderStyles()
         }
 
-        /// The whole text area resumes too, so the row keeps a large target.
         private var details: some View {
-            Button(action: onResume) {
-                VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                    Text(title)
-                        .font(.posBodyLargeBold)
-                        .foregroundStyle(Color.posOnSurface)
-                        .lineLimit(2)
-                    Text(subtitle)
-                        .font(.posBodyMediumRegular())
-                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
+                Text(title)
+                    .font(.posBodyLargeBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .lineLimit(2)
+                Text(subtitle)
+                    .font(.posBodyMediumRegular())
+                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                    .lineLimit(2)
             }
-            .buttonStyle(.posPlain)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(Localization.resumeHint)
         }
 
         private var resumeButton: some View {
@@ -399,11 +392,6 @@ private extension POSParkedCartsListView {
             "pos.savedCarts.list.resumeButton",
             value: "Resume",
             comment: "Button on a row of the Point of Sale saved carts list that loads the saved cart into the cart."
-        )
-        static let resumeHint = NSLocalizedString(
-            "pos.savedCarts.list.resumeHint",
-            value: "Loads this saved cart into the cart.",
-            comment: "Accessibility hint for a row of the Point of Sale saved carts list, which resumes the saved cart when tapped."
         )
         static let replaceTitle = NSLocalizedString(
             "pos.savedCarts.replaceDialog.title",

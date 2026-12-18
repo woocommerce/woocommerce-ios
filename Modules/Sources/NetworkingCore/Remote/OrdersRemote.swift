@@ -309,10 +309,9 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
                                          path: path,
                                          parameters: parameters,
                                          availableAsRESTRequest: true)
-            let responseTime = RouteReportingRequest.ResponseTime(initialState: nil)
-            enqueue(request, mapper: mapper, responseTime: responseTime) { [mutations] result in
-                if case .success(let created) = result, let receivedAt = responseTime.withLock({ $0 }) {
-                    mutations?.record(created, at: receivedAt)
+            enqueue(request, mapper: mapper) { [mutations] result in
+                if case .success(let created) = result {
+                    mutations?.record(created, at: .now)
                 }
                 completion(result)
             }

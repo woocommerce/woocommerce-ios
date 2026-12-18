@@ -13,38 +13,57 @@ struct RecentOrderCreationsTests {
     @Test
     func test_createOrder_when_followed_by_update_and_fetch_then_only_create_registers() async throws {
         // Given
-        let network = MockOrderResponseNetwork(receivedAt: now)
+        let network = MockNetwork()
         let remote = OrdersRemote(network: network, mutations: sut)
         network.simulateResponse(requestUrlSuffix: "orders", filename: "order-auto-draft-status")
         let created = try await remote.createPOSOrder(siteID: order.siteID, order: order, fields: [.status])
-        let first = try #require(sut.beginPayment(for: created))
         network.simulateResponse(requestUrlSuffix: "orders/\(created.orderID)", filename: "order-auto-draft-status")
 
         // When
         let updated = try await remote.updatePOSOrder(siteID: order.siteID, order: created, fields: [.status])
+
+        // Then
+        #expect(sut.beginPayment(for: updated) == nil)
+
+        // When
         let fetched = try await remote.loadPOSOrder(siteID: order.siteID, orderID: created.orderID)
 
         // Then
-        #expect(sut.takeOrder(for: created, attempt: first) == nil)
-        #expect(sut.beginPayment(for: updated) == nil)
         #expect(sut.beginPayment(for: fetched) == nil)
     }
 
-    @Test
-    func test_createOrder_when_delivery_is_delayed_or_timestamp_missing_then_requires_fetch() async throws {
-        for receivedAt in [now.advanced(by: .seconds(-11)), nil] {
-            // Given
-            let network = MockOrderResponseNetwork(receivedAt: receivedAt)
-            let remote = OrdersRemote(network: network, mutations: sut)
-            network.simulateResponse(requestUrlSuffix: "orders", filename: "order-auto-draft-status")
+    @Test(arguments: [OrdersRemote.OrderCreationSource.storeManagement, .pointOfSale])
+    func test_createOrder_when_successful_then_registers_the_returned_order(source: OrdersRemote.OrderCreationSource) async throws {
+        // Given
+        let network = MockNetwork()
+        let remote = OrdersRemote(network: network, mutations: sut)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "order-auto-draft-status")
 
-            // When
-            let created = try await remote.createPOSOrder(siteID: order.siteID, order: order, fields: [.status])
-            let attempt = sut.beginPayment(for: created)
-
-            // Then
-            #expect(attempt == nil)
+        // When
+        let created: Order = try await withCheckedThrowingContinuation { continuation in
+            remote.createOrder(siteID: order.siteID, order: order, giftCard: nil, fields: [.status], source: source) {
+                continuation.resume(with: $0)
+            }
         }
+
+        // Then
+        #expect(sut.beginPayment(for: created) != nil)
+    }
+
+    @Test
+    func test_createOrder_when_request_fails_then_does_not_register_the_submitted_order() async {
+        // Given
+        let network = MockNetwork()
+        let remote = OrdersRemote(network: network, mutations: sut)
+        network.simulateError(requestUrlSuffix: "orders", error: URLError(.timedOut))
+
+        // When
+        await #expect(throws: (any Error).self) {
+            try await remote.createPOSOrder(siteID: order.siteID, order: order, fields: [.status])
+        }
+
+        // Then
+        #expect(sut.beginPayment(for: order) == nil)
     }
 
     @Test(arguments: [-1, 0, 9999, 10000, 10001])

@@ -190,28 +190,6 @@ final class AlamofireNetworkTests: XCTestCase {
         assertEqual(NetworkError.unacceptableStatusCode(statusCode: 500, response: responseData), result.failure as? NetworkError)
     }
 
-    func test_responseData_when_timing_requested_then_records_receipt_by_completion() throws {
-        // Given
-        let request = createJetpackRequest(siteID: 1, path: "orders", method: .post)
-        MockURLProtocol.Mocks.mockResponse(["id": 1], statusCode: 200, for: try request.asURLRequest())
-        let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil,
-                                       sessionManager: createSessionWithMockURLProtocol())
-        let time = RouteReportingRequest.ResponseTime(initialState: nil)
-        let timed = RouteReportingRequest(request, responseTime: time)
-
-        // When
-        let started = ContinuousClock.now
-        let received: ContinuousClock.Instant? = waitFor { promise in
-            network.responseData(for: timed) { result in
-                XCTAssertTrue(result.isSuccess)
-                promise(time.withLock { $0 })
-            }
-        }
-
-        // Then
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(received), started)
-    }
-
     func test_responseData_completion_result_returns_success_when_status_code_is_200() throws {
         // Given
         let request = JetpackRequest(wooApiVersion: .mark1,

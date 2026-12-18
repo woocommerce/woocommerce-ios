@@ -19,16 +19,12 @@ protocol RouteReportingNetwork: Network {}
 /// as it delivers the response.
 ///
 final class RouteReportingRequest: URLRequestConvertible {
-    typealias ResponseTime = OSAllocatedUnfairLock<ContinuousClock.Instant?>
-
     let original: URLRequestConvertible
-    let responseTime: ResponseTime?
 
     // The network writes before completion; `Remote` may read on a different queue.
     private let route = OSAllocatedUnfairLock<Bool?>(initialState: nil)
 
-    init(_ original: URLRequestConvertible, responseTime: ResponseTime? = nil) {
-        self.responseTime = responseTime
+    init(_ original: URLRequestConvertible) {
         self.original = original
     }
 

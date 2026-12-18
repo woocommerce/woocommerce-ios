@@ -44,18 +44,18 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         setUpUseCase(order: order)
     }
 
+    private func mockOrderRefresh(_ result: Result<Order, Error>, onRequest: @escaping () -> Void = {}) {
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
+            onRequest()
+            completion(result)
+        }
+    }
+
     private func setUpUseCase(order: Order,
                               configuration: CardPresentPaymentsConfiguration = Mocks.configuration,
                               analyticsTracker: CollectOrderPaymentAnalyticsTracking? = nil) {
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            switch action {
-            case .retrieveOrderRemotely(_, _, let completion):
-                completion(.success(order))
-            default:
-                break
-            }
-        }
-
+        mockOrderRefresh(.success(order))
         useCase = CollectOrderPaymentUseCase(siteID: defaultSiteID,
                                              order: order,
                                              formattedAmount: "1.5",
@@ -86,6 +86,14 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
     }
 
+    private func expectNonRetryableError() -> XCTestExpectation {
+        let blocked = expectation(description: "Non-retryable payment error")
+        alertsPresenter.onPresentCalled = { alert in
+            if alert is CardPresentModalNonRetryableErrorWithoutEmail { blocked.fulfill() }
+        }
+        return blocked
+    }
+
     func test_collectPayment_when_just_created_then_uses_create_response_in_both_channels() async {
         for channel in [PaymentChannel.pos, .storeManagement] {
             // Given
@@ -93,11 +101,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
             recentOrders.record(order)
             mockPreflightController = MockCardPresentPaymentPreflightController()
             setUpUseCase(order: order.copy(currencySymbol: ""))
-            stores.whenReceivingAction(ofType: OrderAction.self) { action in
-                guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-                XCTFail("Unexpected network request")
-                completion(.success(order))
-            }
+            mockOrderRefresh(.success(order)) { XCTFail("Unexpected network request") }
 
             // When
             startPayment(channel: channel)
@@ -122,15 +126,10 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
     private func assertRetryBlocked(refreshed: Order, expected: CollectOrderPaymentUseCaseError) async throws {
         // Given
         mockPreflightController = MockCardPresentPaymentPreflightController()
-        let order = createdOrder
-        recentOrders.record(order)
-        setUpUseCase(order: order)
+        recentOrders.record(createdOrder)
+        setUpUseCase(order: createdOrder)
         var requests = 0
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-            requests += 1
-            completion(.success(refreshed))
-        }
+        mockOrderRefresh(.success(refreshed)) { requests += 1 }
         mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
             completion(.failure(CardReaderServiceError.paymentCapture(underlyingError: .internalServiceError)))
         }
@@ -138,10 +137,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         await waitForPaymentCollection { connectReader() }
         XCTAssertEqual(requests, 0)
         let retry = try XCTUnwrap(alertsPresenter.spyPresentedAlertViewModels.last as? CardPresentModalErrorWithoutEmail)
-        let blocked = expectation(description: "Paid order blocked")
-        alertsPresenter.onPresentCalled = { alert in
-            if alert is CardPresentModalNonRetryableErrorWithoutEmail { blocked.fulfill() }
-        }
+        let blocked = expectNonRetryableError()
 
         // When
         retry.didTapPrimaryButton(in: nil)
@@ -155,18 +151,14 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
     func test_collectPayment_when_preflight_canceled_then_new_use_case_fetches() async {
         // Given
-        let order = createdOrder
-        recentOrders.record(order)
-        setUpUseCase(order: order)
+        recentOrders.record(createdOrder)
+        setUpUseCase(order: createdOrder)
         startPayment()
         mockPreflightController.cancelConnection(readerModel: Mocks.cardReaderModel, gatewayID: Mocks.paymentGatewayAccount, source: .foundReader)
         mockPreflightController = MockCardPresentPaymentPreflightController()
-        setUpUseCase(order: order)
-        let refreshed = order.copy(customerNote: "Refreshed")
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-            completion(.success(refreshed))
-        }
+        setUpUseCase(order: createdOrder)
+        let refreshed = createdOrder.copy(customerNote: "Refreshed")
+        mockOrderRefresh(.success(refreshed))
 
         // When
         startPayment()
@@ -178,9 +170,8 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
     func test_collectPayment_when_failed_then_new_use_case_fetches_and_blocks_changed_total() async {
         // Given
-        let order = createdOrder
-        recentOrders.record(order)
-        setUpUseCase(order: order)
+        recentOrders.record(createdOrder)
+        setUpUseCase(order: createdOrder)
         mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
             completion(.failure(CardReaderServiceError.paymentCapture(underlyingError: .internalServiceError)))
         }
@@ -188,15 +179,9 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         await waitForPaymentCollection { connectReader() }
         mockPreflightController = MockCardPresentPaymentPreflightController()
         mockPaymentOrchestrator = MockPaymentCaptureOrchestrator()
-        setUpUseCase(order: order)
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-            completion(.success(order.copy(total: "2.50")))
-        }
-        let blocked = expectation(description: "Changed total blocked")
-        alertsPresenter.onPresentCalled = { alert in
-            if alert is CardPresentModalNonRetryableErrorWithoutEmail { blocked.fulfill() }
-        }
+        setUpUseCase(order: createdOrder)
+        mockOrderRefresh(.success(createdOrder.copy(total: "2.50")))
+        let blocked = expectNonRetryableError()
 
         // When
         startPayment()
@@ -215,13 +200,8 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         let order = createdOrder.copy(total: "0.01")
         recentOrders.record(order)
         setUpUseCase(order: order)
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case .retrieveOrderRemotely = action { XCTFail("Unexpected network request") }
-        }
-        let blocked = expectation(description: "Minimum amount enforced")
-        alertsPresenter.onPresentCalled = { alert in
-            if alert is CardPresentModalNonRetryableErrorWithoutEmail { blocked.fulfill() }
-        }
+        mockOrderRefresh(.success(order)) { XCTFail("Unexpected network request") }
+        let blocked = expectNonRetryableError()
 
         // When
         startPayment()
@@ -237,14 +217,10 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         // Given
         let now = Mutex(ContinuousClock.now)
         recentOrders = RecentOrderCreations(now: { now.withLock { $0 } })
-        let order = createdOrder
-        recentOrders.record(order, at: now.withLock { $0 })
-        let refreshed = order.copy(customerNote: "Refreshed")
-        setUpUseCase(order: order)
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-            completion(.success(refreshed))
-        }
+        recentOrders.record(createdOrder, at: now.withLock { $0 })
+        let refreshed = createdOrder.copy(customerNote: "Refreshed")
+        setUpUseCase(order: createdOrder)
+        mockOrderRefresh(.success(refreshed))
         startPayment()
 
         // When
@@ -348,11 +324,9 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
             now.withLock { $0 = $0.advanced(by: elapsed) }
             duringPreparation(recentOrders, order)
         }
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
+        mockOrderRefresh(refresh ?? .success(order)) {
             XCTAssertEqual(preparations, 1)
             fetches += 1
-            completion(refresh ?? .success(order))
         }
         let finished = expectation(description: "Collection started or validation failed")
         mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, _ in finished.fulfill() }
@@ -370,13 +344,9 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
     func test_collectPayment_when_expired_and_fetch_fails_then_blocks_collection() async {
         // Given
-        let order = createdOrder
-        recentOrders.record(order, at: .now.advanced(by: .seconds(-11)))
-        setUpUseCase(order: order)
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
-            completion(.failure(TestError.cancellationFailed))
-        }
+        recentOrders.record(createdOrder, at: .now.advanced(by: .seconds(-11)))
+        setUpUseCase(order: createdOrder)
+        mockOrderRefresh(.failure(TestError.cancellationFailed))
         let failed = expectation(description: "Refresh failed")
         alertsPresenter.onPresentCalled = { alert in
             if alert is CardPresentModalErrorWithoutEmail { failed.fulfill() }

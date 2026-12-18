@@ -166,16 +166,8 @@ open class Remote: NSObject, @unchecked Sendable {
     ///     - completion: Closure to be executed upon completion.
     public func enqueue<M: Mapper>(_ request: Request, mapper: M, detectUnexpectedResponses: Bool = false,
                             completion: @escaping (Result<M.Output, Error>) -> Void) {
-        enqueue(request, mapper: mapper, detectUnexpectedResponses: detectUnexpectedResponses, responseTime: nil, completion: completion)
-    }
-
-    func enqueue<M: Mapper>(_ request: Request,
-                            mapper: M,
-                            detectUnexpectedResponses: Bool = false,
-                            responseTime: RouteReportingRequest.ResponseTime?,
-                            completion: @escaping (Result<M.Output, Error>) -> Void) {
         let request = UnexpectedResponseRequest.wrap(request, enabled: detectUnexpectedResponses)
-        let route = RouteReportingRequest(request, responseTime: responseTime)
+        let route = RouteReportingRequest(request)
         network.responseData(for: outgoingRequest(for: route)) { [weak self] result in
             guard let self else {
                 return

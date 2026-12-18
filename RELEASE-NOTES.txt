@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
 - [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
 - [*] Design system colours now match the design: lighter section headers in the Orders list, and updated borders and error buttons in dark mode. [https://github.com/woocommerce/woocommerce-ios/pull/18647]
 - [*] Products: When the store rejects a product's details, such as a SKU already in use, the "Product was not saved" alert no longer offers Retry, which only showed the same error again. [https://github.com/woocommerce/woocommerce-ios/pull/18644]

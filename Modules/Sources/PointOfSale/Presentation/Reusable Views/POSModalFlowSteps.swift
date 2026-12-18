@@ -47,9 +47,14 @@ struct POSModalFlowSteps<Step: Hashable, Page: View>: View {
                 pacer.motionEnded()
                 navigation?.follow(pacer)
             }
+            // The layout can change mid-slide, for example when a foldable unfolds, and the task that ends the slide goes with it.
+            .onDisappear {
+                pacer.showWithoutMotion(step)
+                navigation?.follow(pacer)
+            }
         } else {
             page()
-                // The layout can change mid-slide, for example when a foldable unfolds, and nothing else ends that slide.
+                // Steps that change here must not leave the phone layout with an old page when it comes back.
                 .onChange(of: step, initial: true) { _, step in
                     pacer.showWithoutMotion(step)
                     navigation?.follow(pacer)

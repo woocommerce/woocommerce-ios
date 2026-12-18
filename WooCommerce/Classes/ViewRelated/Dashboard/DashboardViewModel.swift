@@ -223,13 +223,14 @@ final class DashboardViewModel: ObservableObject {
             ?? AnalyticsCardsRedesignChecker(stores: stores, featureFlagService: featureFlags)
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
         self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
-        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
+        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores, timestampStore: userDefaults)
         self.analyticsSettings = analyticsSettings
         let analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
         self.analyticsTimeRange = analyticsTimeRange
         self.storePerformanceViewModel = .init(siteID: siteID,
                                                stores: stores,
-                                               usageTracksEventEmitter: usageTracksEventEmitter)
+                                               usageTracksEventEmitter: usageTracksEventEmitter,
+                                               loadsOrderDateType: !showsRedesignedAnalyticsCards)
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
                                             usageTracksEventEmitter: usageTracksEventEmitter,
@@ -494,10 +495,12 @@ final class DashboardViewModel: ObservableObject {
     @MainActor
     func loadAnalyticsOrderDateType() async {
         guard showsRedesignedAnalyticsCards else { return }
-        let saveCount = analyticsSettingsSaveCount
         do {
-            let type = try await analyticsSettings.loadOrderDateType()
-            guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return }
+            guard let type = try await loadAnalyticsSetting(analyticsSettings.loadOrderDateType) else { return }
+            if type != analyticsOrderDateType {
+                // The type changed outside the app, so cached stats were counted by the old type.
+                DashboardAnalyticsSettingsUseCase.removePerformanceTimestamps(store: analyticsSettings.timestampStore)
+            }
             analyticsOrderDateType = type
         } catch {
             DDLogWarn("Could not fetch analytics order date type: \(error)")
@@ -505,43 +508,35 @@ final class DashboardViewModel: ObservableObject {
     }
 
     @MainActor
-    func saveAnalyticsImportUpdateMode(_ mode: AnalyticsImportUpdateMode) async {
-        guard mode != analyticsImportUpdateMode, !isSavingAnalyticsSettings else { return }
-        isSavingAnalyticsSettings = true
-        defer {
-            isSavingAnalyticsSettings = false
-            analyticsSettingsSaveCount += 1
-        }
+    func loadAnalyticsImportUpdateMode() async {
         do {
-            try await analyticsSettings.updateUpdateMode(mode)
+            guard let mode = try await loadAnalyticsSetting(analyticsSettings.loadUpdateMode) else { return }
             applyAnalyticsImportUpdateMode(mode)
         } catch {
-            DDLogError("⛔️ Error updating analytics import update mode: \(error)")
-            ServiceLocator.crashLogging.logError(error)
-            notice = analyticsSettingsErrorNotice(title: AnalyticsUpdateModeBottomSheet.updateErrorNotice) { [weak self] in
-                await self?.saveAnalyticsImportUpdateMode(mode)
-            }
+            DDLogWarn("Could not fetch analytics import update mode: \(error)")
         }
+    }
+
+    @MainActor
+    func saveAnalyticsImportUpdateMode(_ mode: AnalyticsImportUpdateMode) async {
+        guard mode != analyticsImportUpdateMode, !isSavingAnalyticsSettings else { return }
+        await saveAnalyticsSetting(errorTitle: AnalyticsUpdateModeBottomSheet.updateErrorNotice, retry: { [weak self] in
+            await self?.saveAnalyticsImportUpdateMode(mode)
+        }, save: {
+            try await analyticsSettings.updateUpdateMode(mode)
+            applyAnalyticsImportUpdateMode(mode)
+        })
     }
 
     @MainActor
     func saveAnalyticsOrderDateType(_ type: AnalyticsOrderDateType) async {
         guard type != analyticsOrderDateType, !isSavingAnalyticsSettings else { return }
-        isSavingAnalyticsSettings = true
-        defer {
-            isSavingAnalyticsSettings = false
-            analyticsSettingsSaveCount += 1
-        }
-        do {
+        await saveAnalyticsSetting(errorTitle: PerformanceCardOrderTypeBottomSheet.Localization.updateError, retry: { [weak self] in
+            await self?.saveAnalyticsOrderDateType(type)
+        }, save: {
             try await analyticsSettings.updateOrderDateType(type)
             analyticsOrderDateType = type
-        } catch {
-            DDLogError("⛔️ Error updating analytics order date type: \(error)")
-            ServiceLocator.crashLogging.logError(error)
-            notice = analyticsSettingsErrorNotice(title: PerformanceCardOrderTypeBottomSheet.Localization.updateError) { [weak self] in
-                await self?.saveAnalyticsOrderDateType(type)
-            }
-        }
+        })
     }
 }
 
@@ -989,15 +984,30 @@ private extension DashboardViewModel {
         applyAnalyticsImportUpdateMode(cached)
     }
 
+    /// Returns nil when a save ended or is running meanwhile, so a stale answer can't overwrite it.
     @MainActor
-    func loadAnalyticsImportUpdateMode() async {
+    func loadAnalyticsSetting<Value>(_ load: () async throws -> Value) async throws -> Value? {
         let saveCount = analyticsSettingsSaveCount
+        let value = try await load()
+        guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return nil }
+        return value
+    }
+
+    @MainActor
+    func saveAnalyticsSetting(errorTitle: String, retry: @escaping @MainActor () async -> Void, save: () async throws -> Void) async {
+        isSavingAnalyticsSettings = true
+        defer {
+            isSavingAnalyticsSettings = false
+            analyticsSettingsSaveCount += 1
+        }
         do {
-            let mode = try await analyticsSettings.loadUpdateMode()
-            guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return }
-            applyAnalyticsImportUpdateMode(mode)
+            try await save()
         } catch {
-            DDLogWarn("Could not fetch analytics import update mode: \(error)")
+            DDLogError("⛔️ Error saving analytics setting: \(error)")
+            ServiceLocator.crashLogging.logError(error)
+            notice = Notice(title: errorTitle, feedbackType: .error, actionTitle: Localization.retry, actionHandler: {
+                Task { @MainActor in await retry() }
+            })
         }
     }
 
@@ -1005,17 +1015,6 @@ private extension DashboardViewModel {
         analyticsImportUpdateMode = mode
         storePerformanceViewModel.setAnalyticsImportUpdateMode(mode)
         topPerformersViewModel.setAnalyticsImportUpdateMode(mode)
-    }
-
-    func analyticsSettingsErrorNotice(title: String, retry: @escaping @MainActor () async -> Void) -> Notice {
-        Notice(title: title,
-               feedbackType: .error,
-               actionTitle: Localization.retry,
-               actionHandler: {
-            Task { @MainActor in
-                await retry()
-            }
-        })
     }
 
     func showAnalyticsImportUpdateModeNoticeIfNeeded() {

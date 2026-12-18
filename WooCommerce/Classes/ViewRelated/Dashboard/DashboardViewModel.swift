@@ -86,8 +86,8 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var analyticsImportUpdateMode: AnalyticsImportUpdateMode?
     @Published private(set) var analyticsOrderDateType: AnalyticsOrderDateType = .paid
     @Published private(set) var isSavingAnalyticsSettings = false
-    // Bumped when a save ends, so a load that overlapped a save drops its older answer.
-    private var analyticsSettingsSaveCount = 0
+    // Bumped when an Updates save ends, so an Updates load that overlapped it drops its older answer.
+    private var updateModeSaveCount = 0
     @Published private var hasOrders = false
 
     @Published private(set) var isEligibleForStock = false
@@ -493,10 +493,10 @@ final class DashboardViewModel: ObservableObject {
 
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
-        let saveCount = analyticsSettingsSaveCount
+        let saveCount = updateModeSaveCount
         do {
             let mode = try await analyticsSettings.loadUpdateMode()
-            guard saveCount == analyticsSettingsSaveCount, !isSavingAnalyticsSettings else { return }
+            guard saveCount == updateModeSaveCount else { return }
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")
@@ -509,6 +509,7 @@ final class DashboardViewModel: ObservableObject {
         await saveAnalyticsSetting(errorTitle: AnalyticsUpdateModeBottomSheet.updateErrorNotice, retry: { [weak self] in
             await self?.saveAnalyticsImportUpdateMode(mode)
         }, save: {
+            defer { updateModeSaveCount += 1 }
             do {
                 try await analyticsSettings.updateUpdateMode(mode)
                 applyAnalyticsImportUpdateMode(mode)
@@ -976,10 +977,7 @@ private extension DashboardViewModel {
     @MainActor
     func saveAnalyticsSetting(errorTitle: String, retry: @escaping @MainActor () async -> Void, save: () async -> Bool) async {
         isSavingAnalyticsSettings = true
-        defer {
-            isSavingAnalyticsSettings = false
-            analyticsSettingsSaveCount += 1
-        }
+        defer { isSavingAnalyticsSettings = false }
         guard await !save() else { return }
         notice = Notice(title: errorTitle, feedbackType: .error, actionTitle: Localization.retry, actionHandler: {
             Task { @MainActor in await retry() }

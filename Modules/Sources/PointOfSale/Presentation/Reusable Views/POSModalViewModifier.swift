@@ -96,10 +96,10 @@ struct POSRootModalViewModifier: ViewModifier {
                                 ZStack {
                                     modalManager.getContent()
                                         .environment(\.posModalParentSize, geometry.size)
-                                        .environment(\.posHeaderTopPadding, isFullScreen ? topPadding : nil)
                                         .environment(\.posModalDismissAction, { modalManager.dismiss() })
                                         .environment(\.posModalCompactStyle, activeCompactStyle)
                                         .posModalHeader(modalManager.style?.header ?? .none, dismissAction: dismissActionIfAllowed)
+                                        .environment(\.posHeaderTopPadding, isFullScreen ? topPadding : nil)
                                         .posModalCardFrame(style: cardStyle,
                                                            availableSize: CGSize(width: geometry.size.width - 2 * modalPadding,
                                                                                  height: geometry.size.height - 2 * modalPadding))
@@ -157,10 +157,10 @@ private extension POSRootModalViewModifier {
 
             modalManager.getContent()
                 .environment(\.posModalParentSize, parentSize)
-                .environment(\.posHeaderTopPadding, nil)
                 .environment(\.posModalDismissAction, { modalManager.dismiss() })
                 .environment(\.posModalCompactStyle, activeCompactStyle)
                 .posModalHeader(sheetHeader, dismissAction: nil)
+                .environment(\.posHeaderTopPadding, nil)
                 .padding(metrics.bottomSheetContentInsets(hasHeader: sheetHeader != .none))
                 // The home indicator area is already enough space under the content.
                 .padding(.bottom, bottomSafeArea > 0 ? metrics.padding.none : metrics.padding.xxLarge)

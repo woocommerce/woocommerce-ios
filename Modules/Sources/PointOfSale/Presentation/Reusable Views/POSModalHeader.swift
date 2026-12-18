@@ -305,18 +305,20 @@ private struct POSModalHeaderView: View {
 
 private struct POSModalHeaderPadding: ViewModifier {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posHeaderTopPadding) private var topPadding
     let isCompact: Bool
 
     func body(content: Content) -> some View {
         if isCompact {
             content
                 .posContentPadding(.horizontal, metrics.padding.medium)
-                .padding(.top, metrics.padding.medium)
+                .padding(.top, topPadding ?? metrics.padding.medium)
                 .padding(.bottom, metrics.padding.large)
         } else {
             content
                 .padding(.horizontal, metrics.padding.medium)
-                .padding(.vertical, metrics.padding.medium)
+                .padding(.top, topPadding ?? metrics.padding.medium)
+                .padding(.bottom, metrics.padding.medium)
         }
     }
 }

@@ -108,8 +108,10 @@ final class DashboardViewModel: ObservableObject {
     private let userDefaults: UserDefaults
     private let pushNotesManager: PushNotesManager
     private let application: ApplicationAdapter
+    private let analyticsSettings: DashboardAnalyticsSettingsUseCase
     private let storageManager: StorageManagerType
     private let aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol
+    private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let blazeLocalNotificationScheduler: BlazeLocalNotificationScheduler
     private let tapToPayAwarenessMomentDeterminer: TapToPayAwarenessMomentDetermining
@@ -117,6 +119,28 @@ final class DashboardViewModel: ObservableObject {
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
 
     @Published private(set) var isAIAssistantEligible: Bool = false
+
+    /// Read once at creation so My store never swaps its analytics cards mid-session.
+    let showsRedesignedAnalyticsCards: Bool
+
+    /// The ranges the redesigned analytics cards offer, in the design's order.
+    let analyticsTimeRangeOptions: [StatsTimeRangeV4] = [
+        .custom(from: .now, to: .now), .today, .yesterday, .lastWeek, .lastMonth, .lastQuarter, .lastYear,
+        .thisWeek, .thisMonth, .quarterToDate, .thisYear
+    ]
+
+    /// Shared by the redesigned Performance and Top Performers cards.
+    @Published var analyticsTimeRange: StatsTimeRangeV4 {
+        didSet {
+            guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
+            analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
+            topPerformersViewModel.didChangeSharedTimeRange(analyticsTimeRange)
+            let visibleTopPerformers = showOnDashboardCards.filter { $0.type == .topPerformers }
+            Task { [weak self] in
+                await self?.reloadCardsIfNeeded(visibleTopPerformers)
+            }
+        }
+    }
 
     private var subscriptions: Set<AnyCancellable> = []
 
@@ -145,6 +169,10 @@ final class DashboardViewModel: ObservableObject {
         analytics.track(.dashboardShareStoreButtonTapped)
     }
 
+    func trackAnalyticsHubButtonTapped() {
+        analytics.track(event: .Dashboard.analyticsHubButtonTapped(timeRange: analyticsTimeRange))
+    }
+
     private lazy var ordersResultsController: ResultsController<StorageOrder> = {
         let predicate = NSPredicate(format: "siteID == %lld", siteID)
         let sortDescriptorByID = NSSortDescriptor(keyPath: \StorageOrder.orderID, ascending: false)
@@ -166,6 +194,8 @@ final class DashboardViewModel: ObservableObject {
          blazeEligibilityChecker: BlazeEligibilityCheckerProtocol = BlazeEligibilityChecker(),
          googleAdsEligibilityChecker: GoogleAdsEligibilityChecker = DefaultGoogleAdsEligibilityChecker(),
          aiAssistantEligibilityChecker: AIAssistantEligibilityCheckerProtocol = AIAssistantEligibilityChecker(),
+         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil,
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          localNotificationScheduler: BlazeLocalNotificationScheduler? = nil,
          tapToPayAwarenessMomentDeterminer: TapToPayAwarenessMomentDetermining? = nil,
          clientSideBannerProvider: ClientSideBannerProvider? = nil,
@@ -185,12 +215,26 @@ final class DashboardViewModel: ObservableObject {
                                                      stores: stores,
                                                      storageManager: storageManager,
                                                      blazeEligibilityChecker: blazeEligibilityChecker)
+        let analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+            ?? AnalyticsCardsRedesignChecker(stores: stores, featureFlagService: featureFlags)
+        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker
+        self.showsRedesignedAnalyticsCards = analyticsCardsRedesignChecker.isEnabled
+        let analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
+        self.analyticsSettings = analyticsSettings
+        let analyticsTimeRange = showsRedesignedAnalyticsCards ? analyticsSettings.loadAnalyticsTimeRange() : .today
+        self.analyticsTimeRange = analyticsTimeRange
         self.storePerformanceViewModel = .init(siteID: siteID,
                                                stores: stores,
                                                usageTracksEventEmitter: usageTracksEventEmitter)
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
-                                            usageTracksEventEmitter: usageTracksEventEmitter)
+                                            usageTracksEventEmitter: usageTracksEventEmitter,
+                                            itemLimit: TopPerformersCardDataSyncUseCase.itemLimit(
+                                                isAnalyticsRedesignEnabled: showsRedesignedAnalyticsCards,
+                                                remoteConfig: remoteConfig
+                                            ),
+                                            sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil,
+                                            timestampStore: userDefaults)
         self.inboxViewModel = InboxDashboardCardViewModel(siteID: siteID, stores: stores)
         self.reviewsViewModel = ReviewsDashboardCardViewModel(siteID: siteID, stores: stores)
         self.mostActiveCouponsViewModel = MostActiveCouponsCardViewModel(siteID: siteID, stores: stores)
@@ -236,6 +280,7 @@ final class DashboardViewModel: ObservableObject {
         setupDashboardCards()
         observeValuesForDashboardCards()
         observeAIAssistantEligibility()
+        refreshAnalyticsCardsRedesign()
         observeDashboardCardsAndReload()
         observeWPCOMSiteSuspendedState()
         observeSelfDrivenPushTokenPersistence()
@@ -258,6 +303,14 @@ final class DashboardViewModel: ObservableObject {
                 refreshAIAssistantEligibility(for: stores.sessionManager.defaultSite, useCache: false)
             }
             .store(in: &subscriptions)
+    }
+
+    /// The fetched value applies the next time My store is created.
+    private func refreshAnalyticsCardsRedesign() {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await analyticsCardsRedesignChecker.refresh()
+        }
     }
 
     private func refreshAIAssistantEligibility(for site: Site?, useCache: Bool = true) {
@@ -876,7 +929,7 @@ private extension DashboardViewModel {
     @MainActor
     func loadAnalyticsImportUpdateMode() async {
         do {
-            let mode = try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadUpdateMode()
+            let mode = try await analyticsSettings.loadUpdateMode()
             applyAnalyticsImportUpdateMode(mode)
         } catch {
             DDLogWarn("Could not fetch analytics import update mode: \(error)")

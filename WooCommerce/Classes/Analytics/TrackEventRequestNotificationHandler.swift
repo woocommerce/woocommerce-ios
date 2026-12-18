@@ -6,57 +6,41 @@ import UIKit
 
 final class TrackEventRequestNotificationHandler {
 
-    /// NotificationCenter Tokens for tracking Analytics event
-    ///
-    private var trackingObservers: [NSObjectProtocol]?
-
-    /// NotificationCenter
-    ///
+    private let trackingObservers: [NSObjectProtocol]
     private let notificationCenter: NotificationCenter
-
-    /// Analytics
-    ///
-    private let analytics: Analytics
-
-    private let applicationStateProvider: @MainActor @Sendable () -> UIApplication.State
+    private let tracker: EventTracker
 
     init(notificationCenter: NotificationCenter = .default,
          analytics: Analytics = ServiceLocator.analytics,
          applicationStateProvider: @escaping @MainActor @Sendable () -> UIApplication.State = { UIApplication.shared.applicationState }) {
         self.notificationCenter = notificationCenter
-        self.analytics = analytics
-        self.applicationStateProvider = applicationStateProvider
-        startListeningToNotifications()
+        let tracker = EventTracker(analytics: analytics, applicationStateProvider: applicationStateProvider)
+        self.tracker = tracker
+        trackingObservers = [
+            notificationCenter.addObserver(forName: .ApplicationPasswordsNewPasswordCreated, object: nil, queue: .main) { [weak tracker] note in
+                tracker?.trackApplicationPasswordsNewPasswordCreated(note: note)
+            },
+            notificationCenter.addObserver(forName: .ApplicationPasswordsGenerationFailed, object: nil, queue: .main) { [weak tracker] note in
+                tracker?.trackApplicationPasswordsGenerationFailed(note: note)
+            },
+            notificationCenter.addObserver(forName: .RemoteDidReceiveJSONParsingError, object: nil, queue: .main) { [weak tracker] note in
+                tracker?.trackJSONParsingFailed(note: note)
+            }
+        ]
+    }
+
+    deinit {
+        trackingObservers.forEach { notificationCenter.removeObserver($0) }
     }
 }
 
-private extension TrackEventRequestNotificationHandler {
-    /// Starts listening for Notifications
-    ///
-    func startListeningToNotifications() {
-        let newPasswordCreatedObserver = notificationCenter.addObserver(forName: .ApplicationPasswordsNewPasswordCreated,
-                                                                        object: nil,
-                                                                        queue: .main) { [weak self] note in
-            self?.trackApplicationPasswordsNewPasswordCreated(note: note)
-        }
+private final class EventTracker: Sendable {
+    private let analytics: Analytics
+    private let applicationStateProvider: @MainActor @Sendable () -> UIApplication.State
 
-        let passwordGenerationFailedObserver = notificationCenter.addObserver(forName: .ApplicationPasswordsGenerationFailed,
-                                                                              object: nil,
-                                                                              queue: .main) { [weak self] note in
-            self?.trackApplicationPasswordsGenerationFailed(note: note)
-        }
-
-        let jsonParsingFailedObserver = notificationCenter.addObserver(forName: .RemoteDidReceiveJSONParsingError,
-                                                                   object: nil,
-                                                                   queue: .main) { [weak self] note in
-            self?.trackJSONParsingFailed(note: note)
-        }
-
-        trackingObservers = [
-            newPasswordCreatedObserver,
-            passwordGenerationFailedObserver,
-            jsonParsingFailedObserver
-        ]
+    init(analytics: Analytics, applicationStateProvider: @escaping @MainActor @Sendable () -> UIApplication.State) {
+        self.analytics = analytics
+        self.applicationStateProvider = applicationStateProvider
     }
 
     /// Tracks an event when an application password is created

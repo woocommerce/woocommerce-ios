@@ -25,6 +25,7 @@ struct QRLoginAnalyticsFailure {
         case notAWooSite = "NotAWooSite"
         case userNotEligible = "UserNotEligible"
         case siteAuthFailure = "SiteAuthFailure"
+        case applicationPasswordRejected = "ApplicationPasswordRejected"
     }
 
     enum Phase: String {
@@ -82,6 +83,7 @@ struct QRLoginAnalyticsFailure {
         case .notAWooSite: reason = .notAWooSite
         case .userNotEligible: reason = .userNotEligible
         case .siteAuthFailure: reason = .siteAuthFailure
+        case .applicationPasswordRejected: reason = .applicationPasswordRejected
         case .invalidPayload, .installQR, .scannerFailure: reason = .unknown
         }
 

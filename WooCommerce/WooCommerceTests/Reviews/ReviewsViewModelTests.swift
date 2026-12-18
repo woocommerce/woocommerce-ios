@@ -422,7 +422,7 @@ final class MockReviewsStoresManager: DefaultStoresManager {
         switch action {
         case .synchronizeNotifications(let onCompletion):
             syncNotificationsIsHit = true
-            onCompletion(nil)
+            MainActor.assumeIsolated { onCompletion(nil) }
         default:
             return
         }

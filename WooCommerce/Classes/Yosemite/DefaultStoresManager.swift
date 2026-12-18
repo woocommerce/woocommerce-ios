@@ -312,12 +312,19 @@ class DefaultStoresManager: StoresManager {
         stopObservingApplicationPasswordInvalidation()
         invalidApplicationPasswordNotificationObserver = notificationCenter.addObserver(forName: .ApplicationPasswordInvalidated,
                                                                                         object: nil,
-                                                                                        queue: .main) { [weak self] _ in
-            guard self?.isAuthenticatedWithoutWPCom == true else {
+                                                                                        queue: .main) { [weak self] note in
+            // A check from an earlier login can end after logging in again, to another site or account.
+            guard let self,
+                  isAuthenticatedWithoutWPCom,
+                  let credentials = sessionManager.defaultCredentials,
+                  notification(note, matches: credentials) else {
                 return
             }
-            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(reason: .applicationPasswordUnauthorized))
-            _ = self?.deauthenticate()
+            let isDisabled = (note.object as? ApplicationPasswordUseCaseError) == .applicationPasswordsDisabled
+            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(
+                reason: isDisabled ? .applicationPasswordsDisabled : .applicationPasswordUnauthorized
+            ))
+            _ = deauthenticate()
         }
 
         siteCredentialsRejectedObserver = notificationCenter.addObserver(forName: .ApplicationPasswordsGenerationFailed,
@@ -326,14 +333,19 @@ class DefaultStoresManager: StoresManager {
             // A creation from an earlier login can end after logging in again, to another site or account.
             guard let self,
                   (note.object as? ApplicationPasswordUseCaseError) == .siteCredentialsRejected,
-                  case let .some(.wporg(username, _, siteAddress)) = sessionManager.defaultCredentials,
-                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.siteAddress] as? String) == siteAddress,
-                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.username] as? String) == username else {
+                  let credentials = sessionManager.defaultCredentials,
+                  case .wporg = credentials,
+                  notification(note, matches: credentials) else {
                 return
             }
             ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(reason: .siteCredentialsRejected))
             _ = deauthenticate()
         }
+    }
+
+    private func notification(_ note: Notification, matches credentials: Credentials) -> Bool {
+        (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.siteAddress] as? String) == credentials.siteAddress &&
+        (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.username] as? String) == credentials.username
     }
 
     func stopObservingApplicationPasswordInvalidation() {
@@ -461,6 +473,15 @@ class DefaultStoresManager: StoresManager {
         deauthenticate()
     }
 
+    // Start push work before replacing the session or notifying observers about a store change.
+    private func withPushNotesManager(_ action: @MainActor @Sendable (PushNotesManager) -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { action(ServiceLocator.pushNotesManager) }
+        } else {
+            DispatchQueue.main.sync { action(ServiceLocator.pushNotesManager) }
+        }
+    }
+
     /// Switches the state to a Deauthenticated one.
     ///
     @discardableResult
@@ -469,18 +490,15 @@ class DefaultStoresManager: StoresManager {
         registrationState.clearConnectedSiteIDs()
         registrationState.isAuthenticatedWithoutWPCom = false
         registrationState.siteCredentialsBlogID = nil
-        let pushNotesManager = ServiceLocator.pushNotesManager
-        pushNotesManager.resetBadgeCountForAllStores(onCompletion: {})
-
-        // Keep a strong reference to the current state to prevent it from being deallocated
-        // until the unregister completes
-        let currentState = state
-
-        // Unregister from remote notifications asynchronously
-        pushNotesManager.unregisterForRemoteNotifications {
-            DDLogInfo("📱 Push notification unregistration completed after logout")
-            // Keep `currentState` until the end of the closure
-            _ = currentState
+        // Retain the old session until unregistration completes. The callback never reads or mutates it.
+        // Remove the lifetime-only escape when StoresManager is main-actor isolated (WOOMOB-4186).
+        nonisolated(unsafe) let currentState = state
+        withPushNotesManager { manager in
+            manager.resetBadgeCountForAllStores(onCompletion: {})
+            manager.unregisterForRemoteNotifications {
+                DDLogInfo("📱 Push notification unregistration completed after logout")
+                _ = currentState
+            }
         }
 
         removeAuthenticationFailureObservers()
@@ -576,7 +594,7 @@ class DefaultStoresManager: StoresManager {
         defaults[.latestBackgroundOrderSyncDate] = nil
         DashboardTimestampStore.resetStore()
         restoreSessionSiteIfPossible()
-        ServiceLocator.pushNotesManager.reloadBadgeCount()
+        withPushNotesManager { $0.reloadBadgeCount() }
 
         NotificationCenter.default.post(name: .StoresManagerDidUpdateDefaultSite, object: nil)
     }
@@ -1034,6 +1052,26 @@ private extension DefaultStoresManager {
         dispatch(action)
     }
 
+    /// Synchronizes the Woo Subscriptions settings, which decide whether each legacy subscription product type can be created.
+    /// The settings group only exists while the plugin is active, so this has to run after the system plugins sync.
+    ///
+    func synchronizeSubscriptionSettingsIfNeeded(siteID: Int64) {
+        let activeSubscriptionsPlugin = ServiceLocator.storageManager.viewStorage.loadSystemPlugin(
+            siteID: siteID,
+            fileNameWithoutExtension: Plugin.wooSubscriptions.fileNameWithoutExtension,
+            active: true
+        )
+        guard activeSubscriptionsPlugin != nil else {
+            return
+        }
+        let action = SettingAction.synchronizeSubscriptionSiteSettings(siteID: siteID) { result in
+            if let error = result.failure {
+                DDLogError("⛔️ Failed to sync Woo Subscriptions settings for siteID: \(siteID). Error: \(error)")
+            }
+        }
+        dispatch(action)
+    }
+
     /// Loads the stored `storeUUID` from the `AppSettings` store.
     ///
     func loadStoreUUID(siteID: Int64) {
@@ -1136,6 +1174,7 @@ private extension DefaultStoresManager {
                 synchronizePaymentGateways(siteID: siteID)
                 synchronizeAddOnsGroups(siteID: siteID)
                 synchronizeSitePlugins(siteID: siteID)
+                synchronizeSubscriptionSettingsIfNeeded(siteID: siteID)
                 sendTelemetryIfNeeded(siteID: siteID)
             }
         }
@@ -1195,6 +1234,10 @@ private extension DefaultStoresManager {
             guard case let .success(siteLoadResult) = result else {
                 return
             }
+            // A slower load for a previously selected store must not replace the current store's site.
+            guard siteID == sessionManager.defaultStoreID else {
+                return
+            }
             sessionManager.defaultSite = siteLoadResult.site
             updateAndReloadWidgetInformation(with: siteID)
 
@@ -1203,6 +1246,9 @@ private extension DefaultStoresManager {
                 guard let self else { return }
                 switch result {
                 case .success(let siteAPI):
+                    guard siteID == sessionManager.defaultStoreID else {
+                        return
+                    }
                     let updatedSite = siteLoadResult.site.copy(applicationPasswordAvailable: siteAPI.applicationPasswordAvailable)
                     sessionManager.defaultSite = updatedSite
                     trackSiteConnectionType()

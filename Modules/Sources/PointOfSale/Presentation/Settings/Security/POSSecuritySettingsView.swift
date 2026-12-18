@@ -8,6 +8,7 @@ struct POSSecuritySettingsView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.posAnalytics) private var analytics
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
     let source: POSSecurityOpenSource
@@ -81,7 +82,7 @@ struct POSSecuritySettingsView: View {
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
         }
         .posModal(item: presentationBinding,
-                  compactStyle: presentation.destination?.compactStyle ?? .pinEntry,
+                  style: presentation.destination?.modalStyle ?? .pinApproval,
                   onDismissCompleted: { destination in
                       guard controller.isVisible else { endEditing(); return }
                       presentation.dismissalCompleted(for: destination)
@@ -98,7 +99,9 @@ struct POSSecuritySettingsView: View {
                 if let guide = controller.guidedAccessGuide {
                     POSGuidedAccessGuideView(guide: guide, close: {
                         controller.cancelGuidedAccessSettingsVisit()
-                        closeGuidedAccessGuide()
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = reduceMotion
+                        withTransaction(transaction) { modalManager.dismiss() }
                     }, openSettings: openGuidedAccessSettings)
                 }
             }
@@ -172,10 +175,10 @@ struct POSSecuritySettingsView: View {
             POSSecuritySettingRow(title: Localization.enableProtection, subtitle: Localization.enableProtectionDetail) { _ in
                 toggle(Localization.enableProtection, isOn: protectionBinding)
             }
-            Divider()
+            POSDivider()
             pinRow(.admin)
             if controller.offersCashierPINSetup {
-                Divider()
+                POSDivider()
                 pinRow(.cashier)
             }
             if let url = Self.rolesDocumentationURL {
@@ -196,9 +199,9 @@ struct POSSecuritySettingsView: View {
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
         securityCard(title: Localization.lockSettings) {
             lockToggleRow(Localization.lockInBackground, \.locksInBackground, in: preferences)
-            Divider()
+            POSDivider()
             lockToggleRow(Localization.lockAfterSale, \.locksAfterSale, in: preferences)
-            Divider()
+            POSDivider()
             inactivityMenu(selected: preferences.inactivityTimeout)
         }
     }

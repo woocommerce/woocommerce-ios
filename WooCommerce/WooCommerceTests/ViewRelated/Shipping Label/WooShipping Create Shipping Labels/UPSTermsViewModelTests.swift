@@ -2,6 +2,7 @@ import Testing
 import Yosemite
 @testable import WooCommerce
 
+@MainActor
 struct UPSTermsViewModelTests {
 
     @Test func displayedOriginAddress_returns_correct_value() async throws {
@@ -80,7 +81,6 @@ struct UPSTermsViewModelTests {
         #expect(viewModel.shouldEnableConfirmButton == true)
     }
 
-    @MainActor
     @Test func isConfirming_returns_correct_values() async throws {
         // Given
         let originAddress = WooShippingAddress(company: "A8C",

@@ -1,13 +1,6 @@
 import Foundation
 import struct NetworkingCore.Order
 
-public enum POSParkedCartMetaKey {
-    public static let parked = "pos_parked"
-    public static let name = "pos_parked_name"
-    public static let parkedAt = "pos_parked_at"
-    public static let cart = "pos_parked_cart"
-}
-
 /// The cart contents stored as JSON in the `pos_parked_cart` order meta.
 ///
 /// The JSON is read by other app versions, so the format is explicit and stable:

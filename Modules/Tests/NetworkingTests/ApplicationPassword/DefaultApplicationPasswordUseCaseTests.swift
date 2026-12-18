@@ -291,6 +291,105 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertNil(storage.applicationPassword)
     }
 
+    // MARK: - Replaced passwords
+
+    @MainActor
+    func test_generateNewPassword_when_site_has_this_devices_earlier_passwords_then_deletes_them_and_keeps_new_one() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "generate-application-password-using-wporg-creds-success")
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "get-application-passwords-with-replaced-passwords")
+        for uuid in ReplacedPasswords.staleUUIDs {
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword + "/" + uuid,
+                                     filename: "delete-application-password-success")
+        }
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: storage)
+
+        // When
+        let password = try await sut.generateNewPassword()
+
+        // Then
+        XCTAssertEqual(password.uuid, ReplacedPasswords.newUUID)
+        XCTAssertEqual(storage.applicationPassword, password)
+        XCTAssertEqual(deletedUUIDs(), ReplacedPasswords.staleUUIDs)
+    }
+
+    @MainActor
+    func test_generateNewPassword_when_listing_passwords_fails_then_returns_saved_new_password() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
+        // Only the creation has a response, so listing the passwords afterwards fails.
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "generate-application-password-using-wporg-creds-success")
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: storage)
+
+        // When
+        let password = try await sut.generateNewPassword()
+
+        // Then
+        XCTAssertEqual(password.uuid, ReplacedPasswords.newUUID)
+        XCTAssertEqual(storage.applicationPassword, password)
+        XCTAssertEqual(deletedUUIDs(), [])
+    }
+
+    @MainActor
+    func test_generateNewPassword_when_deleting_earlier_password_fails_then_deletes_the_rest_and_returns_new_password() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "generate-application-password-using-wporg-creds-success")
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "get-application-passwords-with-replaced-passwords")
+        network.simulateError(requestUrlSuffix: URLSuffix.applicationPassword + "/" + ReplacedPasswords.staleUUIDs[0],
+                              error: AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 500)))
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword + "/" + ReplacedPasswords.staleUUIDs[1],
+                                 filename: "delete-application-password-success")
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: storage)
+
+        // When
+        let password = try await sut.generateNewPassword()
+
+        // Then
+        XCTAssertEqual(storage.applicationPassword, password)
+        XCTAssertEqual(deletedUUIDs(), ReplacedPasswords.staleUUIDs)
+    }
+
+    @MainActor
+    func test_deletePassword_without_uuid_when_site_has_several_passwords_with_this_name_then_deletes_all() async throws {
+        // Given
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "get-application-passwords-with-replaced-passwords")
+        let namedUUIDs = ReplacedPasswords.staleUUIDs + [ReplacedPasswords.newUUID]
+        for uuid in namedUUIDs {
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword + "/" + uuid,
+                                     filename: "delete-application-password-success")
+        }
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    passwordName: "test-name",
+                                                    storage: MockApplicationPasswordStorage())
+
+        // When
+        try await sut.deletePassword(uuid: nil)
+
+        // Then
+        XCTAssertEqual(deletedUUIDs(), namedUUIDs)
+    }
+
     // MARK: - Validation
 
     @MainActor
@@ -343,5 +442,21 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
+    }
+}
+
+private extension DefaultApplicationPasswordUseCaseTests {
+    /// UUIDs in `get-application-passwords-with-replaced-passwords`, which names them all `test-name`.
+    enum ReplacedPasswords {
+        static let staleUUIDs = ["1d3f6b0a-0b9e-4a7e-9a35-2c8f0c6f1a01", "6c2e9d4b-7f1a-4c3e-8b52-9e0d1a2b3c02"]
+        /// The UUID in `generate-application-password-using-wporg-creds-success`.
+        static let newUUID = "8ef68e6b-4670-4cfd-8ca0-456e616bcd5e"
+    }
+
+    func deletedUUIDs() -> [String] {
+        network.requestsForResponseData
+            .compactMap { $0 as? JetpackRequest }
+            .filter { $0.method == .delete }
+            .compactMap { $0.path.components(separatedBy: "/").last }
     }
 }

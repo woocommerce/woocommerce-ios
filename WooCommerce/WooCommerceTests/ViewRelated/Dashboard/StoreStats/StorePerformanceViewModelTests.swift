@@ -402,6 +402,36 @@ final class StorePerformanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_reloadDataIfNeeded_when_visitor_stats_failed_after_a_fresh_sync_then_syncs_again_instead_of_showing_cached_visit_stats() async {
+        // Given — a full sync leaves a fresh timestamp, then a forced refresh fails to load visitor stats.
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertTrue(DashboardTimestampStore.isTimestampFresh(for: .performance, at: viewModel.timeRange.timestampRange))
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        let requestCountAfterFailure = visitStatsRequestCount(in: stores)
+
+        // When — visitor stats keep failing on a non-forced reload.
+        await viewModel.reloadDataIfNeeded(forceRefresh: false)
+
+        // Then
+        XCTAssertEqual(visitStatsRequestCount(in: stores), requestCountAfterFailure + 1)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+
+        // When — visitor stats load again on the next non-forced reload.
+        mockSyncAllStats(with: stores)
+        await viewModel.reloadDataIfNeeded(forceRefresh: false)
+
+        // Then
+        XCTAssertEqual(visitStatsRequestCount(in: stores), requestCountAfterFailure + 2)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .default)
+
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: viewModel.timeRange.timestampRange)
+    }
+
+    @MainActor
     func test_didSelectStatsInterval_when_visitor_stats_failed_for_custom_range_then_visit_stats_stay_hidden() async throws {
         // Given
         let defaultSite = Site.fake().copy(isJetpackThePluginInstalled: true,
@@ -1183,6 +1213,15 @@ private extension StorePerformanceViewModelTests {
                 break
             }
         }
+    }
+
+    func visitStatsRequestCount(in stores: MockStoresManager) -> Int {
+        stores.receivedActions.filter { action in
+            guard case .retrieveSiteVisitStats = action as? StatsActionV4 else {
+                return false
+            }
+            return true
+        }.count
     }
 
     func insertOrderStats(_ readonlyOrderStats: Yosemite.OrderStatsV4, timeRange: StatsTimeRangeV4) {

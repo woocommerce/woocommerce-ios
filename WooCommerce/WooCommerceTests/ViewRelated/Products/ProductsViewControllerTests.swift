@@ -172,11 +172,7 @@ struct ProductsViewControllerTests {
                                                  usesStoreDesignSystem: true)
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
-        let bulkEditItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
-            $0.action == NSSelectorFromString("startBulkEditing")
-        })
-        let startBulkEditing = try #require(bulkEditItem.action)
-        UIApplication.shared.sendAction(startBulkEditing, to: bulkEditItem.target, from: bulkEditItem, for: nil)
+        try startSelectMode(controller)
         let firstRow = IndexPath(row: 0, section: 0)
         let isChecked = { controller.tableView(table, cellForRowAt: firstRow).accessibilityTraits.contains(.selected) }
 
@@ -217,11 +213,7 @@ struct ProductsViewControllerTests {
                                                  navigateToContent: { _ in },
                                                  usesStoreDesignSystem: usesStoreDesignSystem)
         controller.loadViewIfNeeded()
-        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
-            $0.action == NSSelectorFromString("startBulkEditing")
-        })
-        let startBulkEditing = try #require(bulkSelectItem.action)
-        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+        try startSelectMode(controller)
         controller.viewModel.selectProducts(products)
         let bulkUpdateButton = try #require(controller.navigationItem.rightBarButtonItems?.first)
 
@@ -319,11 +311,7 @@ struct ProductsViewControllerTests {
                                                  usesStoreDesignSystem: usesStoreDesignSystem)
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
-        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
-            $0.action == NSSelectorFromString("startBulkEditing")
-        })
-        let startBulkEditing = try #require(bulkSelectItem.action)
-        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+        try startSelectMode(controller)
         let hasAddButton = {
             controller.navigationItem.rightBarButtonItems?.contains { $0.action == NSSelectorFromString("addProduct:") } == true
         }
@@ -671,6 +659,14 @@ struct ProductsViewControllerTests {
 }
 
 private extension ProductsViewControllerTests {
+    func startSelectMode(_ controller: ProductsViewController) throws {
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+        let startBulkEditing = try #require(bulkSelectItem.action)
+        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+    }
+
     func attachedRefreshControl(in table: UITableView) throws -> UIRefreshControl {
         // Before iOS 26 the control is added as a subview rather than assigned to table.refreshControl.
         try #require(table.subviews.compactMap { $0 as? UIRefreshControl }.first)

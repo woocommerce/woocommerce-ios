@@ -241,7 +241,6 @@ private extension ProductsSplitViewCoordinator {
                 self?.resyncProducts()
             },
             onDelete: { [weak self] in
-                self?.productsViewController.productWasDeleted(product)
                 self?.onSecondaryProductFormDeletion()
             },
             onDuplicate: { [weak self] duplicate in
@@ -262,19 +261,22 @@ private extension ProductsSplitViewCoordinator {
     }
 
     func startProductCreation(sourceView: AddProductCoordinator.SourceView, isFirstProduct: Bool) {
+        // AI saves the product before its form opens, so the form needs it here.
+        var createdProduct: Product?
         let addProductCoordinator = AddProductCoordinator(siteID: siteID,
                                                           source: .productsTab,
                                                           sourceView: sourceView,
                                                           sourceNavigationController: primaryNavigationController,
                                                           isFirstProduct: isFirstProduct,
                                                           navigateToProductForm: { [weak self] viewController in
-            self?.showSecondaryView(contentType: .productForm(product: nil), viewController: viewController, replacesNavigationStack: true)
+            self?.showSecondaryView(contentType: .productForm(product: createdProduct), viewController: viewController, replacesNavigationStack: true)
         }, onDeleteCompletion: { [weak self] in
             self?.onSecondaryProductFormDeletion()
         }, onDuplicateCompletion: { [weak self] duplicatedProduct in
             self?.showProductForm(product: duplicatedProduct)
         })
         addProductCoordinator.onProductCreated = { [weak self] product in
+            createdProduct = product
             guard let self, let lastContentType = contentTypes.last, lastContentType == .productForm(product: nil) else { return }
             contentTypes[contentTypes.count - 1] = .productForm(product: product)
         }
@@ -319,6 +321,9 @@ private extension ProductsSplitViewCoordinator {
     }
 
     func onSecondaryProductFormDeletion() {
+        if case let .productForm(product?) = contentTypes.last {
+            productsViewController.productWasDeleted(product)
+        }
         navigationStack.removeAllContent()
         contentTypes = []
         if !splitViewController.isCollapsed {

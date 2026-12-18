@@ -7,7 +7,7 @@ paths:
 
 # Point of Sale (POS)
 
-`Modules/Sources/PointOfSale/` is a self-contained, iPad-first SwiftUI module, reached as a tab through `POSTabCoordinator`. It does not use the main app's patterns (Yosemite Flux, UIKit, `ServiceLocator`, coordinators), and main app code does not use its patterns. Full architecture: `Modules/Sources/PointOfSale/README.md`. App-side integration and adaptors: `WooCommerce/Classes/POS/`. Build and test the module with the `PointOfSale` scheme; its tests are in `Modules/Tests/PointOfSaleTests/` and mostly use Swift Testing. For `WooCommerce/Classes/POS/`, use the `WooCommerce` scheme and `WooCommerce/WooCommerceTests/POS/`.
+`Modules/Sources/PointOfSale/` is a self-contained, iPad-first SwiftUI module, reached as a tab through `POSTabCoordinator`. It does not use the main app's patterns (Yosemite Flux, UIKit, `ServiceLocator`, coordinators), and main app code does not use its patterns. See the [module architecture](../../Modules/Sources/PointOfSale/README.md). Read [Roles and locking](../../Modules/Sources/PointOfSale/README.md#roles-and-locking) when changing POS actions, authenticated links, forms, payments, refunds or PINs. App-side integration and adaptors: `WooCommerce/Classes/POS/`. Build and test the module with the `PointOfSale` scheme; its tests are in `Modules/Tests/PointOfSaleTests/` and mostly use Swift Testing. For `WooCommerce/Classes/POS/`, use the `WooCommerce` scheme and `WooCommerce/WooCommerceTests/POS/`.
 
 ## Structure
 

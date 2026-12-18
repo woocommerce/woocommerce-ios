@@ -260,6 +260,24 @@ final class OrderMapperTests: XCTestCase {
         XCTAssertEqual(shippingLine.taxes, [expectedTax])
     }
 
+    func test_shipping_line_instanceID_is_parsed_correctly() throws {
+        // When
+        let order = try XCTUnwrap(mapLoadOrderResponse())
+        let shippingLine = try XCTUnwrap(order.shippingLines.first)
+
+        // Then
+        XCTAssertEqual(shippingLine.instanceID, "5")
+    }
+
+    func test_shipping_line_instanceID_when_sent_as_number_then_is_parsed_as_string() throws {
+        // When
+        let order = try XCTUnwrap(mapLoadOrderResponseWithAlternativeTypes())
+        let shippingLine = try XCTUnwrap(order.shippingLines.first)
+
+        // Then
+        XCTAssertEqual(shippingLine.instanceID, "5")
+    }
+
     func test_OrderLineItem_attributes_are_parsed_correctly() throws {
         let order = try XCTUnwrap(mapLoadOrderWithLineItemAttributesResponse())
 
@@ -457,6 +475,7 @@ final class OrderMapperTests: XCTestCase {
         XCTAssertEqual(order.items.first?.taxes.first?.taxID, 0)
         XCTAssertEqual(order.items.last?.taxes.first?.taxID, 1)
         XCTAssertEqual(order.fees.first?.taxes.first?.taxID, 0)
+        XCTAssertEqual(order.taxes.first?.rateID, 0)
     }
 
     func test_order_line_item_addons_without_ID_are_parsed_correctly() throws {

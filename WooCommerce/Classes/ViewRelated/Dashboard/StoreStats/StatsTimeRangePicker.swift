@@ -49,6 +49,18 @@ extension StatsTimeRangeV4 {
             "time-range-this-year"
         case .custom:
             "time-range-custom"
+        case .yesterday:
+            "time-range-yesterday"
+        case .lastWeek:
+            "time-range-last-week"
+        case .lastMonth:
+            "time-range-last-month"
+        case .quarterToDate:
+            "time-range-quarter-to-date"
+        case .lastQuarter:
+            "time-range-last-quarter"
+        case .lastYear:
+            "time-range-last-year"
         }
     }
 }

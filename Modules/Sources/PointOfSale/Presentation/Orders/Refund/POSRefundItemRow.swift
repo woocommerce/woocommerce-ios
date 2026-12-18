@@ -150,7 +150,7 @@ private extension POSRefundItemRow {
             onToggle: {}
         )
 
-        Divider()
+        POSDivider()
 
         POSRefundItemRow(
             item: POSRefundSelectableItem(

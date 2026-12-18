@@ -266,6 +266,18 @@ custom_rules:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSErrorExclamationMark\.swift
     severity: error
 
+  pos_shared_divider:
+    name: "POS Shared Divider"
+    regex: '\bDivider\b'
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "In POS, use `POSDivider` instead of SwiftUI `Divider`, so every separator uses the POS outline color."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    excluded:
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDivider\.swift
+    severity: error
+
   swiftui_localization:
     name: "SwiftUI Localization"
     regex: 'LocalizedStringKey'

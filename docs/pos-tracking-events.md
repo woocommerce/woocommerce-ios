@@ -42,7 +42,9 @@ Canceled collections do not set a new confirmation timestamp. Scan to Pay and Ma
 
 ## Query Interac sales
 
-POS sends both events after the store records the payment. Count only the generic card success to avoid counting the sale twice. Remove the second line to include all cards.
+Both iOS events measure through the app's final payment success callback. After a capture error, the app can verify success with Stripe without checking whether the store saved the payment. If the refreshed intent has no known method, POS analytics keeps the original Interac label only after the intent ID and order match and Stripe confirms success.
+
+Count only the generic card success to avoid counting the sale twice. Remove the second line to include all cards.
 
 ```sql
 WHERE eventname = 'woocommerceios_pos_card_present_collect_payment_success'
@@ -51,14 +53,19 @@ WHERE eventname = 'woocommerceios_pos_card_present_collect_payment_success'
 
 Older iOS builds sent the supplemental event at processing completion without timings. Android's native reader flow still does this. For cross-platform analysis, use the generic success on each platform. iOS marks the tap when processing starts. Android's native reader flow marks it later, at capture.
 
-| Step | Calculation in milliseconds (cast values to numbers first) |
-| --- | --- |
-| Order creation | `pos_time_since_checkout_started_ms` minus `pos_time_since_order_sync_completed_ms` |
-| Reader preparation | `milliseconds_from_order_sync_to_reader_ready` (excludes connection waiting) |
-| Waiting for the card | `milliseconds_since_reader_ready_to_collect_payment` minus `milliseconds_since_card_tapped` |
-| Card processing through success | `milliseconds_since_card_tapped` |
+Cast elapsed values to numbers before subtracting. The legacy fields `milliseconds_since_order_sync_success` (sync), `milliseconds_since_reader_ready_to_collect_payment` (ready) and `milliseconds_since_card_tapped` (tap) can be zero when a marker is missing. Zero is valid for the newer checkout and preparation timers.
 
-If a repeat checkout reuses an unchanged order, skip only the order creation calculation.
+| Step | Milliseconds | When to include the step |
+| --- | --- | --- |
+| Order creation | `pos_time_since_checkout_started_ms` minus `pos_time_since_order_sync_completed_ms` | Both exist and the result is nonnegative. |
+| Order sync to reader ready, including connection time | sync minus ready | This checkout has `pos_time_since_order_sync_completed_ms` and sync ≥ ready > 0. |
+| Reader preparation alone | `milliseconds_from_order_sync_to_reader_ready` | The field exists. |
+| Waiting for the card | ready minus tap | ready ≥ tap > 0. |
+| Card processing through success | tap | tap > 0. |
+
+On builds that send `reader_ready_signal`, require it for calculations that use ready. A retry can retain an earlier attempt's legacy timestamp. If checkout reuses an unchanged order, omit order creation and the full sync-to-ready interval. Keep the sale for all other valid steps.
+
+Do not add `milliseconds_waiting_for_reader_connection` to preparation. Connection waiting starts at the first customer interaction and can overlap order creation.
 
 ## Timer resets
 

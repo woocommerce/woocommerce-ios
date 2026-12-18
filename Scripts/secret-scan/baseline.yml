@@ -9,6 +9,11 @@
   reason: >-
     Production Sentry DSN (`sentryDSN`), in the app and the Watch app.
     A DSN only allows sending events, so it is public by design.
+- detector: URLWithCredentials
+  digest: 89d1ae661920bb0d
+  reason: >-
+    Internal Sentry DSN (`sentryDSNInternal`), in the app and the Watch app.
+    Unused in App Store builds, but compiling it out per configuration is more brittle than approving a send-only key.
 - detector: BareHexKey
   digest: 1c3b68bd458721ca
   reason: Zendesk Support SDK app ID (`zendeskAppId`). WOOMOB-4682 tracks what it allows without a user identity.

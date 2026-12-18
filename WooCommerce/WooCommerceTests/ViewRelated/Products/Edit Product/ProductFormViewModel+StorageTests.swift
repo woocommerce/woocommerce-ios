@@ -1,5 +1,6 @@
 import Testing
 import Yosemite
+import struct Networking.Product
 import YosemiteTestHelpers
 import protocol Storage.StorageType
 @testable import WooCommerce
@@ -10,7 +11,7 @@ struct ProductFormViewModelStorageTests {
     private let product = Product.fake().copy(siteID: 123, productID: 22, name: "Album", regularPrice: "10")
     private let storageManager = MockStorageManager()
 
-    @Test func test_stored_product_change_when_no_unsaved_edits_then_form_saves_the_new_value() async {
+    @Test func test_stored_product_change_when_no_unsaved_edits_then_later_edits_keep_the_new_value() async {
         // Given
         await upsertStoredProduct(product)
         let viewModel = makeViewModel()

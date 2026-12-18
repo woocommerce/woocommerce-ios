@@ -6,14 +6,14 @@ import XCTest
 final class LocalNotificationSchedulerTests: XCTestCase {
     private var stores: MockStoresManager!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         stores = MockStoresManager(sessionManager: SessionManager.makeForTesting())
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         stores = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func test_notification_is_scheduled_when_remote_feature_flag_is_enabled() async throws {
@@ -100,7 +100,7 @@ final class LocalNotificationSchedulerTests: XCTestCase {
     }
 }
 
-extension LocalNotification: Equatable {
+extension LocalNotification: @retroactive Equatable {
     public static func == (lhs: LocalNotification, rhs: LocalNotification) -> Bool {
         lhs.title == rhs.title &&
         lhs.body == rhs.body &&
@@ -110,7 +110,7 @@ extension LocalNotification: Equatable {
     }
 }
 
-extension LocalNotification.Scenario: Equatable {
+extension LocalNotification.Scenario: @retroactive Equatable {
     public static func ==(lhs: LocalNotification.Scenario, rhs: LocalNotification.Scenario) -> Bool {
         lhs.identifier == rhs.identifier
     }

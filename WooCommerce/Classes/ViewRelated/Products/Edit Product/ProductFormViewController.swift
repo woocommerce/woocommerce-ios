@@ -1112,10 +1112,13 @@ private extension ProductFormViewController {
         let cancel = UIAlertAction(title: Localization.ProductSavingError.cancel, style: .cancel, handler: { _ in })
         alert.addAction(cancel)
 
-        let retry = UIAlertAction(title: Localization.ProductSavingError.retry, style: .default, handler: { _ in
-            onRetry()
-        })
-        alert.addAction(retry)
+        let isRetryable = (error as? ProductUpdateError)?.isRetryable ?? true
+        if isRetryable {
+            let retry = UIAlertAction(title: Localization.ProductSavingError.retry, style: .default, handler: { _ in
+                onRetry()
+            })
+            alert.addAction(retry)
+        }
 
         present(alert, animated: true, completion: nil)
     }

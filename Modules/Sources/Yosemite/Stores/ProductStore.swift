@@ -1823,6 +1823,25 @@ extension ProductUpdateError {
             return nil
         }
     }
+
+    /// Whether saving the same product again can succeed. Validation errors are returned again for the same data,
+    /// so the user has to edit the product instead of retrying.
+    public var isRetryable: Bool {
+        switch self {
+        case .duplicatedSKU,
+                .invalidSKU,
+                .invalidGlobalUniqueIdentifier,
+                .invalidOrDuplicatedGlobalUniqueID,
+                .variationInvalidImageId,
+                .generic:
+            return false
+        case .passwordCannotBeUpdated,
+                .notFoundInStorage,
+                .unexpected,
+                .unknown:
+            return true
+        }
+    }
 }
 
 public enum ProductLoadError: Error, Equatable {

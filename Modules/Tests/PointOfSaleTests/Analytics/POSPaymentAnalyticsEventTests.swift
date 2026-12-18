@@ -52,7 +52,16 @@ struct POSPaymentAnalyticsEventTests {
             order: order, transport: "bluetooth", millisecondsSinceCustomerIteractionStarted: 0, millisecondsSinceOrderSyncSuccess: 0,
             millisecondsSinceReaderReadyToCollect: 0, millisecondsSinceCardTapped: 0, checkoutTapCount: 1)
 
+        let interac = WooAnalyticsEvent.PointOfSale.interacCollectPaymentSuccess(from: event)
+
         // Then
+        #expect(interac.statName == .collectInteracPaymentSuccess)
+        #expect(interac.properties["country"] as? String == "CA")
+        #expect(interac.properties["plugin_slug"] as? String == "stripe")
+        #expect(interac.properties["card_reader_model"] as? String == "WISEPAD_3")
+        #expect(interac.properties["amount_normalized"] == nil)
+        #expect(interac.properties["currency"] == nil)
+        #expect(interac.properties["order_id"] == nil)
         #expect(event.statName == .collectPaymentSuccess)
         #expect(event.properties["amount_normalized"] as? Int == 1999)
         #expect(event.properties["payment_method_type"] as? String == "card_interac")
@@ -99,15 +108,6 @@ struct POSPaymentAnalyticsEventTests {
         #expect(event.properties["country"] as? String == "US")
         #expect(event.properties["payment_method_type"] as? String == "mark_as_paid")
         #expect(event.properties["plugin_slug"] as? String == "other")
-    }
-
-    @Test func test_noncanonical_success_events_then_do_not_report_payment_value() {
-        // When
-        let event = WooAnalyticsEvent.PointOfSale.interacCollectPaymentSuccess(forGatewayID: "stripe", countryCode: .CA, cardReaderModel: "WISEPAD_3")
-
-        // Then
-        #expect(event.properties["amount_normalized"] == nil)
-        #expect(event.properties["currency"] == nil)
     }
 
     @Test func test_card_cancellation_when_created_then_preserves_metadata_without_timing_properties() {

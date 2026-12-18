@@ -412,16 +412,16 @@ extension WooAnalyticsEvent {
             ])
         }
 
-        /// Tracked when an Interac payment is processed in POS, alongside the regular card payment success event.
-        ///
-        public static func interacCollectPaymentSuccess(forGatewayID: String?,
-                                                        countryCode: CountryCode,
-                                                        cardReaderModel: String?) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .collectInteracPaymentSuccess, properties: [
-                Key.cardReaderModel: readerModel(for: cardReaderModel),
-                Key.countryCode: countryCode.rawValue,
-                Key.gatewayID: safeGatewayID(for: forGatewayID)
-            ])
+        public static func interacCollectPaymentSuccess(from cardSuccess: WooAnalyticsEvent) -> WooAnalyticsEvent {
+            let keys: Set<String> = [
+                Key.cardReaderModel, Key.countryCode, Key.gatewayID, Key.checkoutTapCount, Key.syncStrategy,
+                Key.millisecondsSinceCustomerInteractionStarted, Key.millisecondsSinceOrderSyncSuccess,
+                Key.millisecondsSinceReaderReadyToCollect, Key.millisecondsSinceCardTapped,
+                Key.posTimeSinceCheckoutStarted, Key.posTimeSinceOrderSyncCompleted, Key.posTimeSincePaymentConfirmed,
+                Key.readerConnectedAtCheckout, Key.millisecondsWaitingForReaderConnection,
+                Key.millisecondsFromOrderSyncToReaderReady, Key.readerReadySignal
+            ]
+            return WooAnalyticsEvent(statName: .collectInteracPaymentSuccess, properties: cardSuccess.properties.filter { keys.contains($0.key) })
         }
 
         static func analyticsValue(for paymentMethod: PaymentMethod) -> String {

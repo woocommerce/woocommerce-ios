@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
 - [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
@@ -24,6 +25,7 @@
 
 26.3
 -----
+- [*] Dashboard: The Performance card now keeps showing revenue and orders when visitor stats can't be loaded, instead of showing an error. [https://github.com/woocommerce/woocommerce-ios/pull/18664]
 - [**] Added PIN protection to Point of Sale, with Admin and Cashier roles to control access to protected settings and actions, such as refunds. [https://github.com/woocommerce/woocommerce-ios/pull/18578]
 - [*] Widgets: The store stats widget now loads stores you haven't opened in the app. [https://github.com/woocommerce/woocommerce-ios/pull/18551]
 - [*] In-Person Payments: Show the updated order after a successful card payment. [https://github.com/woocommerce/woocommerce-ios/pull/18213]

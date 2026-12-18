@@ -64,6 +64,9 @@ final class StorePerformanceViewModel: ObservableObject {
     /// Prevents a late-arriving initial `loadOrderType` from clobbering a user selection.
     private var hasUserSelectedOrderType = false
 
+    /// Keeps chart selection from revealing visitor values that the last sync couldn't load.
+    private var failedToLoadVisitStats = false
+
     let siteID: Int64
     let siteTimezone: TimeZone
     private let stores: StoresManager
@@ -199,7 +202,7 @@ final class StorePerformanceViewModel: ObservableObject {
             chartSelectionResetSubject.send()
         }
 
-        if unavailableVisitStatsDueToCustomRange {
+        if unavailableVisitStatsDueToCustomRange, !failedToLoadVisitStats {
             // If time range is less than 2 days, redact data when selected and show when deselected.
             // Otherwise, show data when selected and redact when deselected.
             guard case let .custom(from, to) = timeRange,
@@ -669,6 +672,7 @@ private extension StorePerformanceViewModel {
     }
 
     func updateSiteVisitStatMode() {
+        failedToLoadVisitStats = false
         switch timeRange {
         case .custom:
             updateSiteVisitStatModeForCustomRange()
@@ -692,6 +696,7 @@ private extension StorePerformanceViewModel {
     }
 
     func handleSiteStatsStoreError(error: SiteStatsStoreError) {
+        failedToLoadVisitStats = true
         switch error {
         case .noPermission:
             siteVisitStatMode = .hidden
@@ -704,8 +709,9 @@ private extension StorePerformanceViewModel {
                 siteVisitStatMode = .hidden
             }
             trackDashboardStatsSyncComplete()
-        default:
-            loadingError = error
+        case .jetpackNotConnected, .unknown:
+            // Revenue stats did load, so the card stays usable with placeholders for the visitor values.
+            siteVisitStatMode = .hidden
             trackDashboardStatsSyncComplete(withError: error)
         }
     }

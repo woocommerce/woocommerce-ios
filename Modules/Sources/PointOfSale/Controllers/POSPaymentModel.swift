@@ -590,7 +590,15 @@ extension POSPaymentModel {
             DDLogInfo("🃏 [CardPayment] reader not connected, waiting for connection")
             startPaymentOnCardReaderConnection?.cancel()
             startPaymentOnCardReaderConnection = cardPresentPaymentService.readerConnectionStatusPublisher
-                .first(where: \.isConnected)
+                .filter { status in
+                    switch status {
+                    case .connected:
+                        return true
+                    case .disconnected, .disconnecting, .cancellingConnection, .reconnecting:
+                        return false
+                    }
+                }
+                .removeDuplicates()
                 .sink { [weak self, generation, method] _ in
                     Task { @MainActor [weak self] in
                         guard let self, startPaymentGeneration == generation, isActive,

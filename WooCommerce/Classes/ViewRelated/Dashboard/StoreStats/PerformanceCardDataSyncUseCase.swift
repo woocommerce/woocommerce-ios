@@ -63,24 +63,14 @@ struct PerformanceCardDataSyncUseCase {
     private func syncAllStats(timeRange: StatsTimeRangeV4, currentDate: Date) async throws {
         let latestDateToInclude = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
 
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask {
-                try await self.syncStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
-            }
+        async let siteVisitStats: Void = syncSiteVisitStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
+        async let siteSummaryStats: Void = syncSiteSummaryStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
 
-            group.addTask {
-                try await self.syncSiteVisitStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
-            }
-
-            group.addTask {
-                try await self.syncSiteSummaryStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
-            }
-
-            // rethrow any failure.
-            for try await _ in group {
-                // no-op if result doesn't throw any error
-            }
-        }
+        // Revenue stats are awaited first so that their failure is the one reported when several requests fail:
+        // the card can't show anything without them, while it only hides the visitor values when Jetpack stats fail.
+        try await syncStats(timeRange: timeRange, latestDateToInclude: latestDateToInclude)
+        try await siteVisitStats
+        try await siteSummaryStats
 
         DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: timeRange.timestampRange, store: timestampStore)
     }

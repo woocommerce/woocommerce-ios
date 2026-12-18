@@ -333,6 +333,98 @@ final class StorePerformanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_reloadDataIfNeeded_when_only_visitor_stats_fail_then_hides_visit_stats_without_loadingError() async {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .default)
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+
+        // When
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        XCTAssertNil(viewModel.loadingError)
+        XCTAssertTrue(viewModel.analyticsEnabled)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+    }
+
+    @MainActor
+    func test_reloadDataIfNeeded_when_only_site_summary_stats_fail_then_hides_visit_stats_without_loadingError() async {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .default)
+        mockSyncAllStats(with: stores, siteSummaryStatsError: SiteStatsStoreError.jetpackNotConnected)
+
+        // When
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        XCTAssertNil(viewModel.loadingError)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+    }
+
+    @MainActor
+    func test_reloadDataIfNeeded_when_revenue_and_visitor_stats_fail_then_sets_loadingError_from_revenue_stats() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores, retrieveStatsError: NetworkError.timeout(), visitorStatsError: SiteStatsStoreError.unknown)
+
+        // When
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        let error = try XCTUnwrap(viewModel.loadingError)
+        XCTAssertTrue(error is NetworkError)
+    }
+
+    @MainActor
+    func test_reloadDataIfNeeded_when_visitor_stats_recover_after_failing_then_siteVisitStatMode_is_default() async {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+        mockSyncAllStats(with: stores)
+
+        // When
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        XCTAssertEqual(viewModel.siteVisitStatMode, .default)
+    }
+
+    @MainActor
+    func test_didSelectStatsInterval_when_visitor_stats_failed_for_custom_range_then_visit_stats_stay_hidden() async throws {
+        // Given
+        let defaultSite = Site.fake().copy(isJetpackThePluginInstalled: true,
+                                           isJetpackConnected: true)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(defaultSite: defaultSite))
+        let viewModel = StorePerformanceViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        mockSyncAllStats(with: stores, visitorStatsError: SiteStatsStoreError.unknown)
+        let endDate = Date()
+        let startDate = try XCTUnwrap(endDate.adding(days: -10))
+        viewModel.didSelectTimeRange(.custom(from: startDate, to: endDate))
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // When
+        viewModel.didSelectStatsInterval(at: 1)
+        let modeWhenSelected = viewModel.siteVisitStatMode
+        viewModel.didSelectStatsInterval(at: nil)
+
+        // Then
+        XCTAssertEqual(modeWhenSelected, .hidden)
+        XCTAssertEqual(viewModel.siteVisitStatMode, .hidden)
+    }
+
+    @MainActor
     func test_hideStorePerformance_triggers_onDismiss() {
         // Given
         let viewModel = StorePerformanceViewModel(siteID: 123, usageTracksEventEmitter: .init())

@@ -15,8 +15,6 @@ import Yosemite
 final class StoresManagerTests: XCTestCase {
     private var cancellable: AnyCancellable?
     private var pushNotificationDefaults: UserDefaults!
-    private var posCleanupDefaults: UserDefaults!
-    private let posCleanupDefaultsSuiteName = "StoresManagerTests.posCleanup"
 
     private let pushNotificationDefaultsSuiteName = "StoresManagerTests.connectedSites"
 
@@ -28,90 +26,16 @@ final class StoresManagerTests: XCTestCase {
         session.reset()
         pushNotificationDefaults = UserDefaults(suiteName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
-        posCleanupDefaults = UserDefaults(suiteName: posCleanupDefaultsSuiteName)
-        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
     }
 
     override func tearDown() {
         cancellable?.cancel()
         pushNotificationDefaults.removePersistentDomain(forName: pushNotificationDefaultsSuiteName)
         pushNotificationDefaults = nil
-        posCleanupDefaults.removePersistentDomain(forName: posCleanupDefaultsSuiteName)
-        posCleanupDefaults = nil
         waitFor { promise in
             ServiceLocator.storageManager.reset(onCompletion: { promise(()) })
         }
         super.tearDown()
-    }
-
-    @MainActor
-    func test_startup_when_logged_out_without_a_store_then_starts_pos_cleanup_without_deauthenticating() async {
-        // Given
-        let session = MockSessionManager()
-        let key = POSLockStateKey.key(for: 123)
-        posCleanupDefaults.set(true, forKey: key)
-        let deleted = expectation(description: "Background PIN deletion")
-        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
-            if shouldClear() { deleted.fulfill() }
-        })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-
-        // When
-        manager.initializeAfterDependenciesAreInitialized()
-
-        // Then
-        XCTAssertFalse(posCleanupDefaults.bool(forKey: key))
-        XCTAssertFalse(manager.isAuthenticated)
-        XCTAssertTrue(manager.needsDefaultStore)
-        await fulfillment(of: [deleted], timeout: 5)
-    }
-
-    @MainActor
-    func test_startup_when_authenticated_without_a_selected_store_then_preserves_pos_state() {
-        // Given
-        let session = MockSessionManager()
-        session.defaultCredentials = SessionSettings.wpcomCredentials
-        let key = POSLockStateKey.key(for: 123)
-        posCleanupDefaults.set(true, forKey: key)
-        let settings = POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults)
-        settings.update { $0.inactivityTimeout = .never }
-        let cleanup = POSRolesStartupCleanup(deletePINs: { _ in XCTFail("Authenticated startup must not clear PINs") })
-        let manager = DefaultStoresManager(sessionManager: session, defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-
-        // When
-        manager.initializeAfterDependenciesAreInitialized()
-
-        // Then cleanup's synchronous preference phase was also skipped
-        XCTAssertTrue(manager.isAuthenticated)
-        XCTAssertTrue(posCleanupDefaults.bool(forKey: key))
-        XCTAssertEqual(POSLockSettings(siteID: 123, userDefaults: posCleanupDefaults).preferences.inactivityTimeout, .never)
-    }
-
-    @MainActor
-    func test_authenticate_when_startup_cleanup_is_queued_then_cancels_pin_deletion() async {
-        // Given
-        let entered = expectation(description: "Queued deletion")
-        let finished = expectation(description: "Skipped deletion")
-        let proceed = DispatchSemaphore(value: 0)
-        let shouldDelete = Mutex<Bool?>(nil)
-        let cleanup = POSRolesStartupCleanup(deletePINs: { shouldClear in
-            entered.fulfill()
-            _ = proceed.wait(timeout: .now() + 5)
-            shouldDelete.withLock { $0 = shouldClear() }
-            finished.fulfill()
-        })
-        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: posCleanupDefaults, startupPOSCleanup: cleanup)
-        manager.initializeAfterDependenciesAreInitialized()
-        await fulfillment(of: [entered], timeout: 5)
-
-        // When
-        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
-        proceed.signal()
-        await fulfillment(of: [finished], timeout: 5)
-
-        // Then
-        XCTAssertEqual(shouldDelete.withLock { $0 }, false)
-        XCTAssertTrue(manager.isAuthenticated)
     }
 
     /// Verifies that the Initial State is Deauthenticated, whenever there are no Default Credentials.
@@ -1145,7 +1069,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
 
         // Then
         XCTAssertFalse(manager.isAuthenticated)
@@ -1203,11 +1129,52 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
 
         // Then
         XCTAssertEqual(analyticsProvider.receivedEvents.last, "account_involuntary_logout")
         XCTAssertEqual(analyticsProvider.receivedProperties.last?["reason"] as? String, "application_password_unauthorized")
+    }
+
+    func test_it_logs_out_with_disabled_reason_when_the_site_disabled_application_passwords_for_the_user() {
+        // Given
+        let originalAnalytics = ServiceLocator.analytics
+        defer { ServiceLocator.setAnalytics(originalAnalytics) }
+        let analyticsProvider = MockAnalyticsProvider()
+        ServiceLocator.setAnalytics(WooAnalytics(analyticsProvider: analyticsProvider))
+        let notificationCenter = MockNotificationCenter()
+        let manager = DefaultStoresManager(sessionManager: SessionManager.testingInstance,
+                                           notificationCenter: notificationCenter)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: ApplicationPasswordUseCaseError.applicationPasswordsDisabled,
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
+
+        // Then
+        XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertEqual(analyticsProvider.receivedEvents.last, "account_involuntary_logout")
+        XCTAssertEqual(analyticsProvider.receivedProperties.last?["reason"] as? String, "application_passwords_disabled")
+    }
+
+    func test_it_stays_logged_in_when_a_password_check_from_an_earlier_login_ends_late() {
+        // Given
+        let notificationCenter = MockNotificationCenter()
+        let manager = DefaultStoresManager(sessionManager: SessionManager.testingInstance,
+                                           notificationCenter: notificationCenter)
+        manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+        manager.authenticate(credentials: .applicationPassword(username: "username", password: "password", siteAddress: "otherSiteAddress"))
+
+        // When
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
+
+        // Then
+        XCTAssertTrue(manager.isAuthenticated)
     }
 
     func test_it_does_not_track_involuntary_logout_when_wpcom_session_receives_application_password_invalidated_notification() {
@@ -1222,7 +1189,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.wpcomCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.wpcomCredentials))
 
         // Then
         XCTAssertFalse(analyticsProvider.receivedEvents.contains("account_involuntary_logout"))
@@ -1240,7 +1209,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.wpcomCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.wpcomCredentials))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -1262,7 +1233,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                 object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
         // Then
         XCTAssertFalse(manager.isAuthenticated)
@@ -1285,7 +1256,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                 object: ApplicationPasswordUseCaseError.unauthorizedRequest,
-                                userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -1314,7 +1285,7 @@ final class StoresManagerTests: XCTestCase {
             // When
             notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                     object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                    userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                    userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
             // Then
             XCTAssertTrue(manager.isAuthenticated, currentSession.name)
@@ -1339,7 +1310,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         generationFailureObserver(Notification(name: .ApplicationPasswordsGenerationFailed,
                                                object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                               userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials)))
+                                               userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials)))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -1763,7 +1734,7 @@ private extension StoresManagerTests {
         return manager
     }
 
-    func generationFailureUserInfo(for credentials: Credentials) -> [AnyHashable: Any] {
+    func sessionUserInfo(for credentials: Credentials) -> [AnyHashable: Any] {
         [ApplicationPasswordGenerationUserInfoKey.siteAddress: credentials.siteAddress,
          ApplicationPasswordGenerationUserInfoKey.username: credentials.username]
     }

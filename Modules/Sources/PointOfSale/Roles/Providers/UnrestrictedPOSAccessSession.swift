@@ -1,9 +1,12 @@
+import Combine
+
 @MainActor
 final class UnrestrictedPOSAccessSession: POSAccessSession {
     nonisolated init() {}
 
     var currentStaff: POSStaff? { nil }
     var isLocked: Bool { false }
+    var lockEvents: AnyPublisher<POSLockReason, Never> { Empty().eraseToAnyPublisher() }
     var isPINProtectionEnabled: Bool { false }
     let accessScope = POSPINSessionTokens.Token()
 

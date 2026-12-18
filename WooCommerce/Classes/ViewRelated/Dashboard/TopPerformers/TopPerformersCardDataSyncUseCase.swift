@@ -9,7 +9,8 @@ struct TopPerformersCardDataSyncUseCase {
 
     /// The only place that picks the card's limit: the remote count for the redesigned card, otherwise 5.
     static func itemLimit(isAnalyticsRedesignEnabled: Bool, remoteConfig: RemoteConfigProviding) -> Int {
-        isAnalyticsRedesignEnabled ? Int(remoteConfig.value(for: .analyticsTopPerformersCount)) : topEarnerStatsLimit
+        // A negative count would trap in `prefix` on every launch, before a fixed remote value can arrive.
+        isAnalyticsRedesignEnabled ? max(0, Int(remoteConfig.value(for: .analyticsTopPerformersCount))) : topEarnerStatsLimit
     }
 
     let siteID: Int64

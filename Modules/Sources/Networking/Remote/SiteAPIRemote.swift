@@ -14,10 +14,9 @@ public class SiteAPIRemote: Remote, @unchecked Sendable {
     ///
     public func loadAPIInformation(for siteID: Int64,
                                    detectUnexpectedResponses: Bool = false,
-                                   includeRoutes: Bool = false,
                                    completion: @escaping (Result<SiteAPI, Error>) -> Void) {
         let path = String()
-        let parameters = [ParameterKeys.fields: includeRoutes ? ParameterValues.fieldValuesIncludingRoutes : ParameterValues.fieldValues]
+        let parameters = [ParameterKeys.fields: ParameterValues.fieldValues]
         let request = JetpackRequest(wooApiVersion: .none,
                                      method: .get,
                                      siteID: siteID,
@@ -41,6 +40,5 @@ private extension SiteAPIRemote {
 
     enum ParameterValues {
         static let fieldValues: String = "authentication,namespaces"
-        static let fieldValuesIncludingRoutes: String = fieldValues + ",routes"
     }
 }

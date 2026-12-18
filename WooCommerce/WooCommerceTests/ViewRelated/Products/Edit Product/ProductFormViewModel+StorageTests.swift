@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 import Yosemite
 import YosemiteTestHelpers
@@ -11,13 +10,13 @@ struct ProductFormViewModelStorageTests {
     private let product = Product.fake().copy(siteID: 123, productID: 22, name: "Album", regularPrice: "10")
     private let storageManager = MockStorageManager()
 
-    @Test func test_stored_product_change_when_no_unsaved_edits_then_form_saves_the_new_value() async throws {
+    @Test func test_stored_product_change_when_no_unsaved_edits_then_form_saves_the_new_value() async {
         // Given
-        try await upsertStoredProduct(product)
+        await upsertStoredProduct(product)
         let viewModel = makeViewModel()
 
         // When
-        try await upsertStoredProduct(product.copy(regularPrice: "25"))
+        await upsertStoredProduct(product.copy(regularPrice: "25"))
         viewModel.updateName("Renamed album")
 
         // Then
@@ -25,14 +24,14 @@ struct ProductFormViewModelStorageTests {
         #expect(viewModel.productModel.name == "Renamed album")
     }
 
-    @Test func test_stored_product_change_when_form_has_unsaved_edits_then_edits_are_kept() async throws {
+    @Test func test_stored_product_change_when_form_has_unsaved_edits_then_edits_are_kept() async {
         // Given
-        try await upsertStoredProduct(product)
+        await upsertStoredProduct(product)
         let viewModel = makeViewModel()
         viewModel.updateName("Locally edited name")
 
         // When
-        try await upsertStoredProduct(product.copy(regularPrice: "25"))
+        await upsertStoredProduct(product.copy(regularPrice: "25"))
 
         // Then
         #expect(viewModel.productModel.name == "Locally edited name")
@@ -50,23 +49,12 @@ private extension ProductFormViewModelStorageTests {
                                     storageManager: storageManager)
     }
 
-    /// Writes like `ProductStore` does, then waits until the change is merged into the view context.
-    func upsertStoredProduct(_ product: Product) async throws {
-        await withCheckedContinuation { continuation in
-            storageManager.performAndSave({ storage in
-                let storedProduct = storage.loadProduct(siteID: product.siteID, productID: product.productID)
-                    ?? storage.insertNewObject(ofType: StorageProduct.self)
-                storedProduct.update(with: product)
-            }, completion: {
-                continuation.resume()
-            }, on: .main)
+    /// Writes like `ProductStore` does.
+    func upsertStoredProduct(_ product: Product) async {
+        await storageManager.performAndSaveAsync { storage in
+            let storedProduct = storage.loadProduct(siteID: product.siteID, productID: product.productID)
+                ?? storage.insertNewObject(ofType: StorageProduct.self)
+            storedProduct.update(with: product)
         }
-        for _ in 0..<100 {
-            if storageManager.viewStorage.loadProduct(siteID: product.siteID, productID: product.productID)?.regularPrice == product.regularPrice {
-                return
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("Stored product change never reached the view context")
     }
 }

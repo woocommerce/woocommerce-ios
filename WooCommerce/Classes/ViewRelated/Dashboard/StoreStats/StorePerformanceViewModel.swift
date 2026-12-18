@@ -137,7 +137,6 @@ final class StorePerformanceViewModel: ObservableObject {
          currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings),
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
-         loadsOrderDateType: Bool = true,
          analytics: Analytics = ServiceLocator.analytics) {
         self.siteID = siteID
         self.stores = stores
@@ -152,7 +151,7 @@ final class StorePerformanceViewModel: ObservableObject {
         // Seed from the locally cached SiteSetting (written by SettingStoreMethods on every
         // successful retrieve/update) to avoid showing the default `.paid` for the network
         // round-trip when the merchant has previously saved a different value. `loadOrderType`
-        // reconciles with the server unless `loadsOrderDateType` is off.
+        // still runs and reconciles with the server.
         if let cached = AnalyticsOrderDateType.cachedValue(siteID: siteID, storageManager: storageManager) {
             self.orderType = cached
         }
@@ -165,10 +164,8 @@ final class StorePerformanceViewModel: ObservableObject {
             self.timeRange = await loadLastTimeRange() ?? .today
         }
 
-        if loadsOrderDateType {
-            Task { @MainActor in
-                await loadOrderType()
-            }
+        Task { @MainActor in
+            await loadOrderType()
         }
 
         Task { @MainActor in

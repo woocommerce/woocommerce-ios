@@ -1,3 +1,4 @@
+import Experiments
 import Foundation
 import Testing
 import Yosemite
@@ -43,6 +44,19 @@ struct AnalyticsCardsRedesignCheckerTests {
 
         // Then
         #expect(isEnabled == overrideValue)
+    }
+
+    @Test func test_isEnabled_when_design_system_flag_is_off_then_returns_false_even_if_saved_or_overridden() {
+        // Given
+        userDefaults[.analyticsCardsRedesignEnabled] = true
+        overrideStore.value = true
+
+        // When
+        let isEnabled = makeChecker(isDesignSystemEnabled: false).isEnabled
+
+        // Then
+        // My store and the background sync must agree, and the cards need the design system.
+        #expect(isEnabled == false)
     }
 
     @Test(arguments: [true, false])
@@ -91,8 +105,13 @@ struct AnalyticsCardsRedesignCheckerTests {
 }
 
 private extension AnalyticsCardsRedesignCheckerTests {
-    func makeChecker() -> AnalyticsCardsRedesignChecker {
-        AnalyticsCardsRedesignChecker(stores: stores, overrideStore: overrideStore, userDefaults: userDefaults)
+    func makeChecker(isDesignSystemEnabled: Bool = true) -> AnalyticsCardsRedesignChecker {
+        let featureFlagService = MockFeatureFlagService()
+        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = isDesignSystemEnabled
+        return AnalyticsCardsRedesignChecker(stores: stores,
+                                             overrideStore: overrideStore,
+                                             userDefaults: userDefaults,
+                                             featureFlagService: featureFlagService)
     }
 }
 

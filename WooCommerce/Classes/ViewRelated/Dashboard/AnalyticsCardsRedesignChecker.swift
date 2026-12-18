@@ -1,5 +1,6 @@
 import Foundation
 import Yosemite
+import protocol Experiments.FeatureFlagService
 
 protocol AnalyticsCardsRedesignCheckerProtocol {
     /// Saved value, so callers never wait on the network.
@@ -15,17 +16,22 @@ struct AnalyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol {
     private let remoteFeatureFlagService: RemoteFeatureFlagServiceProtocol
     private let overrideStore: RemoteFeatureFlagOverrideStore?
     private let userDefaults: UserDefaults
+    private let featureFlagService: FeatureFlagService
 
     init(stores: StoresManager = ServiceLocator.stores,
          overrideStore: RemoteFeatureFlagOverrideStore? = ServiceLocator.remoteFeatureFlagOverrideStore,
-         userDefaults: UserDefaults = .standard) {
+         userDefaults: UserDefaults = .standard,
+         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService) {
         self.remoteFeatureFlagService = RemoteFeatureFlagService(stores: stores)
         self.overrideStore = overrideStore
         self.userDefaults = userDefaults
+        self.featureFlagService = featureFlagService
     }
 
     var isEnabled: Bool {
-        overrideStore?.overrideValue(for: .analyticsCardsRedesign) ?? savedValue
+        // These cards are built from design system components only.
+        guard featureFlagService.usesStoreDesignSystem else { return false }
+        return overrideStore?.overrideValue(for: .analyticsCardsRedesign) ?? savedValue
     }
 
     @MainActor

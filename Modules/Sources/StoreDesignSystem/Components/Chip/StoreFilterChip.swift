@@ -69,26 +69,7 @@ public struct StoreFilterChipMenu<Content: View>: View {
         } label: {
             StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
         }
-        .modifier(MenuLabelResizeFix(title: title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// iOS 26 `Menu` draws a label that changed width clipped to its old width for ~1.5 s (FB19434107);
-/// invisible interactive glass makes it resize live. iOS 27 fixed the bug.
-private struct MenuLabelResizeFix: ViewModifier {
-    let title: String
-
-    func body(content: Content) -> some View {
-        if #available(iOS 27, *) {
-            content
-        } else if #available(iOS 26, *) {
-            content
-                .glassEffect(.identity.interactive(), in: RoundedRectangle(cornerRadius: StoreRadius.large))
-                .animation(.smooth, value: title)
-        } else {
-            content
-        }
     }
 }
 

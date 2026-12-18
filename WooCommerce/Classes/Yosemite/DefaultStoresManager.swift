@@ -312,12 +312,19 @@ class DefaultStoresManager: StoresManager {
         stopObservingApplicationPasswordInvalidation()
         invalidApplicationPasswordNotificationObserver = notificationCenter.addObserver(forName: .ApplicationPasswordInvalidated,
                                                                                         object: nil,
-                                                                                        queue: .main) { [weak self] _ in
-            guard self?.isAuthenticatedWithoutWPCom == true else {
+                                                                                        queue: .main) { [weak self] note in
+            // A check from an earlier login can end after logging in again, to another site or account.
+            guard let self,
+                  isAuthenticatedWithoutWPCom,
+                  let credentials = sessionManager.defaultCredentials,
+                  notification(note, matches: credentials) else {
                 return
             }
-            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(reason: .applicationPasswordUnauthorized))
-            _ = self?.deauthenticate()
+            let isDisabled = (note.object as? ApplicationPasswordUseCaseError) == .applicationPasswordsDisabled
+            ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(
+                reason: isDisabled ? .applicationPasswordsDisabled : .applicationPasswordUnauthorized
+            ))
+            _ = deauthenticate()
         }
 
         siteCredentialsRejectedObserver = notificationCenter.addObserver(forName: .ApplicationPasswordsGenerationFailed,
@@ -326,14 +333,19 @@ class DefaultStoresManager: StoresManager {
             // A creation from an earlier login can end after logging in again, to another site or account.
             guard let self,
                   (note.object as? ApplicationPasswordUseCaseError) == .siteCredentialsRejected,
-                  case let .some(.wporg(username, _, siteAddress)) = sessionManager.defaultCredentials,
-                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.siteAddress] as? String) == siteAddress,
-                  (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.username] as? String) == username else {
+                  let credentials = sessionManager.defaultCredentials,
+                  case .wporg = credentials,
+                  notification(note, matches: credentials) else {
                 return
             }
             ServiceLocator.analytics.track(event: .Authentication.involuntaryLogout(reason: .siteCredentialsRejected))
             _ = deauthenticate()
         }
+    }
+
+    private func notification(_ note: Notification, matches credentials: Credentials) -> Bool {
+        (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.siteAddress] as? String) == credentials.siteAddress &&
+        (note.userInfo?[ApplicationPasswordGenerationUserInfoKey.username] as? String) == credentials.username
     }
 
     func stopObservingApplicationPasswordInvalidation() {

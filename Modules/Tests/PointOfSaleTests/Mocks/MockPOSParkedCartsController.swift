@@ -50,4 +50,11 @@ final class MockPOSParkedCartsController: POSParkedCartsControllerProtocol {
         spyResumedParkedCart = parkedCart
         return try resumeResult.get()
     }
+
+    var thumbnailImageSourcesToReturn: [Int64: [String?]] = [:]
+    private(set) var thumbnailImageSourcesCallCount = 0
+    func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
+        thumbnailImageSourcesCallCount += 1
+        return thumbnailImageSourcesToReturn
+    }
 }

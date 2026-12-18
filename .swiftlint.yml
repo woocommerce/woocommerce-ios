@@ -249,10 +249,11 @@ custom_rules:
   pos_dialog_presentation:
     name: "POS Dialog Presentation"
     regex: '(compactStyle|style):\s*(POSModalStyle)?\.dialog\b'
-    message: "Present a POS dialog with `posDialog`, which only takes a title, a message, actions and a close action."
+    message: "Present a POS dialog with `posDialog` or `posQuestionDialog`, which only take a title, a message and actions."
     included: Modules/Sources/PointOfSale/.*\.swift
     excluded:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDialog\.swift
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSQuestionDialog\.swift
     severity: error
 
   pos_status_icon_assets:

@@ -149,14 +149,14 @@ struct PointOfSaleDashboardView: View {
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         }
-        .posDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
-                   onDismissCompleted: { request in
+        .posQuestionDialog(item: Binding(get: { exitFlow.confirmation }, set: { if $0 == nil { exitFlow.cancelConfirmation() } }),
+                           onDismissCompleted: { request in
             exitFlow.confirmationDismissed(request, session: session, reason: POSManagerOverrideHandler.exitReason) {
                 analytics.track(.pointOfSaleExitConfirmed)
                 dismiss()
             }
         }) { request in
-            .exitPOS(exit: { exitFlow.confirm(request) }, close: { exitFlow.cancelConfirmation() })
+            .exitPOS(exit: { exitFlow.confirm(request) }, cancel: { exitFlow.cancelConfirmation() })
         }
         .posRootModal()
         .posManagerOverrideModal(handler: exitFlow.approvalHandler)
@@ -238,19 +238,19 @@ struct PointOfSaleDashboardView: View {
             loadItemsWhenEligible()
         }
         // Lock dismissal skips onDismiss, so only the merchant's choice acknowledges the reminder.
-        .posDialog(isPresented: $showsPINSetupReminder,
-                   onDismiss: { pinRecovery.acknowledgePINSetupReminder() },
-                   onAppear: trackPINSetupReminder) {
-            POSDialog(title: Localization.pinSetupReminderTitle,
-                      message: Localization.pinSetupReminderMessage,
-                      primaryAction: .init(title: Localization.pinSetupReminderSetUp,
-                                           accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
+        .posQuestionDialog(isPresented: $showsPINSetupReminder,
+                           onDismiss: { pinRecovery.acknowledgePINSetupReminder() },
+                           onAppear: trackPINSetupReminder) {
+            POSQuestionDialog(title: Localization.pinSetupReminderTitle,
+                              message: Localization.pinSetupReminderMessage,
+                              primaryAction: .init(title: Localization.pinSetupReminderSetUp,
+                                                   accessibilityIdentifier: "pos-pin-recovery-reminder-set-up", action: {
                 dismissPINSetupReminder()
                 settingsDestination = .recoveryReminder
             }),
-                      dismissal: .button(.init(title: Localization.pinSetupReminderMaybeLater,
-                                               accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
-                                               action: dismissPINSetupReminder)))
+                              cancelAction: .init(title: Localization.pinSetupReminderMaybeLater,
+                                                  accessibilityIdentifier: "pos-pin-recovery-reminder-maybe-later",
+                                                  action: dismissPINSetupReminder))
         }
         .onChange(of: viewState) { oldValue, newValue in
             if newValue == .content && oldValue != newValue {

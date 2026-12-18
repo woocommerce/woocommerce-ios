@@ -45,7 +45,7 @@ struct POSSettingsHelpDetailView: View {
             }
         }
         .background(backgroundColor)
-        .posModal(isPresented: $showProductRestrictions, style: .informationSheet) {
+        .posModal(isPresented: $showProductRestrictions, style: .informationModal) {
             // TODO: Remove copy on POSFloatingControlView.documentationView
             // WOOMOB-1168
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictions)

@@ -23,6 +23,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                                         BluetoothCardReaderPaymentAlertsProvider,
                                                         MockCardPresentPaymentAlertsPresenter>!
     private var receiptEligibilityUseCase: MockReceiptEligibilityUseCase!
+    private var pluginsService: MockPluginsService!
     private var notificationCenter: NotificationCenter!
     private var applicationState: UIApplication.State!
 
@@ -35,6 +36,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         alertsPresenter = MockCardPresentPaymentAlertsPresenter()
         mockPreflightController = MockCardPresentPaymentPreflightController()
         receiptEligibilityUseCase = MockReceiptEligibilityUseCase()
+        pluginsService = MockPluginsService()
         notificationCenter = NotificationCenter()
         applicationState = .active
 
@@ -67,6 +69,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                              preflightController: mockPreflightController,
                                              analyticsTracker: analyticsTracker ?? mockAnalyticsTracker,
                                              receiptEligibilityUseCase: receiptEligibilityUseCase,
+                                             pluginsService: pluginsService,
                                              notificationCenter: notificationCenter,
                                              applicationStateProvider: { [weak self] in self?.applicationState ?? .inactive })
     }
@@ -444,88 +447,76 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(completionReceiptParameters, receiptParameters)
     }
 
-    func test_collectPayment_enables_terminal_payment_preparation_when_route_is_available_for_Canada() throws {
-        // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .CA)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockTerminalPaymentPreparationRoute(isAvailable: true)
+    func test_collectPayment_enables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_supported() {
+        for version in ["10.8.0", "10.8.1", "11.0.0"] {
+            // Given
+            pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: version, active: true))
 
-        let interacPaymentMethod = PaymentMethod.interacPresent(details: .fake())
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: interacPaymentMethod)])
-        mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: interacPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+            // When
+            let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
 
-        // When
-        waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
-                promise(())
-            }, onCompleted: {})
-            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+            // Then
+            XCTAssertEqual(isEnabled, true, "Version \(version)")
+            XCTAssertEqual(pluginsService.spyLoadedSiteID, defaultSiteID)
+            XCTAssertEqual(pluginsService.spyLoadedIsActive, true)
         }
-
-        // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, true)
     }
 
-    func test_collectPayment_disables_terminal_payment_preparation_when_route_is_not_available_for_Canada() throws {
-        // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .CA)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockTerminalPaymentPreparationRoute(isAvailable: false)
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_not_supported() {
+        for version in ["9.9.0", "10.7.1", "10.8.0-test-1", ""] {
+            // Given
+            pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: version, active: true))
 
-        let interacPaymentMethod = PaymentMethod.interacPresent(details: .fake())
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: interacPaymentMethod)])
-        mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: interacPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+            // When
+            let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
 
-        // When
-        waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
-                promise(())
-            }, onCompleted: {})
-            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+            // Then
+            XCTAssertEqual(isEnabled, false, "Version \(version)")
         }
-
-        // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, false)
     }
 
-    func test_collectPayment_enables_terminal_payment_preparation_without_checking_route_for_Australia() throws {
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_unknown() {
         // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .AU)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockUnexpectedTerminalPaymentPreparationRouteCheck()
-
-        let eftposPaymentMethod = PaymentMethod.cardPresent(details: CardPresentTransactionDetails(last4: "0978",
-                                                                                                   expMonth: 12,
-                                                                                                   expYear: 2030,
-                                                                                                   cardholderName: nil,
-                                                                                                   brand: .eftposAu,
-                                                                                                   generatedCard: nil,
-                                                                                                   receipt: nil,
-                                                                                                   emvAuthData: nil,
-                                                                                                   wallet: nil,
-                                                                                                   network: nil))
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: eftposPaymentMethod)])
-        mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: eftposPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: nil)
 
         // When
-        waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
-                promise(())
-            }, onCompleted: {})
-            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
-        }
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
 
         // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, true)
+        XCTAssertEqual(isEnabled, false)
+    }
+
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_gateway_is_Stripe() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: "10.8.0", active: true))
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA, gatewayID: StripeAccount.gatewayID)
+
+        // Then
+        XCTAssertEqual(isEnabled, false)
+    }
+
+    func test_collectPayment_enables_terminal_payment_preparation_for_Australia_when_WooPayments_version_is_unknown() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: nil)
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .AU)
+
+        // Then
+        XCTAssertEqual(isEnabled, true)
+    }
+
+    func test_collectPayment_disables_terminal_payment_preparation_for_other_countries() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: "10.8.0", active: true))
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .US)
+
+        // Then
+        XCTAssertEqual(isEnabled, false)
     }
 
     func test_collectPayment_success_with_customer_then_modal_presented_with_email() throws {
@@ -1380,34 +1371,26 @@ private extension CollectOrderPaymentUseCaseTests {
         }
     }
 
-    func mockTerminalPaymentPreparationRoute(isAvailable: Bool) {
-        stores.whenReceivingAction(ofType: SettingAction.self) { [defaultSiteID] action in
-            switch action {
-            case let .retrieveSiteAPIIncludingRoutes(siteID, completion):
-                XCTAssertEqual(siteID, defaultSiteID)
-                completion(.success(SiteAPI(siteID: siteID,
-                                            namespaces: [],
-                                            applicationPasswordAvailable: false,
-                                            routes: isAvailable ? [Mocks.prepareTerminalPaymentRoute] : [])))
-            default:
-                XCTFail("Unexpected setting action: \(action)")
-            }
-        }
-    }
-
-    func mockUnexpectedTerminalPaymentPreparationRouteCheck() {
+    func terminalPaymentPreparationEnabledAfterCollectingPayment(country: CountryCode,
+                                                                 gatewayID: String = WCPayAccount.gatewayID) -> Bool? {
+        // The preflight mock replays its last connection to new subscribers.
+        mockPreflightController = MockCardPresentPaymentPreflightController()
+        setUpUseCase(order: Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5"),
+                     configuration: CardPresentPaymentsConfiguration(country: country))
         stores.whenReceivingAction(ofType: SettingAction.self) { action in
-            switch action {
-            case let .retrieveSiteAPIIncludingRoutes(siteID, completion):
-                XCTFail("AU terminal payment preparation should not depend on the site route list.")
-                completion(.success(SiteAPI(siteID: siteID,
-                                            namespaces: [],
-                                            applicationPasswordAvailable: false,
-                                            routes: [])))
-            default:
-                XCTFail("Unexpected setting action: \(action)")
-            }
+            XCTFail("Unexpected setting action before collecting a payment: \(action)")
         }
+        let paymentMethod = PaymentMethod.cardPresent(details: .fake())
+        mockSuccessfulCardPresentPaymentActions(intent: PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: paymentMethod)]),
+                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: paymentMethod,
+                                                                                                    receiptParameters: .fake()))
+        waitFor { promise in
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
+                promise(())
+            }, onCompleted: {})
+            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: gatewayID)
+        }
+        return mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled
     }
 
     func mockSuccessfulCardPresentPaymentActions(intent: PaymentIntent, capturedPaymentData: CardPresentCapturedPaymentData) {
@@ -1446,7 +1429,6 @@ private extension CollectOrderPaymentUseCaseTests {
         static let configuration = CardPresentPaymentsConfiguration(country: .US)
         static let cardReaderModel: String = "WISEPAD_3"
         static let paymentGatewayAccount: String = "woocommerce-payments"
-        static let prepareTerminalPaymentRoute = "/wc/v3/payments/orders/(?P<order_id>\\w+)/prepare_terminal_payment"
     }
 }
 

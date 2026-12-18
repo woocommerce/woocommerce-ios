@@ -12,7 +12,6 @@ struct POSRefundReviewView: View {
     let onAddReason: () -> Void
     let onContinue: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -24,7 +23,7 @@ struct POSRefundReviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         .posEdgeSwipeBackAction(onBack: onClose)
     }
 }
@@ -41,11 +40,9 @@ private extension POSRefundReviewView {
     var summarySection: some View {
         VStack(spacing: metrics.spacing.medium) {
             itemsAndTaxRows
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundTotalSection
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundReasonSection
         }
         // Lines up with the compact header and buttons, which use medium padding on phone.

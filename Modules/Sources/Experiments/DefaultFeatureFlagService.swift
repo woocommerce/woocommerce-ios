@@ -9,14 +9,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
         switch featureFlag {
         case .updateOrderOptimistically:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .performanceMonitoring,
-                .performanceMonitoringCoreData,
-                .performanceMonitoringFileIO,
-                .performanceMonitoringNetworking,
-                .performanceMonitoringViewController,
-                .performanceMonitoringUserInteraction:
-            // Disabled by default to avoid costs spikes, unless in internal testing builds.
-            return buildConfig == .alpha
         case .pointOfSale:
             return buildConfig == .localDeveloper || buildConfig == .alpha
         case .backgroundProductImageUpload:

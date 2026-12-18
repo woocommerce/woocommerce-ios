@@ -100,7 +100,7 @@ private extension RequirementsChecker {
         guard let baseViewController else {
             return
         }
-        UIAlertController.presentExpiredWPComPlanAlert(from: baseViewController)
+        UIAlertController.presentExpiredWPComPlanAlert(from: baseViewController, siteName: site.name, siteAddress: site.url.trimHTTPScheme())
     }
 
     /// This function simply checks the provided site's API version. No warning will be displayed to the user.

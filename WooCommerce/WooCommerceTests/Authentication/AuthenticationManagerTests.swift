@@ -1423,6 +1423,58 @@ final class AuthenticationManagerTests: XCTestCase {
         XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginSiteCredentialsFailed.rawValue])
     }
 
+    func test_unexpected_login_page_or_nonce_response_when_no_address_is_verified_then_offers_browser_alternative() {
+        for stage in [CookieNonceAuthenticationResponseStage.preflight, .nonce] {
+            for statusCode: Int? in [nil, 403, 500] {
+                // Given
+                let message = "\(stage), status \(String(describing: statusCode))"
+                let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+                let manager = AuthenticationManager(siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+                var offersBrowserAlternative: Bool?
+
+                // When
+                manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: nil, adminURL: nil,
+                                                    endpointUnderVerification: nil, onLoading: { _ in },
+                                                    onSuccess: { _ in XCTFail("Expected failure, \(message)") },
+                                                    onRecovery: { _ in XCTFail("Unexpected endpoint recovery, \(message)"); return false },
+                                                    onFailure: { _, _, _, browserAlternative in offersBrowserAlternative = browserAlternative })
+                useCase.fail(with: .unexpectedResponse(.init(stage: stage, statusCode: statusCode)),
+                             loginEntryVerified: stage == .nonce,
+                             offersBrowserAlternative: true)
+
+                // Then
+                XCTAssertEqual(offersBrowserAlternative, true, message)
+            }
+        }
+    }
+
+    func test_unexpected_login_page_or_nonce_response_when_verifying_address_then_does_not_offer_browser_alternative() {
+        let attempts: [(stage: CookieNonceAuthenticationResponseStage, endpoint: SiteCredentialRecoveryEndpoint)] = [
+            (.preflight, .login), (.preflight, .admin), (.nonce, .login), (.nonce, .admin)
+        ]
+        for attempt in attempts {
+            // Given
+            let message = "\(attempt.stage) while verifying \(attempt.endpoint)"
+            let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+            let manager = AuthenticationManager(siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+            var offersBrowserAlternative: Bool?
+
+            // When
+            manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: "https://example.com/custom-login",
+                                                adminURL: attempt.endpoint == .admin ? "https://example.com/private-admin/" : nil,
+                                                endpointUnderVerification: attempt.endpoint, onLoading: { _ in },
+                                                onSuccess: { _ in XCTFail("Expected failure, \(message)") },
+                                                onRecovery: { _ in XCTFail("Unexpected endpoint recovery, \(message)"); return false },
+                                                onFailure: { _, _, _, browserAlternative in offersBrowserAlternative = browserAlternative })
+            useCase.fail(with: .unexpectedResponse(.init(stage: attempt.stage, statusCode: 500)),
+                         loginEntryVerified: attempt.stage == .nonce,
+                         offersBrowserAlternative: true)
+
+            // Then
+            XCTAssertEqual(offersBrowserAlternative, false, message)
+        }
+    }
+
     func test_unexpected_login_page_when_verifying_login_url_then_recovers_inline_and_tracks_invalid_page() {
         // Given
         let provider = MockAnalyticsProvider()

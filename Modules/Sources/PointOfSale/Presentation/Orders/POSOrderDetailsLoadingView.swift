@@ -141,8 +141,7 @@ struct POSOrderDetailsLoadingView: View {
 
     @ViewBuilder
     private var divider: some View {
-        Divider()
-            .overlay(Color.posOutlineVariant.opacity(0.5))
+        POSDivider()
             .padding(.vertical, metrics.spacing.small)
     }
 }

@@ -70,6 +70,7 @@ msgid ""
 "pping,stock,inventory"
 msgstr ""
 
+#. translators: Name of the application to be displayed in the Apple App Store. Limit to 30 characters including spaces and commas!
 msgctxt "app_store_name"
 msgid "WooCommerce: Store & POS"
 msgstr ""

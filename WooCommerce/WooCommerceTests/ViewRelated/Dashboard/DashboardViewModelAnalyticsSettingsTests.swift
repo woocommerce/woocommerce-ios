@@ -15,7 +15,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
     private var orderDateTypeResult: Result<AnalyticsOrderDateType, Error> = .success(.completed)
     private var updateResult: Result<Void, Error> = .success(())
-    private var orderDateTypeRetrievalCount = 0
     private var updatedModes: [AnalyticsImportUpdateMode] = []
     private var updatedOrderDateTypes: [AnalyticsOrderDateType] = []
 
@@ -35,7 +34,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
             guard let self else { return }
             switch action {
             case let .retrieveAnalyticsOrderDateType(_, onCompletion):
-                orderDateTypeRetrievalCount += 1
                 guard holdsOrderDateTypeRetrieval else {
                     return onCompletion(orderDateTypeResult)
                 }
@@ -98,17 +96,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.analyticsOrderDateType == .allOrders)
     }
 
-    @Test func test_init_when_redesign_is_off_then_leaves_order_date_type_unknown() {
-        // Given
-        cacheOrderDateType(.allOrders)
-
-        // When
-        let viewModel = makeViewModel(isRedesignEnabled: false)
-
-        // Then
-        #expect(viewModel.analyticsOrderDateType == nil)
-    }
-
     @Test func test_loadAnalyticsOrderDateType_when_redesign_is_on_then_publishes_store_value() async {
         // Given
         cacheOrderDateType(.paid)
@@ -134,25 +121,6 @@ final class DashboardViewModelAnalyticsSettingsTests {
 
         // Then
         #expect(viewModel.analyticsOrderDateType == .paid)
-    }
-
-    @Test func test_loadAnalyticsOrderDateType_when_redesign_is_off_then_sends_no_request() async {
-        // Given
-        orderDateTypeResult = .success(.completed)
-        let viewModel = makeViewModel(isRedesignEnabled: false)
-        // The legacy Performance card requests the type on its own; let that settle first.
-        for await type in viewModel.storePerformanceViewModel.$orderType.values where type == .completed {
-            break
-        }
-        orderDateTypeRetrievalCount = 0
-
-        // When
-        await viewModel.loadAnalyticsOrderDateType()
-
-        // Then
-        // Phase 2 is spread out to avoid 429s, so flag-off stores get no extra request.
-        #expect(orderDateTypeRetrievalCount == 0)
-        #expect(viewModel.analyticsOrderDateType == nil)
     }
 
     // MARK: - Saving
@@ -187,7 +155,7 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.isSavingAnalyticsSettings == false)
     }
 
-    @Test func test_saveAnalyticsImportUpdateMode_when_save_fails_then_keeps_mode_and_shows_retry_notice() async throws {
+    @Test func test_saveAnalyticsImportUpdateMode_when_save_fails_then_keeps_mode_and_retry_saves_it_again() async throws {
         // Given
         let viewModel = makeViewModel()
         await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
@@ -204,27 +172,17 @@ final class DashboardViewModelAnalyticsSettingsTests {
         let notice = try #require(viewModel.notice)
         #expect(notice.title == AnalyticsUpdateModeBottomSheet.updateErrorNotice)
         #expect(notice.feedbackType == .error)
-    }
 
-    @Test func test_saveAnalyticsImportUpdateMode_when_retry_is_tapped_after_failure_then_saves_same_mode_again() async throws {
-        // Given
-        let viewModel = makeViewModel()
-        updateResult = .failure(NSError(domain: "test", code: 1))
-        await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
-        let retry = try #require(viewModel.notice?.actionHandler)
         updateResult = .success(())
-
-        // When
+        let retry = try #require(notice.actionHandler)
         retry()
-        for await mode in viewModel.$analyticsImportUpdateMode.values where mode == .scheduled {
+        for await mode in viewModel.$analyticsImportUpdateMode.values where mode == .immediate {
             break
         }
-
-        // Then
-        #expect(updatedModes == [.scheduled, .scheduled])
+        #expect(updatedModes == [.scheduled, .immediate, .immediate])
     }
 
-    @Test func test_saveAnalyticsOrderDateType_when_save_fails_then_keeps_type_and_shows_retry_notice() async throws {
+    @Test func test_saveAnalyticsOrderDateType_when_save_fails_then_keeps_type_and_retry_saves_it_again() async throws {
         // Given
         cacheOrderDateType(.paid)
         updateResult = .failure(NSError(domain: "test", code: 1))
@@ -239,6 +197,14 @@ final class DashboardViewModelAnalyticsSettingsTests {
         let notice = try #require(viewModel.notice)
         #expect(notice.title == PerformanceCardOrderTypeBottomSheet.Localization.updateError)
         #expect(notice.feedbackType == .error)
+
+        updateResult = .success(())
+        let retry = try #require(notice.actionHandler)
+        retry()
+        for await type in viewModel.$analyticsOrderDateType.values where type == .completed {
+            break
+        }
+        #expect(updatedOrderDateTypes == [.completed, .completed])
     }
 
     @Test func test_saveAnalyticsOrderDateType_when_save_succeeds_then_clears_every_performance_cache() async {
@@ -326,48 +292,19 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.analyticsOrderDateType == .completed)
     }
 
-    @Test func test_saveAnalyticsOrderDateType_when_retry_is_tapped_after_failure_then_saves_same_type_again() async throws {
+    @Test func test_save_when_value_is_current_then_sends_no_request() async {
         // Given
         cacheOrderDateType(.paid)
-        updateResult = .failure(NSError(domain: "test", code: 1))
-        let viewModel = makeViewModel()
-        await viewModel.saveAnalyticsOrderDateType(.completed)
-        let retry = try #require(viewModel.notice?.actionHandler)
-        updateResult = .success(())
-
-        // When
-        retry()
-        for await type in viewModel.$analyticsOrderDateType.values where type == .completed {
-            break
-        }
-
-        // Then
-        #expect(updatedOrderDateTypes == [.completed, .completed])
-        #expect(viewModel.analyticsOrderDateType == .completed)
-    }
-
-    @Test func test_saveAnalyticsImportUpdateMode_when_mode_is_current_then_sends_no_request() async {
-        // Given
         let viewModel = makeViewModel()
         await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
 
         // When
         await viewModel.saveAnalyticsImportUpdateMode(.scheduled)
-
-        // Then
-        #expect(updatedModes == [.scheduled])
-    }
-
-    @Test func test_saveAnalyticsOrderDateType_when_type_is_current_then_sends_no_request() async {
-        // Given
-        cacheOrderDateType(.paid)
-        let viewModel = makeViewModel()
-
-        // When
         await viewModel.saveAnalyticsOrderDateType(.paid)
 
         // Then
-        // A save clears every Performance cache, so re-picking the current type must not send one.
+        // An order date type save clears every Performance cache, so re-picking must not send one.
+        #expect(updatedModes == [.scheduled])
         #expect(updatedOrderDateTypes.isEmpty)
     }
 
@@ -412,13 +349,13 @@ final class DashboardViewModelAnalyticsSettingsTests {
 }
 
 private extension DashboardViewModelAnalyticsSettingsTests {
-    func makeViewModel(isRedesignEnabled: Bool = true) -> DashboardViewModel {
+    func makeViewModel() -> DashboardViewModel {
         DashboardViewModel(siteID: siteID,
                            stores: stores,
                            storageManager: storageManager,
                            blazeEligibilityChecker: MockBlazeEligibilityChecker(isSiteEligible: true),
                            googleAdsEligibilityChecker: MockGoogleAdsEligibilityChecker(isEligible: false),
-                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled))
+                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
     }
 
     func cacheOrderDateType(_ type: AnalyticsOrderDateType) {

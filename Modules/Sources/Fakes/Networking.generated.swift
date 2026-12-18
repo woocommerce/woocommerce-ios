@@ -1812,8 +1812,7 @@ extension Networking.SiteAPI {
         .init(
             siteID: .fake(),
             namespaces: .fake(),
-            applicationPasswordAvailable: .fake(),
-            routes: .fake()
+            applicationPasswordAvailable: .fake()
         )
     }
 }

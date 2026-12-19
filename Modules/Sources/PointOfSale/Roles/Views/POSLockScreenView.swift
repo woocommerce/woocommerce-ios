@@ -55,17 +55,14 @@ struct POSLockScreenView: View {
             }
         }
         .background(Color.posSurfaceBright.ignoresSafeArea())
-        .posDialog(isPresented: $showSignOutAlert) {
-            POSDialog(title: Localization.logOutTitle,
-                      message: Localization.logOutMessage,
-                      primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
-                          dismissSignOutAlert()
-                          pinRecovery.signOut()
-                      }),
-                      secondaryAction: .init(title: Localization.cancel, action: dismissSignOutAlert),
-                      closeAction: .init(accessibilityLabel: Localization.close,
-                                         accessibilityIdentifier: "pos-pin-recovery-close",
-                                         action: dismissSignOutAlert))
+        .posQuestionDialog(isPresented: $showSignOutAlert) {
+            POSQuestionDialog(title: Localization.logOutTitle,
+                              message: Localization.logOutMessage,
+                              primaryAction: .init(title: Localization.logOut, accessibilityIdentifier: "pos-pin-recovery-log-out", action: {
+                                  dismissSignOutAlert()
+                                  pinRecovery.signOut()
+                              }),
+                              cancelAction: .init(title: Localization.cancel, action: dismissSignOutAlert))
         }
         .posRootModal()
         .environmentObject(dialogManager)
@@ -225,10 +222,6 @@ private extension POSLockScreenView {
         static let cancel = NSLocalizedString(
             "pos.lockScreen.forgotPIN.cancel", value: "Cancel",
             comment: "Closes the log out confirmation and keeps POS locked."
-        )
-        static let close = NSLocalizedString(
-            "pos.lockScreen.forgotPIN.close", value: "Close",
-            comment: "Accessibility label of the button that dismisses the Forgot PIN dialog and keeps POS locked."
         )
         static let title = NSLocalizedString(
             "pos.lockScreen.unlockPOS.title",

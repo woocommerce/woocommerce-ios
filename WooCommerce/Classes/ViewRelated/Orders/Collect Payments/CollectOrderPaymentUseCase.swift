@@ -94,6 +94,8 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
 
     private let receiptEligibilityUseCase: ReceiptEligibilityUseCaseProtocol
 
+    private let pluginsService: PluginsServiceProtocol
+
     private var cancellables: Set<AnyCancellable> = []
 
     private let notificationCenter: NotificationCenter
@@ -135,6 +137,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
          preflightController: CardPresentPaymentPreflightControllerProtocol,
          analyticsTracker: CollectOrderPaymentAnalyticsTracking? = nil,
          receiptEligibilityUseCase: ReceiptEligibilityUseCaseProtocol? = nil,
+         pluginsService: PluginsServiceProtocol = PluginsService(storageManager: ServiceLocator.storageManager),
          notificationCenter: NotificationCenter = .default,
          applicationStateProvider: @escaping @MainActor () -> UIApplication.State = { UIApplication.shared.applicationState }) {
         self.siteID = siteID
@@ -153,6 +156,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
                                                                                  configuration: configuration,
                                                                                  orderDurationRecorder: orderDurationRecorder)
         self.receiptEligibilityUseCase = receiptEligibilityUseCase ?? ReceiptEligibilityUseCase()
+        self.pluginsService = pluginsService
         self.notificationCenter = notificationCenter
         self.applicationStateProvider = applicationStateProvider
     }
@@ -357,15 +361,12 @@ private extension CollectOrderPaymentUseCase {
                                                                          channel: channel,
                                                                          onCompletion: onCompletion)
             case .success:
-                self.terminalPaymentPreparationEnabled(paymentGatewayAccount: paymentGatewayAccount) { [weak self] terminalPaymentPreparationEnabled in
-                    guard let self, isPaymentFlowCanceled == false else { return }
-                    self.collectPayment(alertProvider: paymentAlerts,
-                                        paymentGatewayAccount: paymentGatewayAccount,
-                                        readerType: readerType,
-                                        terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
-                                        channel: channel,
-                                        onCompletion: onCompletion)
-                }
+                self.collectPayment(alertProvider: paymentAlerts,
+                                    paymentGatewayAccount: paymentGatewayAccount,
+                                    readerType: readerType,
+                                    terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled(paymentGatewayAccount: paymentGatewayAccount),
+                                    channel: channel,
+                                    onCompletion: onCompletion)
             }
         }
     }
@@ -471,51 +472,28 @@ private extension CollectOrderPaymentUseCase {
             })
     }
 
-    func terminalPaymentPreparationEnabled(paymentGatewayAccount: PaymentGatewayAccount,
-                                           completion: @escaping (Bool) -> Void) {
-        guard paymentGatewayAccount.gatewayID == WCPayAccount.gatewayID,
-              terminalPaymentPreparationAvailableForConfiguration else {
-            completion(false)
-            return
+    func terminalPaymentPreparationEnabled(paymentGatewayAccount: PaymentGatewayAccount) -> Bool {
+        guard paymentGatewayAccount.gatewayID == WCPayAccount.gatewayID else {
+            return false
         }
 
-        terminalPaymentPreparationSupportedBySite(completion: completion)
-    }
-
-    var terminalPaymentPreparationAvailableForConfiguration: Bool {
         switch configuration.countryCode {
-        case .AU, .CA:
+        case .AU:
             return true
+        case .CA:
+            // Canada supports in-person payments on WCPay versions without the terminal preparation endpoint.
+            return isStoredWCPayVersionAtLeast(TerminalPaymentPreparation.minimumWCPayVersionInCanada)
         default:
             return false
         }
     }
 
-    func terminalPaymentPreparationSupportedBySite(completion: @escaping (Bool) -> Void) {
-        switch configuration.countryCode {
-        case .AU:
-            completion(true)
-        case .CA:
-            // Canada already supports in-person payments on older WCPay versions, so check for the
-            // terminal preparation endpoint before using it. Once WCPay 10.8 has enough adoption in
-            // Canada, consider raising the minimum WCPay version and removing this compatibility check.
-            checkTerminalPaymentPreparationRoute(completion: completion)
-        default:
-            completion(false)
+    func isStoredWCPayVersionAtLeast(_ minimumVersion: String) -> Bool {
+        guard let plugin = pluginsService.loadPluginInStorage(siteID: siteID, plugin: .wooPayments, isActive: true) else {
+            DDLogInfo("💳 Skipping terminal payment preparation because the WCPay version is unknown")
+            return false
         }
-    }
-
-    func checkTerminalPaymentPreparationRoute(completion: @escaping (Bool) -> Void) {
-        let action = SettingAction.retrieveSiteAPIIncludingRoutes(siteID: siteID) { result in
-            switch result {
-            case .success(let siteAPI):
-                completion(siteAPI.hasTerminalPaymentPreparationRoute)
-            case .failure(let error):
-                DDLogInfo("💳 Skipping terminal payment preparation because the WCPay endpoint could not be verified: \(error)")
-                completion(false)
-            }
-        }
-        stores.dispatch(action)
+        return VersionHelpers.isVersionSupported(version: plugin.version, minimumRequired: minimumVersion)
     }
 
     /// Tracks the successful payments
@@ -634,7 +612,15 @@ private extension CollectOrderPaymentUseCase {
                 paymentMethod: refreshedIntent.paymentMethod() ?? .unknown,
                 receiptParameters: refreshedIntent.receiptParameters()
             )
-            handleSuccessfulPayment(capturedPaymentData: capturedPaymentData)
+            // A matching Stripe refresh can omit charge details. Keep the confirmed Interac label for POS analytics only.
+            if channel == .pos, capturedPaymentData.paymentMethod == .unknown,
+               let confirmedMethod = paymentIntentForServerCapture.paymentMethod(),
+               case .interacPresent = confirmedMethod {
+                handleSuccessfulPayment(capturedPaymentData: .init(paymentMethod: confirmedMethod,
+                                                                   receiptParameters: capturedPaymentData.receiptParameters))
+            } else {
+                handleSuccessfulPayment(capturedPaymentData: capturedPaymentData)
+            }
             onCompletion(.success(capturedPaymentData))
         }
         stores.dispatch(retrieveIntentAction)
@@ -1238,18 +1224,8 @@ protocol CardPaymentErrorProtocol: Error {
     var requiresFallbackPaymentMethod: Bool { get }
 }
 
-private extension SiteAPI {
-    var hasTerminalPaymentPreparationRoute: Bool {
-        (routes ?? []).contains { route in
-            route.hasPrefix(Constants.prepareTerminalPaymentRoutePrefix) &&
-            route.hasSuffix(Constants.prepareTerminalPaymentRouteSuffix)
-        }
-    }
-
-    enum Constants {
-        static let prepareTerminalPaymentRoutePrefix = "/wc/v3/payments/orders/"
-        static let prepareTerminalPaymentRouteSuffix = "/prepare_terminal_payment"
-    }
+private enum TerminalPaymentPreparation {
+    static let minimumWCPayVersionInCanada = "10.8.0"
 }
 
 extension CardReaderServiceError: CardPaymentErrorProtocol {

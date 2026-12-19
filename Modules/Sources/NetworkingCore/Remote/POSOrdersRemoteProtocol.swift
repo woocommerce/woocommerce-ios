@@ -19,6 +19,17 @@ public protocol POSOrdersRemoteProtocol: Sendable {
                         order: Order,
                         fields: [OrdersRemote.CreateOrderField]) async throws -> Order
 
+    /// Creates a parked POS order in a single request: a `checkout-draft` order with the given fields and meta data.
+    func createParkedPOSOrder(siteID: Int64,
+                              order: Order,
+                              fields: [OrdersRemote.CreateOrderField],
+                              metaData: [String: String]) async throws -> Order
+
+    /// Loads up to `pageSize` parked (`checkout-draft`) POS orders, including their meta data.
+    func loadParkedPOSOrders(siteID: Int64, pageSize: Int) async throws -> [Order]
+
+    func deletePOSOrder(siteID: Int64, orderID: Int64, force: Bool) async throws
+
     func loadPOSOrder(siteID: Int64, orderID: Int64) async throws -> Order
 
     func loadPOSOrders(siteID: Int64, orderIDs: [Int64]) async throws -> [Order]

@@ -99,7 +99,7 @@
             {
                 "id": 1330,
                 "rate_code": "US-NY-STATE-2",
-                "rate_id": 6,
+                "rate_id": "stripe_tax_for_woocommerce__shipping_tax__15__Shipping Tax",
                 "label": "State",
                 "compound": true,
                 "tax_total": "7.71",

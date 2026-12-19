@@ -578,25 +578,6 @@ final class SettingStoreTests: XCTestCase {
         XCTAssertFalse(fields.contains("routes"))
     }
 
-    /// `SiteAPI.routes` is nil unless requested, so the routes check must request the field.
-    @MainActor
-    func test_retrieveSiteAPIIncludingRoutes_when_dispatched_then_requests_routes_and_parses_them() async throws {
-        // Given
-        let store = SettingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        network.simulateResponse(requestUrlSuffix: "", filename: "site-api")
-
-        // When
-        let result: Result<SiteAPI, Error> = try await waitForCompletion { completion in
-            store.onAction(SettingAction.retrieveSiteAPIIncludingRoutes(siteID: self.sampleSiteID, onCompletion: completion))
-        }
-
-        // Then
-        let request = try XCTUnwrap(network.requestsForResponseData.first as? JetpackRequest)
-        let fields = try XCTUnwrap(request.parameters["_fields"] as? String)
-        XCTAssertTrue(fields.split(separator: ",").contains("routes"))
-        XCTAssertEqual(try result.get().routes?.isEmpty, false)
-    }
-
     /// Verifies that `SettingAction.retrieveSiteAPI` returns the expected API information.
     ///
     @MainActor
@@ -1497,8 +1478,7 @@ private extension SettingStoreTests {
     func sampleSiteAPIWithWoo() -> Networking.SiteAPI {
         return SiteAPI(siteID: sampleSiteID,
                        namespaces: ["oembed/1.0", "akismet/v1", "jetpack/v4", "wpcom/v2", "wc/v1", "wc/v2", "wc/v3", "wc-pb/v3", "wp/v2"],
-                       applicationPasswordAvailable: false,
-                       routes: ["/wc/v3/payments/orders/(?P<order_id>\\w+)/prepare_terminal_payment"])
+                       applicationPasswordAvailable: false)
     }
 
     func sampleSiteAPINoWoo() -> Networking.SiteAPI {

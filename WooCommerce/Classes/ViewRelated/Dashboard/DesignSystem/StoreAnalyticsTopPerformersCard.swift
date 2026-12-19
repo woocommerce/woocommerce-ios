@@ -95,32 +95,28 @@ private struct StoreAnalyticsTopPerformersList: View {
     @ObservedObject var viewModel: TopPerformersPeriodViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: StoreSpacing.s0) {
-            HStack(spacing: StoreSpacing.s3) {
-                Text(TopPerformersPeriodView.Localization.productsTitle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Localization.itemsSold)
+        if viewModel.rows.isNotEmpty {
+            VStack(alignment: .leading, spacing: StoreSpacing.s0) {
+                HStack(spacing: StoreSpacing.s3) {
+                    Text(TopPerformersPeriodView.Localization.productsTitle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(Localization.itemsSold)
+                }
+                .storeTextStyle(.bodyMedium)
+                .foregroundStyle(.storeOnSurfaceVariantLowest)
+                .padding(.horizontal, StorePadding.p7)
+                // Figma's 24 ends at the trimmed glyph box; 12 to the line box keeps the rows where Figma has them.
+                .padding(.top, StorePadding.p4)
+
+                ForEach(viewModel.rows.indexed(), id: \.0) { _, row in
+                    StoreAnalyticsTopPerformersRow(data: row)
+                    StoreDivider(variant: .inset)
+                }
             }
-            .storeTextStyle(.bodyMedium)
-            .foregroundStyle(.storeOnSurfaceVariantLowest)
-            .padding(.horizontal, StorePadding.p7)
-            // Figma's 24 ends at the trimmed glyph box; 12 to the line box keeps the rows where Figma has them.
-            .padding(.top, StorePadding.p4)
             .redacted(reason: viewModel.redacted.rows ? .placeholder : [])
             .shimmering(active: viewModel.redacted.rows)
-
-            if viewModel.rows.isNotEmpty {
-                VStack(spacing: StoreSpacing.s0) {
-                    ForEach(viewModel.rows.indexed(), id: \.0) { _, row in
-                        StoreAnalyticsTopPerformersRow(data: row)
-                        StoreDivider(variant: .inset)
-                    }
-                }
-                .redacted(reason: viewModel.redacted.rows ? .placeholder : [])
-                .shimmering(active: viewModel.redacted.rows)
-            } else {
-                StoreTopPerformersEmptyView()
-            }
+        } else {
+            StoreTopPerformersEmptyView()
         }
     }
 

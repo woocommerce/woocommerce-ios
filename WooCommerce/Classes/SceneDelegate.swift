@@ -127,7 +127,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             universalLinkRouter.handle(url: url)
             return
         }
-        if let rootVC = window?.rootViewController {
+        if let rootVC = window?.rootViewController, !POSContainment.blocksUnconfirmedRoutes {
             Task { @MainActor in
                 _ = await AppDelegate.shared.handleAuthenticationUrl(url, options: [:], rootViewController: rootVC)
             }

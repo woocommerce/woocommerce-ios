@@ -12,7 +12,6 @@ struct POSRefundConfirmationView: View {
     var shouldUseCardPresentCompletionStyle = false
     var onPaymentCaptureErrorCancel: ((@escaping () -> Void) -> Void)?
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var paymentMessageNamespace
 
@@ -35,7 +34,7 @@ struct POSRefundConfirmationView: View {
             }
         }
         .background(backgroundColor)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         .posEdgeSwipeBackAction(
             isEnabled: headerBackAction != nil,
             onBack: headerBackAction

@@ -5,21 +5,21 @@ final class POSModalManager: ObservableObject {
     @Published private(set) var isPresented: Bool = false
     @Published private(set) var allowsInteractiveDismissal: Bool = true
     @Published private(set) var isFullScreen: Bool = false
-    @Published private(set) var compactStyle: POSModalCompactStyle?
+    @Published private(set) var style: POSModalStyle?
     private var owner: UUID?
     private var session: POSAccessSession?
     private var contentBuilder: (() -> AnyView)?
     private var onDismiss: (() -> Void)?
     private var onDismissCompleted: (() -> Void)?
 
-    func present<Content: View>(compactStyle: POSModalCompactStyle,
+    func present<Content: View>(style: POSModalStyle,
                                 owner: UUID? = nil,
                                 session: POSAccessSession? = nil,
                                 onDismiss: @escaping () -> Void,
                                 onDismissCompleted: (() -> Void)? = nil,
                                 content: @escaping () -> Content) {
-        guard session?.isLocked != true || compactStyle.preservesOnLock else { return }
-        self.compactStyle = compactStyle
+        guard session?.isLocked != true || style.compactStyle.preservesOnLock else { return }
+        self.style = style
         self.owner = owner
         self.session = session
         contentBuilder = { AnyView(content()) }
@@ -47,7 +47,7 @@ final class POSModalManager: ObservableObject {
     }
 
     func dismissForLock() {
-        guard compactStyle?.preservesOnLock != true else { return }
+        guard style?.compactStyle.preservesOnLock != true else { return }
         clearPresentation()
     }
 
@@ -76,7 +76,7 @@ final class POSModalManager: ObservableObject {
         onDismissCompleted = nil
         allowsInteractiveDismissal = true
         isFullScreen = false
-        compactStyle = nil
+        style = nil
         contentBuilder = nil
     }
 }

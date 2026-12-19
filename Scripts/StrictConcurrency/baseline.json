@@ -12,6 +12,7 @@
     "Modules/Sources/NetworkingCore/Remote/Remote.swift": 9,
     "Modules/Sources/NetworkingCore/Settings/UserAgent.swift": 2,
     "Modules/Sources/PointOfSale/Controllers/POSOrderListController.swift": 7,
+    "Modules/Sources/PointOfSale/Controllers/POSParkedCartsController.swift": 1,
     "Modules/Sources/PointOfSale/Controllers/POSPaymentModel.swift": 2,
     "Modules/Sources/PointOfSale/Controllers/POSTapToPayAvailabilityController.swift": 1,
     "Modules/Sources/PointOfSale/Controllers/PointOfSaleCouponsController.swift": 4,

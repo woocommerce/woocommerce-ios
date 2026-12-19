@@ -129,12 +129,9 @@ private extension POSSettingsLocalCatalogDetailView {
                           await viewModel.refreshCatalog()
                       }
                   }),
-                  secondaryAction: .init(title: Localization.errorCancelButtonTitle, action: {
+                  dismissal: .button(.init(title: Localization.errorCancelButtonTitle, action: {
                       viewModel.catalogRefreshError = nil
-                  }),
-                  closeAction: .init(accessibilityLabel: Localization.errorCancelButtonTitle, action: {
-                      viewModel.catalogRefreshError = nil
-                  }))
+                  })))
     }
 }
 

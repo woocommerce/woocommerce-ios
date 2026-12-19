@@ -144,10 +144,12 @@ struct POSOrderDetailsView: View {
         .background(backgroundColor)
         .navigationBarHidden(true)
         .posModal(item: $selectedRefundForDetail,
-                  compactStyle: .fullScreen(title: refundTitle(for: selectedRefundForDetail, in: order))) { refund in
+                  style: POSModalStyle(size: .large,
+                                       height: .hug,
+                                       header: .shown(title: refundTitle(for: selectedRefundForDetail, in: order)),
+                                       compactStyle: .fullScreen())) { refund in
             POSRefundDetailView(
                 refund: refund,
-                title: refundTitle(for: refund, in: order),
                 paymentMethodDescription: Localization.viaPaymentMethod(order.paymentMethodTitle),
                 onClose: { selectedRefundForDetail = nil }
             )

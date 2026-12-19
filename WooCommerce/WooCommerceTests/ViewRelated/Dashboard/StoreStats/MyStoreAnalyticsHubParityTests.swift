@@ -46,6 +46,7 @@ struct MyStoreAnalyticsHubParityTests {
         try await TopPerformersCardDataSyncUseCase(siteID: siteID,
                                                    siteTimezone: timezone,
                                                    timeRange: timeRange,
+                                                   quantity: TopPerformersCardDataSyncUseCase.topEarnerStatsLimit,
                                                    stores: myStoreStores,
                                                    timestampStore: timestampStore).sync(currentDate: currentDate)
         await hub.updateData(for: [.revenue, .products, .sessions])

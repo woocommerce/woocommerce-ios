@@ -195,8 +195,10 @@ private extension StoreDashboardView {
             StoreAnalyticsPerformanceCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
                                           timeRange: $viewModel.analyticsTimeRange)
         case .topPerformers where viewModel.showsRedesignedAnalyticsCards:
-            StoreAnalyticsTopPerformersCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
-                                            timeRange: $viewModel.analyticsTimeRange)
+            StoreAnalyticsTopPerformersCard(viewModel: viewModel.topPerformersViewModel,
+                                            timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                            timeRange: $viewModel.analyticsTimeRange,
+                                            onViewAllAnalytics: { actions.viewAllAnalyticsTapped?($0, $1, $2) })
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

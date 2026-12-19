@@ -12,19 +12,16 @@ struct POSManagerOverrideView: View {
     let request: POSManagerOverrideRequest
 
     var body: some View {
-        VStack(spacing: metrics.spacing.small) {
-            if !isFullScreenFlow {
-                POSModalCloseButton(accessibilityLabel: Localization.close, closeAction: { handler.cancel() })
+        fittedContent
+            .posModalStepTitle(POSManagerOverrideHeader.Localization.title)
+            .posModalFlowCloseAction { handler.cancel() }
+            .frame(maxWidth: POSPINEntryView.contentWidth)
+            .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .task(id: request.id) {
+                handler.requestPresented(request.id)
+                await handler.observeWait()
             }
-            fittedContent
-        }
-        .frame(maxWidth: POSPINEntryView.contentWidth)
-        .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .task(id: request.id) {
-            handler.requestPresented(request.id)
-            await handler.observeWait()
-        }
     }
 }
 
@@ -46,7 +43,7 @@ private extension POSManagerOverrideView {
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: spacing) {
-                        POSManagerOverrideHeader(reason: request.reason, spacing: compactSpacing ? metrics.spacing.xSmall : metrics.spacing.small)
+                        POSManagerOverrideHeader(reason: request.reason)
                         POSPINEntryView(state: pinEntryState,
                                         style: .approval(keySize: keySize, spacing: spacing),
                                         onComplete: { pin in await handler.submit(pin: pin) })
@@ -64,7 +61,8 @@ private extension POSManagerOverrideView {
                 }
             }
         }
-        .frame(maxHeight: isFullScreenFlow ? .infinity : preferredKeypadHeight + contentHeightAboveKeypad)
+        .frame(idealHeight: preferredKeypadHeight + contentHeightAboveKeypad,
+               maxHeight: isFullScreenFlow ? .infinity : preferredKeypadHeight + contentHeightAboveKeypad)
     }
 
     var pinEntryState: POSPINEntryState {
@@ -84,36 +82,17 @@ private extension POSManagerOverrideView {
         static let regularKeySize: CGFloat = 90
         static let minimumKeySize: CGFloat = 44
     }
-
-    enum Localization {
-        static let close = NSLocalizedString(
-            "pos.managerOverride.close",
-            value: "Close",
-            comment: "Accessibility label for dismissing the POS manager approval screen."
-        )
-    }
 }
 
 private struct POSManagerOverrideHeader: View {
     let reason: String
-    let spacing: CGFloat
 
     var body: some View {
-        VStack(spacing: spacing) {
-            title
-            Text(reason)
-                .font(.posBodyMediumRegular())
-                .foregroundStyle(Color.posOnSurfaceVariantHighest)
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    var title: some View {
-        Text(Localization.title)
-            .font(.posHeadingBold)
-            .foregroundStyle(Color.posOnSurface)
-            .accessibilityAddTraits(.isHeader)
+        Text(reason)
+            .font(.posBodyMediumRegular())
+            .foregroundStyle(Color.posOnSurfaceVariantHighest)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     enum Localization {
@@ -123,4 +102,8 @@ private struct POSManagerOverrideHeader: View {
             comment: "Title shown on the POS manager approval modal."
         )
     }
+}
+
+extension POSModalStyle {
+    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: .fullScreen())
 }

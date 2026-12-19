@@ -23,6 +23,8 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return buildConfig == .localDeveloper
         case .pointOfSaleMarkOrderAsPaid:
             return buildConfig == .localDeveloper
+        case .pointOfSaleParkedCarts:
+            return true
         case .selfDrivenPushToken:
             return true
         case .clientSideDashboardBanner:

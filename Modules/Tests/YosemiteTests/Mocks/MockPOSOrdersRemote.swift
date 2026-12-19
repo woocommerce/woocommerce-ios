@@ -38,6 +38,22 @@ final class MockPOSOrdersRemote: POSOrdersRemoteProtocol {
         var loadPOSOrdersByIDsCalled = false
         var loadPOSOrdersByIDsResult: Result<[Order], Error> = .success([])
 
+        var createParkedPOSOrderCallCount = 0
+        var spyCreateParkedPOSOrder: Order?
+        var spyCreateParkedPOSOrderFields: [OrdersRemote.CreateOrderField]?
+        var spyCreateParkedPOSOrderMetaData: [String: String]?
+        /// When nil, the request echoes the order back as a parked order with the given meta data.
+        var createParkedPOSOrderResult: Result<Order, Error>?
+
+        var loadParkedPOSOrdersCalled = false
+        var spyLoadParkedPOSOrdersPageSize: Int?
+        var loadParkedPOSOrdersResult: Result<[Order], Error> = .success([])
+
+        var deletePOSOrderCalled = false
+        var spyDeletePOSOrderID: Int64?
+        var spyDeletePOSOrderForce: Bool?
+        var deletePOSOrderResult: Result<Void, Error> = .success(())
+
         var addPOSOrderNoteCalled = false
         var spyAddPOSOrderNoteOrderID: Int64?
         var spyAddPOSOrderNoteIsCustomerNote: Bool?
@@ -128,6 +144,43 @@ final class MockPOSOrdersRemote: POSOrdersRemoteProtocol {
             $0.loadPOSOrdersByIDsCalled = true
             $0.spySiteID = siteID
             return try $0.loadPOSOrdersByIDsResult.get()
+        }
+    }
+
+    func createParkedPOSOrder(siteID: Int64,
+                              order: Order,
+                              fields: [OrdersRemote.CreateOrderField],
+                              metaData: [String: String]) async throws -> Order {
+        try state.withLock {
+            $0.createParkedPOSOrderCallCount += 1
+            $0.spySiteID = siteID
+            $0.spyCreateParkedPOSOrder = order
+            $0.spyCreateParkedPOSOrderFields = fields
+            $0.spyCreateParkedPOSOrderMetaData = metaData
+            if let result = $0.createParkedPOSOrderResult {
+                return try result.get()
+            }
+            let customFields = metaData.map { MetaData(metadataID: 0, key: $0.key, value: $0.value) }
+            return order.copy(status: .custom("checkout-draft"), customFields: customFields)
+        }
+    }
+
+    func loadParkedPOSOrders(siteID: Int64, pageSize: Int) async throws -> [Order] {
+        try state.withLock {
+            $0.loadParkedPOSOrdersCalled = true
+            $0.spySiteID = siteID
+            $0.spyLoadParkedPOSOrdersPageSize = pageSize
+            return try $0.loadParkedPOSOrdersResult.get()
+        }
+    }
+
+    func deletePOSOrder(siteID: Int64, orderID: Int64, force: Bool) async throws {
+        try state.withLock {
+            $0.deletePOSOrderCalled = true
+            $0.spySiteID = siteID
+            $0.spyDeletePOSOrderID = orderID
+            $0.spyDeletePOSOrderForce = force
+            try $0.deletePOSOrderResult.get()
         }
     }
 

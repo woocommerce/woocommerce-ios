@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Fakes
 @testable import PointOfSale
 import protocol WooFoundation.Analytics
 import protocol Yosemite.PointOfSaleBarcodeScanServiceProtocol
@@ -9,6 +10,8 @@ import struct Yosemite.POSCustomAmount
 import struct Yosemite.POSItemIdentifier
 @testable import struct Yosemite.POSSimpleProduct
 import struct Yosemite.Order
+import struct Yosemite.POSParkedCart
+import struct Yosemite.POSParkedCartSnapshot
 import struct Yosemite.OrderItem
 import struct Yosemite.POSReceiptInformation
 import protocol Yosemite.PointOfSaleSettingsServiceProtocol
@@ -1994,6 +1997,287 @@ private func makeLoadedOrderState(cartTotal: String = "",
     )
 }
 
+// MARK: - Parked carts
+@MainActor
+struct PointOfSaleAggregateModelParkedCartsTests {
+    private let analytics = MockPOSAnalytics()
+    private let controller = MockPOSParkedCartsController()
+    private let orderController = MockPointOfSaleOrderController()
+
+    @Test func test_canParkCart_when_controller_nil_then_false() {
+        // Given
+        let sut = makePointOfSaleAggregateModel()
+        sut.addToCart(makePurchasableItem())
+
+        // Then
+        #expect(sut.isParkingAvailable == false)
+        #expect(sut.canParkCart == false)
+    }
+
+    @Test func test_canParkCart_when_only_error_rows_then_false() async throws {
+        // Given
+        let scanService = MockPointOfSaleBarcodeScanService()
+        scanService.errorToThrow = .notFound(scannedCode: "123")
+        let sut = makePointOfSaleAggregateModel(barcodeScanService: scanService, parkedCartsController: controller)
+
+        // When
+        await sut.barcodeScanned(.success("123")).value
+        try #require(sut.cart.purchasableItems.count == 1)
+
+        // Then
+        #expect(sut.isParkingAvailable)
+        #expect(sut.canParkCart == false)
+    }
+
+    @Test func test_canParkCart_when_controller_set_and_cart_has_loaded_item_then_true() {
+        // Given
+        let sut = makePointOfSaleAggregateModel(parkedCartsController: controller)
+
+        // When
+        sut.addToCart(makePurchasableItem())
+
+        // Then
+        #expect(sut.canParkCart)
+    }
+
+    @Test func test_parkCart_when_success_then_cart_is_empty_and_order_cleared() async throws {
+        // Given
+        let sut = makePointOfSaleAggregateModel(orderController: orderController,
+                                                analytics: analytics,
+                                                parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem())
+        let heldOrder = Order.fake().copy(orderID: 99)
+        orderController.orderState = .loaded(PointOfSaleOrderTotals(cartTotal: "1", orderTotal: "1", taxTotal: "0", orderTotalDecimal: 1, discountTotal: nil),
+                                          heldOrder)
+
+        // When
+        try await sut.parkCart(name: "Table 4")
+
+        // Then
+        #expect(sut.cart.isEmpty)
+        #expect(sut.orderStage == .building)
+        #expect(orderController.clearOrderWasCalled)
+        #expect(controller.parkCallCount == 1)
+        #expect(controller.spyParkName == "Table 4")
+        #expect(controller.spyParkHeldOrder?.orderID == 99)
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleCartParked.rawValue })
+    }
+
+    @Test func test_parkCart_when_failure_then_cart_unchanged() async throws {
+        // Given
+        controller.parkError = .parkFailed
+        let sut = makePointOfSaleAggregateModel(orderController: orderController,
+                                                analytics: analytics,
+                                                parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem())
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            try await sut.parkCart(name: nil)
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .parkFailed)
+        #expect(sut.cart.purchasableItems.count == 1)
+        #expect(orderController.clearOrderWasCalled == false)
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleCartParked.rawValue } == false)
+    }
+
+    @Test func test_parkCart_when_cannot_park_then_throws_and_does_not_call_controller() async {
+        // Given
+        let sut = makePointOfSaleAggregateModel(parkedCartsController: controller)
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            try await sut.parkCart(name: nil)
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .parkFailed)
+        #expect(controller.parkCallCount == 0)
+    }
+
+    @Test func test_resumeParkedCart_when_success_then_cart_replaced_and_stage_building() async throws {
+        // Given
+        var resumedCart = Cart()
+        resumedCart.add(makePurchasableItem(name: "Resumed"))
+        controller.resumeResult = .success(POSResumedCart(cart: resumedCart, missingCouponCodes: ["GONE"]))
+        let sut = makePointOfSaleAggregateModel(orderController: orderController,
+                                                analytics: analytics,
+                                                parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem(name: "Old"))
+
+        // When
+        let missing = try await sut.resumeParkedCart(makeParkedCart())
+
+        // Then
+        #expect(missing == ["GONE"])
+        #expect(sut.orderStage == .building)
+        #expect(sut.cart.purchasableItems.count == 1)
+        #expect(sut.cart.purchasableItems.first?.id == resumedCart.purchasableItems.first?.id)
+        #expect(orderController.clearOrderWasCalled)
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleParkedCartResumed.rawValue })
+    }
+
+    @Test func test_resumeParkedCart_when_failure_then_cart_unchanged() async {
+        // Given
+        controller.resumeResult = .failure(.resumeFailed)
+        let sut = makePointOfSaleAggregateModel(orderController: orderController,
+                                                analytics: analytics,
+                                                parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem(name: "Old"))
+        let originalID = sut.cart.purchasableItems.first?.id
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            _ = try await sut.resumeParkedCart(makeParkedCart())
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .resumeFailed)
+        #expect(sut.cart.purchasableItems.first?.id == originalID)
+        #expect(orderController.clearOrderWasCalled == false)
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleParkedCartResumed.rawValue } == false)
+    }
+
+    @Test func test_resumeParkedCart_when_not_building_then_throws_and_does_not_call_controller() async {
+        // Given
+        let sut = makePointOfSaleAggregateModel(orderController: orderController, parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem())
+        await sut.checkOut()
+        #expect(sut.orderStage == .finalizing)
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            _ = try await sut.resumeParkedCart(makeParkedCart())
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .resumeFailed)
+        #expect(controller.resumeCallCount == 0)
+    }
+
+    @Test func test_resumeParkedCart_when_coupons_missing_then_exposes_codes_until_dismissed() async throws {
+        // Given
+        controller.resumeResult = .success(POSResumedCart(cart: Cart(), missingCouponCodes: ["GONE", "OLD"]))
+        let sut = makePointOfSaleAggregateModel(orderController: orderController, parkedCartsController: controller)
+
+        // When
+        _ = try await sut.resumeParkedCart(makeParkedCart())
+
+        // Then
+        #expect(sut.unavailableResumedCouponCodes == ["GONE", "OLD"])
+
+        // When
+        sut.dismissUnavailableResumedCouponsNotice()
+
+        // Then
+        #expect(sut.unavailableResumedCouponCodes.isEmpty)
+    }
+
+    @Test func test_startNewCart_when_coupons_notice_showing_then_clears_it() async throws {
+        // Given
+        controller.resumeResult = .success(POSResumedCart(cart: Cart(), missingCouponCodes: ["GONE"]))
+        let sut = makePointOfSaleAggregateModel(orderController: orderController, parkedCartsController: controller)
+        _ = try await sut.resumeParkedCart(makeParkedCart())
+
+        // When
+        sut.startNewCart()
+
+        // Then
+        #expect(sut.unavailableResumedCouponCodes.isEmpty)
+    }
+
+    @Test func test_parkCartAndResume_when_success_then_parks_current_cart_unnamed_and_loads_parked_cart() async throws {
+        // Given
+        var resumedCart = Cart()
+        resumedCart.add(makePurchasableItem(name: "Resumed"))
+        controller.resumeResult = .success(POSResumedCart(cart: resumedCart, missingCouponCodes: ["GONE"]))
+        let sut = makePointOfSaleAggregateModel(orderController: orderController,
+                                                analytics: analytics,
+                                                parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem(name: "Current"))
+        let currentItemID = sut.cart.purchasableItems.first?.id
+
+        // When
+        let missing = try await sut.parkCartAndResume(makeParkedCart())
+
+        // Then
+        #expect(missing == ["GONE"])
+        #expect(controller.parkCallCount == 1)
+        #expect(controller.spyParkName == nil)
+        #expect(controller.spyParkCart?.purchasableItems.first?.id == currentItemID)
+        #expect(controller.resumeCallCount == 1)
+        #expect(sut.cart.purchasableItems.first?.id == resumedCart.purchasableItems.first?.id)
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleCartParked.rawValue })
+        #expect(analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleParkedCartResumed.rawValue })
+    }
+
+    @Test func test_parkCartAndResume_when_park_fails_then_keeps_current_cart_and_does_not_resume() async {
+        // Given
+        controller.parkError = .parkFailed
+        let sut = makePointOfSaleAggregateModel(orderController: orderController, parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem(name: "Current"))
+        let currentItemID = sut.cart.purchasableItems.first?.id
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            _ = try await sut.parkCartAndResume(makeParkedCart())
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .parkFailed)
+        #expect(controller.resumeCallCount == 0)
+        #expect(sut.cart.purchasableItems.first?.id == currentItemID)
+    }
+
+    @Test func test_parkCartAndResume_when_resume_fails_then_current_cart_stays_parked_and_cart_is_empty() async {
+        // Given
+        controller.resumeResult = .failure(.alreadyResumed)
+        let sut = makePointOfSaleAggregateModel(orderController: orderController, parkedCartsController: controller)
+        sut.addToCart(makePurchasableItem(name: "Current"))
+
+        // When
+        var thrown: POSParkedCartsError?
+        do throws(POSParkedCartsError) {
+            _ = try await sut.parkCartAndResume(makeParkedCart())
+        } catch {
+            thrown = error
+        }
+
+        // Then
+        #expect(thrown == .alreadyResumed)
+        #expect(controller.parkCallCount == 1)
+        #expect(sut.cart.isEmpty)
+    }
+
+    private func makeParkedCart() -> POSParkedCart {
+        POSParkedCart(id: 1,
+                      name: nil,
+                      parkedAt: Date(),
+                      total: "1.00",
+                      currency: "USD",
+                      itemNames: ["Hat"],
+                      itemCount: 1,
+                      snapshot: .success(POSParkedCartSnapshot(rows: [])))
+    }
+}
+
 @MainActor
 private func makePointOfSaleAggregateModel(
     entryPointController: POSEntryPointController? = nil,
@@ -2016,7 +2300,8 @@ private func makePointOfSaleAggregateModel(
     catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol? = nil,
     isLocalCatalogEligible: Bool = false,
     receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
-    customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = MockPOSCustomAmountTaxPreferences()
+    customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = MockPOSCustomAmountTaxPreferences(),
+    parkedCartsController: POSParkedCartsControllerProtocol? = nil
 ) -> PointOfSaleAggregateModel {
     let cardPresentPaymentService = cardPresentPaymentService ?? MockCardPresentPaymentService()
 
@@ -2041,7 +2326,8 @@ private func makePointOfSaleAggregateModel(
         catalogSyncCoordinator: catalogSyncCoordinator,
         isLocalCatalogEligible: isLocalCatalogEligible,
         receiptPrinter: receiptPrinter,
-        customAmountTaxPreferences: customAmountTaxPreferences
+        customAmountTaxPreferences: customAmountTaxPreferences,
+        parkedCartsController: parkedCartsController
     )
 }
 

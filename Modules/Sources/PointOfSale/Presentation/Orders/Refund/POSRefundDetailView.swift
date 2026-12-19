@@ -5,19 +5,13 @@ import struct Yosemite.POSRefundItem
 struct POSRefundDetailView: View {
     @Environment(\.posMetrics) private var metrics
     let refund: POSOrderRefund
-    let title: String
     let paymentMethodDescription: String
     let onClose: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
-            if !isFullScreenFlow {
-                headerView
-            }
             ScrollView {
                 VStack(spacing: metrics.spacing.medium) {
                     if !refund.items.isEmpty {
@@ -33,7 +27,8 @@ struct POSRefundDetailView: View {
             }
         }
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowCloseAction(action: onClose)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         // `.posModalFullScreen(horizontalSizeClass == .compact)` removed —
         // `POSRootModalViewModifier` auto-detects compact width. See #17067 review.
     }
@@ -42,27 +37,6 @@ struct POSRefundDetailView: View {
 // MARK: - Subviews
 
 private extension POSRefundDetailView {
-    var headerView: some View {
-        HStack {
-            Text(title)
-                .font(.posHeadingBold)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .lineLimit(1)
-                .minimumScaleFactor(horizontalSizeClass == .compact ? 0.7 : 1.0)
-            Spacer()
-            Button {
-                onClose()
-            } label: {
-                Text(Image(systemName: "xmark"))
-                    .font(.posButtonSymbolLarge)
-            }
-            .buttonStyle(.posPlain)
-            .accessibilityLabel(Localization.closeButtonAccessibilityLabel)
-        }
-        .foregroundColor(Color.posOnSurface)
-        .padding(metrics.padding.xLarge)
-    }
-
     var productRows: some View {
         VStack(spacing: metrics.spacing.none) {
             ForEach(refund.items) { item in
@@ -127,12 +101,6 @@ private extension POSRefundDetailView {
 
 private extension POSRefundDetailView {
     enum Localization {
-        static let closeButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundDetailView.closeButton.accessibilityLabel",
-            value: "Close",
-            comment: "Accessibility label for close button on refund detail dialog"
-        )
-
         static let taxLabel = NSLocalizedString(
             "pos.refundDetailView.taxLabel",
             value: "Tax",
@@ -162,7 +130,6 @@ private extension POSRefundDetailView {
             formattedTax: "$3.60",
             itemCount: 1
         ),
-        title: "Refund #1",
         paymentMethodDescription: "Via WooCommerce In-Person Payments",
         onClose: {}
     )
@@ -184,7 +151,6 @@ private extension POSRefundDetailView {
             formattedTax: "$3.00",
             itemCount: 3
         ),
-        title: "Refund #2",
         paymentMethodDescription: "Via WooCommerce In-Person Payments",
         onClose: {}
     )

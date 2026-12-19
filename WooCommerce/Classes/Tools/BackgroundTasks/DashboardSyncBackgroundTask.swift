@@ -13,17 +13,20 @@ struct DashboardSyncBackgroundTask {
 
     private let timestampStore: UserDefaults
     private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
+    private let remoteConfig: RemoteConfigProviding
 
     init(siteID: Int64,
          siteTimezone: TimeZone = .siteTimezone,
          stores: StoresManager = ServiceLocator.stores,
          timestampStore: UserDefaults = .standard,
-         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil) {
+         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil,
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.stores = stores
         self.timestampStore = timestampStore
         self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        self.remoteConfig = remoteConfig
     }
 
     /// Runs the sync task.
@@ -36,6 +39,10 @@ struct DashboardSyncBackgroundTask {
         let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled
             ? DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadAnalyticsTimeRange()
             : nil
+        let topPerformersQuantity = TopPerformersCardDataSyncUseCase.itemLimit(
+            isAnalyticsRedesignEnabled: analyticsCardsRedesignChecker.isEnabled,
+            remoteConfig: remoteConfig
+        )
 
         try await withThrowingTaskGroup(of: Void.self) { group in
 
@@ -45,7 +52,7 @@ struct DashboardSyncBackgroundTask {
                 case .performance:
                     group.addTask { try await performanceTask(timeRange: sharedTimeRange) }
                 case .topPerformers:
-                    group.addTask { try await topPerformersTask(timeRange: sharedTimeRange) }
+                    group.addTask { try await topPerformersTask(timeRange: sharedTimeRange, quantity: topPerformersQuantity) }
                 case .blaze, .coupons, .googleAds, .inbox, .lastOrders, .onboarding, .reviews, .stock:
                     DDLogInfo("⚠️ Synchronizing \(card.type.name) card in the background is not yet supported...")
                     continue
@@ -86,12 +93,13 @@ struct DashboardSyncBackgroundTask {
     /// Run the top performers card update task.
     ///
     @MainActor
-    private func topPerformersTask(timeRange: StatsTimeRangeV4?) async throws {
+    private func topPerformersTask(timeRange: StatsTimeRangeV4?, quantity: Int) async throws {
         do {
             DDLogInfo("📱 Synchronizing Top Performers card in the background...")
             let useCase = TopPerformersCardDataSyncUseCase(siteID: siteID,
                                                            siteTimezone: siteTimezone,
                                                            timeRange: timeRange,
+                                                           quantity: quantity,
                                                            stores: stores,
                                                            timestampStore: timestampStore)
             try await useCase.sync()

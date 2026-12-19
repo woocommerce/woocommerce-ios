@@ -59,14 +59,17 @@ extension WooTab {
         }
     }
 
-    /// Initializes a tab with the visible tab index.
+    /// Initializes a tab with the visible tab index, or returns `nil` if the index doesn't match a visible tab.
     ///
     /// - Parameters:
     ///   - visibleIndex: the index of visible tabs on the tab bar
     ///   - isPOSTabVisible: indicates if the Point of Sale tab is visible.
     ///   - isBookingsTabVisible: indicates if the Bookings tab is visible.
-    init(visibleIndex: Int, isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) {
+    init?(visibleIndex: Int, isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) {
         let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        guard tabs.indices.contains(visibleIndex) else {
+            return nil
+        }
         self = tabs[visibleIndex]
     }
 
@@ -354,11 +357,18 @@ final class MainTabBarController: UITabBarController {
     }
 
     override func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        let currentlySelectedTab = WooTab(visibleIndex: selectedIndex, isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
-        guard let userSelectedIndex = tabBar.items?.firstIndex(of: item) else {
-                return
+        guard let userSelectedIndex = tabBar.items?.firstIndex(of: item),
+              let userSelectedTab = WooTab(visibleIndex: userSelectedIndex,
+                                           isPOSTabVisible: isPOSTabVisible,
+                                           isBookingsTabVisible: isBookingsTabVisible) else {
+            // The tab bar can hold an item with no matching visible tab (for example an overflow item), which has nothing to track.
+            ServiceLocator.crashLogging.logMessage("Tab bar selected an item outside the visible tabs",
+                                                   properties: ["visible_tab_count": WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible,
+                                                                                                         isBookingsTabVisible: isBookingsTabVisible).count],
+                                                   level: .warning)
+            return
         }
-        let userSelectedTab = WooTab(visibleIndex: userSelectedIndex, isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let currentlySelectedTab = WooTab(visibleIndex: selectedIndex, isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
 
         // Did we reselect the already-selected tab?
         if currentlySelectedTab == userSelectedTab {

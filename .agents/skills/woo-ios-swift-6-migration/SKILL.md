@@ -33,12 +33,12 @@ To iterate on one package target in seconds:
 ```bash
 PLATFORM=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
 swift build --package-path Modules --target UITestsFoundation \
-  --scratch-path ~/Library/Developer/Xcode/DerivedData/woo-strict-spm --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  --scratch-path "$PWD/DerivedData/strict-spm" --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   --triple arm64-apple-ios18.0-simulator -Xswiftc -F -Xswiftc "$PLATFORM/Developer/Library/Frameworks" \
   -Xswiftc -strict-concurrency=complete
 ```
 
-This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` outside the repository, including `.agent-artifacts/`: the app's SwiftLint build phase scans package checkouts there and fails the build.
+This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` under `DerivedData/`, which `.swiftlint.yml` excludes. Avoid other repository paths, including `.agent-artifacts/`. The app's SwiftLint build phase scans package checkouts outside excluded folders, and their violations can fail the build.
 
 Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers but with occurrence counts. First remove repeated output for the same line and column. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
 

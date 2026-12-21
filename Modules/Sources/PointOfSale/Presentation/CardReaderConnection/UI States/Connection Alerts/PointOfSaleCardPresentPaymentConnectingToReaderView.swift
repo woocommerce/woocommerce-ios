@@ -21,6 +21,7 @@ struct PointOfSaleCardPresentPaymentConnectingToReaderView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
         }
+        .frame(maxHeight: .infinity)
         .posModalStepTitle(viewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)

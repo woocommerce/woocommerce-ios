@@ -500,6 +500,7 @@ platform :ios do
     # Translator comments for App Store metadata
     screenshot_comment = <<~COMMENT.chomp
       translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+      It tells store owners what the WooCommerce app does for them.
       No specified characters limit here, but try to keep as short as the source one.
     COMMENT
 

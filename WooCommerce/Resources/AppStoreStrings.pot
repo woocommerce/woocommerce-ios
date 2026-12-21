@@ -82,6 +82,7 @@ msgid "Run your store from anywhere"
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-1"
 msgid ""
@@ -90,6 +91,7 @@ msgid ""
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-2"
 msgid ""
@@ -98,6 +100,7 @@ msgid ""
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-3"
 msgid ""
@@ -106,24 +109,28 @@ msgid ""
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-4"
 msgid "Sell online and in person"
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-5"
 msgid "Track orders and view totals in real time"
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-6"
 msgid "Complete payments quickly and efficiently"
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-7"
 msgid ""
@@ -132,6 +139,7 @@ msgid ""
 msgstr ""
 
 #. translators: This is a promo message that will be attached on top of a screenshot in the App Store.
+#. It tells store owners what the WooCommerce app does for them.
 #. No specified characters limit here, but try to keep as short as the source one.
 msgctxt "app_store_screenshot-8"
 msgid ""

@@ -22,9 +22,6 @@
             "name" : "BackgroundDownloadStateTests"
           },
           {
-            "name" : "BookingsRemoteTests"
-          },
-          {
             "name" : "ListMapperTests"
           },
           {

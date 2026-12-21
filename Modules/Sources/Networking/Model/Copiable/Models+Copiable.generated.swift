@@ -461,120 +461,6 @@ extension Networking.BlazeTargetTopic {
     }
 }
 
-extension Networking.Booking {
-    public func copy(
-        siteID: CopiableProp<Int64> = .copy,
-        bookingID: CopiableProp<Int64> = .copy,
-        allDay: CopiableProp<Bool> = .copy,
-        cost: CopiableProp<String> = .copy,
-        customerID: CopiableProp<Int64> = .copy,
-        userID: CopiableProp<Int64> = .copy,
-        dateCreated: NullableCopiableProp<Date> = .copy,
-        dateModified: NullableCopiableProp<Date> = .copy,
-        endDate: CopiableProp<Date> = .copy,
-        googleCalendarEventID: NullableCopiableProp<String> = .copy,
-        orderID: CopiableProp<Int64> = .copy,
-        orderItemID: CopiableProp<Int64> = .copy,
-        parentID: CopiableProp<Int64> = .copy,
-        productID: CopiableProp<Int64> = .copy,
-        resourceID: CopiableProp<Int64> = .copy,
-        startDate: CopiableProp<Date> = .copy,
-        statusKey: CopiableProp<String> = .copy,
-        attendanceStatusKey: CopiableProp<String> = .copy,
-        localTimezone: CopiableProp<String> = .copy,
-        currency: CopiableProp<String> = .copy,
-        orderInfo: NullableCopiableProp<BookingOrderInfo> = .copy,
-        note: CopiableProp<String> = .copy
-    ) -> Networking.Booking {
-        let siteID = siteID ?? self.siteID
-        let bookingID = bookingID ?? self.bookingID
-        let allDay = allDay ?? self.allDay
-        let cost = cost ?? self.cost
-        let customerID = customerID ?? self.customerID
-        let userID = userID ?? self.userID
-        let dateCreated = dateCreated ?? self.dateCreated
-        let dateModified = dateModified ?? self.dateModified
-        let endDate = endDate ?? self.endDate
-        let googleCalendarEventID = googleCalendarEventID ?? self.googleCalendarEventID
-        let orderID = orderID ?? self.orderID
-        let orderItemID = orderItemID ?? self.orderItemID
-        let parentID = parentID ?? self.parentID
-        let productID = productID ?? self.productID
-        let resourceID = resourceID ?? self.resourceID
-        let startDate = startDate ?? self.startDate
-        let statusKey = statusKey ?? self.statusKey
-        let attendanceStatusKey = attendanceStatusKey ?? self.attendanceStatusKey
-        let localTimezone = localTimezone ?? self.localTimezone
-        let currency = currency ?? self.currency
-        let orderInfo = orderInfo ?? self.orderInfo
-        let note = note ?? self.note
-
-        return Networking.Booking(
-            siteID: siteID,
-            bookingID: bookingID,
-            allDay: allDay,
-            cost: cost,
-            customerID: customerID,
-            userID: userID,
-            dateCreated: dateCreated,
-            dateModified: dateModified,
-            endDate: endDate,
-            googleCalendarEventID: googleCalendarEventID,
-            orderID: orderID,
-            orderItemID: orderItemID,
-            parentID: parentID,
-            productID: productID,
-            resourceID: resourceID,
-            startDate: startDate,
-            statusKey: statusKey,
-            attendanceStatusKey: attendanceStatusKey,
-            localTimezone: localTimezone,
-            currency: currency,
-            orderInfo: orderInfo,
-            note: note
-        )
-    }
-}
-
-extension Networking.BookingResource {
-    public func copy(
-        siteID: CopiableProp<Int64> = .copy,
-        resourceID: CopiableProp<Int64> = .copy,
-        name: CopiableProp<String> = .copy,
-        quantity: CopiableProp<Int64> = .copy,
-        role: CopiableProp<String> = .copy,
-        email: NullableCopiableProp<String> = .copy,
-        phoneNumber: NullableCopiableProp<String> = .copy,
-        imageID: CopiableProp<Int64> = .copy,
-        imageURL: NullableCopiableProp<String> = .copy,
-        description: NullableCopiableProp<String> = .copy
-    ) -> Networking.BookingResource {
-        let siteID = siteID ?? self.siteID
-        let resourceID = resourceID ?? self.resourceID
-        let name = name ?? self.name
-        let quantity = quantity ?? self.quantity
-        let role = role ?? self.role
-        let email = email ?? self.email
-        let phoneNumber = phoneNumber ?? self.phoneNumber
-        let imageID = imageID ?? self.imageID
-        let imageURL = imageURL ?? self.imageURL
-        let description = description ?? self.description
-
-        return Networking.BookingResource(
-            siteID: siteID,
-            resourceID: resourceID,
-            name: name,
-            quantity: quantity,
-            role: role,
-            email: email,
-            phoneNumber: phoneNumber,
-            imageID: imageID,
-            imageURL: imageURL,
-            description: description
-        )
-    }
-}
-
 extension Networking.Coupon {
     public func copy(
         siteID: CopiableProp<Int64> = .copy,
@@ -1623,10 +1509,7 @@ extension Networking.Product {
         maxAllowedQuantity: NullableCopiableProp<String> = .copy,
         groupOfQuantity: NullableCopiableProp<String> = .copy,
         combineVariationQuantities: NullableCopiableProp<Bool> = .copy,
-        customFields: CopiableProp<[MetaData]> = .copy,
-        bookingDuration: NullableCopiableProp<Int64> = .copy,
-        bookingDurationUnit: NullableCopiableProp<String> = .copy,
-        bookingResourceIDs: NullableCopiableProp<[Int64]> = .copy
+        customFields: CopiableProp<[MetaData]> = .copy
     ) -> Networking.Product {
         let siteID = siteID ?? self.siteID
         let productID = productID ?? self.productID
@@ -1706,9 +1589,6 @@ extension Networking.Product {
         let groupOfQuantity = groupOfQuantity ?? self.groupOfQuantity
         let combineVariationQuantities = combineVariationQuantities ?? self.combineVariationQuantities
         let customFields = customFields ?? self.customFields
-        let bookingDuration = bookingDuration ?? self.bookingDuration
-        let bookingDurationUnit = bookingDurationUnit ?? self.bookingDurationUnit
-        let bookingResourceIDs = bookingResourceIDs ?? self.bookingResourceIDs
 
         return Networking.Product(
             siteID: siteID,
@@ -1788,10 +1668,7 @@ extension Networking.Product {
             maxAllowedQuantity: maxAllowedQuantity,
             groupOfQuantity: groupOfQuantity,
             combineVariationQuantities: combineVariationQuantities,
-            customFields: customFields,
-            bookingDuration: bookingDuration,
-            bookingDurationUnit: bookingDurationUnit,
-            bookingResourceIDs: bookingResourceIDs
+            customFields: customFields
         )
     }
 }

@@ -7,42 +7,29 @@ struct POSRefundNothingToRefundView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        VStack(spacing: metrics.spacing.none) {
-            headerView
-            POSStatusScreenLayout(buttonsWidth: .capped) {
-                contentView
-            } buttons: {
-                buttonsSection
-            }
+        POSStatusScreenLayout(buttonsWidth: .capped) {
+            contentView
+        } buttons: {
+            buttonsSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
         .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowBackAction(enabled: true, action: onClose)
+        .posModalHeader(.shown(title: Localization.title), dismissAction: nil)
     }
 }
 
 // MARK: - Subviews
 
 private extension POSRefundNothingToRefundView {
-    var headerView: some View {
-        POSRefundNavigationHeader(backAction: onClose,
-                                  backAccessibilityLabel: Localization.backButtonAccessibilityLabel)
-    }
-
     var contentView: some View {
-        VStack(spacing: metrics.spacing.small) {
-            Text(Localization.title)
-                .font(.posHeadingBold)
-                .foregroundColor(Color.posOnSurface)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(Localization.message)
-                .font(.posBodyLargeRegular())
-                .foregroundColor(Color.posOnSurface)
-        }
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, metrics.padding.xLarge)
-        .frame(maxWidth: POSRefundModalLayout.fullScreenContentMaxWidth)
+        Text(Localization.message)
+            .font(.posBodyLargeRegular())
+            .foregroundColor(Color.posOnSurface)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, metrics.padding.xLarge)
+            .frame(maxWidth: POSRefundModalLayout.fullScreenContentMaxWidth)
     }
 
     var buttonsSection: some View {
@@ -59,12 +46,6 @@ private extension POSRefundNothingToRefundView {
             "pos.refundNothingToRefundView.title",
             value: "Nothing to refund",
             comment: "Title shown when there are no items available to refund"
-        )
-
-        static let backButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundNothingToRefundView.backButton.accessibilityLabel",
-            value: "Back",
-            comment: "Accessibility label for the back button on the nothing to refund screen"
         )
 
         static let message = NSLocalizedString(

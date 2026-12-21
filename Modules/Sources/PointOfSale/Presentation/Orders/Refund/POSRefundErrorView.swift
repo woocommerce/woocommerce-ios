@@ -31,46 +31,32 @@ struct POSRefundErrorView: View {
     }
 
     var body: some View {
-        VStack(spacing: metrics.spacing.none) {
-            headerView
-            POSStatusScreenLayout(buttonsWidth: .capped) {
-                contentView
-            } buttons: {
-                buttonsSection
-            }
+        POSStatusScreenLayout(buttonsWidth: .capped) {
+            contentView
+        } buttons: {
+            buttonsSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
         .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowBackAction(enabled: true, action: onClose)
+        .posModalHeader(.shown(title: title), dismissAction: nil)
     }
 }
 
 // MARK: - Subviews
 
 private extension POSRefundErrorView {
-    var headerView: some View {
-        POSRefundNavigationHeader(backAction: onClose,
-                                  backAccessibilityLabel: Localization.backButtonAccessibilityLabel)
-    }
-
     var contentView: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
 
-            VStack(spacing: metrics.spacing.small) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(Color.posOnSurface)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(subtitle)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(Color.posOnSurface)
-                    .lineLimit(nil)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
+            Text(subtitle)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(Color.posOnSurface)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center)
         }
         .padding(.horizontal, metrics.padding.xLarge)
         .frame(maxWidth: POSRefundModalLayout.fullScreenContentMaxWidth)
@@ -93,12 +79,6 @@ private extension POSRefundErrorView {
 
 private extension POSRefundErrorView {
     enum Localization {
-        static let backButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundErrorView.backButton.accessibilityLabel",
-            value: "Back",
-            comment: "Accessibility label for the back button on the refund error screen"
-        )
-
         static let retryButton = NSLocalizedString(
             "pos.refundErrorView.retryButton",
             value: "Retry",

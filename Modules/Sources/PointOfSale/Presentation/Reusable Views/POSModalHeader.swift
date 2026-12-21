@@ -28,7 +28,7 @@ extension View {
                                                                         action: action))
     }
 
-    func posModalStepTitle(_ title: String?, reservingHeightFor titles: [String] = [], accessibilityIdentifier: String? = nil) -> some View {
+    public func posModalStepTitle(_ title: String?, reservingHeightFor titles: [String] = [], accessibilityIdentifier: String? = nil) -> some View {
         preference(key: POSModalStepTitleKey.self, value: title.map {
             POSModalTitle(text: $0, accessibilityIdentifier: accessibilityIdentifier, reservedTexts: titles)
         })
@@ -63,8 +63,11 @@ enum POSModalHeaderTitle: Equatable {
     }
 }
 
-extension EnvironmentValues {
+public extension EnvironmentValues {
     @Entry var posModalHasHeader = false
+}
+
+extension EnvironmentValues {
     @Entry var posModalHeaderOverlaysContent = false
 }
 

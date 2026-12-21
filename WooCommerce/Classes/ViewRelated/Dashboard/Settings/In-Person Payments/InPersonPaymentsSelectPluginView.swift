@@ -1,4 +1,5 @@
 import SwiftUI
+import PointOfSale
 import Yosemite
 import struct WooFoundation.ScrollableVStack
 
@@ -44,6 +45,7 @@ struct InPersonPaymentsSelectPluginRow: View {
 }
 
 struct InPersonPaymentsSelectPluginView: View {
+    @Environment(\.posModalHasHeader) private var isInPOSModal
     @State var selectedPlugin: CardPresentPaymentsPlugin?
     let onPluginSelected: (CardPresentPaymentsPlugin) -> Void
 
@@ -55,9 +57,11 @@ struct InPersonPaymentsSelectPluginView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 32) {
-                    Text(Localization.title)
-                        .font(.largeTitle.bold())
-                        .fixedSize(horizontal: false, vertical: true)
+                    if !isInPOSModal {
+                        Text(Localization.title)
+                            .font(.largeTitle.bold())
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Text(Localization.prompt)
                         .fixedSize(horizontal: false, vertical: true)
                         .bodyStyle()
@@ -84,6 +88,7 @@ struct InPersonPaymentsSelectPluginView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
         }
+        .posModalStepTitle(Localization.title)
     }
 
     private func confirmPluginSelection() {

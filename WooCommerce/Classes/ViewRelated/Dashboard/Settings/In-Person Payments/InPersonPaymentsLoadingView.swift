@@ -1,14 +1,19 @@
 import SwiftUI
+import PointOfSale
 import struct WooFoundation.ScrollableVStack
 
 struct InPersonPaymentsLoading: View {
+    @Environment(\.posModalHasHeader) private var isInPOSModal
+
     var body: some View {
         ScrollableVStack {
             Spacer()
 
             VStack(alignment: .center, spacing: 42) {
-                Text(Localization.title)
-                    .font(.headline)
+                if !isInPOSModal {
+                    Text(Localization.title)
+                        .font(.headline)
+                }
                 Image(uiImage: .paymentsLoading)
                 Text(Localization.message)
                     .font(.callout)
@@ -17,6 +22,7 @@ struct InPersonPaymentsLoading: View {
 
             Spacer()
         }
+        .posModalStepTitle(Localization.title)
     }
 }
 

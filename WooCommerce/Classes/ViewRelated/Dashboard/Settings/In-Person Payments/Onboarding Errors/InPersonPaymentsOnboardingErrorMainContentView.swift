@@ -1,4 +1,5 @@
 import SwiftUI
+import PointOfSale
 
 struct InPersonPaymentsOnboardingErrorMainContentView: View {
     let title: String
@@ -13,6 +14,7 @@ struct InPersonPaymentsOnboardingErrorMainContentView: View {
     }
 
     @Environment(\.verticalSizeClass) var verticalSizeClass
+    @Environment(\.posModalHasHeader) private var isInPOSModal
 
     var isCompact: Bool {
         get {
@@ -22,9 +24,11 @@ struct InPersonPaymentsOnboardingErrorMainContentView: View {
 
     var body: some View {
         VStack(alignment: .center) {
-            Text(title)
-                .font(.headline)
-                .padding(.bottom, isCompact ? 16 : 32)
+            if !isInPOSModal {
+                Text(title)
+                    .font(.headline)
+                    .padding(.bottom, isCompact ? 16 : 32)
+            }
             Image(uiImage: image.image)
                 .resizable()
                 .scaledToFit()
@@ -45,6 +49,7 @@ struct InPersonPaymentsOnboardingErrorMainContentView: View {
             }
         }.multilineTextAlignment(.center)
         .frame(maxWidth: 500)
+        .posModalStepTitle(title)
     }
 }
 

@@ -92,18 +92,21 @@ private extension OrderNoteTableViewCell {
                 NSLocalizedString("%1$@ - %2$@ (To Customer)",
                                   comment: "Labels an order note. The user know it's visible to the customer. Reads like 05:30 PM - username (To Customer)")
             statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.accessibilityLabel = String.localizedStringWithFormat(Localization.customerNoteAccessibilityLabel, dateOfCreation, theAuthor)
         } else if isSystemAuthor {
             iconButton.backgroundColor = .listSmallIcon
             let template =
                 NSLocalizedString("%1$@ - %2$@ (System)",
                                   comment: "Labels an order note. The user know it's a system status message. Reads like 05:30 PM - username (System)")
             statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.accessibilityLabel = String.localizedStringWithFormat(Localization.systemNoteAccessibilityLabel, dateOfCreation, theAuthor)
         } else {
             iconButton.backgroundColor = .textSubtle
             let template =
                 NSLocalizedString("%1$@ - %2$@ (Private)",
                                   comment: "Labels an order note. The user know it's not visible to the customer. Reads like 05:30 PM - username (Private)")
             statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.accessibilityLabel = String.localizedStringWithFormat(Localization.privateNoteAccessibilityLabel, dateOfCreation, theAuthor)
         }
     }
 
@@ -138,5 +141,30 @@ private extension OrderNoteTableViewCell {
         iconButton.setImage(.asideImage, for: .normal)
         iconButton.layer.cornerRadius = iconButton.frame.width / 2
         iconButton.tintColor = .neutral(.shade0)
+    }
+}
+
+// VoiceOver reads the visible "05:30 PM - username (Private)" text with its dash and brackets as broken
+// fragments, so the status label gets a comma-separated phrase to speak instead.
+private extension OrderNoteTableViewCell {
+    enum Localization {
+        static let customerNoteAccessibilityLabel = NSLocalizedString(
+            "orderNoteTableViewCell.accessibilityLabel.customerNote",
+            value: "%1$@, %2$@, note to customer",
+            comment: "VoiceOver label for the heading of an order note that the customer can see. " +
+            "%1$@ is the time the note was added, like 05:30 PM. %2$@ is the name of the note's author."
+        )
+        static let systemNoteAccessibilityLabel = NSLocalizedString(
+            "orderNoteTableViewCell.accessibilityLabel.systemNote",
+            value: "%1$@, %2$@, system note",
+            comment: "VoiceOver label for the heading of an order note that the system added. " +
+            "%1$@ is the time the note was added, like 05:30 PM. %2$@ is the name of the note's author."
+        )
+        static let privateNoteAccessibilityLabel = NSLocalizedString(
+            "orderNoteTableViewCell.accessibilityLabel.privateNote",
+            value: "%1$@, %2$@, private note",
+            comment: "VoiceOver label for the heading of an order note that the customer cannot see. " +
+            "%1$@ is the time the note was added, like 05:30 PM. %2$@ is the name of the note's author."
+        )
     }
 }

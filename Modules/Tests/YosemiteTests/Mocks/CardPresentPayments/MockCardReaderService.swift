@@ -73,8 +73,7 @@ final class MockCardReaderService: @MainActor CardReaderService {
     var spyCheckSupportDiscoveryMethod: CardReaderDiscoveryMethod? = nil
     var spyCheckSupportMinimumOperatingSystemVersionOverride: OperatingSystemVersion? = nil
 
-    /// The future to return in `waitForInsertedCardToBeRemoved`.
-    private var waitForInsertedCardToBeRemovedFuture: Future<Void, Never>?
+    private var cardRemovalPublisher: AnyPublisher<Void, Never>?
 
     private let connectedReadersSubject = CurrentValueSubject<[CardReader], Never>([])
     private let discoveryStatusSubject = CurrentValueSubject<CardReaderServiceDiscoveryStatus, Never>(.idle)
@@ -148,8 +147,8 @@ final class MockCardReaderService: @MainActor CardReaderService {
 
     func waitForInsertedCardToBeRemoved() -> AnyPublisher<Void, Never> {
         didHitWaitForInsertedCardToBeRemoved = true
-        if let waitForInsertedCardToBeRemovedFuture {
-            return waitForInsertedCardToBeRemovedFuture.eraseToAnyPublisher()
+        if let cardRemovalPublisher {
+            return cardRemovalPublisher
         }
         return Future<Void, Never> { promise in
             Task { @MainActor in
@@ -250,8 +249,8 @@ extension MockCardReaderService {
     }
 
     /// Set the return value if `waitForInsertedCardToBeRemoved` is called.
-    func whenWaitForInsertedCardToBeRemoved(thenReturn future: Future<Void, Never>) {
-        waitForInsertedCardToBeRemovedFuture = future
+    func whenWaitForInsertedCardToBeRemoved(thenReturn publisher: some Publisher<Void, Never>) {
+        cardRemovalPublisher = publisher.eraseToAnyPublisher()
     }
 
     func simulateReconnectionStarted(reader: CardReader) {

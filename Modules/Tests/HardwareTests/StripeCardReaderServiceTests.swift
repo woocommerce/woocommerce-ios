@@ -3,6 +3,7 @@ import Foundation
 import Testing
 @testable import Hardware
 
+@Suite(.timeLimit(.minutes(5)))
 struct StripeCardReaderServiceTests {
     @MainActor
     @Test func test_waitForInsertedCardToBeRemoved_when_card_is_removed_then_finishes_on_the_next_main_queue_turn() async {

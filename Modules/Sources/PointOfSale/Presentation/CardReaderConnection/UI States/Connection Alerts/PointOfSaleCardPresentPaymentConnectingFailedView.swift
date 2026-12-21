@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentConnectingFailedAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentConnectingFailedAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -18,21 +17,12 @@ struct PointOfSaleCardPresentPaymentConnectingFailedView: View {
                 Image(decorative: viewModel.imageName, bundle: .module)
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-                VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .accessibilityIdentifier("pos-reader-connection-failed-title")
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                    if let errorDetails = viewModel.errorDetails {
-                        Text(errorDetails)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-                    }
+                if let errorDetails = viewModel.errorDetails {
+                    Text(errorDetails)
+                        .font(POSFontStyle.posBodyLargeRegular())
+                        .fixedSize(horizontal: false, vertical: true)
+                        .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
                 }
-                .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -45,13 +35,11 @@ struct PointOfSaleCardPresentPaymentConnectingFailedView: View {
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
         .frame(maxHeight: .infinity)
+        .posModalStepTitle(viewModel.title, accessibilityIdentifier: "pos-reader-connection-failed-title")
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

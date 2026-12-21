@@ -52,7 +52,7 @@ struct POSPINSetupFlowView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .posModalStepTitle(title.isEmpty ? nil : title,
+            .posModalStepTitle(title,
                                reservingHeightFor: [flow.configuration.copy.chooseTitle, flow.configuration.copy.confirmTitle],
                                accessibilityIdentifier: "pos-pin-setup-title")
             .posModalFlowBackAction(enabled: hasHeader && flow.canGoBack) { flow.goBack() }
@@ -83,8 +83,9 @@ private extension POSPINSetupFlowView {
     var title: String {
         switch flow.step {
         case .choose: flow.configuration.copy.chooseTitle
-        case .confirm: flow.configuration.copy.confirmTitle
-        case .saving, .saved, .guidedAccessOffer: ""
+        case .confirm, .saving: flow.configuration.copy.confirmTitle
+        case .saved: flow.configuration.copy.savedTitle
+        case .guidedAccessOffer: Localization.offerTitle
         }
     }
 
@@ -97,7 +98,7 @@ private extension POSPINSetupFlowView {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
         case .saved:
-            messagePage(art: savedCheck, title: flow.configuration.copy.savedTitle, message: flow.configuration.copy.savedMessage) {
+            messagePage(art: savedCheck, message: flow.configuration.copy.savedMessage) {
                 Button(flow.configuration.successAction.title) {
                     if flow.continueFromSuccess() { closeFlow() }
                 }
@@ -106,7 +107,7 @@ private extension POSPINSetupFlowView {
             }
             .transition(.opacity.animation(Constants.offerFade))
         case .guidedAccessOffer:
-            messagePage(art: POSLockIllustration(), title: Localization.offerTitle, message: Localization.offerMessage) {
+            messagePage(art: POSLockIllustration(), message: Localization.offerMessage) {
                 Button(Localization.setUpGuidedAccess) {
                     if flow.close() {
                         setUpGuidedAccess()
@@ -179,16 +180,11 @@ private extension POSPINSetupFlowView {
 
     @ViewBuilder
     func messagePage<Art: View, Actions: View>(art: Art,
-                                               title: String,
                                                message: String,
                                                @ViewBuilder actions: () -> Actions) -> some View {
         let explanation = VStack(spacing: metrics.spacing.medium) {
             art
                 .padding(.bottom, metrics.padding.medium)
-            Text(title)
-                .font(.posHeadingBold)
-                .foregroundStyle(Color.posOnSurface)
-                .accessibilityAddTraits(.isHeader)
             Text(message)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurfaceVariantHighest)

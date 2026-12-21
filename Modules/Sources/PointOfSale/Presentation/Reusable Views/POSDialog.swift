@@ -1,16 +1,14 @@
 import SwiftUI
 
-/// The only content a POS dialog can have. Present it with `posDialog`, which draws the card, the corner X and the width.
+/// The only content a POS dialog can have. Present it with `posDialog`, which draws the card, the header and the width.
 struct POSDialog {
     typealias Action = PointOfSaleFlowButtonConfiguration.ButtonConfig
 
     struct CloseAction {
-        let accessibilityLabel: String
         let accessibilityIdentifier: String?
         let action: () -> Void
 
-        init(accessibilityLabel: String, accessibilityIdentifier: String? = nil, action: @escaping () -> Void) {
-            self.accessibilityLabel = accessibilityLabel
+        init(accessibilityIdentifier: String? = nil, action: @escaping () -> Void) {
             self.accessibilityIdentifier = accessibilityIdentifier
             self.action = action
         }
@@ -65,7 +63,7 @@ struct POSDialog {
 }
 
 extension POSModalStyle {
-    static let dialog = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .dialog)
+    static let dialog = POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .dialog)
 }
 
 extension View {
@@ -95,13 +93,6 @@ struct POSDialogView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            if let closeAction = dialog.dismissal.closeAction {
-                POSModalCloseButton(accessibilityLabel: closeAction.accessibilityLabel,
-                                    accessibilityIdentifier: closeAction.accessibilityIdentifier,
-                                    fontStyle: .posButtonSymbolLarge,
-                                    closeAction: closeAction.action)
-            }
-
             switch dialog.icon {
             case .exclamationMark:
                 POSErrorExclamationMark(size: .dialog)
@@ -110,9 +101,9 @@ struct POSDialogView: View {
             }
 
             ViewThatFits(in: .vertical) {
-                texts
+                message
                 ScrollView(.vertical) {
-                    texts
+                    message
                 }
             }
 
@@ -120,20 +111,28 @@ struct POSDialogView: View {
         }
         .posModalCardPadding()
         .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
+        .posModalStepTitle(dialog.title)
+        .posDialogDismissal(dialog.dismissal)
     }
 
-    private var texts: some View {
-        VStack(spacing: metrics.spacing.xLarge) {
-            Text(dialog.title)
-                .font(.posHeadingBold)
-                .accessibilityAddTraits(.isHeader)
-            Text(dialog.message)
-                .font(.posBodyLargeRegular())
+    private var message: some View {
+        Text(dialog.message)
+            .font(.posBodyLargeRegular())
+            .foregroundStyle(Color.posOnSurface)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func posDialogDismissal(_ dismissal: POSDialog.Dismissal) -> some View {
+        if let closeAction = dismissal.closeAction {
+            posModalFlowCloseAction(accessibilityIdentifier: closeAction.accessibilityIdentifier, action: closeAction.action)
+        } else {
+            posModalDismissButton()
         }
-        .foregroundStyle(Color.posOnSurface)
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -143,7 +142,7 @@ struct POSDialogView: View {
                                 title: "Receipt didn't print",
                                 message: "The printer is out of paper.",
                                 primaryAction: .init(title: "Retry", action: {}),
-                                dismissal: .closeButton(.init(accessibilityLabel: "Close", action: {}),
+                                dismissal: .closeButton(.init(action: {}),
                                                         secondaryAction: .init(title: "Email receipt", action: {}))))
 }
 

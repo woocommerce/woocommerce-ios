@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdatePostalCodeView: View {
     @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentConnectingFailedUpdatePostalCodeAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,19 +11,10 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdatePostalCodeView: View {
                 Image(decorative: viewModel.imageName, bundle: .module)
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-                VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                    Text(viewModel.errorDetails)
-                        .font(POSFontStyle.posBodyLargeRegular())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-                }
+                Text(viewModel.errorDetails)
+                    .font(POSFontStyle.posBodyLargeRegular())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -37,13 +27,11 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdatePostalCodeView: View {
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
         .frame(maxHeight: .infinity)
+        .posModalStepTitle(viewModel.title)
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

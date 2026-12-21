@@ -18,16 +18,13 @@ enum POSRefundModalLayout {
 struct POSRefundNavigationHeader: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    let title: String?
     let backAction: (() -> Void)?
     let backAccessibilityLabel: String
     let backAccessibilityIdentifier: String?
 
-    init(title: String? = nil,
-         backAction: (() -> Void)?,
+    init(backAction: (() -> Void)?,
          backAccessibilityLabel: String,
          backAccessibilityIdentifier: String? = nil) {
-        self.title = title
         self.backAction = backAction
         self.backAccessibilityLabel = backAccessibilityLabel
         self.backAccessibilityIdentifier = backAccessibilityIdentifier
@@ -42,18 +39,6 @@ struct POSRefundNavigationHeader: View {
                     .accessibilityLabel(backAccessibilityLabel)
             }
 
-            if let title {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    // Wraps rather than shrinking and then truncating, matching
-                    // `POSPageHeaderView`. Translations run longer than the English the
-                    // layout was sized for. The stack is top aligned, so the back button
-                    // stays level with the first line.
-                    .lineLimit(Constants.titleLineLimit)
-                    .multilineTextAlignment(.leading)
-            }
-
             Spacer(minLength: metrics.spacing.none)
         }
         .foregroundColor(Color.posOnSurface)
@@ -62,14 +47,6 @@ struct POSRefundNavigationHeader: View {
         .padding(.top, horizontalSizeClass == .compact ? metrics.padding.medium : metrics.padding.xLarge)
         .padding(.bottom, horizontalSizeClass == .compact ? metrics.padding.large : metrics.padding.xLarge)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private extension POSRefundNavigationHeader {
-    enum Constants {
-        /// Two lines hold the longest translated refund headings on a phone without the
-        /// header taking over the screen. Matches `POSPageHeaderView`.
-        static let titleLineLimit: Int = 2
     }
 }
 

@@ -53,8 +53,6 @@ struct POSRefundItemsSelectionView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
-            headerView
-
             VStack(spacing: metrics.spacing.none) {
                 itemsHeaderView
 
@@ -73,18 +71,14 @@ struct POSRefundItemsSelectionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
         .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowBackAction(enabled: true, action: onClose)
+        .posModalHeader(.shown(title: Localization.title), dismissAction: nil)
     }
 }
 
 // MARK: - Subviews
 
 private extension POSRefundItemsSelectionView {
-    var headerView: some View {
-        POSRefundNavigationHeader(title: Localization.title,
-                                  backAction: onClose,
-                                  backAccessibilityLabel: Localization.backButtonAccessibilityLabel)
-    }
-
     var itemsHeaderView: some View {
         // Top aligned so the checkbox stays level with the first line once the label wraps.
         HStack(alignment: .top, spacing: metrics.spacing.small) {
@@ -238,12 +232,6 @@ private extension POSRefundItemsSelectionView {
             "pos.refundItemsSelectionView.reviewRemainingItemsButton",
             value: "Review remaining items",
             comment: "Button to reload the refundable items after the store rejected the refund because the order changed"
-        )
-
-        static let backButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundItemsSelectionView.backButton.accessibilityLabel",
-            value: "Back",
-            comment: "Accessibility label for the back button on the refund items selection screen"
         )
 
         static let itemsHeaderTitle = NSLocalizedString(

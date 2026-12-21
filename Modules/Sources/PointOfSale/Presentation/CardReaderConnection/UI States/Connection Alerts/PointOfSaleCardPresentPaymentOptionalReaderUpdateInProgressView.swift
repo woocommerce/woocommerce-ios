@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -24,24 +23,15 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
                 VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
+                    Text(viewModel.progressTitle)
+                        .font(POSFontStyle.posBodyLargeRegular())
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                    VStack(spacing: metrics.spacing.medium) {
-                        Text(viewModel.progressTitle)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-                            .animation(nil, value: viewModel.progressTitle)
-                        Text(viewModel.progressSubtitle)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+                        .animation(nil, value: viewModel.progressTitle)
+                    Text(viewModel.progressSubtitle)
+                        .font(POSFontStyle.posBodyLargeRegular())
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -56,11 +46,9 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressView: View {
             .posModalDismissButton()
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
+        .posModalStepTitle(viewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

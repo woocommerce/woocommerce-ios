@@ -4,22 +4,12 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
     @Environment(\.posMetrics) private var metrics
     @StateObject var viewModel: PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.posExternalViews) private var externalViews
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: metrics.spacing.large) {
-                Image(decorative: viewModel.imageName, bundle: .module)
-                    .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
-
-                Text(viewModel.title)
-                    .font(POSFontStyle.posHeadingBold)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-            }
+            Image(decorative: viewModel.imageName, bundle: .module)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
             if let button = viewModel.primaryButtonViewModel {
                 Spacer(minLength: metrics.spacing.large)
@@ -30,13 +20,11 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
             }
         }
         .frame(maxHeight: .infinity)
+        .posModalStepTitle(viewModel.title)
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
         .posSheet(isPresented: $viewModel.shouldShowSettingsWebView, onDismiss: viewModel.settingsWebViewWasDismissed) {
             externalViews.createAuthenticatedWebView(url: viewModel.settingsAdminUrl,
                                                     title: Localization.settingsWebViewTitle) {

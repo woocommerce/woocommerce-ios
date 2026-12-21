@@ -17,20 +17,15 @@ struct POSRefundConfirmationView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            VStack(spacing: metrics.spacing.none) {
-                if isProcessing {
-                    processingSection
-                } else {
-                    Spacer(minLength: metrics.spacing.large)
-                    confirmationMessageView
-                    Spacer(minLength: metrics.spacing.large)
-                    buttonsSection
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if isProcessing {
+                processingSection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if shouldShowHeader {
-                headerView
+                if shouldShowProcessingHeader {
+                    processingHeaderView
+                }
+            } else {
+                confirmationSection
             }
         }
         .background(backgroundColor)
@@ -45,27 +40,36 @@ struct POSRefundConfirmationView: View {
 // MARK: - Subviews
 
 private extension POSRefundConfirmationView {
-    var headerView: some View {
+    var confirmationSection: some View {
+        VStack(spacing: metrics.spacing.none) {
+            Spacer(minLength: metrics.spacing.large)
+            confirmationMessageView
+            Spacer(minLength: metrics.spacing.large)
+            buttonsSection
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .posModalFlowBackAction(enabled: onBack != nil) { onBack?() }
+        .posModalHeader(.shown(title: String(format: Localization.titleFormat, formattedRefundTotal)), dismissAction: nil)
+    }
+
+    var processingHeaderView: some View {
         POSRefundNavigationHeader(backAction: headerBackAction,
                                   backAccessibilityLabel: Localization.backButtonAccessibilityLabel)
     }
 
-    var shouldShowHeader: Bool {
+    var shouldShowProcessingHeader: Bool {
         guard primaryBackgroundCardPresentMessageType == nil else {
             return false
         }
 
-        if isProcessing {
-            switch submissionState {
-            case .retryableError, .nonRetryableError:
-                return false
-            case .idle, .loading, .processingReader, .displayingReaderMessage, .submitting, .submittingCardPresent, .completed:
-                return false
-            case .onboarding, .cardPresentEvent, .preparingReader, .waitingForCard:
-                return headerBackAction != nil
-            }
+        switch submissionState {
+        case .retryableError, .nonRetryableError:
+            return false
+        case .idle, .loading, .processingReader, .displayingReaderMessage, .submitting, .submittingCardPresent, .completed:
+            return false
+        case .onboarding, .cardPresentEvent, .preparingReader, .waitingForCard:
+            return headerBackAction != nil
         }
-        return headerBackAction != nil
     }
 
     var backgroundColor: Color {
@@ -128,11 +132,6 @@ private extension POSRefundConfirmationView {
 
     var confirmationMessageView: some View {
         VStack(spacing: metrics.spacing.small) {
-            Text(String(format: Localization.titleFormat, formattedRefundTotal))
-                .font(.posHeadingBold)
-                .foregroundColor(Color.posOnSurface)
-                .accessibilityAddTraits(.isHeader)
-
             Text(String(format: Localization.confirmationQuestionFormat,
                         formattedRefundTotal,
                         paymentMethodDescription))

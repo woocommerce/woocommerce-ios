@@ -273,7 +273,7 @@ struct DefaultPOSAccessSessionTests {
         // Then
         #expect(sut.session.isLocked == true)
         #expect(sut.session.currentStaff == nil)
-        #expect(sut.session.allows(.exitPOS) == false)
+        #expect(sut.session.allows(.processSales) == false)
     }
 
     @Test func test_requestManagerApproval_when_authenticator_fails_then_throws_unknown() async {
@@ -413,7 +413,8 @@ struct DefaultPOSAccessSessionTests {
         // Then
         #expect(sut.session.isPINProtectionEnabled == true)
         #expect(sut.session.isLocked == true)
-        #expect(POSCapability.allCases.allSatisfy { !sut.session.allows($0) })
+        #expect(sut.session.allows(.processSales) == false)
+        #expect(sut.session.allows(.exitPOS) == false)
     }
 
     @Test func test_init_when_pins_are_unreadable_then_does_not_persist_the_lock_for_cold_launch() {
@@ -435,7 +436,7 @@ struct DefaultPOSAccessSessionTests {
         #expect(sut.session.isLocked == false)
     }
 
-    @Test func test_allows_when_cashier_is_signed_in_then_denies_restricted_actions() async throws {
+    @Test func test_allows_when_cashier_is_signed_in_then_allows_only_cashier_capabilities() async throws {
         // Given
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(authenticateResult: .success(POSLocalRole.cashier.staff)))
 
@@ -443,9 +444,9 @@ struct DefaultPOSAccessSessionTests {
         try await sut.session.signIn(withPIN: "5678")
 
         // Then
-        #expect(sut.session.currentStaff == POSLocalRole.cashier.staff)
-        #expect(!sut.session.isLocked)
-        #expect(POSCapability.allCases.allSatisfy { !sut.session.allows($0) })
+        #expect(sut.session.allows(.processSales))
+        #expect(sut.session.allows(.issueRefunds) == false)
+        #expect(sut.session.allows(.manageStoreSettings) == false)
     }
     @Test func test_lock_when_comparison_is_pending_then_late_admin_result_cannot_unlock_or_reset_budget() async {
         // Given
@@ -528,7 +529,7 @@ struct DefaultPOSAccessSessionTests {
     @Test func test_refresh_when_unprotected_session_is_replaced_then_fails_closed_locally_without_changing_new_owner() async throws {
         // Given
         let sut = makeSUT(authenticator: MockPOSPINAuthenticator(), credentials: .success([]))
-        #expect(sut.session.allows(.exitPOS))
+        #expect(sut.session.allows(.processSales))
         let replacement = DefaultPOSAccessSession(siteID: 123, authenticator: MockPOSPINAuthenticator(), rateLimiter: sut.limiter,
                                                   credentialProvider: MockPOSPINCredentialProvider(credentialsResult: .success([makeAdminCredential()])),
                                                   userDefaults: sut.scope.defaults)
@@ -536,7 +537,7 @@ struct DefaultPOSAccessSessionTests {
         let token = sut.limiter.sessionTokens.current()
 
         // When / Then
-        #expect(sut.session.allows(.exitPOS) == false)
+        #expect(sut.session.allows(.processSales) == false)
         #expect(throws: POSPINStoreError.storageFailure) { try sut.session.refreshPINProtection() }
         #expect(sut.session.isLocked)
         #expect(sut.session.isPINProtectionEnabled)

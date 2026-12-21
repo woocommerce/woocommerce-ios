@@ -8,7 +8,7 @@ import Testing
 struct POSCapabilityApprovalTests {
     @Test func test_gate_when_operator_named_cashier_holds_capability_then_performs_without_approval() async throws {
         // Given
-        let sut = try await makeSUT(operator: POSStaff(displayName: "Cashier", capabilities: [.issueRefunds]))
+        let sut = try await makeSUT(operator: POSStaff(displayName: "Cashier", capabilities: [.processSales, .issueRefunds]))
         var results: [Bool] = []
 
         // When
@@ -21,7 +21,7 @@ struct POSCapabilityApprovalTests {
 
     @Test func test_gate_when_operator_named_admin_lacks_capability_then_requires_approval() async throws {
         // Given
-        let sut = try await makeSUT(operator: POSStaff(displayName: "Admin", capabilities: [.manageStoreSettings]))
+        let sut = try await makeSUT(operator: POSStaff(displayName: "Admin", capabilities: [.processSales, .manageStoreSettings]))
         var results: [Bool] = []
 
         // When
@@ -35,7 +35,7 @@ struct POSCapabilityApprovalTests {
 
     @Test func test_gate_when_approver_holds_only_required_capability_then_performs_once_without_changing_operator() async throws {
         // Given
-        let operatorStaff = POSStaff(displayName: "Admin", capabilities: [])
+        let operatorStaff = POSStaff(displayName: "Admin", capabilities: [.processSales])
         let approver = POSStaff(displayName: "Cashier", capabilities: [.exitPOS])
         let sut = try await makeSUT(operator: operatorStaff, approver: approver)
         var results: [Bool] = []
@@ -56,7 +56,7 @@ struct POSCapabilityApprovalTests {
 
     @Test func test_gate_when_approver_lacks_required_capability_then_keeps_request_without_performing() async throws {
         // Given
-        let sut = try await makeSUT(operator: POSStaff(displayName: "Cashier", capabilities: []),
+        let sut = try await makeSUT(operator: POSStaff(displayName: "Cashier", capabilities: [.processSales]),
                                     approver: POSStaff(displayName: "Admin", capabilities: [.exitPOS, .manageStoreSettings]))
         var results: [Bool] = []
         sut.handler.gate(.issueRefunds, reason: "Refund") { results.append($0) }
@@ -73,7 +73,7 @@ struct POSCapabilityApprovalTests {
 
     @Test func test_gate_when_pos_locks_and_unlocks_before_approval_then_does_not_perform() async throws {
         // Given
-        let operatorStaff = POSStaff(displayName: "Cashier", capabilities: [])
+        let operatorStaff = POSStaff(displayName: "Cashier", capabilities: [.processSales])
         let sut = try await makeSUT(operator: operatorStaff,
                                     approver: POSStaff(displayName: "Manager", capabilities: [.issueRefunds]))
         var results: [Bool] = []
@@ -92,7 +92,7 @@ struct POSCapabilityApprovalTests {
 
     @Test func test_gate_when_pos_locks_during_verification_then_does_not_perform() async {
         // Given
-        let session = MockPOSAccessSession(currentStaff: POSStaff(displayName: "Staff", capabilities: []))
+        let session = MockPOSAccessSession(currentStaff: POSStaff(displayName: "Staff", capabilities: [.processSales]))
         let handler = POSManagerOverrideHandler(session: session)
         var results: [Bool] = []
         session.onManagerApproval = {

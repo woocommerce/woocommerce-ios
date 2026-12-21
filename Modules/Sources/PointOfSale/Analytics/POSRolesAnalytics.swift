@@ -73,11 +73,7 @@ extension POSAnalyticsProviding {
     private func operatorProperties(mode: String?, staff: POSStaff?) -> [String: WooAnalyticsEventPropertyType] {
         var properties: [String: WooAnalyticsEventPropertyType] = [:]
         properties["access_control_mode"] = mode
-        guard let staff else { return properties }
-        // Reports include actions available to every local operator, even though POS never gates them.
-        let sharedActions = ["woocommerce_pos_process_sales", "woocommerce_pos_view_orders", "woocommerce_pos_apply_coupons"]
-        let capabilities = sharedActions + staff.capabilities.map(\.rawValue)
-        if let data = try? JSONEncoder().encode(capabilities.sorted()) {
+        if let staff, let data = try? JSONEncoder().encode(staff.capabilities.map(\.rawValue).sorted()) {
             properties["operator_pos_capabilities"] = String(decoding: data, as: UTF8.self)
         }
         return properties

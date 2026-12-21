@@ -87,7 +87,7 @@ struct StoreAnalyticsUpdateModeSheet: View {
     }
 }
 
-private extension StoreAnalyticsUpdateModeSheet {
+extension StoreAnalyticsUpdateModeSheet {
     enum Localization {
         static let title = NSLocalizedString(
             "analyticsUpdateModeBottomSheet.title",

@@ -38,7 +38,7 @@ struct ThemeSettingView: View {
                             .bodyStyle()
                         Spacer()
                         if viewModel.loadingCurrentTheme {
-                            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                            ProgressView()
                         } else {
                             Text(viewModel.currentThemeName)
                                 .secondaryBodyStyle()

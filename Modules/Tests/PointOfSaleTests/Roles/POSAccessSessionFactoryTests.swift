@@ -77,7 +77,7 @@ struct POSAccessSessionFactoryTests {
         // Then
         #expect(second.isLocked)
         #expect(second.currentStaff == nil)
-        #expect(!second.allows(.processSales))
+        #expect(!second.allows(.exitPOS))
         #expect(sut.defaultsScope.defaults.bool(forKey: POSLockStateKey.key(for: sut.siteID)))
     }
 

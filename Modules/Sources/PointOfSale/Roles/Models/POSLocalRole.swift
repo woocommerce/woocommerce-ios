@@ -14,7 +14,7 @@ enum POSLocalRole: String, CaseIterable, Codable, Sendable {
         case .admin:
             Set(POSCapability.allCases)
         case .cashier:
-            [.processSales, .viewOrders, .applyCoupons]
+            []
         }
     }
 

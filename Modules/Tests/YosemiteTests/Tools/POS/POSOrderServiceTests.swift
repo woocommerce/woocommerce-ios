@@ -782,6 +782,346 @@ struct POSOrderServiceTests {
             return false
         })
     }
+
+    // MARK: - Parked carts
+
+    @Test
+    func test_parkCart_creates_order_in_one_request_with_cart_contents_and_meta_with_snapshot_json() async throws {
+        // Given
+        let cart = POSCart(
+            items: [makePOSCartItem(productID: 100, quantity: 2)],
+            coupons: [.init(id: POSItemIdentifier(underlyingType: .coupon, itemID: 1), code: "SAVE10")],
+            customAmounts: [POSCustomAmount(name: "Tip", amount: "3.00", isTaxable: false)]
+        )
+        let snapshot = POSParkedCartSnapshot(rows: [
+            .product(productID: 100, name: "Shirt", quantity: 2),
+            .coupon(code: "SAVE10")
+        ])
+        let parkedAt = Date(timeIntervalSince1970: 1_765_275_330) // 2025-12-09T10:15:30Z
+
+        // When
+        let parkedCart = try await sut.parkCart(cart, currency: .EUR, name: "Table 4", parkedAt: parkedAt, snapshot: snapshot)
+
+        // Then
+        #expect(parkedCart.name == "Table 4")
+        #expect(parkedCart.parkedAt == parkedAt)
+        #expect(mockOrdersRemote.createParkedPOSOrderCallCount == 1)
+        #expect(mockOrdersRemote.deletePOSOrderCalled == false)
+        #expect(mockOrdersRemote.createPOSOrderCalled == false)
+        #expect(mockOrdersRemote.updatePOSOrderCalled == false)
+        #expect(mockOrdersRemote.spySiteID == 123)
+        let order = try #require(mockOrdersRemote.spyCreateParkedPOSOrder)
+        #expect(order.currency.uppercased() == "EUR")
+        #expect(order.items.map(\.productID) == [100])
+        #expect(order.items.map(\.quantity) == [2])
+        #expect(order.coupons.map(\.code) == ["SAVE10"])
+        #expect(order.fees.map(\.name) == ["Tip"])
+        let fields = try #require(mockOrdersRemote.spyCreateParkedPOSOrderFields)
+        #expect(Set(fields) == [.items, .status, .currency, .couponLines, .feeLines])
+        let meta = try #require(mockOrdersRemote.spyCreateParkedPOSOrderMetaData)
+        #expect(Set(meta.keys) == [POSParkedCartMetaKey.parked, POSParkedCartMetaKey.parkedAt, POSParkedCartMetaKey.cart, POSParkedCartMetaKey.name])
+        #expect(meta[POSParkedCartMetaKey.parked] == "1")
+        #expect(meta[POSParkedCartMetaKey.name] == "Table 4")
+        #expect(meta[POSParkedCartMetaKey.parkedAt] == "2025-12-09T10:15:30Z")
+        let cartJSON = try #require(meta[POSParkedCartMetaKey.cart])
+        let decoded = try JSONDecoder().decode(POSParkedCartSnapshot.self, from: Data(cartJSON.utf8))
+        #expect(decoded == snapshot)
+    }
+
+    @Test(arguments: [nil, "", "  ", " \n "])
+    func test_parkCart_when_name_is_blank_then_omits_name_meta(name: String?) async throws {
+        // Given
+        mockOrdersRemote.createParkedPOSOrderResult = .success(makeParkedOrder(id: 55, parkedAt: "2025-12-09T10:15:30Z"))
+
+        // When
+        _ = try await sut.parkCart(POSCart(), currency: .USD, name: name, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+
+        // Then
+        let meta = try #require(mockOrdersRemote.spyCreateParkedPOSOrderMetaData)
+        #expect(meta[POSParkedCartMetaKey.name] == nil)
+        #expect(meta.keys.contains(POSParkedCartMetaKey.parked))
+    }
+
+    @Test
+    func test_parkCart_when_name_given_then_sends_trimmed_name() async throws {
+        // Given
+        mockOrdersRemote.createParkedPOSOrderResult = .success(makeParkedOrder(id: 55, parkedAt: "2025-12-09T10:15:30Z"))
+
+        // When
+        _ = try await sut.parkCart(POSCart(), currency: .USD, name: "  Table 4 \n", parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+
+        // Then
+        #expect(mockOrdersRemote.spyCreateParkedPOSOrderMetaData?[POSParkedCartMetaKey.name] == "Table 4")
+    }
+
+    @Test
+    func test_parkCart_when_created_order_is_missing_cart_items_then_deletes_it_and_throws_missingProductsInOrder() async throws {
+        // Given
+        let cart = POSCart(items: [makePOSCartItem(productID: 100, quantity: 1)])
+        mockOrdersRemote.createParkedPOSOrderResult = .success(makeParkedOrder(id: 55, parkedAt: "2025-12-09T10:15:30Z"))
+
+        // When/Then
+        await #expect(performing: {
+            try await sut.parkCart(cart, currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }, throws: { error in
+            guard case .missingProductsInOrder(let missingItems) = error as? POSOrderService.POSOrderServiceError else {
+                return false
+            }
+            return missingItems.map(\.productID) == [100]
+        })
+        #expect(mockOrdersRemote.deletePOSOrderCalled)
+        #expect(mockOrdersRemote.spyDeletePOSOrderID == 55)
+        #expect(mockOrdersRemote.spyDeletePOSOrderForce == true)
+    }
+
+    @Test
+    func test_parkCart_when_created_order_coupons_do_not_match_then_deletes_it_and_throws_orderDoesNotMatchCart() async throws {
+        // Given
+        let cart = POSCart(coupons: [.init(id: POSItemIdentifier(underlyingType: .coupon, itemID: 1), code: "SAVE10")])
+        mockOrdersRemote.createParkedPOSOrderResult = .success(makeParkedOrder(id: 55, parkedAt: "2025-12-09T10:15:30Z"))
+
+        // When/Then
+        await #expect(performing: {
+            try await sut.parkCart(cart, currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }, throws: { error in
+            guard case .orderDoesNotMatchCart = error as? POSOrderService.POSOrderServiceError else {
+                return false
+            }
+            return true
+        })
+        #expect(mockOrdersRemote.spyDeletePOSOrderID == 55)
+        #expect(mockOrdersRemote.spyDeletePOSOrderForce == true)
+    }
+
+    @Test
+    func test_parkCart_when_order_does_not_match_and_delete_fails_then_still_throws_mismatch_error() async throws {
+        // Given
+        let cart = POSCart(items: [makePOSCartItem(productID: 100, quantity: 1)])
+        mockOrdersRemote.createParkedPOSOrderResult = .success(makeParkedOrder(id: 55, parkedAt: "2025-12-09T10:15:30Z"))
+        mockOrdersRemote.deletePOSOrderResult = .failure(NetworkError.timeout())
+
+        // When/Then
+        await #expect(performing: {
+            try await sut.parkCart(cart, currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }, throws: { error in
+            guard case .missingProductsInOrder = error as? POSOrderService.POSOrderServiceError else {
+                return false
+            }
+            return true
+        })
+        #expect(mockOrdersRemote.spyDeletePOSOrderID == 55)
+    }
+
+    @Test
+    func test_parkCart_when_server_rejects_invalid_variation_then_throws_missingProductsInOrder() async throws {
+        // Given
+        let cart = POSCart(items: [makePOSCartItem(productID: 100, quantity: 1)])
+        let dotcomError = DotcomError.unknown(code: "order_item_product_invalid_variation_id", message: "Invalid variation", data: nil)
+        mockOrdersRemote.createParkedPOSOrderResult = .failure(dotcomError)
+
+        // When/Then
+        await #expect(performing: {
+            try await sut.parkCart(cart, currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }, throws: { error in
+            guard case .missingProductsInOrder = error as? POSOrderService.POSOrderServiceError else {
+                return false
+            }
+            return true
+        })
+        #expect(mockOrdersRemote.deletePOSOrderCalled == false)
+    }
+
+    @Test
+    func test_parkCart_when_response_is_not_a_parked_order_then_throws_unexpectedResponse() async throws {
+        // Given
+        mockOrdersRemote.createParkedPOSOrderResult = .success(Order.fake().copy(status: .pending))
+
+        // When/Then
+        await #expect(throws: POSParkedCartServiceError.unexpectedResponse) {
+            try await sut.parkCart(POSCart(), currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }
+    }
+
+    @Test
+    func test_loadParkedCarts_when_drafts_without_pos_parked_meta_then_excludes_them() async throws {
+        // Given
+        mockOrdersRemote.loadParkedPOSOrdersResult = .success([
+            makeParkedOrder(id: 1, parkedAt: "2025-12-09T10:00:00Z"),
+            makeParkedOrder(id: 2, parkedAt: nil, parkedFlag: nil),
+            makeParkedOrder(id: 3, parkedAt: nil, parkedFlag: "0")
+        ])
+
+        // When
+        let carts = try await sut.loadParkedCarts()
+
+        // Then
+        #expect(carts.map(\.id) == [1])
+        #expect(mockOrdersRemote.spyLoadParkedPOSOrdersPageSize == 100)
+    }
+
+    @Test
+    func test_loadParkedCarts_when_order_not_created_via_pos_then_excludes_it() async throws {
+        // Given
+        mockOrdersRemote.loadParkedPOSOrdersResult = .success([
+            makeParkedOrder(id: 1, parkedAt: "2025-12-09T10:00:00Z"),
+            makeParkedOrder(id: 2, parkedAt: "2025-12-09T11:00:00Z", createdVia: "checkout")
+        ])
+
+        // When
+        let carts = try await sut.loadParkedCarts()
+
+        // Then
+        #expect(carts.map(\.id) == [1])
+    }
+
+    @Test
+    func test_loadParkedCarts_sorts_newest_first() async throws {
+        // Given
+        mockOrdersRemote.loadParkedPOSOrdersResult = .success([
+            makeParkedOrder(id: 1, parkedAt: "2025-12-09T09:00:00Z"),
+            makeParkedOrder(id: 2, parkedAt: "2025-12-09T11:00:00Z"),
+            makeParkedOrder(id: 3, parkedAt: "2025-12-09T10:00:00Z")
+        ])
+
+        // When
+        let carts = try await sut.loadParkedCarts()
+
+        // Then
+        #expect(carts.map(\.id) == [2, 3, 1])
+    }
+
+    @Test
+    func test_loadParkedCart_when_remote_returns_404_then_nil() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .failure(NetworkError.notFound())
+
+        // When
+        let cart = try await sut.loadParkedCart(orderID: 9)
+
+        // Then
+        #expect(cart == nil)
+    }
+
+    @Test
+    func test_loadParkedCart_when_remote_returns_other_error_then_rethrows() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .failure(NetworkError.timeout())
+
+        // When/Then
+        await #expect(throws: NetworkError.self) {
+            try await sut.loadParkedCart(orderID: 9)
+        }
+    }
+
+    @Test
+    func test_loadParkedCart_when_order_is_not_a_parked_cart_then_nil() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .success(Order.fake().copy(status: .pending))
+
+        // When
+        let cart = try await sut.loadParkedCart(orderID: 9)
+
+        // Then
+        #expect(cart == nil)
+    }
+
+    @Test
+    func test_loadParkedCart_when_order_is_parked_then_returns_cart() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .success(makeParkedOrder(id: 9, parkedAt: "2025-12-09T10:00:00Z"))
+
+        // When
+        let cart = try await sut.loadParkedCart(orderID: 9)
+
+        // Then
+        #expect(cart?.id == 9)
+    }
+
+    @Test
+    func test_loadParkedCart_when_order_not_created_via_pos_then_nil() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .success(makeParkedOrder(id: 9, parkedAt: "2025-12-09T10:00:00Z", createdVia: "checkout"))
+
+        // When
+        let cart = try await sut.loadParkedCart(orderID: 9)
+
+        // Then
+        #expect(cart == nil)
+    }
+
+    @Test
+    func test_parkCart_when_remote_fails_then_rethrows_without_other_requests() async throws {
+        // Given
+        mockOrdersRemote.createParkedPOSOrderResult = .failure(NetworkError.timeout())
+
+        // When/Then
+        await #expect(throws: NetworkError.self) {
+            try await sut.parkCart(POSCart(), currency: .USD, name: nil, parkedAt: Date(), snapshot: POSParkedCartSnapshot(rows: []))
+        }
+        #expect(mockOrdersRemote.createParkedPOSOrderCallCount == 1)
+        #expect(mockOrdersRemote.createPOSOrderCalled == false)
+        #expect(mockOrdersRemote.updatePOSOrderCalled == false)
+        #expect(mockOrdersRemote.deletePOSOrderCalled == false)
+    }
+
+    @Test
+    func test_loadParkedCarts_when_remote_fails_then_rethrows() async throws {
+        // Given
+        mockOrdersRemote.loadParkedPOSOrdersResult = .failure(NetworkError.timeout())
+
+        // When/Then
+        await #expect(throws: NetworkError.self) {
+            try await sut.loadParkedCarts()
+        }
+    }
+
+    @Test
+    func test_deleteOrder_calls_remote_with_force_true() async throws {
+        // Given
+        let order = Order.fake().copy(siteID: 123, orderID: 77)
+        recentOrders.record(order)
+        mockOrdersRemote.deletePOSOrderResult = .success(())
+
+        // When
+        try await sut.deleteOrder(orderID: 77)
+
+        // Then
+        #expect(recentOrders.beginPayment(for: order) == nil)
+        #expect(mockOrdersRemote.spySiteID == 123)
+        #expect(mockOrdersRemote.spyDeletePOSOrderID == 77)
+        #expect(mockOrdersRemote.spyDeletePOSOrderForce == true)
+    }
+
+    @Test
+    func test_trashOrder_calls_remote_with_force_false() async throws {
+        // Given
+        let order = Order.fake().copy(siteID: 123, orderID: 78)
+        recentOrders.record(order)
+        mockOrdersRemote.deletePOSOrderResult = .success(())
+
+        // When
+        try await sut.trashOrder(orderID: 78)
+
+        // Then
+        #expect(recentOrders.beginPayment(for: order) == nil)
+        #expect(mockOrdersRemote.spySiteID == 123)
+        #expect(mockOrdersRemote.spyDeletePOSOrderID == 78)
+        #expect(mockOrdersRemote.spyDeletePOSOrderForce == false)
+    }
+}
+
+private func makeParkedOrder(id: Int64,
+                             parkedAt: String?,
+                             parkedFlag: String? = "1",
+                             createdVia: String = "pos-rest-api") -> Order {
+    var meta: [MetaData] = []
+    if let parkedFlag {
+        meta.append(MetaData(metadataID: 1, key: POSParkedCartMetaKey.parked, value: parkedFlag))
+    }
+    if let parkedAt {
+        meta.append(MetaData(metadataID: 2, key: POSParkedCartMetaKey.parkedAt, value: parkedAt))
+    }
+    return Order.fake().copy(orderID: id, status: .custom("checkout-draft"), customFields: meta, createdVia: createdVia)
 }
 
 private func makePOSCartItem(

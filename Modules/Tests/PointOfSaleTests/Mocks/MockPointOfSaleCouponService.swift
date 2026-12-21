@@ -15,12 +15,15 @@ final class MockPointOfSaleCouponService: PointOfSaleCouponServiceProtocol {
     var localErrorToThrow: PointOfSaleCouponServiceError?
     var shouldSimulateTwoPages = false
     var shouldSimulateMorePages = false
+    var localCouponsToReturn: [POSItem] = []
+    private(set) var provideLocalCouponsCallCount = 0
 
     func provideLocalPointOfSaleCoupons(fetchStrategy: PointOfSaleCouponFetchStrategy) async throws -> [Yosemite.POSItem] {
+        provideLocalCouponsCallCount += 1
         if let error = localErrorToThrow {
             throw error
         }
-        return []
+        return localCouponsToReturn
     }
 
     func providePointOfSaleCoupons(pageNumber: Int, fetchStrategy: PointOfSaleCouponFetchStrategy) async throws -> PagedItems<POSItem> {

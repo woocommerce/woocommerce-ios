@@ -7,16 +7,17 @@ struct StoreAnalyticsCardHeader: View {
     let title: String
     let timeRangeOptions: [StatsTimeRangeV4]
     @Binding var timeRange: StatsTimeRangeV4
+    let settingsMenu: StoreAnalyticsSettingsMenu
     let accessibilityPrefix: String
 
     var body: some View {
         StoreDashboardCardHeader(title, bottomPadding: StorePadding.p3) {
             EmptyView()
         }
-        StoreDashboardDateRangePicker(options: timeRangeOptions,
-                                      timeRange: $timeRange,
-                                      accessibilityPrefix: accessibilityPrefix)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
+                                   timeRange: $timeRange,
+                                   settingsMenu: settingsMenu,
+                                   accessibilityPrefix: accessibilityPrefix)
         .padding(.horizontal, StorePadding.p5)
         .padding(.bottom, StorePadding.p5)
     }

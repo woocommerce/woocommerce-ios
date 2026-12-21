@@ -43,7 +43,7 @@ struct MobileStatusReportView: View {
     var body: some View {
         Group {
             if report.isEmpty {
-                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                ProgressView()
             } else {
                 ScrollView {
                     Text(report)

@@ -178,6 +178,12 @@ private extension PostSiteCredentialLoginChecker {
                                              errorInfo: errorInfo,
                                              in: navigationController,
                                              onSuccess: onSuccess)
+                } else if let rejection = (error.underlyingError as? NetworkRequestError)?.applicationPasswordRejection {
+                    DDLogError("⛔️ The store rejected the application password: \(rejection.code)")
+                    self.showAlert(message: Localization.applicationPasswordRejected,
+                                   detail: rejection.message ?? Localization.applicationPasswordRejectedCause,
+                                   siteURL: siteURL,
+                                   in: navigationController)
                 } else {
                     // show generic error
                     DDLogError("⛔️ Error checking role eligibility: \(error)")
@@ -268,6 +274,7 @@ private extension PostSiteCredentialLoginChecker {
     /// Shows an error alert with a button to restart login and an optional button to retry the failed action.
     ///
     func showAlert(message: String,
+                   detail: String? = nil,
                    failure: LoginUnexpectedResponseFailure? = nil,
                    siteURL: String,
                    in navigationController: UINavigationController,
@@ -286,7 +293,7 @@ private extension PostSiteCredentialLoginChecker {
             return
         }
         let alert = UIAlertController(title: message,
-                                      message: nil,
+                                      message: detail,
                                       preferredStyle: .alert)
         if let onRetry {
             let retry = { onRetry { _ in } }
@@ -350,6 +357,16 @@ private extension PostSiteCredentialLoginChecker {
         static let unauthorizedForAppPassword = NSLocalizedString(
             "The request to generate application password is not authorized.",
             comment: "Message to display when the generating application password fails with unauthorized error"
+        )
+        static let applicationPasswordRejected = NSLocalizedString(
+            "postSiteCredentialLoginChecker.applicationPasswordRejected.title",
+            value: "Your store rejected the app's sign-in",
+            comment: "Title of the login alert shown when the store's own rules, such as a security plugin, refuse the app."
+        )
+        static let applicationPasswordRejectedCause = NSLocalizedString(
+            "postSiteCredentialLoginChecker.applicationPasswordRejected.message",
+            value: "This is usually caused by a plugin on your WordPress site.",
+            comment: "Message of the login alert shown when the store refuses the app without giving a reason."
         )
         static let contactSupport = NSLocalizedString("Contact Support", comment: "Button to contact support for login")
         static let retryButton = NSLocalizedString("Try Again", comment: "Button to refetch application password for the current site")

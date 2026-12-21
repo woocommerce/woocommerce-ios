@@ -516,7 +516,6 @@ final class DashboardViewModel: ObservableObject {
                 return true
             } catch {
                 DDLogError("⛔️ Error updating analytics import update mode: \(error)")
-                ServiceLocator.crashLogging.logError(error)
                 return false
             }
         })

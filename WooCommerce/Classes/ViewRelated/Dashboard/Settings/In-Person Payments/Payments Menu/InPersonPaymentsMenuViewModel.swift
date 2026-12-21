@@ -92,6 +92,9 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 
     private var cancellables: Set<AnyCancellable> = []
 
+    private var isSetupNoticeDismissed = false
+    private var isOnboardingCompleted = false
+
     init(siteID: Int64,
          dependencies: Dependencies,
          payInPersonToggleViewModel: InPersonPaymentsCashOnDeliveryToggleRowViewModelProtocol = InPersonPaymentsCashOnDeliveryToggleRowViewModel()) {
@@ -103,6 +106,9 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
                                                             stores: dependencies.stores,
                                                             settings: dependencies.siteSettings)
         cardPresentPaymentsConfiguration = countryRecovery.configuration
+        dependencies.stores.dispatch(AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { [weak self] isDismissed in
+            self?.isSetupNoticeDismissed = isDismissed
+        })
         countryRecovery.objectWillChange.sink { [weak self] in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
@@ -185,7 +191,11 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
     }
 
     func manageCardReadersTapped() {
-        presentManageCardReaders = true
+        if isOnboardingCompleted {
+            presentManageCardReaders = true
+        } else {
+            shouldShowOnboarding = true
+        }
         analytics.track(.paymentsMenuManageCardReadersTapped)
     }
 
@@ -265,6 +275,7 @@ private extension InPersonPaymentsMenuViewModel {
             shouldShowOnboarding = false
             updateManagePaymentGatewaysRow(pluginState: newPluginState)
             shouldDisableManageCardReaders = false
+            isOnboardingCompleted = true
         case .selectPlugin(true):
             // Selected plugin was cleared manually (e.g by tapping in this view on the plugin selection row)
             // No need to show the onboarding notice in this case.
@@ -281,6 +292,13 @@ private extension InPersonPaymentsMenuViewModel {
                 .countryNotSupportedStripe(plugin: let plugin, countryCode: _):
             updateForIncompleteOnboarding(selectedPlugin: plugin)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
+        case .pluginNotInstalled:
+            updateForIncompleteOnboarding(selectedPlugin: nil)
+            if isSetupNoticeDismissed {
+                hideDismissedSetupNotice()
+            } else {
+                cardPresentPaymentsOnboardingNotice = dismissibleOnboardingNotice
+            }
         default:
             updateForIncompleteOnboarding(selectedPlugin: nil)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
@@ -303,6 +321,7 @@ private extension InPersonPaymentsMenuViewModel {
         shouldShowPaymentOptionsSection = false
         shouldShowManagePaymentGatewaysRow = false
         shouldDisableManageCardReaders = true
+        isOnboardingCompleted = false
         selectedPaymentGatewayName = plugin?.pluginName
         selectedPaymentGatewayPlugin = plugin
     }
@@ -326,6 +345,26 @@ private extension InPersonPaymentsMenuViewModel {
                 self?.analytics.track(.paymentsMenuOnboardingErrorTapped)
                 self?.shouldShowOnboarding = true
             })
+    }
+
+    var dismissibleOnboardingNotice: PermanentNotice {
+        var notice = onboardingNotice
+        notice.dismissHandler = { [weak self] in
+            self?.dismissSetupNotice()
+        }
+        return notice
+    }
+
+    func dismissSetupNotice() {
+        dependencies.stores.dispatch(AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: siteID))
+        isSetupNoticeDismissed = true
+        hideDismissedSetupNotice()
+        dependencies.tapToPayBadgePromotionChecker.refreshBadgeVisibility()
+    }
+
+    func hideDismissedSetupNotice() {
+        cardPresentPaymentsOnboardingNotice = nil
+        shouldDisableManageCardReaders = false
     }
 }
 

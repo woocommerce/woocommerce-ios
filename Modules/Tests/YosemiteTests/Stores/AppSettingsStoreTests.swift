@@ -1967,6 +1967,30 @@ extension AppSettingsStoreTests {
         XCTAssertEqual(returnedRequirement, true)
         XCTAssertEqual(returnedDate, date)
     }
+
+    func test_setInPersonPaymentsSetupNoticeDismissed_persists_dismissal() {
+        // When
+        subject?.onAction(AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: TestConstants.siteID))
+
+        // Then
+        XCTAssertTrue(mockSiteSpecificAppSettingsStoreMethods.storeSettings.isInPersonPaymentsSetupNoticeDismissed)
+    }
+
+    func test_getInPersonPaymentsSetupNoticeDismissed_returns_persisted_dismissal() {
+        // Given
+        var dismissals: [Bool] = []
+        let loadDismissal = AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: TestConstants.siteID) { isDismissed in
+            dismissals.append(isDismissed)
+        }
+
+        // When
+        subject?.onAction(loadDismissal)
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings(isInPersonPaymentsSetupNoticeDismissed: true)
+        subject?.onAction(loadDismissal)
+
+        // Then
+        XCTAssertEqual(dismissals, [false, true])
+    }
 }
 
 // MARK: - Utils

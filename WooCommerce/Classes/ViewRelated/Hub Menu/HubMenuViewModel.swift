@@ -110,6 +110,7 @@ final class HubMenuViewModel: ObservableObject {
                 cardPresentPaymentsConfiguration: CardPresentConfigurationLoader().configuration,
                 onboardingUseCase: CardPresentPaymentsOnboardingUseCase(),
                 cardReaderSupportDeterminer: CardReaderSupportDeterminer(siteID: siteID),
+                tapToPayBadgePromotionChecker: tapToPayBadgePromotionChecker,
                 wooPaymentsPayoutService: WooPaymentsPayoutService(
                     siteID: siteID,
                     credentials: credentials,

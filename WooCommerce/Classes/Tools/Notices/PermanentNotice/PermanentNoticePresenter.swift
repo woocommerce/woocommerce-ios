@@ -8,6 +8,7 @@ struct PermanentNotice {
     let message: String
     let callToActionTitle: String
     let callToActionHandler: () -> Void
+    var dismissHandler: (() -> Void)? = nil
 }
 
 /// Presents a banner permanently, that is, will remain until it is called to dismiss, unlike `DefaultNoticePresenter`, which dismiss the notice after a delay.

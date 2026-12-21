@@ -41,6 +41,10 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     ///
     public let skippedCashOnDeliveryOnboardingStep: Bool
 
+    /// Stores whether the merchant dismissed the In-Person Payments setup notice for this store
+    ///
+    public let isInPersonPaymentsSetupNoticeDismissed: Bool
+
     /// The raw value string of `StatsTimeRangeV4` that indicates the last selected time range tab in store stats.
     public var lastSelectedStatsTimeRange: String
 
@@ -127,6 +131,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
                 areSimplePaymentTaxesEnabled: Bool = false,
                 preferredInPersonPaymentGateway: String? = nil,
                 skippedCashOnDeliveryOnboardingStep: Bool = false,
+                isInPersonPaymentsSetupNoticeDismissed: Bool = false,
                 lastSelectedStatsTimeRange: String = "",
                 customStatsTimeRange: String = "",
                 firstInPersonPaymentsTransactionsByReaderType: [CardReaderType: Date] = [:],
@@ -156,6 +161,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
         self.areSimplePaymentTaxesEnabled = areSimplePaymentTaxesEnabled
         self.preferredInPersonPaymentGateway = preferredInPersonPaymentGateway
         self.skippedCashOnDeliveryOnboardingStep = skippedCashOnDeliveryOnboardingStep
+        self.isInPersonPaymentsSetupNoticeDismissed = isInPersonPaymentsSetupNoticeDismissed
         self.lastSelectedStatsTimeRange = lastSelectedStatsTimeRange
         self.customStatsTimeRange = customStatsTimeRange
         self.firstInPersonPaymentsTransactionsByReaderType = firstInPersonPaymentsTransactionsByReaderType
@@ -199,6 +205,8 @@ extension GeneralStoreSettings {
         self.areSimplePaymentTaxesEnabled = try container.decodeIfPresent(Bool.self, forKey: .areSimplePaymentTaxesEnabled) ?? false
         self.preferredInPersonPaymentGateway = try container.decodeIfPresent(String.self, forKey: .preferredInPersonPaymentGateway)
         self.skippedCashOnDeliveryOnboardingStep = try container.decodeIfPresent(Bool.self, forKey: .skippedCashOnDeliveryOnboardingStep) ?? false
+        self.isInPersonPaymentsSetupNoticeDismissed = try container.decodeIfPresent(Bool.self,
+                                                                                    forKey: .isInPersonPaymentsSetupNoticeDismissed) ?? false
         self.lastSelectedStatsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedStatsTimeRange) ?? ""
         self.customStatsTimeRange = try container.decodeIfPresent(String.self, forKey: .customStatsTimeRange) ?? ""
         self.firstInPersonPaymentsTransactionsByReaderType = try container.decodeIfPresent([CardReaderType: Date].self,

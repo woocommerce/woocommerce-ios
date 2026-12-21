@@ -6,13 +6,16 @@ import Combine
 @MainActor
 final class TapToPayBadgePromotionChecker {
     private let stores: StoresManager
+    private let supportDeterminerFactory: @MainActor (Int64) -> CardReaderSupportDetermining
 
     @Published private(set) var shouldShowTapToPayBadges: Bool = false
 
     private var cancellables: Set<AnyCancellable> = []
 
-    init(stores: StoresManager = ServiceLocator.stores) {
+    init(stores: StoresManager = ServiceLocator.stores,
+         supportDeterminerFactory: @escaping @MainActor (Int64) -> CardReaderSupportDetermining = { CardReaderSupportDeterminer(siteID: $0) }) {
         self.stores = stores
+        self.supportDeterminerFactory = supportDeterminerFactory
 
         listenToTapToPayBadgeReloadRequired()
         Task {
@@ -34,8 +37,9 @@ final class TapToPayBadgePromotionChecker {
             return shouldShowTapToPayBadges = false
         }
 
-        let supportDeterminer = CardReaderSupportDeterminer(siteID: siteID)
-        guard supportDeterminer.siteSupportsTapToPayReader(),
+        let supportDeterminer = supportDeterminerFactory(siteID)
+        guard await !isSetupNoticeDismissed(siteID: siteID),
+              supportDeterminer.siteSupportsTapToPayReader(),
               await supportDeterminer.deviceSupportsTapToPayReader(),
               await !supportDeterminer.hasPreviousTapToPayUsage() else {
             return shouldShowTapToPayBadges = false
@@ -51,6 +55,15 @@ final class TapToPayBadgePromotionChecker {
             shouldShowTapToPayBadges = visible
         } catch {
             DDLogError("Could not fetch feature announcement visibility \(error)")
+        }
+    }
+
+    private func isSetupNoticeDismissed(siteID: Int64) async -> Bool {
+        await withCheckedContinuation { continuation in
+            let action = AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { isDismissed in
+                continuation.resume(returning: isDismissed)
+            }
+            stores.dispatch(action)
         }
     }
 
@@ -74,7 +87,7 @@ final class TapToPayBadgePromotionChecker {
         hideTapToPayBadge()
     }
 
-    @objc private func refreshBadgeVisibility() {
+    @objc func refreshBadgeVisibility() {
         Task {
             await checkTapToPayBadgeVisibility()
         }

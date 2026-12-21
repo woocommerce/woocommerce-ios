@@ -117,6 +117,7 @@ public typealias PushNotificationPreferences = Networking.PushNotificationPrefer
 public typealias QRLoginNetworkError = Networking.QRLoginNetworkError
 public typealias QRLoginScanDevice = Networking.QRLoginScanDevice
 public typealias QRLoginTokenHash = Networking.QRLoginTokenHash
+public typealias POSParkedCartMetaKey = Networking.POSParkedCartMetaKey
 public typealias POSProduct = Networking.POSProduct
 public typealias POSProductVariation = Networking.POSProductVariation
 public typealias ProductAddOn = Networking.ProductAddOn

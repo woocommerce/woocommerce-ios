@@ -224,7 +224,7 @@ private extension POSRefundConfirmationView {
         case .paymentSuccess:
             return .processing(.processing)
         case .displayReaderMessage(let message):
-            return .displayReaderMessage(.displayReaderMessage(message))
+            return .displayReaderMessage(.displayReaderMessage(message.text))
         case .cancelledOnReader:
             return .cancelledOnReader(.cancelledOnReader(backToRefund: onBack ?? onClose))
         case .paymentCancellationConfirmation:

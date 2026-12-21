@@ -3,10 +3,11 @@ import struct Yosemite.CardReaderInput
 
 struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageViewModel: Equatable {
     let imageName = PointOfSaleAssets.readyForPayment.imageName
-    let title = Localization.readyForPayment
+    let title: String
     let message: String
 
-    init(inputMethods: CardReaderInput) {
+    init(inputMethods: CardReaderInput, retryPrompt: String? = nil) {
+        self.title = retryPrompt ?? Localization.readyForPayment
         self.message = Self.message(for: inputMethods)
     }
 

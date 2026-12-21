@@ -9,7 +9,7 @@ final class MockPaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                                      _ onWaitingForInput: (Yosemite.CardReaderInput) -> Void,
                                      _ onProcessingMessage: () -> Void,
                                      _ onCardInserted: () -> Void,
-                                     _ onDisplayMessage: (String) -> Void,
+                                     _ onDisplayMessage: (CardReaderDisplayMessage) -> Void,
                                      _ onProcessingCompletion: (Yosemite.PaymentIntent) -> Void,
                                      _ onCompletion: (Result<CardPresentCapturedPaymentData, Error>) -> Void) -> Void)? = nil
 
@@ -36,7 +36,7 @@ final class MockPaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
                         onCardInserted: @escaping () -> Void,
                         onProcessingMessage: @escaping () -> Void,
-                        onDisplayMessage: @escaping (String) -> Void,
+                        onDisplayMessage: @escaping (CardReaderDisplayMessage) -> Void,
                         onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                         onCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> Void) {
         spyProcessingCompletion = onProcessingCompletion

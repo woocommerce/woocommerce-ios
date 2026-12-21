@@ -13,6 +13,50 @@ import enum WooFoundationCore.WooAnalyticsStat
 @Suite(.timeLimit(.minutes(5)))
 struct POSPaymentModelTests {
 
+    @Test @MainActor
+    func test_payment_when_reader_requests_input_again_then_keeps_retry_guidance_until_card_inserted() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        let prompt = "Try Another Card"
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(prompt)))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert], cancelPayment: {}))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .insert, cancelPayment: {}))
+
+        // Then
+        #expect(sut.paymentState.card == .acceptingCard)
+        #expect(sut.paymentState.allowsCashPayment)
+        guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        #expect(viewModel.title == prompt)
+        #expect(viewModel.message == "Insert card")
+
+        service.paymentEvent = .show(eventDetails: .cardInserted(cancelPayment: {}))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
+
+    @Test @MainActor
+    func test_payment_when_reader_replaces_retry_guidance_with_a_transient_message_then_restores_normal_input_prompt() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt("Try Another Card")))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .generic("Remove Card")))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+
+        // Then
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
+
     @Test(arguments: [PointOfSaleCardPaymentState.preparingReader, .acceptingCard, .cardInserted]) @MainActor
     func test_restartCardPaymentAfterUnlock_when_lock_cancelled_card_payment_then_restarts_on_checkout(card: PointOfSaleCardPaymentState) async {
         // Given

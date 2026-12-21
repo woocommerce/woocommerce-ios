@@ -1463,11 +1463,20 @@ private extension POSPaymentModel {
         guard paymentSessionCancellables.isEmpty else { return }
 
         // Payment events -> inline message (payment status in the totals view)
+        var retryPrompt: String?
         cardPresentPaymentService.paymentEventPublisher
             .map { [weak self] event -> PointOfSaleCardPresentPaymentMessageType? in
                 guard let self else { return nil }
+                switch event {
+                case .show(.displayReaderMessage(.retryPrompt(let message))) where self.shouldPropagatePaymentEvent:
+                    retryPrompt = message
+                case .show(.tapSwipeOrInsertCard):
+                    break
+                default:
+                    retryPrompt = nil
+                }
                 guard self.shouldPropagatePaymentEvent else { return nil }
-                return self.mapCardPresentPaymentEventToMessageType(event)
+                return self.mapCardPresentPaymentEventToMessageType(event, retryPrompt: retryPrompt)
             }
             .sink(receiveValue: { [weak self] message in
                 self?.cardPresentPaymentInlineMessage = message
@@ -1602,7 +1611,7 @@ private extension POSPaymentModel {
         return !isAwaitingExplicitPaymentStart
     }
 
-    func mapCardPresentPaymentEventToMessageType(_ event: CardPresentPaymentEvent) -> PointOfSaleCardPresentPaymentMessageType? {
+    func mapCardPresentPaymentEventToMessageType(_ event: CardPresentPaymentEvent, retryPrompt: String?) -> PointOfSaleCardPresentPaymentMessageType? {
         // On the TTP path a merchant-cancelled-on-reader event drops the merchant
         // back to the idle hero rather than the legacy iPad "Payment canceled /
         // Try payment again" screen — Android does the same. Suppress the inline
@@ -1613,16 +1622,17 @@ private extension POSPaymentModel {
         }
 
         guard case let .show(eventDetails) = event,
-              case let .message(messageType) = presentationStyle(for: eventDetails) else {
+              case let .message(messageType) = presentationStyle(for: eventDetails, retryPrompt: retryPrompt) else {
             return nil
         }
         return messageType
     }
 
-    func presentationStyle(for eventDetails: CardPresentPaymentEventDetails) -> PointOfSaleCardPresentPaymentEventPresentationStyle? {
+    func presentationStyle(for eventDetails: CardPresentPaymentEventDetails, retryPrompt: String? = nil) -> PointOfSaleCardPresentPaymentEventPresentationStyle? {
         PointOfSaleCardPresentPaymentEventPresentationStyle(
             for: eventDetails,
-            dependencies: presentationStyleDeterminerDependencies)
+            dependencies: presentationStyleDeterminerDependencies,
+            retryPrompt: retryPrompt)
     }
 
     var presentationStyleDeterminerDependencies: PointOfSaleCardPresentPaymentEventPresentationStyle.Dependencies {

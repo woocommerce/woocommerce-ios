@@ -34,7 +34,7 @@ final class POSRefundOrderDetailsPaymentAlerts: OrderDetailsPaymentAlertsProtoco
     }
 
     func displayReaderMessage(message: String) {
-        present(alertsProvider.displayReaderMessage(message: message))
+        present(alertsProvider.displayReaderMessage(message: .generic(message)))
     }
 
     func processingPayment(title: String) {

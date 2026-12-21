@@ -1,6 +1,7 @@
 import Foundation
 import PointOfSale
 import struct Yosemite.CardReaderInput
+import enum Yosemite.CardReaderDisplayMessage
 
 struct CardPresentPaymentsTransactionAlertsProvider: CardReaderTransactionAlertsProviding {
     typealias AlertDetails = CardPresentPaymentEventDetails
@@ -33,7 +34,7 @@ struct CardPresentPaymentsTransactionAlertsProvider: CardReaderTransactionAlerts
         .cardInserted(cancelPayment: onCancel)
     }
 
-    func displayReaderMessage(message: String) -> CardPresentPaymentEventDetails {
+    func displayReaderMessage(message: CardReaderDisplayMessage) -> CardPresentPaymentEventDetails {
         .displayReaderMessage(message: message)
     }
 

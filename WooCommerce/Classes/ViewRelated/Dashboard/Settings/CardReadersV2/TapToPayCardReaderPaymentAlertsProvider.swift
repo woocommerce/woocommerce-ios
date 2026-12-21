@@ -41,10 +41,10 @@ final class TapToPayCardReaderPaymentAlertsProvider: CardReaderTransactionAlerts
                                             onCancel: onCancel)
     }
 
-    func displayReaderMessage(message: String) -> CardPresentPaymentsModalViewModel {
+    func displayReaderMessage(message: CardReaderDisplayMessage) -> CardPresentPaymentsModalViewModel {
         CardPresentModalDisplayMessage(name: name,
                                        amount: amount,
-                                       message: message)
+                                       message: message.text)
     }
 
     func processingTransaction(title: String) -> CardPresentPaymentsModalViewModel {

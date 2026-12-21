@@ -33,6 +33,7 @@ struct StoreAnalyticsPerformanceCard: View {
     }
 }
 
+#if DEBUG
 #Preview {
     StoreAnalyticsPerformanceCard(timeRangeOptions: [.today],
                                   timeRange: .constant(.today),
@@ -40,3 +41,4 @@ struct StoreAnalyticsPerformanceCard: View {
         .padding(StorePadding.p7)
         .background(Color.storeSurface)
 }
+#endif

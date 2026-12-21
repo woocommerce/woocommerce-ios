@@ -131,6 +131,7 @@ private extension StoreAnalyticsSettingsMenu {
     }
 }
 
+#if DEBUG
 extension StoreAnalyticsSettingsMenu {
     static func preview(showsOrderDateType: Bool) -> StoreAnalyticsSettingsMenu {
         StoreAnalyticsSettingsMenu(showsOrderDateType: showsOrderDateType,
@@ -142,3 +143,4 @@ extension StoreAnalyticsSettingsMenu {
                                    accessibilityPrefix: "preview")
     }
 }
+#endif

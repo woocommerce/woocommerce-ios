@@ -185,6 +185,7 @@ private struct StoreAnalyticsTopPerformersRow: View {
     }
 }
 
+#if DEBUG
 #Preview("Loaded") {
     StoreAnalyticsTopPerformersCard(
         viewModel: {
@@ -216,3 +217,4 @@ private struct StoreAnalyticsTopPerformersRow: View {
     .padding(StorePadding.p5)
     .background(Color.storeSurfaceDim)
 }
+#endif

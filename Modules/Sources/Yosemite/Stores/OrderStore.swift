@@ -9,8 +9,12 @@ import Storage
 public class OrderStore: Store {
     private let requestHandler: OrderStoreRequestHandler
 
-    override public init(dispatcher: Dispatcher, storageManager: StorageManagerType, network: Network) {
-        self.requestHandler = OrderStoreRequestHandler(storageManager: storageManager, network: network)
+    override public convenience init(dispatcher: Dispatcher, storageManager: StorageManagerType, network: Network) {
+        self.init(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: .shared)
+    }
+
+    init(dispatcher: Dispatcher, storageManager: StorageManagerType, network: Network, recentOrders: RecentOrderCreations) {
+        self.requestHandler = OrderStoreRequestHandler(storageManager: storageManager, network: network, recentOrders: recentOrders)
         super.init(dispatcher: dispatcher, storageManager: storageManager, network: network)
     }
 
@@ -31,9 +35,11 @@ public class OrderStore: Store {
 private final class OrderStoreRequestHandler: Sendable {
     let remote: OrdersRemote
     let storageManager: StorageManagerType
+    private let recentOrders: RecentOrderCreations
 
-    init(storageManager: StorageManagerType, network: Network) {
-        self.remote = OrdersRemote(network: network, mutations: RecentOrderCreations.shared)
+    init(storageManager: StorageManagerType, network: Network, recentOrders: RecentOrderCreations) {
+        self.recentOrders = recentOrders
+        self.remote = OrdersRemote(network: network)
         self.storageManager = storageManager
     }
 
@@ -350,6 +356,7 @@ private extension OrderStoreRequestHandler {
         remote.createOrder(siteID: siteID, order: order, giftCard: nil, fields: [.status, .feeLines, .currency]) { [weak self] result in
             switch result {
             case .success(let order):
+                self?.recentOrders.record(order)
                 // Auto-draft orders are temporary and should not be stored
                 guard order.status != .autoDraft else {
                     return onCompletion(result)
@@ -418,6 +425,9 @@ private extension OrderStoreRequestHandler {
                            order: order,
                            giftCard: giftCard,
                            fields: fields) { [weak self] result in
+            if case .success(let created) = result {
+                self?.recentOrders.record(created)
+            }
             self?.handleCreateOrUpdateOrderResult(result, giftCard: giftCard, onCompletion: onCompletion)
         }
     }
@@ -425,6 +435,7 @@ private extension OrderStoreRequestHandler {
     /// Updates an Order with the specified Status.
     ///
     func updateOrder(siteID: Int64, orderID: Int64, status: OrderStatusEnum, onCompletion: @escaping @Sendable (Error?) -> Void) {
+        recentOrders.invalidate(siteID: siteID, orderID: orderID)
         /// Optimistically update the Status
         updateOrderStatus(siteID: siteID, orderID: orderID, statusKey: status) { [weak self] previousStatus in
             guard let self else {
@@ -454,6 +465,7 @@ private extension OrderStoreRequestHandler {
                      fields: [OrderUpdateField],
                      requestCurrency: String? = nil,
                      onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
+        recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
         /// When an order item has a remote ID and bundle configuration, the order's line items need to be updated in the following way:
         /// - Set the original order item with the bundle configuration quantity to 0, and remove the bundle configuration
         /// - Create a new order item with the bundle configuration
@@ -495,6 +507,7 @@ private extension OrderStoreRequestHandler {
     /// Updates will be reverted in case of failure.
     ///
     func updateOrderOptimistically(siteID: Int64, order: Order, fields: [OrderUpdateField], onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
+        recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
         // Optimistically update the stored order. Local writes keep stored detail-only values and `needsFullSync`,
         // since the given order may be a list copy without them.
         let backupOrder = upsertStoredOrder(readOnlyOrder: order, includingMetadataDerivedFields: false)
@@ -525,6 +538,7 @@ private extension OrderStoreRequestHandler {
     /// app to prevent from multiple charging for the same order after subsequent failures (e.g. Interac in Canada).
     ///
     func markOrderAsPaidLocally(siteID: Int64, orderID: Int64, datePaid: Date, onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
+        recentOrders.invalidate(siteID: siteID, orderID: orderID)
         storageManager.performAndSave({ storage in
             guard let order = storage.loadOrder(siteID: siteID, orderID: orderID) else {
                 throw OrderStore.MarkOrderAsPaidLocallyError.orderNotFoundInStorage
@@ -545,6 +559,7 @@ private extension OrderStoreRequestHandler {
     /// Deletes a given order.
     ///
     func deleteOrder(siteID: Int64, order: Order, deletePermanently: Bool, onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
+        recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
         // Optimistically delete the order from storage
         deleteStoredOrder(siteID: siteID, orderID: order.orderID)
 

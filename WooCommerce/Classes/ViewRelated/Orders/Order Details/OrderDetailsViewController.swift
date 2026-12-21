@@ -809,7 +809,7 @@ private extension OrderDetailsViewController {
     @objc private func collectPaymentTapped() {
         collectPayment()
 
-        viewModel.markOrderPaymentPending()
+        viewModel.prepareForPayment()
 
         // Track tapped event
         ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.collectPaymentTapped(flow: .orderDetails))

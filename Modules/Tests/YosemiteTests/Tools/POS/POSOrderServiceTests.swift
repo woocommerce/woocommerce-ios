@@ -7,24 +7,29 @@ import enum Alamofire.AFError
 import struct Networking.AnyDecodable
 
 struct POSOrderServiceTests {
+    let recentOrders = RecentOrderCreations()
     let sut: POSOrderService
     let mockOrdersRemote: MockPOSOrdersRemote
 
     init() {
         let mockOrdersRemote = MockPOSOrdersRemote()
         self.mockOrdersRemote = mockOrdersRemote
-        self.sut = POSOrderService(siteID: 123, ordersRemote: mockOrdersRemote)
+        self.sut = POSOrderService(siteID: 123, ordersRemote: mockOrdersRemote, recentOrders: recentOrders)
     }
 
     @Test
     func syncOrder_creates_a_new_order() async throws {
         // Given
+        let order = Order.fake().copy(siteID: 123, orderID: 456, orderKey: "key", status: .autoDraft, currency: "USD", total: "9.50")
+        mockOrdersRemote.createPOSOrderResult = .success(order)
 
         // When
-        _ = try await sut.syncOrder(cart: .init(), currency: .USD)
+        let created = try await sut.syncOrder(cart: .init(), currency: .USD)
 
         // Then
         #expect(mockOrdersRemote.createPOSOrderCalled == true)
+        let attempt = recentOrders.beginPayment(for: created)
+        #expect(recentOrders.takeOrder(for: created, attempt: attempt) == order)
     }
 
     @Test
@@ -346,6 +351,7 @@ struct POSOrderServiceTests {
         let paidOrder = try await sut.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: nil)
 
         // Then
+        #expect(recentOrders.beginPayment(for: paidOrder) == nil)
         #expect(paidOrder.orderID == 42)
         #expect(paidOrder.paymentMethodTitle == "Pay in Person")
     }
@@ -366,7 +372,8 @@ struct POSOrderServiceTests {
     @Test
     func markOrderAsCompletedWithCashPayment_throws_error_when_update_fails() async throws {
         // Given
-        let order = OrderFactory.newOrder(currency: .USD)
+        let order = OrderFactory.newOrder(currency: .USD).copy(siteID: 123, orderID: 456)
+        recentOrders.record(order)
         mockOrdersRemote.updatePOSOrderResult = .failure(NSError(domain: "", code: 0))
 
         // When/Then
@@ -376,6 +383,7 @@ struct POSOrderServiceTests {
             // The actual error `POSOrderServiceError.updateOrderFailed` is private, thus we cannot check against the exact error.
             return true
         })
+        #expect(recentOrders.beginPayment(for: order) == nil)
     }
 
     @Test
@@ -450,6 +458,8 @@ struct POSOrderServiceTests {
 
     @Test func updatePOSOrder_throws_error_when_remote_call_fails() async throws {
         // Given
+        let order = Order.fake().copy(siteID: 123, orderID: 456)
+        recentOrders.record(order)
         mockOrdersRemote.updatePOSOrderEmailResult = .failure(NSError(domain: "", code: 0))
 
         // When/Then
@@ -459,6 +469,7 @@ struct POSOrderServiceTests {
             // The actual error `POSOrderServiceError.updateOrderFailed` is private, thus we cannot check against the exact error.
             return true
         })
+        #expect(recentOrders.beginPayment(for: order) == nil)
     }
 
     // MARK: - Missing Products Tests
@@ -737,6 +748,8 @@ struct POSOrderServiceTests {
             }
             return false
         })
+        let submitted = try #require(mockOrdersRemote.spyCreatePOSOrder)
+        #expect(recentOrders.beginPayment(for: submitted) == nil)
     }
 
     @Test func syncOrder_throws_missingProducts_with_generic_name_when_variation_not_in_cart() async throws {

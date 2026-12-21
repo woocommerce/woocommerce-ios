@@ -1132,7 +1132,9 @@ extension OrderDetailsViewModel {
     /// Orders can be set to failed when payment fails.
     /// We need to set it back to pending order when collecting payment to trigger all the related notifications when payment turns to failed again.
     ///
-    func markOrderPaymentPending() {
+    func prepareForPayment(recentOrders: RecentOrderCreations = .shared) {
+        // Payments from Orders must refresh even if this device just created the order.
+        recentOrders.invalidate(siteID: order.siteID, orderID: order.orderID)
         guard order.status != .pending else {
             return
         }

@@ -23,6 +23,7 @@ final class OrderStoreTests: XCTestCase {
     /// Mock Network: Allows us to inject predefined responses!
     ///
     private var network: MockNetwork!
+    private let recentOrders = RecentOrderCreations()
 
     /// Convenience Property: Returns the StorageType associated with the main thread.
     ///
@@ -552,7 +553,7 @@ final class OrderStoreTests: XCTestCase {
     @MainActor
     func test_retrieveOrderRemotely_returns_expected_fields() async throws {
         // Given
-        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         let remoteOrder = sampleOrder()
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
 
@@ -564,6 +565,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNil(recentOrders.beginPayment(for: try result.get()))
         XCTAssertEqual(try? result.get(), remoteOrder)
     }
 
@@ -927,7 +929,7 @@ final class OrderStoreTests: XCTestCase {
     @MainActor
     func test_optimistic_update_order_customer_note_reverts_upon_failure() async throws {
         // Given
-        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
 
         let originalOrder = sampleOrder() // (Customer note == "")
         let updatedOrder = originalOrder.copy(customerNote: "Updated!")
@@ -935,6 +937,7 @@ final class OrderStoreTests: XCTestCase {
         orderStore.upsertStoredOrder(readOnlyOrder: originalOrder, in: viewStorage)
 
         network.removeAllSimulatedResponses()
+        recentOrders.record(originalOrder)
 
         // When
         let result: Result<Networking.Order, Error> = try await waitForCompletion { promise in
@@ -945,6 +948,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNil(recentOrders.beginPayment(for: originalOrder))
         XCTAssertFalse(result.isSuccess)
         let storageOrder = storageManager.viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)
         XCTAssertEqual(storageOrder?.customerNote, originalOrder.customerNote)
@@ -1246,7 +1250,7 @@ final class OrderStoreTests: XCTestCase {
         let sampleSiteID = self.sampleSiteID
         let sampleOrderID = self.sampleOrderID
         // Given
-        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         network.simulateResponse(requestUrlSuffix: "orders", filename: "order")
 
         // When
@@ -1263,6 +1267,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNotNil(recentOrders.beginPayment(for: try XCTUnwrap(storedOrder)))
         XCTAssertNotNil(storedOrder)
     }
 
@@ -1523,7 +1528,7 @@ final class OrderStoreTests: XCTestCase {
         let storageManager: MockStorageManager = self.storageManager
         let sampleSiteID = self.sampleSiteID
         // Given
-        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         network.simulateResponse(requestUrlSuffix: "orders", filename: "order-auto-draft-status")
 
         // When
@@ -1535,6 +1540,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNotNil(recentOrders.beginPayment(for: try result.get()))
         XCTAssertTrue(result.isSuccess)
         XCTAssertEqual(storageManager.viewStorage.countObjects(ofType: Storage.Order.self), 0)
     }
@@ -1544,8 +1550,9 @@ final class OrderStoreTests: XCTestCase {
         let storageManager: MockStorageManager = self.storageManager
         let sampleSiteID = self.sampleSiteID
         // Given
-        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order-auto-draft-status")
+        recentOrders.record(sampleOrder())
 
         // When
         let result: Result<Yosemite.Order, Error> = try await waitForCompletion { promise in
@@ -1556,6 +1563,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNil(recentOrders.beginPayment(for: try result.get()))
         XCTAssertTrue(result.isSuccess)
         XCTAssertEqual(storageManager.viewStorage.countObjects(ofType: Storage.Order.self), 0)
     }
@@ -1659,11 +1667,12 @@ final class OrderStoreTests: XCTestCase {
     @MainActor
     func test_markOrderAsPaidLocally_sets_order_datePaid_and_status_to_processing() async throws {
         // Given
-        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         let order = Order.fake().copy(status: .pending)
         store.upsertStoredOrder(readOnlyOrder: order, in: viewStorage)
         // GMT: Wednesday, May 11, 2022 3:45:03 AM
         let datePaid = Date(timeIntervalSince1970: 1652240703)
+        recentOrders.record(order)
 
         // When
         let result: Result<Yosemite.Order, Error> = try await waitForCompletion { promise in
@@ -1674,6 +1683,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNil(recentOrders.beginPayment(for: order))
         XCTAssertTrue(result.isSuccess)
         let orderOnCompletion = try XCTUnwrap(result.get())
         // `customerNote` is default to an empty string when converting from an order in storage.
@@ -1731,10 +1741,11 @@ final class OrderStoreTests: XCTestCase {
         let storageManager: MockStorageManager = self.storageManager
         let sampleSiteID = self.sampleSiteID
         // Given
-        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network, recentOrders: recentOrders)
         let order = sampleOrder()
         store.upsertStoredOrder(readOnlyOrder: order, in: viewStorage)
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "generic_error")
+        recentOrders.record(order)
 
         // When
         let result: Result<Yosemite.Order, Error> = try await waitForCompletion { promise in
@@ -1745,6 +1756,7 @@ final class OrderStoreTests: XCTestCase {
         }
 
         // Then
+        XCTAssertNil(recentOrders.beginPayment(for: order))
         XCTAssertTrue(result.isFailure)
         XCTAssertEqual(storageManager.viewStorage.countObjects(ofType: Storage.Order.self), 1)
     }

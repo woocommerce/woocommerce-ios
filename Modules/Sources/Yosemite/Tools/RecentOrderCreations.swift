@@ -2,7 +2,7 @@ import Foundation
 import Networking
 import Synchronization
 
-public final class RecentOrderCreations: OrderMutationObserving {
+public final class RecentOrderCreations: Sendable {
     public static let shared = RecentOrderCreations()
 
     private struct Key: Hashable {
@@ -33,15 +33,16 @@ public final class RecentOrderCreations: OrderMutationObserving {
         self.now = now
     }
 
-    package func record(_ order: Order, at time: ContinuousClock.Instant = .now) {
+    func record(_ order: Order, at time: ContinuousClock.Instant = .now) {
         let key = Key(siteID: order.siteID, orderID: order.orderID)
         creations.withLock { entries in
-            entries = entries.filter { $0.value.isRecent(at: time) }
+            let current = now()
+            entries = entries.filter { $0.value.isRecent(at: current) }
             entries[key] = Creation(order: order, receivedAt: time)
         }
     }
 
-    package func invalidate(siteID: Int64, orderID: Int64) {
+    public func invalidate(siteID: Int64, orderID: Int64) {
         creations.withLock { $0[Key(siteID: siteID, orderID: orderID)] = nil }
     }
 

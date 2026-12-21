@@ -5,7 +5,7 @@ import enum Experiments.FeatureFlag
 @testable import PointOfSale
 
 @MainActor
-@Suite(.timeLimit(.minutes(5)))
+@Suite(.serialized, .timeLimit(.minutes(5)))
 struct POSAccessSessionFactoryTests {
     @Test(arguments: [false, true])
     func test_validation_when_session_is_retired_then_does_not_restore_draft_or_block_replacement(endOnly: Bool) async throws {
@@ -30,7 +30,6 @@ struct POSAccessSessionFactoryTests {
 
         // Then
         #expect(await entry.value == .rejected)
-        #expect(!setup.isConfirmingPIN)
         #expect(setup.error == nil)
         #expect(try sut.store.configuredRoles().isEmpty)
         if let replacement { #expect(replacement.allows(.manageStoreSettings)) }
@@ -59,6 +58,27 @@ struct POSAccessSessionFactoryTests {
         #expect(session is DefaultPOSAccessSession)
         #expect(session.isPINProtectionEnabled == false)
         #expect(session.allows(.manageStoreSettings))
+    }
+
+    @Test(arguments: [POSLocalRole.admin, .cashier])
+    func test_make_when_previous_session_ended_unlocked_then_requires_PIN(role: POSLocalRole) async throws {
+        // Given
+        let sut = makeSUT()
+        try sut.store.setPIN("1111", for: .admin)
+        try sut.store.setPIN("2222", for: .cashier)
+        let first = try await makeReplacement(sut)
+        try await first.signIn(withPIN: role == .admin ? "1111" : "2222")
+        #expect(first.currentStaff == role.staff)
+
+        // When
+        first.endSession()
+        let second = try await makeReplacement(sut)
+
+        // Then
+        #expect(second.isLocked)
+        #expect(second.currentStaff == nil)
+        #expect(!second.allows(.processSales))
+        #expect(sut.defaultsScope.defaults.bool(forKey: POSLockStateKey.key(for: sut.siteID)))
     }
 
     @Test(arguments: PendingPINChange.allCases)
@@ -125,9 +145,10 @@ struct POSAccessSessionFactoryTests {
         #expect(sut.limiter.sessionTokens.isCurrent(token))
         #expect(sut.defaultsScope.defaults.object(forKey: POSLockStateKey.key(for: 123)) as? Bool == marker)
         sut.blocking.releaseMutation()
-        #expect(await save.value)
+        #expect(await save.value == false)
         #expect(sut.limiter.pendingPINChanges.isEmpty)
-        #expect(sut.session.currentStaff == POSLocalRole.admin.staff)
+        #expect(try sut.store.configuredRoles().isEmpty)
+        #expect(sut.session.currentStaff == nil)
     }
 
     @Test func test_make_when_already_cancelled_then_does_not_claim_owner_or_write_marker() async {
@@ -236,13 +257,16 @@ private extension POSAccessSessionFactoryTests {
         let session = DefaultPOSAccessSession(siteID: siteID, authenticator: DefaultPOSPINAuthenticator(credentialProvider: store),
                                               rateLimiter: limiter, credentialProvider: store, userDefaults: defaultsScope.defaults)
         return SUT(siteID: siteID, store: store, blocking: blocking, limiter: limiter, session: session,
-                   controller: POSSecuritySettingsController(store: blocking, session: session), defaultsScope: defaultsScope)
+                   controller: POSSecuritySettingsController(store: blocking, session: session,
+                                                             lockSettings: POSLockSettings(siteID: siteID, userDefaults: defaultsScope.defaults)),
+                   defaultsScope: defaultsScope)
     }
 
     func makeReplacement(_ sut: SUT, shouldCreate: @MainActor () -> Bool = { true }) async throws -> POSAccessSession {
-        try await POSAccessSessionFactory.make(siteID: sut.siteID, featureFlags: StubPOSFeatureFlagProviding(enabledFlags: [.pointOfSaleRoles]),
-                                               credentialProvider: sut.store, rateLimiter: sut.limiter, userDefaults: sut.defaultsScope.defaults,
-                                               shouldCreate: shouldCreate)
+        try await POSAccessSessionFactory.make(siteID: sut.siteID,
+                                               featureFlags: StubPOSFeatureFlagProviding(enabledFlags: [.pointOfSaleRoles]),
+                                               credentialProvider: sut.store, rateLimiter: sut.limiter,
+                                               userDefaults: sut.defaultsScope.defaults, shouldCreate: shouldCreate)
     }
 }
 

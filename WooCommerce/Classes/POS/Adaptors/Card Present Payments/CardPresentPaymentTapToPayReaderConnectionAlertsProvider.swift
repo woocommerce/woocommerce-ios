@@ -1,8 +1,16 @@
 import Foundation
+import Experiments
 import PointOfSale
 
 struct CardPresentPaymentTapToPayReaderConnectionAlertsProvider: CardReaderConnectionAlertsProviding {
     typealias AlertDetails = CardPresentPaymentEventDetails
+
+    private let featureFlags: FeatureFlagService
+
+    init(featureFlags: FeatureFlagService? = nil) {
+        self.featureFlags = featureFlags ?? ServiceLocator.featureFlagService
+    }
+
     func scanningForReader(cancel: @escaping @MainActor @Sendable () -> Void) -> CardPresentPaymentEventDetails {
         .scanningForReaders(endSearch: cancel)
     }
@@ -41,8 +49,9 @@ struct CardPresentPaymentTapToPayReaderConnectionAlertsProvider: CardReaderConne
                 error: CardPresentPaymentServiceError.incompleteAddressConnectionError,
                 endSearch: cancelSearch)
         }
+        let opensInApp = showsInAuthenticatedWebView || featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles)
         return .connectingFailedUpdateAddress(wcSettingsAdminURL: wcSettingsAdminURL,
-                                              showsInAuthenticatedWebView: showsInAuthenticatedWebView,
+                                              showsInAuthenticatedWebView: opensInApp,
                                               retrySearch: retrySearch,
                                               endSearch: cancelSearch)
     }

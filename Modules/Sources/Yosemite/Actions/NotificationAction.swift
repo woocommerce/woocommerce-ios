@@ -20,11 +20,11 @@ public enum NotificationAction: Action {
 
     /// Synchronizes the full Notifications collection.
     ///
-    case synchronizeNotifications(onCompletion: (Error?) -> Void)
+    case synchronizeNotifications(onCompletion: @MainActor @Sendable (Error?) -> Void)
 
     /// Synchronizes a specified Notification.
     ///
-    case synchronizeNotification(noteID: Int64, onCompletion: (Note?, Error?) -> Void)
+    case synchronizeNotification(noteID: Int64, onCompletion: @MainActor @Sendable (Note?, Error?) -> Void)
 
     /// Updates the WordPress.com Last Seen field.
     ///
@@ -32,12 +32,12 @@ public enum NotificationAction: Action {
 
     /// Updates a given Notification's read flag.
     ///
-    case updateReadStatus(noteID: Int64, read: Bool, onCompletion: (Error?) -> Void)
+    case updateReadStatus(noteID: Int64, read: Bool, onCompletion: @MainActor @Sendable (Error?) -> Void)
 
     /// Updates, in batch, the Notification's read flag.
     ///
-    case updateMultipleReadStatus(noteIDs: [Int64], read: Bool, onCompletion: (Error?) -> Void)
-    case updateLocalDeletedStatus(noteID: Int64, deleteInProgress: Bool, onCompletion: (Error?) -> Void)
+    case updateMultipleReadStatus(noteIDs: [Int64], read: Bool, onCompletion: @MainActor @Sendable (Error?) -> Void)
+    case updateLocalDeletedStatus(noteID: Int64, deleteInProgress: Bool, onCompletion: @MainActor @Sendable (Error?) -> Void)
 
     /// Registers a device for Push Notifications Delivery with the self-driven push notification system.
     ///
@@ -57,7 +57,7 @@ public enum NotificationAction: Action {
                                                       deviceLocale: String,
                                                       appVersion: String,
                                                       availableAsRESTRequest: Bool,
-                                                      onCompletion: (Result<Int64, Error>) -> Void)
+                                                      onCompletion: @MainActor @Sendable (Result<SelfDrivenPushRegistration, Error>) -> Void)
 
     /// Removes a given tokenID from the the self-driven push notification system.
     ///
@@ -71,14 +71,14 @@ public enum NotificationAction: Action {
     case unregisterFromSelfDrivenPushNotifications(siteID: Int64,
                                                    tokenID: Int64,
                                                    availableAsRESTRequest: Bool,
-                                                   onCompletion: (Result<Void, Error>) -> Void)
+                                                   onCompletion: @MainActor @Sendable (Result<Void, Error>) -> Void)
 
     /// Loads the current user's push notification preferences for a site.
     ///
     /// - Parameter siteID: The site to query.
     ///
     case loadPushNotificationPreferences(siteID: Int64,
-                                         onCompletion: (Result<PushNotificationPreferences, Error>) -> Void)
+                                         onCompletion: @MainActor @Sendable (Result<PushNotificationPreferences, Error>) -> Void)
 
     /// Sends a partial update to the current user's push notification preferences and returns the
     /// full, server-merged result. Only the fields set on `changes` are sent over the wire; the
@@ -91,5 +91,5 @@ public enum NotificationAction: Action {
     ///
     case updatePushNotificationPreferences(siteID: Int64,
                                            changes: PushNotificationPreferences,
-                                           onCompletion: (Result<PushNotificationPreferences, Error>) -> Void)
+                                           onCompletion: @MainActor @Sendable (Result<PushNotificationPreferences, Error>) -> Void)
 }

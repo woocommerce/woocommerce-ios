@@ -336,6 +336,7 @@ struct PointOfSaleBarcodeScannerErrorButtonCustomization: PointOfSaleBarcodeScan
         return PointOfSaleFlowButtonConfiguration(
             primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: Localization.retryButtonTitle,
+                stepsBackward: true,
                 action: { flow.transition(to: .retry) }
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
@@ -385,6 +386,7 @@ struct PointOfSaleBarcodeScannerProductBarcodeSetupInformationButtonCustomizatio
         return PointOfSaleFlowButtonConfiguration(
             primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: PointOfSaleBarcodeScannerSetupFlow.Localization.doneButtonTitle,
+                dismissesModal: true,
                 action: { flow.onDismiss() }
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(

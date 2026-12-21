@@ -269,3 +269,16 @@ private extension POSIneligibleReason {
 }
 
 #endif
+
+public struct POSLaunchIneligibleView: View {
+    @Environment(\.posRequestExit) private var requestExit
+    private let onRefresh: () async throws -> Void
+
+    public init(onRefresh: @escaping () async throws -> Void) {
+        self.onRefresh = onRefresh
+    }
+
+    public var body: some View {
+        POSIneligibleView(reason: .siteSettingsNotAvailable, onRefresh: onRefresh, onExit: requestExit)
+    }
+}

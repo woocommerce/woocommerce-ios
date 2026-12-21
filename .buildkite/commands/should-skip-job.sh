@@ -1,90 +1,73 @@
 #!/bin/bash -eu
 
-# Usage: should-skip-job.sh --job-type [validation|build|localization]
-# --job-type validation: For jobs like unit/UI tests, authenticator tests...
+# Usage: should-skip-job.sh <validation|build|localization|prototype-build> [verified trunk base]
+# validation: For jobs like unit/UI tests, authenticator tests...
 #     Skip when changes are limited to documentation, tooling, non-code files, and localization files
-# --job-type localization: For jobs that check localization files
-#     Check if any localization files have changed
-#     Return true (skip) if NO localization files have changed
-# --job-type build: For jobs building app binaries, e.g. Build, Prototype Builds...
+# localization: GlotPress extracts strings from source, merges English InfoPlist.strings
+#     and uses Fastlane and its gems. Skip only for known documentation and metadata changes.
+# build: For jobs building app binaries, e.g. Build, Prototype Builds...
 #     Skip when changes are limited to documentation, tooling, and non-code files
 #     Does not skip if localization files changed
+# prototype-build: Like build, but only on PRs: a trunk prototype is explicitly requested
 #
-# Return codes:
-# 0 - Job should be skipped (script also handles displaying the message and annotation)
-# 1 - Job should not be skipped
-# 15 - Error in script parameters
+# Prints the reason to skip the job, or `false` to run it. Exits 0 either way, and 15 for invalid arguments.
+# `shared-pipeline-vars` exports the result as SKIP_<JOB TYPE>, used as the step's `skip:` (`false` runs the step).
+# Webhook PRs and trunk merges can skip jobs. API and trigger builds on trunk can
+# supply an ancestor commit in CI_CHANGED_FILES_BASE. Errors and empty diffs run the job.
+# CI_FULL_BUILD=1 forces a full run.
+
+run_job() { echo false; exit 0; }
 
 COMMON_PATTERNS=(
   "*.md"
   "*.pot"
-  "*.txt"
+  "RELEASE-NOTES.txt"
+  "WooCommerce/Resources/release_notes.txt"
   ".gitignore"
   "config/Version.Public.xcconfig"
-  "docs/**"
+  "docs/*"
   "fastlane/appstoreres/*"
   "fastlane/helpers/*_test.rb"
   "fastlane/metadata/*"
   "fastlane/screenshots.json"
-  "Gemfile"
-  "Gemfile.lock"
 )
 
-LOCALIZATION_PATTERNS=(
-  "**/*.strings"
-  "**/*.stringsdict"
-)
-
-# Check if arguments are valid
-if [ -z "${1:-}" ] || [ "$1" != "--job-type" ] || [ -z "${2:-}" ]; then
-  echo "Error: Must specify --job-type [validation|build|localization]"
-  buildkite-agent step cancel
-  exit 15
-fi
-
-# Function to display skip message and create annotation
-show_skip_message() {
-  local job_type=$1
-  local message="Skipping ${BUILDKITE_LABEL:-Job} - no relevant files changed"
-  local context="skip-$(echo "${BUILDKITE_LABEL:-$job_type}" | sed -E -e 's/[^[:alnum:]]+/-/g' | tr A-Z a-z)"
-  
-  echo "$message" | buildkite-agent annotate --style "info" --context "$context"
-  echo "$message"
-}
-
-job_type="$2"
+# Check if the job type is valid
+job_type="${1:-}"
 case "$job_type" in
-  "validation")
-    # We should skip if changes are limited to documentation, tooling, non-code files, and localization files
-    PATTERNS=("${COMMON_PATTERNS[@]}" "${LOCALIZATION_PATTERNS[@]}")
-    if pr_changed_files --all-match "${PATTERNS[@]}"; then
-      show_skip_message "$job_type"
-      exit 0
-    fi
-    exit 1
-    ;;
-  "localization")
-    # Check if any localization files have changed
-    # Return true (skip) if NO localization files have changed
-    if ! pr_changed_files --any-match "${LOCALIZATION_PATTERNS[@]}"; then
-      show_skip_message "$job_type"
-      exit 0
-    fi
-    exit 1
-    ;;
-  "build")
-    # We should skip if changes are limited to documentation, tooling, and non-code files
-    # We'll let the job run (won't skip) if PR includes changes in localization files though
-    PATTERNS=("${COMMON_PATTERNS[@]}")
-    if pr_changed_files --all-match "${PATTERNS[@]}"; then
-      show_skip_message "$job_type"
-      exit 0
-    fi
-    exit 1
-    ;;
+  validation|build|localization|prototype-build) ;;
   *)
-    echo "Error: Job type must be either 'validation', 'build', or 'localization'"
-    buildkite-agent step cancel
+    echo "Error: Job type must be either 'validation', 'build', 'localization', or 'prototype-build'" >&2
     exit 15
     ;;
 esac
+
+if [[ "${CI_FULL_BUILD:-}" == 1 || -n "${BUILDKITE_TAG:-}" ]]; then
+  run_job
+fi
+case "${BUILDKITE_SOURCE:-}" in
+  webhook) ;;
+  api|trigger_job) [[ "${BUILDKITE_PULL_REQUEST-false}" == false && -n "${CI_CHANGED_FILES_BASE:-}" ]] || run_job ;;
+  *) run_job ;;
+esac
+
+if [[ "${BUILDKITE_PULL_REQUEST-false}" =~ ^[0-9]+$ ]]; then
+  changed_files_command=(pr_changed_files)
+elif [[ "${BUILDKITE_PULL_REQUEST-false}" == false && "${BUILDKITE_BRANCH:-}" == trunk && "$job_type" != prototype-build ]]; then
+  # The uploader resolves this once for all jobs. A standalone caller can also resolve it.
+  if [[ $# -eq 2 ]]; then
+    base_commit=$2
+  else
+    base_commit=$("$(dirname "${BASH_SOURCE[0]}")/trunk-diff-base.sh") || run_job
+  fi
+  [[ -n $base_commit ]] || run_job
+  changed_files_command=(check_changed_files --base "$base_commit")
+else
+  run_job
+fi
+
+if [[ "$job_type" == validation ]]; then
+  COMMON_PATTERNS+=("*.strings" "*.stringsdict")
+fi
+"${changed_files_command[@]}" --all-match "${COMMON_PATTERNS[@]}" || run_job
+echo "No relevant files changed"

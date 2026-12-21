@@ -35,6 +35,8 @@ struct MockAppSettingsActionHandler: MockActionHandler {
             onCompletion(StatsTimeRangeV4.thisMonth)
         case .loadLastSelectedMostActiveCouponsTimeRange(_, let onCompletion):
             onCompletion(StatsTimeRangeV4.thisMonth)
+        case .loadLastSelectedAnalyticsTimeRange(_, let onCompletion):
+            onCompletion(StatsTimeRangeV4.thisMonth)
         case .loadLastSelectedStockType(_, let onCompletion):
             onCompletion(nil)
         case .loadLastSelectedOrderStatus(_, let onCompletion):
@@ -64,7 +66,7 @@ struct MockAppSettingsActionHandler: MockActionHandler {
                 .getPOSSurveyCurrentMerchantNotificationScheduled,
                 .getPOSSurveyPotentialMerchantNotificationScheduled,
                 .getHasPOSBeenOpenedAtLeastOnce,
-                .setHasPOSBeenOpenedAtLeastOnce,
+                .resetHasPOSBeenOpenedAtLeastOnce,
                 .setPOSLastOpenedDate,
                 .setHTTPSConfigurationUpdateRequired,
                 .getHTTPSConfigurationWarningState,

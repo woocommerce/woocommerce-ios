@@ -40,11 +40,11 @@ extension StoreStatsChartViewModel {
 
     var xAxisStride: Calendar.Component {
         switch timeRange {
-        case .today:
+        case .today, .yesterday:
             return .hour
-        case .thisWeek, .thisMonth:
+        case .thisWeek, .lastWeek, .thisMonth, .lastMonth:
             return .day
-        case .thisYear:
+        case .thisYear, .lastYear, .quarterToDate, .lastQuarter:
             return .month
         case .custom(from: let from, to: let to):
             guard let differenceInDays = StatsTimeRangeV4.differenceInDays(startDate: from, endDate: to) else {
@@ -65,13 +65,13 @@ extension StoreStatsChartViewModel {
 
     var xAxisStrideCount: Int {
         switch timeRange {
-        case .today:
+        case .today, .yesterday:
             return 5
-        case .thisWeek:
+        case .thisWeek, .lastWeek, .quarterToDate, .lastQuarter:
             return 1
-        case .thisMonth:
+        case .thisMonth, .lastMonth:
             return 5
-        case .thisYear:
+        case .thisYear, .lastYear:
             return 3
         case let .custom(start, end):
             let difference: Int = {
@@ -96,14 +96,14 @@ extension StoreStatsChartViewModel {
 
     func xAxisLabelFormatStyle(for date: Date) -> Date.FormatStyle {
         switch timeRange {
-        case .today:
+        case .today, .yesterday:
             return .dateTime.hour()
-        case .thisWeek, .thisMonth:
+        case .thisWeek, .lastWeek, .thisMonth, .lastMonth:
             if date == intervals.first?.date {
                 return .dateTime.month(.abbreviated).day(.defaultDigits)
             }
             return .dateTime.day(.defaultDigits)
-        case .thisYear:
+        case .thisYear, .lastYear, .quarterToDate, .lastQuarter:
             return .dateTime.month(.abbreviated)
         case let .custom(start, end):
             switch timeRange.intervalGranularity {

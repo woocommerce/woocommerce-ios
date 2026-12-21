@@ -9,17 +9,10 @@ struct PointOfSaleBarcodeScannerBarcodeView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+            Text(instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
 
             Image(barcode.imageName, bundle: .module)
                 .resizable()
@@ -30,6 +23,7 @@ struct PointOfSaleBarcodeScannerBarcodeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
                 .accessibilityLabel(Localization.barcodeImageAccesibilityLabel)
         }
+        .posModalStepTitle(title)
     }
 }
 
@@ -83,6 +77,7 @@ struct PointOfSaleBarcodeScannerPairingView: View {
                     .foregroundColor(.posPrimaryContainer)
                     .underline()
             }
+            .buttonStyle(.posPlain)
             .padding(.top, metrics.spacing.large)
         }
     }
@@ -167,8 +162,7 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
     @Environment(\.posMetrics) private var metrics
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            // Temporary image until finalised assets are available
-            successIcon
+            POSSuccessIcon()
                 .accessibilityHidden(true)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
@@ -182,19 +176,6 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
                     .foregroundColor(.posOnSurface)
                     .multilineTextAlignment(.center)
             }
-        }
-    }
-
-    @ViewBuilder private var successIcon: some View {
-        ZStack {
-            Circle()
-                .frame(width: 88, height: 88)
-                .foregroundColor(.posSuccess)
-            PointOfSaleAssets.successCheck.image
-                .renderingMode(.template)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .foregroundColor(.posOnSuccess)
         }
     }
 }

@@ -5,21 +5,21 @@ import Yosemite
 
 /// Decides when to tell the merchant that the selected store can't be reached.
 ///
-/// The store is flagged by the networking layer when it rejects our requests with Jetpack's invalid
-/// signature error, and unflagged as soon as it answers normally again. On top of that this view model
+/// The store is flagged by the networking layer when it rejects our requests for a reason only the merchant
+/// can fix, and unflagged as soon as it answers normally again. On top of that this view model
 /// applies two rules: the warning only concerns the store the merchant is currently looking at, and
 /// tapping Dismiss silences that store for the rest of the session only, so one that is still unreachable
 /// the next time the app comes to the foreground says so again.
 ///
 @MainActor
 final class StoreConnectionErrorViewModel: ObservableObject {
-    /// The store the warning is currently shown for, or `nil` when it isn't shown.
+    /// The error the warning is currently shown for, or `nil` when it isn't shown.
     ///
-    /// Published as the store rather than as a flag so that dismissing can silence exactly what the
+    /// Published with its store rather than as a flag so that dismissing can silence exactly what the
     /// merchant was looking at. Asking the monitor at the moment of the tap would sometimes get a
     /// different store, since it can move on before the change this view model is showing is processed.
     ///
-    @Published private(set) var presentedSiteID: Int64?
+    @Published private(set) var presentedError: StoreConnectionError?
 
     /// The store the merchant dismissed the warning for, if any.
     ///
@@ -28,25 +28,26 @@ final class StoreConnectionErrorViewModel: ObservableObject {
     /// not use the snooze up.
     ///
     private let snoozedSiteID = CurrentValueSubject<Int64?, Never>(nil)
+    private let stores: StoresManager
     private var subscriptions: Set<AnyCancellable> = []
 
     init(monitor: StoreConnectionErrorMonitoring = StoreConnectionErrorMonitor.shared,
          stores: StoresManager = ServiceLocator.stores,
          notificationCenter: NotificationCenter = .default) {
-        monitor.affectedSiteIDPublisher
+        self.stores = stores
+        monitor.connectionErrorPublisher
             .combineLatest(stores.siteID, snoozedSiteID)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] affectedSiteID, selectedSiteID, snoozedSiteID in
+            .sink { [weak self] error, selectedSiteID, snoozedSiteID in
                 guard let self else {
                     return
                 }
-                let isAffected = affectedSiteID != nil && affectedSiteID == selectedSiteID
-                self.presentedSiteID = isAffected && snoozedSiteID != affectedSiteID ? affectedSiteID : nil
+                self.presentedError = error.flatMap { $0.siteID == selectedSiteID && $0.siteID != snoozedSiteID ? $0 : nil }
 
                 // The snooze has done its job once the store it was taken for recovers or the merchant logs
                 // out, so drop it and let a fresh failure speak up. Guarded on the current value because
                 // this subject feeds the combine above, and re-sending the same value would loop.
-                if affectedSiteID == nil || selectedSiteID == nil, self.snoozedSiteID.value != nil {
+                if error == nil || selectedSiteID == nil, self.snoozedSiteID.value != nil {
                     self.snoozedSiteID.send(nil)
                 }
             }
@@ -67,9 +68,15 @@ final class StoreConnectionErrorViewModel: ObservableObject {
     /// foreground.
     ///
     func dismissTapped() {
-        guard let presentedSiteID else {
+        guard let presentedError else {
             return
         }
-        snoozedSiteID.send(presentedSiteID)
+        snoozedSiteID.send(presentedError.siteID)
+    }
+
+    /// Signs out of a store that refuses the app, so the merchant can sign in again or use another store.
+    ///
+    func logOutTapped() {
+        stores.deauthenticate()
     }
 }

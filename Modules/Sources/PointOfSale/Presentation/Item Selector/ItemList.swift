@@ -8,6 +8,7 @@ struct ItemList<HeaderView: View>: View {
     @Environment(\.floatingControlAreaSize) private var floatingControlAreaSize: CGSize
     @Environment(\.keyboardObserver) private var keyboardObserver
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posHidesItemCardImage) private var hidesItemCardImage
     @StateObject private var infiniteScrollTriggerDeterminer = ThresholdInfiniteScrollTriggerDeterminer()
 
     var state: ItemListState? {
@@ -78,10 +79,10 @@ struct ItemList<HeaderView: View>: View {
         case .loading(let items):
             if items.isEmpty {
                 ForEach(0..<8) { _ in
-                    GhostItemCardView()
+                    GhostItemCardView(showProductImage: .constant(!hidesItemCardImage))
                 }
             } else {
-                GhostItemCardView()
+                GhostItemCardView(showProductImage: .constant(!hidesItemCardImage))
             }
         case .inlineError(_, let errorState, .pagination):
             POSListInlineErrorView(errorState: errorState,
@@ -124,6 +125,7 @@ struct ItemListRow: View {
             }, label: {
                 SimpleProductCardView(product: product)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-product-card-\(product.productID)")
         case let .variableParentProduct(parentProduct):
             NavigationLink(value: item) {
@@ -131,6 +133,7 @@ struct ItemListRow: View {
                                       imageSource: parentProduct.productImageSource,
                                       detailText: Localization.variationsAvailable)
             }
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-variable-product-card-\(parentProduct.productID)")
             .simultaneousGesture(TapGesture().onEnded {
                 UIApplication.shared.posDismissKeyboard()
@@ -142,6 +145,7 @@ struct ItemListRow: View {
             }, label: {
                 VariationCardView(variation: variation)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-variation-card-\(variation.productVariationID)")
         case let .searchResultVariation(variation, parentProduct):
             Button(action: {
@@ -150,6 +154,7 @@ struct ItemListRow: View {
             }, label: {
                 SearchResultVariationCardView(variation: variation, parentProduct: parentProduct)
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-search-variation-card-\(variation.productVariationID)")
         case let .coupon(coupon):
             Button(action: {
@@ -164,6 +169,7 @@ struct ItemListRow: View {
             }, label: {
                 CouponCardView(coupon: coupon, isApplied: isApplied(coupon))
             })
+            .buttonStyle(.posPlain)
             .accessibilityIdentifier("pos-coupon-card-\(coupon.id.itemID)")
         }
     }

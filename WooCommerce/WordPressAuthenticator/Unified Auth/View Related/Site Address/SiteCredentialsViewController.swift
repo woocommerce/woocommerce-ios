@@ -28,6 +28,7 @@ final class SiteCredentialsViewController: LoginViewController {
     private var recoveredLoginURL: String?
     private var recoveredAdminURL: String?
     private var isAuthenticatingSiteCredentials = false
+    private var offersBrowserAlternativeOnForm = false
 
     private let isDismissible: Bool
     private let completionHandler: ((WordPressOrgCredentials) -> Void)?
@@ -35,6 +36,14 @@ final class SiteCredentialsViewController: LoginViewController {
 
     private var isWPCom: Bool {
         return loginFields.siteAddress == LoginFields.wpComSiteAddress
+    }
+
+    /// In WP.com mode `loginFields.username` arrives holding the email from the magic link screen,
+    /// so only a username typed on this screen counts.
+    private var hasEnteredWPComUsername = false
+
+    private var enteredUsername: String {
+        isWPCom && !hasEnteredWPComUsername ? "" : loginFields.username
     }
 
     init?(coder: NSCoder,
@@ -97,6 +106,13 @@ final class SiteCredentialsViewController: LoginViewController {
         registerTableViewCells()
         loadRows()
         configureForAccessibility()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+
+        // QR login pushes this screen straight from screens that hide the bar, which would leave no way back.
+        navigationController?.setNavigationBarHidden(false, animated: animated)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -164,7 +180,7 @@ final class SiteCredentialsViewController: LoginViewController {
         if recoveryEndpoint != nil {
             submitButton?.isEnabled = !animating && recoveryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         } else {
-            submitButton?.isEnabled = !animating && !loginFields.username.isEmpty && !loginFields.password.isEmpty
+            submitButton?.isEnabled = !animating && !enteredUsername.isEmpty && !loginFields.password.isEmpty
         }
     }
 
@@ -329,6 +345,10 @@ private extension SiteCredentialsViewController {
         if configuration.displayHintButtons {
             rows.append(.forgotPassword)
         }
+
+        if offersBrowserAlternativeOnForm {
+            rows.append(.browserAlternative)
+        }
     }
 
     /// Configure cells.
@@ -384,7 +404,7 @@ private extension SiteCredentialsViewController {
     func configureUsernameTextField(_ cell: TextFieldTableViewCell) {
         cell.configure(withStyle: .username,
                        placeholder: WordPressAuthenticator.shared.displayStrings.usernamePlaceholder,
-                       text: isWPCom ? nil : loginFields.username)
+                       text: enteredUsername)
 
         // Save a reference to the textField so it can becomeFirstResponder.
         usernameField = cell.textField
@@ -392,6 +412,7 @@ private extension SiteCredentialsViewController {
         cell.textField.delegate = self
 
         cell.onChangeSelectionHandler = { [weak self] textfield in
+            self?.hasEnteredWPComUsername = true
             self?.loginFields.username = textfield.nonNilTrimmedText()
             self?.configureSubmitButton(animating: false)
         }
@@ -582,9 +603,7 @@ private extension SiteCredentialsViewController {
 
         // Is everything filled out?
         if !loginFields.validateFieldsPopulatedForSignin() {
-            let errorMsg = NSLocalizedString("Please fill out all the fields",
-                                             comment: "A short prompt asking the user to properly fill out all login fields.")
-            displayError(message: errorMsg)
+            displayError(message: Localization.missingFieldsError)
 
             return
         }
@@ -615,6 +634,12 @@ private extension SiteCredentialsViewController {
         guard let delegate = WordPressAuthenticator.shared.delegate else {
             // The authenticator cannot present this screen without a delegate, so the flow is already unusable here.
             fatalError("Error: Where did the delegate go?")
+        }
+        if offersBrowserAlternativeOnForm {
+            offersBrowserAlternativeOnForm = false
+            loadRows()
+            tableView.reloadData()
+            updateAccessibilityElements()
         }
         // manually construct the XMLRPC since this is needed to get the site address later
         let credentials = WordPressOrgCredentials(
@@ -656,6 +681,7 @@ private extension SiteCredentialsViewController {
     /// Swaps the credential form for the inline prompt asking where the given endpoint lives.
     ///
     func showEndpointRecovery(_ recovery: SiteCredentialRecovery) {
+        offersBrowserAlternativeOnForm = false
         switch recovery {
         case .login(let draftURL, let error):
             recoveryEndpoint = .login
@@ -737,7 +763,7 @@ private extension SiteCredentialsViewController {
             handleLoginFailure(error: error, incorrectCredentials: incorrectCredentials)
             return
         }
-        WordPressAuthenticator.shared.delegate?.presentSiteCredentialLoginFailure(
+        let showsBrowserAlternative = WordPressAuthenticator.shared.delegate?.presentSiteCredentialLoginFailure(
             error: error,
             offersBrowserAlternative: recoveryEndpoint == nil && offersBrowserAlternative,
             for: loginFields.siteAddress,
@@ -746,7 +772,13 @@ private extension SiteCredentialsViewController {
                 guard let self else { return }
                 authenticateSiteCredentials(verifying: recoveryEndpoint, retryingFailure: error, onRetryResult: result)
             }
-        )
+        ) ?? false
+        if showsBrowserAlternative, recoveryEndpoint == nil {
+            offersBrowserAlternativeOnForm = true
+            loadRows()
+            tableView.reloadData()
+            updateAccessibilityElements()
+        }
     }
 
     func handleLoginFailure(error: Error, incorrectCredentials: Bool) {
@@ -827,6 +859,8 @@ private extension SiteCredentialsViewController {
     }
 
     enum Localization {
+        static let missingFieldsError = NSLocalizedString("Please fill out all the fields",
+                                                          comment: "A short prompt asking the user to properly fill out all login fields.")
         static let loginRecoveryTitle = NSLocalizedString(
             "com.woocommerce.siteCredentials.recovery.login.title", value: "Where do you sign in to your store?",
             comment: "Title shown when asking for a custom WordPress sign-in address.")
@@ -897,6 +931,10 @@ extension SiteCredentialsViewController {
             } else {
                 validateRecoveryURL()
             }
+        } else if enteredUsername.isEmpty {
+            // The Return key reaches here even while Continue is disabled.
+            view.endEditing(true)
+            displayError(message: Localization.missingFieldsError)
         } else {
             validateFormAndLogin()
         }
@@ -923,6 +961,9 @@ extension SiteCredentialsViewController {
             let message = NSLocalizedString("It looks like this username/password isn't associated with this site.",
                                             comment: "An error message shown during log in when the username or password is incorrect.")
             displayError(message: message, moveVoiceOverFocus: true)
+        } else if let oauthError = error as? WordPressComOAuthError, oauthError.authenticationFailureKind == .invalidRequest {
+            // The WordPress.com username fallback gets wrong credentials as an HTTP 400 `invalid_request`, not a 403.
+            displayError(message: oauthError.loginErrorMessage, moveVoiceOverFocus: true)
         } else {
             displayError(error, sourceTag: sourceTag)
         }

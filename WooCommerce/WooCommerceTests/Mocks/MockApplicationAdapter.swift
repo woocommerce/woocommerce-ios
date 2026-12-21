@@ -6,6 +6,8 @@ import UIKit
 /// MockApplicationAdapter: UIApplication Mock!
 ///
 final class MockApplicationAdapter: ApplicationAdapter {
+    nonisolated init() {}
+
     /// Badge Count
     ///
     var applicationIconBadgeNumber: Int = .min

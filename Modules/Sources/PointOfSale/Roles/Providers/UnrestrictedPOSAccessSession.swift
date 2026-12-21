@@ -1,9 +1,12 @@
+import Combine
+
 @MainActor
 final class UnrestrictedPOSAccessSession: POSAccessSession {
     nonisolated init() {}
 
     var currentStaff: POSStaff? { nil }
     var isLocked: Bool { false }
+    var lockEvents: AnyPublisher<POSLockReason, Never> { Empty().eraseToAnyPublisher() }
     var isPINProtectionEnabled: Bool { false }
     let accessScope = POSPINSessionTokens.Token()
 
@@ -13,7 +16,7 @@ final class UnrestrictedPOSAccessSession: POSAccessSession {
     func allows(_ capability: POSCapability) -> Bool { true }
     func signIn(withPIN pin: String) async throws(POSAuthError) {}
     func requestManagerApproval(withPIN pin: String, for requiredCapability: POSCapability) async throws(POSAuthError) {}
-    func lock() {}
+    func lock(reason: POSLockReason) {}
     func endSession() {}
     func saveElapsedTime() async {}
 

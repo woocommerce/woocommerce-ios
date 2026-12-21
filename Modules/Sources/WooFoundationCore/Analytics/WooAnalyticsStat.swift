@@ -132,6 +132,7 @@ public enum WooAnalyticsStat: String {
     case dashboardNewOrdersButtonTapped = "dashboard_unfulfilled_orders_button_tapped"
     case dashboardShareStoreButtonTapped = "dashboard_share_your_store_button_tapped"
     case dashboardSeeMoreAnalyticsTapped = "dashboard_see_more_analytics_tapped"
+    case dashboardAnalyticsHubButtonTapped = "dashboard_analytics_hub_button_tapped"
 
     // MARK: Dashboard Data/Action Events
     //
@@ -570,6 +571,7 @@ public enum WooAnalyticsStat: String {
     case hardwareBarcodeScannerInfoTapped = "hardware_barcode_scanner_info_tapped"
     case hardwareBarcodeScannerTestScanSuccess = "hardware_barcode_scanner_test_scan_success"
     case hardwareBarcodeScannerTestScanFailed = "hardware_barcode_scanner_test_scan_failed"
+    case externalKeyboardHintShown = "external_keyboard_hint_shown"
     case orderProductSearchViaSKUSuccess = "product_search_via_sku_success"
     case orderProductSearchViaGlobalUniqueIdentifierSuccess = "product_search_via_global_unique_identifier_success"
     case orderProductSearchViaSKUFailure = "product_search_via_sku_failure"
@@ -847,6 +849,12 @@ public enum WooAnalyticsStat: String {
     case productImageSettingsAddImagesButtonTapped = "product_image_settings_add_images_button_tapped"
     case productImageSettingsAddImagesSourceTapped = "product_image_settings_add_images_source_tapped"
     case productImageSettingsDeleteImageButtonTapped = "product_image_settings_delete_image_button_tapped"
+    case productImageRemoveBackgroundButtonTapped = "product_image_remove_background_button_tapped"
+    case productImageRemoveBackgroundCompleted = "product_image_remove_background_completed"
+    case productImageEditorToolSelected = "product_image_editor_tool_selected"
+    case productImageRemoveBackgroundSaveButtonTapped = "product_image_remove_background_save_button_tapped"
+    case productImageRemoveBackgroundDiscarded = "product_image_remove_background_discarded"
+    case productImageRemoveBackgroundError = "product_image_remove_background_error"
     case productImageUploadFailed = "product_image_upload_failed"
     case productImageUploadRetryButtonTapped = "product_image_upload_retry_button_tapped"
     case savingProductAfterBackgroundImageUploadSuccess = "saving_product_after_background_image_upload_success"
@@ -1025,6 +1033,7 @@ public enum WooAnalyticsStat: String {
     //
     case jetpackTunnelTimeout = "jetpack_tunnel_timeout"
     case apiJSONParsingError = "api_json_parsing_error"
+    case remoteConfigFetchFailed = "remote_config_fetch_failed"
 
     // MARK: In-app Feedback and Survey Events
     //
@@ -1128,6 +1137,7 @@ public enum WooAnalyticsStat: String {
     case hubMenuSwitchStoreTapped = "hub_menu_switch_store_tapped"
     case hubMenuOptionTapped = "hub_menu_option_tapped"
     case hubMenuSettingsTapped = "hub_menu_settings_tapped"
+    case viewStoreShareButtonTapped = "view_store_share_button_tapped"
 
     // MARK: Coupons
     case couponsLoaded = "coupons_loaded"
@@ -1313,6 +1323,21 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleIneligibleUIRetryTapped = "pos_ineligible_ui_retry_tapped"
     case pointOfSaleIneligibleUILearnMoreTapped = "pos_ineligible_ui_learn_more_tapped"
     case pointOfSaleLoaded = "loaded"
+    case pointOfSaleSecurityOpened = "pos_security_opened"
+    case pointOfSaleRolesLearnMoreTapped = "pos_roles_learn_more_tapped"
+    case pointOfSalePINSaved = "pos_pin_saved"
+    case pointOfSalePINRemoved = "pos_pin_removed"
+    case pointOfSaleLockSettingChanged = "pos_lock_setting_changed"
+    case pointOfSaleDeviceSecurityGuideOpened = "pos_device_security_guide_opened"
+    case pointOfSaleDeviceSecurityStateChanged = "pos_device_security_state_changed"
+    case pointOfSaleLocked = "pos_locked"
+    case pointOfSaleUnlockSuccess = "pos_unlock_success"
+    case pointOfSaleUnlockFailed = "pos_unlock_failed"
+    case pointOfSaleApprovalRequested = "pos_approval_requested"
+    case pointOfSaleApprovalFailed = "pos_approval_failed"
+    case pointOfSaleApprovalGranted = "pos_approval_granted"
+    case pointOfSaleForgotPINSignOutTapped = "pos_forgot_pin_sign_out_tapped"
+    case pointOfSalePINRecoveryReminderShown = "pos_pin_recovery_reminder_shown"
     case pointOfSaleItemsFetched = "items_fetched"
     case pointOfSaleItemsPullToRefresh = "items_pull_to_refresh"
     case pointOfSaleAddItemToCart = "item_added_to_cart"
@@ -1419,6 +1444,18 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleCheckoutOutdatedItemDetectedScreenShown = "checkout_outdated_item_detected_screen_shown"
     case pointOfSaleCheckoutOutdatedItemDetectedEditOrderTapped = "checkout_outdated_item_detected_edit_order_tapped"
     case pointOfSaleCheckoutOutdatedItemDetectedRemoveTapped = "checkout_outdated_item_detected_remove_tapped"
+    case pointOfSaleOnboardingShown = "pos_onboarding_shown"
+    case pointOfSaleOnboardingStepViewed = "pos_onboarding_step_viewed"
+    case pointOfSaleOnboardingStartSellingTapped = "pos_onboarding_start_selling_tapped"
+    case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
+    case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
+
+    // MARK: POS parked carts
+    case pointOfSaleParkCartTapped = "pos_park_cart_tapped"
+    case pointOfSaleCartParked = "pos_cart_parked"
+    case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
+    case pointOfSaleParkedCartDeleted = "pos_parked_cart_deleted"
+    case pointOfSaleParkedCartsMenuItemTapped = "pos_parked_carts_menu_item_tapped"
 
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"

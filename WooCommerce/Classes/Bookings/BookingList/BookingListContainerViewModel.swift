@@ -270,7 +270,7 @@ extension BookingListContainerViewModel: BookingListsRefreshCoordinating {
         // Launch all tab refreshes in parallel and wait for all to complete
         await withTaskGroup(of: Void.self) { group in
             for viewModel in allTabViewModels {
-                group.addTask { @MainActor in
+                group.addTask {
                     await viewModel.reloadData(
                         reason: BookingListViewModel.siblingRefreshReason
                     )

@@ -12,7 +12,6 @@ struct POSRefundReviewView: View {
     let onAddReason: () -> Void
     let onContinue: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
@@ -24,7 +23,7 @@ struct POSRefundReviewView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         .posEdgeSwipeBackAction(onBack: onClose)
     }
 }
@@ -41,14 +40,13 @@ private extension POSRefundReviewView {
     var summarySection: some View {
         VStack(spacing: metrics.spacing.medium) {
             itemsAndTaxRows
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundTotalSection
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundReasonSection
         }
-        .padding(.horizontal, metrics.padding.xLarge)
+        // Lines up with the compact header and buttons, which use medium padding on phone.
+        .padding(.horizontal, horizontalSizeClass == .compact ? metrics.padding.medium : metrics.padding.xLarge)
         .frame(maxWidth: .infinity)
     }
 
@@ -104,7 +102,7 @@ private extension POSRefundReviewView {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityLabel(refundReason != nil ? Localization.editReasonAccessibilityLabel : Localization.addReasonAccessibilityLabel)
         .accessibilityValue(refundReason ?? "")
     }

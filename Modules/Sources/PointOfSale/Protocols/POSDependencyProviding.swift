@@ -65,6 +65,33 @@ public protocol POSExternalViewProviding {
     func createAuthenticatedWebView(url: URL, title: String, completion: @escaping () -> Void) -> AnyView
 }
 
+@MainActor
+public final class POSExternalViewContext {
+    let session: POSAccessSession
+    var requestExit: ((@escaping () -> Void) -> Void)?
+
+    init(session: POSAccessSession) {
+        self.session = session
+    }
+
+    public func confirmExit(then action: @escaping () -> Void) {
+        guard canRequestExit else { return }
+        requestExit?(action)
+    }
+
+    public var canRequestExit: Bool {
+        !session.isLocked
+    }
+
+    public var canExitWithoutApproval: Bool {
+        canRequestExit && session.allows(.exitPOS)
+    }
+
+    var canOpenAuthenticatedStorePage: Bool {
+        !session.isLocked && session.allows(.manageStoreSettings)
+    }
+}
+
 /// Main protocol that combines all POS dependency providers
 /// This enables dependency injection for POS code while maintaining clean separation from ServiceLocator
 public protocol POSDependencyProviding {
@@ -74,4 +101,5 @@ public protocol POSDependencyProviding {
     var connectivity: POSConnectivityProviding { get }
     @MainActor var externalNavigation: POSExternalNavigationProviding { get }
     @MainActor var externalViews: POSExternalViewProviding { get }
+    @MainActor var pinRecovery: POSPINRecoveryProviding { get }
 }

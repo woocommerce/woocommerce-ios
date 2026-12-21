@@ -39,10 +39,17 @@ public class SettingStore: Store {
             siteSettingsRemote.loadGeneralSettings(for: siteID, detectUnexpectedResponses: true, completion: onCompletion)
         case .synchronizeProductSiteSettings(let siteID, let onCompletion):
             methods.synchronizeProductSiteSettings(siteID: siteID, onCompletion: onCompletion)
+        case let .synchronizeSubscriptionSiteSettings(siteID, onCompletion):
+            Task { @MainActor in
+                do {
+                    try await methods.synchronizeSubscriptionSiteSettings(siteID: siteID)
+                    onCompletion(.success(()))
+                } catch {
+                    onCompletion(.failure(error))
+                }
+            }
         case .retrieveSiteAPI(let siteID, let detectUnexpectedResponses, let onCompletion):
-            methods.retrieveSiteAPI(siteID: siteID, detectUnexpectedResponses: detectUnexpectedResponses, includeRoutes: false, onCompletion: onCompletion)
-        case let .retrieveSiteAPIIncludingRoutes(siteID, onCompletion):
-            methods.retrieveSiteAPI(siteID: siteID, detectUnexpectedResponses: false, includeRoutes: true, onCompletion: onCompletion)
+            methods.retrieveSiteAPI(siteID: siteID, detectUnexpectedResponses: detectUnexpectedResponses, onCompletion: onCompletion)
         case let .retrievePointOfSaleSettings(siteID, onCompletion):
             Task { @MainActor in
                 do {

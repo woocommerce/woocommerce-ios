@@ -3,7 +3,9 @@ import Combine
 import XCTest
 import Networking
 import Storage
+import Synchronization
 import TestKit
+import WordPressAuthenticator
 @testable import WooCommerce
 @testable import PointOfSale
 import Yosemite
@@ -91,6 +93,131 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertTrue(manager.isAuthenticated)
         XCTAssertTrue(manager.isAuthenticatedWithoutWPCom)
         XCTAssertEqual(isLoggedInValues, [true])
+    }
+
+    func test_restore_wordpress_site_when_wpcom_hosted_and_authenticated_with_application_password_then_marks_site_as_non_wpcom() throws {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.applicationPasswordCredentials
+        session.defaultStoreID = WooConstants.placeholderStoreID
+        let state = MockAuthenticatedStoresManagerState(
+            credentials: SessionSettings.applicationPasswordCredentials,
+            sessionManager: session
+        )
+        let siteInfo = WordPressComSiteInfo(remote: ["isWordPressDotCom": true])
+        let manager = DefaultStoresManager(
+            sessionManager: session,
+            notificationCenter: MockNotificationCenter.testingInstance,
+            stateFactory: { _ in state },
+            wordPressComSiteInfoFetcher: { _, completion in
+                completion(.success(siteInfo))
+            }
+        )
+        let site = Site.fake().copy(isWordPressComStore: false)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+        let action = try XCTUnwrap(state.receivedActions.first { $0 is WordPressSiteAction } as? WordPressSiteAction)
+        guard case let .fetchSiteInfo(_, _, completion) = action else {
+            return XCTFail("Expected a fetchSiteInfo action")
+        }
+        completion(.success(site))
+
+        // Then
+        XCTAssertFalse(try XCTUnwrap(session.defaultSite).isWordPressComStore)
+    }
+
+    func test_restore_wordpress_site_when_wpcom_hosted_and_authenticated_with_wpcom_then_marks_site_as_wpcom() throws {
+        // Given
+        let session = MockSessionManager()
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        session.defaultStoreID = WooConstants.placeholderStoreID
+        let state = MockAuthenticatedStoresManagerState(
+            credentials: SessionSettings.wpcomCredentials,
+            sessionManager: session
+        )
+        let siteInfo = WordPressComSiteInfo(remote: ["isWordPressDotCom": true])
+        let manager = DefaultStoresManager(
+            sessionManager: session,
+            notificationCenter: MockNotificationCenter.testingInstance,
+            stateFactory: { _ in state },
+            wordPressComSiteInfoFetcher: { _, completion in
+                completion(.success(siteInfo))
+            }
+        )
+        let site = Site.fake().copy(isWordPressComStore: false)
+
+        // When
+        manager.initializeAfterDependenciesAreInitialized()
+        let action = try XCTUnwrap(state.receivedActions.first { $0 is WordPressSiteAction } as? WordPressSiteAction)
+        guard case let .fetchSiteInfo(_, _, completion) = action else {
+            return XCTFail("Expected a fetchSiteInfo action")
+        }
+        completion(.success(site))
+
+        // Then
+        XCTAssertTrue(try XCTUnwrap(session.defaultSite).isWordPressComStore)
+    }
+
+    func test_push_session_flag_is_true_for_restored_site_credentials() {
+        // Given
+        let sessionManager = MockSessionManager()
+        sessionManager.defaultCredentials = SessionSettings.applicationPasswordCredentials
+
+        // When
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+
+        // Then
+        XCTAssertTrue(manager.isAuthenticated)
+        XCTAssertTrue(PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom)
+    }
+
+    func test_push_session_flag_is_false_for_restored_wpcom_session_and_clears_stale_flag() {
+        // Given
+        pushNotificationDefaults.set(true, forKey: PushNotificationSharedConstants.UserDefaultsKeys.isAuthenticatedWithoutWPCom)
+        let sessionManager = MockSessionManager()
+        sessionManager.defaultCredentials = SessionSettings.wpcomCredentials
+
+        // When
+        _ = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+
+        // Then
+        XCTAssertFalse(PushNotificationRegistrationState(defaults: pushNotificationDefaults).isAuthenticatedWithoutWPCom)
+    }
+
+    func test_authenticate_updates_push_session_flag_from_credentials() {
+        // Given
+        let sessionManager = MockSessionManager()
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+        let state = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+
+        // Then
+        XCTAssertTrue(state.isAuthenticatedWithoutWPCom)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
+
+        // Then
+        XCTAssertFalse(state.isAuthenticatedWithoutWPCom)
+    }
+
+    func test_deauthenticate_clears_push_session_flag_and_saved_blog_id() {
+        // Given
+        let sessionManager = MockSessionManager()
+        let manager = DefaultStoresManager(sessionManager: sessionManager, pushNotificationDefaults: pushNotificationDefaults)
+        let state = PushNotificationRegistrationState(defaults: pushNotificationDefaults)
+        state.isAuthenticatedWithoutWPCom = true
+        state.siteCredentialsBlogID = 123
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertFalse(state.isAuthenticatedWithoutWPCom)
+        XCTAssertNil(state.siteCredentialsBlogID)
     }
 
     func test_authenticated_state_relaunch_passes_restored_custom_endpoints_to_network_factory() throws {
@@ -322,6 +449,42 @@ final class StoresManagerTests: XCTestCase {
         // Then
         XCTAssertTrue(preferences.isTaxable(for: 123))
         XCTAssertEqual(defaults.object(forKey: POSCustomAmountTaxPersistence.key(for: 456)) as? Bool, false)
+    }
+
+    @MainActor
+    func test_deauthenticate_when_onboarding_guide_is_completed_then_clears_all_stores() throws {
+        // Given
+        let suiteName = "StoresManagerTests.onboardingGuide.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: defaults)
+        let preferences = POSOnboardingGuidePreferences(userDefaults: defaults)
+        preferences.markGuideCompleted(for: 123)
+        preferences.markGuideCompleted(for: 456)
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertFalse(preferences.hasCompletedGuide(for: 123))
+        XCTAssertFalse(preferences.hasCompletedGuide(for: 456))
+    }
+
+    @MainActor
+    func test_removeDefaultStore_when_onboarding_guide_is_completed_then_preserves_it() throws {
+        // Given
+        let suiteName = "StoresManagerTests.onboardingGuide.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: defaults)
+        let preferences = POSOnboardingGuidePreferences(userDefaults: defaults)
+        preferences.markGuideCompleted(for: 123)
+
+        // When
+        manager.removeDefaultStore()
+
+        // Then
+        XCTAssertTrue(preferences.hasCompletedGuide(for: 123))
     }
 
     /// Verifies that `deauthenticate` invalidates card present payment onboarding state cache.
@@ -700,6 +863,41 @@ final class StoresManagerTests: XCTestCase {
         )
     }
 
+    func test_updateDefaultStore_when_previous_store_site_loads_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.updateDefaultStore(storeID: 256)
+
+        // When
+        sut.completeSiteLoad(with: previousSite)
+
+        // Then
+        XCTAssertNil(sessionManager.defaultSite)
+    }
+
+    func test_updateDefaultStore_when_previous_store_site_API_completes_after_switching_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let currentSite = Site.fake().copy(siteID: 256)
+        let sessionManager = MockSessionManager()
+        let sut = CapturingSiteRestoreStoresManager(sessionManager: sessionManager)
+        sut.updateDefaultStore(storeID: previousSite.siteID)
+        sut.completeSiteLoad(with: previousSite)
+        XCTAssertEqual(sessionManager.defaultSite, previousSite)
+        sut.updateDefaultStore(storeID: currentSite.siteID)
+        sut.completeSiteLoad(with: currentSite)
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+
+        // When
+        sut.completeSiteAPI(with: SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true))
+
+        // Then
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+    }
+
     func test_deauthenticating_invokes_ProductImageUploader_reset() {
         // Given
         let mockProductImageUploader = MockProductImageUploader()
@@ -871,7 +1069,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
 
         // Then
         XCTAssertFalse(manager.isAuthenticated)
@@ -929,11 +1129,52 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
 
         // Then
         XCTAssertEqual(analyticsProvider.receivedEvents.last, "account_involuntary_logout")
         XCTAssertEqual(analyticsProvider.receivedProperties.last?["reason"] as? String, "application_password_unauthorized")
+    }
+
+    func test_it_logs_out_with_disabled_reason_when_the_site_disabled_application_passwords_for_the_user() {
+        // Given
+        let originalAnalytics = ServiceLocator.analytics
+        defer { ServiceLocator.setAnalytics(originalAnalytics) }
+        let analyticsProvider = MockAnalyticsProvider()
+        ServiceLocator.setAnalytics(WooAnalytics(analyticsProvider: analyticsProvider))
+        let notificationCenter = MockNotificationCenter()
+        let manager = DefaultStoresManager(sessionManager: SessionManager.testingInstance,
+                                           notificationCenter: notificationCenter)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: ApplicationPasswordUseCaseError.applicationPasswordsDisabled,
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
+
+        // Then
+        XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertEqual(analyticsProvider.receivedEvents.last, "account_involuntary_logout")
+        XCTAssertEqual(analyticsProvider.receivedProperties.last?["reason"] as? String, "application_passwords_disabled")
+    }
+
+    func test_it_stays_logged_in_when_a_password_check_from_an_earlier_login_ends_late() {
+        // Given
+        let notificationCenter = MockNotificationCenter()
+        let manager = DefaultStoresManager(sessionManager: SessionManager.testingInstance,
+                                           notificationCenter: notificationCenter)
+        manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+        manager.authenticate(credentials: .applicationPassword(username: "username", password: "password", siteAddress: "otherSiteAddress"))
+
+        // When
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.applicationPasswordCredentials))
+
+        // Then
+        XCTAssertTrue(manager.isAuthenticated)
     }
 
     func test_it_does_not_track_involuntary_logout_when_wpcom_session_receives_application_password_invalidated_notification() {
@@ -948,7 +1189,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.wpcomCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.wpcomCredentials))
 
         // Then
         XCTAssertFalse(analyticsProvider.receivedEvents.contains("account_involuntary_logout"))
@@ -966,7 +1209,9 @@ final class StoresManagerTests: XCTestCase {
         manager.authenticate(credentials: SessionSettings.wpcomCredentials)
 
         // When
-        notificationCenter.post(name: .ApplicationPasswordInvalidated, object: NetworkError.unacceptableStatusCode(statusCode: 401), userInfo: nil)
+        notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                object: NetworkError.unacceptableStatusCode(statusCode: 401),
+                                userInfo: sessionUserInfo(for: SessionSettings.wpcomCredentials))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -988,7 +1233,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                 object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
         // Then
         XCTAssertFalse(manager.isAuthenticated)
@@ -1011,7 +1256,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                 object: ApplicationPasswordUseCaseError.unauthorizedRequest,
-                                userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -1040,7 +1285,7 @@ final class StoresManagerTests: XCTestCase {
             // When
             notificationCenter.post(name: .ApplicationPasswordsGenerationFailed,
                                     object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                    userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials))
+                                    userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials))
 
             // Then
             XCTAssertTrue(manager.isAuthenticated, currentSession.name)
@@ -1065,7 +1310,7 @@ final class StoresManagerTests: XCTestCase {
         // When
         generationFailureObserver(Notification(name: .ApplicationPasswordsGenerationFailed,
                                                object: ApplicationPasswordUseCaseError.siteCredentialsRejected,
-                                               userInfo: generationFailureUserInfo(for: SessionSettings.wporgCredentials)))
+                                               userInfo: sessionUserInfo(for: SessionSettings.wporgCredentials)))
 
         // Then
         XCTAssertTrue(manager.isAuthenticated)
@@ -1203,18 +1448,48 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(pushNotificationDefaults.string(forKey: PushNotificationSharedConstants.UserDefaultsKeys.connectedSiteIDs), "123")
     }
 
+    @MainActor
+    func test_loadAndSynchronizeSite_when_cancelled_off_main_then_delivers_cancellation_on_the_same_thread() async throws {
+        // Given
+        let (manager, state, _) = makeSiteSynchronizationTestContext()
+        let cancellationThreadMarker = UUID().uuidString
+
+        // When
+        let deliveredOnCancellationThread: Bool = try await waitForCompletion { completion in
+            manager.dispatch(AccountAction.loadAndSynchronizeSite(siteID: 123, forcedUpdate: true, shouldSynchronize: true) { result in
+                let isCancellationThread = Thread.current.threadDictionary[cancellationThreadMarker] as? Bool == true
+                completion(result.failure is CancellationError && isCancellationThread)
+            })
+            guard let action = state.receivedActions.first as? AccountAction,
+                  case let .loadAndSynchronizeSite(_, _, _, onCompletion) = action else {
+                XCTFail("Expected loadAndSynchronizeSite action")
+                completion(false)
+                return
+            }
+            DispatchQueue.global().async {
+                let threadDictionary = Thread.current.threadDictionary
+                threadDictionary[cancellationThreadMarker] = true
+                defer { threadDictionary.removeObject(forKey: cancellationThreadMarker) }
+                onCompletion(.failure(CancellationError()))
+            }
+        }
+
+        // Then
+        XCTAssertTrue(deliveredOnCancellationThread)
+    }
+
     func test_synchronizeSites_when_authenticated_with_site_credentials_then_bypasses_wpcom_sync() {
         // Given
         let (manager, state, _) = makeSiteSynchronizationTestContext(credentials: SessionSettings.wporgCredentials)
-        var completionError: Error?
+        let completionError = Mutex<Error?>(nil)
 
         // When
         manager.dispatch(AccountAction.synchronizeSites { result in
-            completionError = result.failure
+            completionError.withLock { $0 = result.failure }
         })
 
         // Then
-        XCTAssertNotNil(completionError)
+        XCTAssertNotNil(completionError.withLock { $0 })
         XCTAssertTrue(state.receivedActions.isEmpty)
     }
 
@@ -1332,10 +1607,134 @@ final class StoresManagerTests: XCTestCase {
         // Then
         XCTAssertEqual(sessionManager.cachedWooCommerceVersion, "11.1.0")
     }
+
+    // MARK: - Woo Subscriptions settings
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_active_then_synchronizes_subscription_settings_after_system_information() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: true)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertTrue(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
+    func test_updateDefaultStore_when_woo_subscriptions_is_inactive_then_does_not_synchronize_subscription_settings() {
+        // Given
+        let siteID: Int64 = 123
+        insertPlugin(siteID: siteID, plugin: "woocommerce-subscriptions/woocommerce-subscriptions.php", active: false)
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: SessionSettings.wporgCredentials)
+
+        // When
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.didStartNonEssentialSync(siteID: siteID)
+        }
+
+        // Then
+        XCTAssertFalse(manager.didSynchronizeSubscriptionSettings(siteID: siteID))
+    }
+
+    // MARK: - Telemetry
+
+    func test_updateDefaultStore_when_site_credentials_and_telemetry_unavailable_then_sends_telemetry() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        let telemetryInfoCompletion = try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))
+
+        // When
+        telemetryInfoCompletion(false, nil)
+
+        // Then
+        XCTAssertEqual(manager.sentTelemetrySiteIDs, [siteID])
+    }
+
+    func test_updateDefaultStore_when_telemetry_send_fails_then_saves_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(NetworkError.timeout()))
+
+        // Then
+        XCTAssertEqual(manager.savedTelemetryTimeSiteIDs, [siteID])
+    }
+
+    func test_updateDefaultStore_when_telemetry_send_is_throttled_then_does_not_save_last_reported_time() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.applicationPasswordCredentials, siteID: siteID)
+        try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))(false, nil)
+        let sendCompletion = try XCTUnwrap(manager.telemetrySendCompletion(siteID: siteID))
+
+        // When
+        sendCompletion(.failure(TelemetryError.requestThrottled))
+
+        // Then
+        XCTAssertTrue(manager.savedTelemetryTimeSiteIDs.isEmpty)
+    }
+
+    func test_updateDefaultStore_when_wpcom_credentials_and_telemetry_unavailable_then_does_not_send_telemetry() throws {
+        // Given
+        let siteID: Int64 = 123
+        let manager = makeManagerAwaitingTelemetryInfo(credentials: SessionSettings.wpcomCredentials, siteID: siteID)
+        let telemetryInfoCompletion = try XCTUnwrap(manager.telemetryInfoCompletion(siteID: siteID))
+
+        // When
+        telemetryInfoCompletion(false, nil)
+
+        // Then
+        XCTAssertTrue(manager.sentTelemetrySiteIDs.isEmpty)
+    }
 }
 
 private extension StoresManagerTests {
-    func generationFailureUserInfo(for credentials: Credentials) -> [AnyHashable: Any] {
+    func makeManagerAwaitingTelemetryInfo(credentials: Credentials, siteID: Int64) -> CapturingSiteSyncStoresManager {
+        let manager = CapturingSiteSyncStoresManager(sessionManager: SessionManager.testingInstance,
+                                                     notificationCenter: MockNotificationCenter.testingInstance)
+        manager.authenticate(credentials: credentials)
+        manager.updateDefaultStore(storeID: siteID)
+        manager.completeSettingsSync(siteID: siteID)
+        waitUntil {
+            manager.systemInformationCompletion(siteID: siteID) != nil
+        }
+        manager.systemInformationCompletion(siteID: siteID)?(.success(SystemInformation.fake()))
+        manager.orderStatusesCompletion(siteID: siteID)?(.success([]))
+        waitUntil {
+            manager.telemetryInfoCompletion(siteID: siteID) != nil
+        }
+        return manager
+    }
+
+    func sessionUserInfo(for credentials: Credentials) -> [AnyHashable: Any] {
         [ApplicationPasswordGenerationUserInfoKey.siteAddress: credentials.siteAddress,
          ApplicationPasswordGenerationUserInfoKey.username: credentials.username]
     }
@@ -1353,10 +1752,14 @@ private extension StoresManagerTests {
     }
 
     func insertWooCommercePlugin(siteID: Int64, version: String) {
+        insertPlugin(siteID: siteID, plugin: "woocommerce/woocommerce.php", version: version, active: true)
+    }
+
+    func insertPlugin(siteID: Int64, plugin: String, version: String = "", active: Bool) {
         let plugin = SystemPlugin.fake().copy(siteID: siteID,
-                                              plugin: "woocommerce/woocommerce.php",
+                                              plugin: plugin,
                                               version: version,
-                                              active: true)
+                                              active: active)
         waitFor { promise in
             ServiceLocator.storageManager.performAndSave({ storage in
                 storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
@@ -1445,6 +1848,36 @@ private final class DeferredSiteAPIStoresManager: DefaultStoresManager {
     }
 }
 
+/// Captures the default site restoration actions so tests can complete them after the selected store changes.
+///
+private final class CapturingSiteRestoreStoresManager: DefaultStoresManager {
+    private var siteLoadCompletions: [Int64: [(Result<SiteLoadResult, Error>) -> Void]] = [:]
+    private var siteAPICompletions: [Int64: [(Result<SiteAPI, Error>) -> Void]] = [:]
+
+    override func dispatch(_ action: Action) {
+        switch action {
+        case let action as AccountAction:
+            if case let .loadAndSynchronizeSite(siteID, _, _, completion) = action {
+                siteLoadCompletions[siteID, default: []].append(completion)
+            }
+        case let action as SettingAction:
+            if case let .retrieveSiteAPI(siteID, _, completion) = action {
+                siteAPICompletions[siteID, default: []].append(completion)
+            }
+        default:
+            break
+        }
+    }
+
+    func completeSiteLoad(with site: Yosemite.Site) {
+        siteLoadCompletions[site.siteID]?.forEach { $0(.success((site: site, synchronizationResult: nil))) }
+    }
+
+    func completeSiteAPI(with siteAPI: SiteAPI) {
+        siteAPICompletions[siteAPI.siteID]?.forEach { $0(.success(siteAPI)) }
+    }
+}
+
 /// Captures the site synchronization actions dispatched by `DefaultStoresManager` so tests can complete them in any order.
 ///
 private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
@@ -1453,15 +1886,37 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
     private var orderStatusesCompletions: [Int64: (Result<[Yosemite.OrderStatus], Error>) -> Void] = [:]
     private var systemInformationCompletions: [Int64: (Result<SystemInformation, Error>) -> Void] = [:]
     private var paymentGatewaySyncSiteIDs: Set<Int64> = []
+    private var subscriptionSettingsSyncSiteIDs: Set<Int64> = []
+    private var telemetryInfoCompletions: [Int64: (Bool, Date?) -> Void] = [:]
+    private(set) var sentTelemetrySiteIDs: Set<Int64> = []
+    private var telemetrySendCompletions: [Int64: (Result<Void, Error>) -> Void] = [:]
+    private(set) var savedTelemetryTimeSiteIDs: Set<Int64> = []
 
     override func dispatch(_ action: Action) {
         switch action {
+        case let action as AppSettingsAction:
+            if case let .getTelemetryInfo(siteID, onCompletion) = action {
+                telemetryInfoCompletions[siteID] = onCompletion
+            } else if case let .setTelemetryLastReportedTime(siteID, _) = action {
+                savedTelemetryTimeSiteIDs.insert(siteID)
+            }
+        case let action as TelemetryAction:
+            if case let .sendTelemetry(siteID, _, _, _, onCompletion) = action {
+                sentTelemetrySiteIDs.insert(siteID)
+                telemetrySendCompletions[siteID] = onCompletion
+            }
+        case let action as AccountAction:
+            if case let .synchronizeSitePlan(_, onCompletion) = action {
+                MainActor.assumeIsolated { onCompletion(.success(())) }
+            }
         case let action as SettingAction:
             switch action {
             case let .synchronizeGeneralSiteSettings(siteID, onCompletion):
                 generalSettingsCompletions[siteID] = onCompletion
             case let .synchronizeProductSiteSettings(siteID, onCompletion):
                 productSettingsCompletions[siteID] = onCompletion
+            case let .synchronizeSubscriptionSiteSettings(siteID, _):
+                subscriptionSettingsSyncSiteIDs.insert(siteID)
             default:
                 break
             }
@@ -1497,6 +1952,18 @@ private final class CapturingSiteSyncStoresManager: DefaultStoresManager {
 
     func didStartNonEssentialSync(siteID: Int64) -> Bool {
         paymentGatewaySyncSiteIDs.contains(siteID)
+    }
+
+    func didSynchronizeSubscriptionSettings(siteID: Int64) -> Bool {
+        subscriptionSettingsSyncSiteIDs.contains(siteID)
+    }
+
+    func telemetryInfoCompletion(siteID: Int64) -> ((Bool, Date?) -> Void)? {
+        telemetryInfoCompletions[siteID]
+    }
+
+    func telemetrySendCompletion(siteID: Int64) -> ((Result<Void, Error>) -> Void)? {
+        telemetrySendCompletions[siteID]
     }
 }
 
@@ -1590,6 +2057,24 @@ private final class MockStoresManagerState: StoresManagerState {
     func didEnter() { }
 
     func onAction(_ action: Action) {
+        receivedActions.append(action)
+    }
+}
+
+private final class MockAuthenticatedStoresManagerState: AuthenticatedState {
+    private(set) var receivedActions: [Action] = []
+
+    init(credentials: Credentials, sessionManager: SessionManagerProtocol) {
+        super.init(
+            credentials: credentials,
+            sessionManager: sessionManager,
+            networkFactory: { _, _, _, _ in
+                AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
+            }
+        )
+    }
+
+    override func onAction(_ action: Action) {
         receivedActions.append(action)
     }
 }

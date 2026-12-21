@@ -15,8 +15,9 @@
 #                     [--admin-user <name>] [--admin-id <id>] [--env-out <path>] [--app-creds <path>]
 #                     [--no-jetpack-site <domain>]
 #
-# --no-jetpack-site also writes the MAESTRO_WOO_NO_JETPACK_* values for
-# no_jetpack.yaml and push_no_jetpack.yaml. Create that site with WooCommerce and without Jetpack,
+# --no-jetpack-site also adds the same orders and products to a second site and
+# writes the MAESTRO_WOO_NO_JETPACK_* values for no_jetpack.yaml and
+# push_no_jetpack.yaml. Create that site with WooCommerce and without Jetpack,
 # and pass its admin password in JN_NO_JETPACK_SSH_PASS.
 #
 # Credentials are resolved in this order, so a second run needs no arguments
@@ -36,7 +37,7 @@ NO_JETPACK_SITE="" NO_JETPACK_PASS="${JN_NO_JETPACK_SSH_PASS:-}"
 ADMIN_USER="demo"
 ADMIN_ID="1"
 ENV_OUT=""
-APP_CREDS="$HOME/.configure/woocommerce-ios/secrets/woo_app_credentials.json"
+APP_CREDS="$HOME/.a8c-secrets/woocommerce-ios@github.com@woocommerce/woo_app_credentials.json"
 
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 STEP=0
@@ -63,7 +64,7 @@ if [ -n "$NO_JETPACK_SITE" ] && [ -z "$NO_JETPACK_PASS" ]; then
   die "set JN_NO_JETPACK_SSH_PASS to the admin password of $NO_JETPACK_SITE"
 fi
 TOTAL_STEPS=7
-[ -z "$NO_JETPACK_SITE" ] || TOTAL_STEPS=8
+[ -z "$NO_JETPACK_SITE" ] || TOTAL_STEPS=9
 command -v expect >/dev/null || die "expect is required for password-based SSH"
 command -v python3 >/dev/null || die "python3 is required"
 [ -f "$APP_CREDS" ] || die "app credentials not found: $APP_CREDS (run 'rake dependencies')"
@@ -155,11 +156,12 @@ remote_on() { JN_SSH_PASS="$2" "$JN_SSH" "$1" "$3" 2>/dev/null | tr -d '\r'; }
 # Run PHP on the site. The source is base64-encoded so quoting survives the
 # shell/ssh/wp-cli layers, and staged as a file because `wp eval-file -` does
 # not read stdin in the wp-cli build JN ships.
-remote_php() {
+remote_php() { remote_php_on "$SITE" "$SITE_PASS" "$1"; }
+remote_php_on() {
   local php b64
-  php="${1//__ADMIN_ID__/$ADMIN_ID}"
+  php="${3//__ADMIN_ID__/$ADMIN_ID}"
   b64="$(printf '%s' "$php" | base64 | tr -d '\n')"
-  remote "echo $b64 | base64 -d > /tmp/.jnsetup.php && wp eval-file /tmp/.jnsetup.php; rm -f /tmp/.jnsetup.php"
+  remote_on "$1" "$2" "echo $b64 | base64 -d > /tmp/.jnsetup.php && wp eval-file /tmp/.jnsetup.php; rm -f /tmp/.jnsetup.php"
 }
 
 # JN provisions asynchronously and answers HTTP well before its plugins finish
@@ -246,6 +248,10 @@ if [ -z "$TOKEN" ]; then
   printf '%s\n' "$TOKRESP" | python3 -m json.tool 2>/dev/null | head -6 >&2
   die "could not obtain a WordPress.com token. The account must exist and have 2FA disabled."
 fi
+# The app falls back to a username login when WordPress.com refuses the email one.
+WPCOM_USERNAME="$(curl -s -H "Authorization: Bearer $TOKEN" https://public-api.wordpress.com/rest/v1.1/me \
+  | python3 -c "import sys,json;print(json.load(sys.stdin).get('username',''))" 2>/dev/null)"
+[ -n "$WPCOM_USERNAME" ] || die "could not read the WordPress.com username for $WPCOM_USER"
 
 curl -s -o /dev/null -X POST "https://public-api.wordpress.com/wpcom/v2/sites/$BLOG_ID/jetpack-remote-connect-user" \
   -H "Authorization: Bearer $TOKEN" \
@@ -296,8 +302,9 @@ fi
 # first, let a flow look for one that only a later page of the list shows.
 # The app reads customers and stats from the Analytics tables, which WooCommerce
 # fills in a scheduled batch, so import the new rows right away.
-step "Adding orders, products, a customer and a coupon"
-SEED="$(remote_php '<?php
+seed_store_data() {
+  local SEED
+  SEED="$(remote_php_on "$1" "$2" '<?php
 wp_set_current_user( __ADMIN_ID__ );
 $target = 100;
 $product_ids = wc_get_products( array( "limit" => -1, "status" => "publish", "return" => "ids" ) );
@@ -344,8 +351,19 @@ for ( $i = count( $order_ids ); $i < $target; $i++ ) {
   $added_orders++;
 }
 echo "SEEDED:" . $added_orders . " orders, " . $added_products . " products\n";')"
-printf '%s' "$SEED" | grep -q "^SEEDED:" || die "could not add the store data: $(printf '%s' "$SEED" | head -3)"
-ok "$(printf '%s' "$SEED" | sed -n 's/^SEEDED://p') added; the store has 100 of each, 1 customer and the maestro10 coupon"
+  printf '%s' "$SEED" | grep -q "^SEEDED:" || die "could not add the store data: $(printf '%s' "$SEED" | head -3)"
+  ok "$(printf '%s' "$SEED" | sed -n 's/^SEEDED://p') added; the store has 100 of each, 1 customer and the maestro10 coupon"
+}
+
+step "Adding orders, products, a customer and a coupon"
+seed_store_data "$SITE" "$SITE_PASS"
+
+# The no-Jetpack flow needs a done setup task for the dashboard to show "View all
+# tasks", and checks that the order and product lists load.
+if [ -n "$NO_JETPACK_SITE" ]; then
+  step "Adding orders, products, a customer and a coupon to $NO_JETPACK_SITE"
+  seed_store_data "$NO_JETPACK_SITE" "$NO_JETPACK_PASS"
+fi
 
 # WooCommerce exposes no REST endpoint for API keys, so insert the row the same
 # way its own admin-ajax handler does.
@@ -403,7 +421,7 @@ if [ -f "$ENV_OUT" ]; then
 fi
 
 mkdir -p "$(dirname "$ENV_OUT")"
-SITE="$SITE" ADMIN_USER="$ADMIN_USER" WPCOM_USER="$WPCOM_USER" WPCOM_PASS="$WPCOM_PASS" \
+SITE="$SITE" ADMIN_USER="$ADMIN_USER" WPCOM_USER="$WPCOM_USER" WPCOM_PASS="$WPCOM_PASS" WPCOM_USERNAME="$WPCOM_USERNAME" \
 SITE_PASS="$SITE_PASS" CK="$CK" CS="$CS" APP_PASSWORD="$APP_PASSWORD" \
 NO_JETPACK_SITE="$NO_JETPACK_SITE" NO_JETPACK_PASS="$NO_JETPACK_PASS" \
 python3 - "$ENV_OUT" <<'PY' || die "could not write $ENV_OUT${BACKUP:+; the previous copy is $BACKUP}"
@@ -414,6 +432,7 @@ values = {
     "MAESTRO_WOO_LAB_JETPACK_STORE_URL": "https://" + os.environ["SITE"],
     "MAESTRO_WOO_LAB_WPCOM_EMAIL": os.environ["WPCOM_USER"],
     "MAESTRO_WOO_LAB_WPCOM_PASSWORD": os.environ["WPCOM_PASS"],
+    "MAESTRO_WOO_LAB_WPCOM_USERNAME": os.environ["WPCOM_USERNAME"],
     "MAESTRO_WOO_LAB_JETPACK_SITE_ADMIN_USERNAME": os.environ["ADMIN_USER"],
     "MAESTRO_WOO_LAB_JETPACK_SITE_ADMIN_PASSWORD": os.environ["SITE_PASS"],
     "MAESTRO_WOO_LAB_CONSUMER_KEY": os.environ["CK"],

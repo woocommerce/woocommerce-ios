@@ -8,6 +8,7 @@ import YosemiteTestHelpers
 
 /// NotificationStore Unit Tests
 ///
+@MainActor
 final class NotificationStoreTests: XCTestCase {
 
     /// Mock Dispatcher!
@@ -28,8 +29,8 @@ final class NotificationStoreTests: XCTestCase {
         return storageManager.viewStorage
     }
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         dispatcher = Dispatcher()
         storageManager = MockStorageManager()
         network = MockNetwork()
@@ -129,10 +130,15 @@ final class NotificationStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "notifications", filename: "notifications-load-all")
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
 
-        let syncAction = NotificationAction.synchronizeNotification(noteID: notificationId) { note, error  in
-            let note = self.viewStorage.loadNotification(noteID: notificationId)
+        let syncAction = NotificationAction.synchronizeNotification(noteID: notificationId) { note, error in
+            let saved = self.viewStorage.loadNotification(noteID: notificationId)
             XCTAssertNil(error)
-            XCTAssertNotNil(note)
+            XCTAssertEqual(note?.noteID, notificationId)
+            XCTAssertEqual(saved?.noteID, notificationId)
+            XCTAssertEqual(saved?.subject, note?.subjectAsData)
+            XCTAssertEqual(saved?.header, note?.headerAsData)
+            XCTAssertEqual(saved?.body, note?.bodyAsData)
+            XCTAssertEqual(saved?.meta, note?.metaAsData)
 
             let request = self.network.requestsForResponseData[0] as! DotcomRequest
             XCTAssertEqual(request.parameters?["ids"] as? String, String(notificationId))
@@ -214,7 +220,7 @@ final class NotificationStoreTests: XCTestCase {
         }
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNotes(with: [originalNote]) { [weak self] in
+        noteStore.requests.updateLocalNotes(with: [originalNote]) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
             noteStore.onAction(action)
         }
@@ -262,9 +268,9 @@ final class NotificationStoreTests: XCTestCase {
         let expectedNote = sampleNotificationMutated()
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNotes(with: [originalNote]) { [weak self] in
+        noteStore.requests.updateLocalNotes(with: [originalNote]) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
-            noteStore.updateLocalNoteReadStatus(for: [originalNote.noteID], read: true) {
+            noteStore.requests.updateLocalNoteReadStatus(for: [originalNote.noteID], read: true) {
                 XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
                 let storageNote = self?.viewStorage.loadNotification(noteID: originalNote.noteID)
                 XCTAssertEqual(storageNote?.toReadOnly().read, expectedNote.read)
@@ -282,7 +288,7 @@ final class NotificationStoreTests: XCTestCase {
         let noteStore = NotificationStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNoteReadStatus(for: [9999], read: true) { [weak self] in
+        noteStore.requests.updateLocalNoteReadStatus(for: [9999], read: true) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 0)
             let storageNote = self?.viewStorage.loadNotification(noteID: 9999)
             XCTAssertNil(storageNote)
@@ -310,7 +316,7 @@ final class NotificationStoreTests: XCTestCase {
         }
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNotes(with: [originalNote]) { [weak self] in
+        noteStore.requests.updateLocalNotes(with: [originalNote]) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
             noteStore.onAction(action)
         }
@@ -342,7 +348,7 @@ final class NotificationStoreTests: XCTestCase {
 
         // Insert the Note
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNotes(with: [originalNote]) { [weak self] in
+        noteStore.requests.updateLocalNotes(with: [originalNote]) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
             noteStore.onAction(action)
         }
@@ -451,7 +457,7 @@ final class NotificationStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "wc-push-notifications/push-tokens", filename: "self-driven-pn-registration")
 
         // When
-        let result: Result<Int64, Error> = waitFor { promise in
+        let result: Result<SelfDrivenPushRegistration, Error> = waitFor { promise in
             let action = NotificationAction.registerDeviceForSelfDrivenPushNotifications(
                 siteID: self.sampleSiteID,
                 device: self.sampleAPNSDevice(),
@@ -467,8 +473,8 @@ final class NotificationStoreTests: XCTestCase {
 
         // Then
         switch result {
-        case .success(let tokenID):
-            XCTAssertEqual(tokenID, 123)
+        case .success(let registration):
+            XCTAssertEqual(registration.tokenID, 123)
         case .failure(let error):
             XCTFail("Expected success but got error: \(error)")
         }
@@ -483,7 +489,7 @@ final class NotificationStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "wc-push-notifications/push-tokens", filename: "generic_error")
 
         // When
-        let result: Result<Int64, Error> = waitFor { promise in
+        let result: Result<SelfDrivenPushRegistration, Error> = waitFor { promise in
             let action = NotificationAction.registerDeviceForSelfDrivenPushNotifications(
                 siteID: self.sampleSiteID,
                 device: self.sampleAPNSDevice(),
@@ -693,12 +699,12 @@ final class NotificationStoreTests: XCTestCase {
         let originalNote = sampleNotification()
 
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Note.self), 0)
-        noteStore.updateLocalNotes(with: [originalNote]) { [weak self] in
+        noteStore.requests.updateLocalNotes(with: [originalNote]) { [weak self] in
             XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
             let storageNote = self?.viewStorage.loadNotification(noteID: originalNote.noteID)
             XCTAssertEqual(storageNote?.deleteInProgress, false)
 
-            noteStore.markLocalNoteAsDeleted(for: originalNote.noteID, isDeleted: true) {
+            noteStore.requests.markLocalNoteAsDeleted(for: originalNote.noteID, isDeleted: true) {
                 XCTAssertEqual(self?.viewStorage.countObjects(ofType: Storage.Note.self), 1)
                 XCTAssertEqual(storageNote?.deleteInProgress, true)
                 expectation.fulfill()

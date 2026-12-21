@@ -6,6 +6,7 @@ import protocol WooFoundation.Analytics
 
 /// Provides view data for Add Attributes, and handles init/UI/navigation actions needed.
 ///
+@MainActor
 final class AddAttributeOptionsViewModel {
     typealias Section = AddAttributeOptionsViewController.Section
     typealias Row = AddAttributeOptionsViewController.Row
@@ -310,7 +311,7 @@ extension AddAttributeOptionsViewModel {
     /// Gathers selected options and update the product's attributes.
     /// Note: if the product doesn't exists remotely, then the product is also created as a draft
     ///
-    func updateProductAttributes(onCompletion: @escaping ((Result<Product, ProductUpdateError>) -> Void)) {
+    func updateProductAttributes(onCompletion: @escaping @MainActor @Sendable (Result<Product, ProductUpdateError>) -> Void) {
         let newProduct = createUpdatedProduct()
         if newProduct.existsRemotely {
             performProductUpdate(newProduct, onCompletion: onCompletion)
@@ -321,14 +322,14 @@ extension AddAttributeOptionsViewModel {
 
     /// Updates the product remotely by removing the current attribute
     ///
-    func removeCurrentAttribute(onCompletion: @escaping ((Result<Product, ProductUpdateError>) -> Void)) {
+    func removeCurrentAttribute(onCompletion: @escaping @MainActor @Sendable (Result<Product, ProductUpdateError>) -> Void) {
         let newProduct = createProductByRemovingCurrentAttribute()
         performProductUpdate(newProduct, onCompletion: onCompletion)
     }
 
     /// Update the given product remotely.
     ///
-    private func performProductUpdate(_ newProduct: Product, onCompletion: @escaping ((Result<Product, ProductUpdateError>) -> Void)) {
+    private func performProductUpdate(_ newProduct: Product, onCompletion: @escaping @MainActor @Sendable (Result<Product, ProductUpdateError>) -> Void) {
 
         // Track operation trigger
         let startDate = Date()
@@ -344,7 +345,7 @@ extension AddAttributeOptionsViewModel {
 
     /// Creates the given product remotely as a draft.
     ///
-    private func performProductDraftCreation(_ newProduct: Product, onCompletion: @escaping ((Result<Product, ProductUpdateError>) -> Void)) {
+    private func performProductDraftCreation(_ newProduct: Product, onCompletion: @escaping @MainActor @Sendable (Result<Product, ProductUpdateError>) -> Void) {
         // Track operation trigger
         let startDate = Date()
         analytics.track(event: .Variations.updateAttribute(productID: product.productID))
@@ -363,7 +364,7 @@ extension AddAttributeOptionsViewModel {
     ///
     private func handleProductUpdate(requestStartDate: Date,
                                      result: Result<Product, ProductUpdateError>,
-                                     onCompletion: @escaping ((Result<Product, ProductUpdateError>) -> Void)) {
+                                     onCompletion: @escaping @MainActor @Sendable (Result<Product, ProductUpdateError>) -> Void) {
         state.isUpdating = false
         onCompletion(result)
 

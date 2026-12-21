@@ -41,6 +41,7 @@ final class LocalNotificationScheduler {
 
     /// Cancels a local notification of the given scenario.
     /// - Parameter scenario: The scenario to cancel.
+    @MainActor
     func cancel(scenario: LocalNotification.Scenario) async {
         await pushNotesManager.cancelLocalNotification(scenarios: [scenario])
     }

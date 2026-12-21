@@ -42,6 +42,7 @@ struct PointOfSaleLoadingView: View {
                                 .font(.posBodySmallRegular(underline: true))
                                 .foregroundStyle(Color.posOnSurface)
                         }
+                        .buttonStyle(.posPlain)
 
                         syncingCatalogHintView
                     }

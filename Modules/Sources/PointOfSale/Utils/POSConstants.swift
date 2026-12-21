@@ -20,6 +20,16 @@ enum POSConstants {
         ///
         case inPersonPaymentsLearnMoreWCPay =
                 "https://woocommerce.com/document/getting-started-with-in-person-payments-woopayments/"
+
+        /// Privacy-enhanced embeds of the video of a POS sale on iPhone and on iPad, played from the onboarding guide's Learn more link.
+        /// They don't autoplay because the guide preloads them while the merchant reads.
+        ///
+        case pointOfSaleOnboardingVideoPhone = "https://www.youtube-nocookie.com/embed/tYq9IuBMK8E?playsinline=1&rel=0"
+        case pointOfSaleOnboardingVideoTablet = "https://www.youtube-nocookie.com/embed/usA5iO-7dz4?playsinline=1&rel=0"
+
+        static func pointOfSaleOnboardingVideo(isPhone: Bool) -> URLs {
+            isPhone ? .pointOfSaleOnboardingVideoPhone : .pointOfSaleOnboardingVideoTablet
+        }
     }
 }
 

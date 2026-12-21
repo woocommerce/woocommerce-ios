@@ -65,6 +65,17 @@ public extension DateFormatter {
             return formatter
         }()
 
+        /// Creates a **day** granularity formatter fixed to the given time zone, independent of `statsDayFormatter`,
+        /// whose time zone is reassigned by `SiteStatsRemote` while requests are in flight.
+        ///
+        public static func createStatsDayFormatter(timezone: TimeZone) -> DateFormatter {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy'-'MM'-'dd"
+            formatter.timeZone = timezone
+            return formatter
+        }
+
         /// Date formatter used for creating the properly-formatted date string for **week** granularity. Typically
         /// used when setting the `latestDateToInclude` on `OrderStatsRemote`.
         ///

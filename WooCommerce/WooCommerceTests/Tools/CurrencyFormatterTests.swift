@@ -71,6 +71,19 @@ class CurrencyFormatterTests: XCTestCase {
         assertEqual(expectedResult, actualResult)
     }
 
+    func test_convertToDecimal_when_string_has_persian_digits_then_returns_their_decimal_value() {
+        // Given
+        let formatter = CurrencyFormatter(currencySettings: sampleCurrencySettings)
+
+        // When
+        let wholeNumber = formatter.convertToDecimal("۱۰")
+        let fractionalNumber = formatter.convertToDecimal("۴۵,۴۱")
+
+        // Then
+        XCTAssertEqual(wholeNumber, NSDecimalNumber(string: "10"))
+        XCTAssertEqual(fractionalNumber, NSDecimalNumber(string: "45.41"))
+    }
+
     /// This is where a float-to-decimal unit test would go.
     /// It's not here because we don't allow using floats for currency.
     /// Be Responsible. Friends don't let friends use `float` or `double` for currency.
@@ -404,6 +417,80 @@ class CurrencyFormatterTests: XCTestCase {
 
         // Then
         XCTAssertEqual("\(rightToLeftMark)\(leftToRightIsolate)-1,234.56\(popDirectionalIsolate) \(settings.currencySymbol)", actualResult)
+    }
+
+    func test_formatAmount_when_currency_symbol_is_rtl_and_thousand_separator_is_space_then_groups_digits_with_no_break_space() {
+        // Given
+        let settings = CurrencySettings(currencyCode: .DZD,
+                                        currencyPosition: .leftSpace,
+                                        thousandSeparator: " ",
+                                        decimalSeparator: ",",
+                                        numberOfDecimals: 2)
+        let formatter = CurrencyFormatter(currencySettings: settings)
+        let noBreakSpace = "\u{00a0}"
+
+        // When
+        let actualResult = formatter.formatAmount(NSDecimalNumber(string: "1234567.89"), locale: Locale(identifier: "en_DZ"))
+
+        // Then
+        let expectedAmount = ["1", "234", "567,89"].joined(separator: noBreakSpace)
+        XCTAssertEqual("\(settings.currencySymbol)\(noBreakSpace)\(expectedAmount)", actualResult)
+    }
+
+    func test_formatAmount_when_currency_symbol_is_ltr_and_thousand_separator_is_space_then_groups_digits_with_no_break_space() {
+        // Given
+        let settings = CurrencySettings(currencyCode: .EUR,
+                                        currencyPosition: .rightSpace,
+                                        thousandSeparator: " ",
+                                        decimalSeparator: ",",
+                                        numberOfDecimals: 2)
+        let formatter = CurrencyFormatter(currencySettings: settings)
+        let noBreakSpace = "\u{00a0}"
+
+        // When
+        let actualResult = formatter.formatAmount(NSDecimalNumber(string: "9000"), locale: Locale(identifier: "ar"))
+
+        // Then
+        XCTAssertEqual("9\(noBreakSpace)000,00\(noBreakSpace)\(settings.currencySymbol)", actualResult)
+    }
+
+    func test_formatAmount_when_amount_is_negative_and_thousand_separator_is_space_then_groups_digits_with_no_break_space() {
+        // Given
+        let settings = CurrencySettings(currencyCode: .DZD,
+                                        currencyPosition: .leftSpace,
+                                        thousandSeparator: " ",
+                                        decimalSeparator: ",",
+                                        numberOfDecimals: 2)
+        let formatter = CurrencyFormatter(currencySettings: settings)
+        let rightToLeftMark = "\u{200F}"
+        let leftToRightIsolate = "\u{2066}"
+        let popDirectionalIsolate = "\u{2069}"
+        let noBreakSpace = "\u{00a0}"
+
+        // When
+        let actualResult = formatter.formatAmount(NSDecimalNumber(string: "-9000"), locale: Locale(identifier: "en_DZ"))
+
+        // Then
+        let expectedAmount = "\(leftToRightIsolate)-9\(noBreakSpace)000,00\(popDirectionalIsolate)"
+        XCTAssertEqual("\(rightToLeftMark)\(settings.currencySymbol)\(noBreakSpace)\(expectedAmount)", actualResult)
+    }
+
+    /// Guards against isolating positive amounts again: formatted amounts are parsed back by price fields,
+    /// and a directional isolate makes them an invalid number.
+    func test_formatCurrency_when_currency_symbol_is_rtl_then_positive_amount_is_not_wrapped_in_directional_isolates() {
+        // Given
+        let symbol = sampleCurrencySettings.symbol(from: .QAR)
+
+        // When
+        let actualResult = CurrencyFormatter(currencySettings: sampleCurrencySettings)
+            .formatCurrency(using: "1,234.56",
+                            currencyPosition: .right,
+                            currencySymbol: symbol,
+                            isNegative: false,
+                            locale: Locale(identifier: "en_GB"))
+
+        // Then
+        XCTAssertEqual("1,234.56\(symbol)", actualResult)
     }
 
     // MARK: - Human readable formatter tests

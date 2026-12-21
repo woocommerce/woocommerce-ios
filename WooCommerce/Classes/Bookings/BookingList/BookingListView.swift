@@ -42,7 +42,7 @@ private extension BookingListView {
         VStack {
             switch viewModel.syncState {
             case .empty:
-                emptyStateView(isSearching: false) {
+                emptyStateView(isSearching: false) { [viewModel] in
                     await viewModel.onRefreshAction()
                 }
             case .syncingFirstPage:
@@ -51,7 +51,7 @@ private extension BookingListView {
                 bookingList(with: viewModel.bookings,
                             isSearching: false,
                             onNextPage: { viewModel.onLoadNextPageAction() },
-                            onRefresh: { await viewModel.onRefreshAction() })
+                            onRefresh: { [viewModel] in await viewModel.onRefreshAction() })
             }
         }
         .overlay(alignment: .bottom) {
@@ -72,7 +72,7 @@ private extension BookingListView {
                 loadingView
             } else if searchViewModel.searchResults.isEmpty {
                 header
-                emptyStateView(isSearching: true) {
+                emptyStateView(isSearching: true) { [searchViewModel] in
                     await searchViewModel.onRefreshAction()
                 }
             } else {
@@ -80,7 +80,7 @@ private extension BookingListView {
                 bookingList(with: searchViewModel.searchResults,
                             isSearching: true,
                             onNextPage: { searchViewModel.onLoadNextPageAction() },
-                            onRefresh: { await searchViewModel.onRefreshAction() })
+                            onRefresh: { [searchViewModel] in await searchViewModel.onRefreshAction() })
             }
         }
         .overlay(alignment: .bottom) {
@@ -135,9 +135,7 @@ private extension BookingListView {
             }
         }
         .background(Color(.listBackground))
-        .refreshable {
-            await onRefresh()
-        }
+        .refreshable(action: onRefresh)
     }
 
     @ViewBuilder
@@ -213,9 +211,7 @@ private extension BookingListView {
                     }
                 }
             }
-            .refreshable {
-                await onRefresh()
-            }
+            .refreshable(action: onRefresh)
         }
         .background(Color(.systemBackground))
     }

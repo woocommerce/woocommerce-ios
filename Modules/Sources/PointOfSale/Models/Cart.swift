@@ -1,6 +1,7 @@
 import Foundation
 import protocol Yosemite.POSOrderableItem
 import enum Yosemite.POSItem
+import struct Yosemite.POSCoupon
 import enum Yosemite.PointOfSaleBarcodeScanError
 import struct Yosemite.POSCustomAmount
 import struct Yosemite.POSItemIdentifier
@@ -114,6 +115,14 @@ extension Cart {
             self.summary = summary
             self.appliesToWholeCart = appliesToWholeCart
         }
+
+        init(_ coupon: POSCoupon) {
+            self.init(id: UUID(),
+                      posItemIdentifier: coupon.id,
+                      code: coupon.code,
+                      summary: coupon.summary,
+                      appliesToWholeCart: coupon.appliesToWholeCart)
+        }
     }
 }
 
@@ -124,31 +133,26 @@ extension Cart {
         if let purchasableItem = createPurchasableItem(from: posItem) {
             purchasableItems.insert(purchasableItem, at: purchasableItems.startIndex)
         } else if case .coupon(let coupon) = posItem {
-            let couponItem = Cart.CouponItem(id: UUID(),
-                                             posItemIdentifier: coupon.id,
-                                             code: coupon.code,
-                                             summary: coupon.summary,
-                                             appliesToWholeCart: coupon.appliesToWholeCart)
-            coupons.insert(couponItem, at: coupons.startIndex)
+            coupons.insert(Cart.CouponItem(coupon), at: coupons.startIndex)
         }
     }
 
-    private func createPurchasableItem(from posItem: POSItem, id: UUID = UUID()) -> Cart.PurchasableItem? {
+    func createPurchasableItem(from posItem: POSItem, id: UUID = UUID(), quantity: Int = 1) -> Cart.PurchasableItem? {
         switch posItem {
         case .simpleProduct(let simpleProduct):
-            return PurchasableItem(id: id, item: simpleProduct, title: simpleProduct.name, subtitle: nil, quantity: 1)
+            return PurchasableItem(id: id, item: simpleProduct, title: simpleProduct.name, subtitle: nil, quantity: quantity)
         case .variation(let variation):
             return PurchasableItem(id: id,
                                    item: variation,
                                    title: variation.parentProductName,
                                    subtitle: variation.name.isEmpty ? nil : variation.name,
-                                   quantity: 1)
+                                   quantity: quantity)
         case .searchResultVariation(let variation, _):
             return PurchasableItem(id: id,
                                    item: variation,
                                    title: variation.parentProductName,
                                    subtitle: variation.name.isEmpty ? nil : variation.name,
-                                   quantity: 1)
+                                   quantity: quantity)
         case .variableParentProduct, .coupon:
             return nil
         }

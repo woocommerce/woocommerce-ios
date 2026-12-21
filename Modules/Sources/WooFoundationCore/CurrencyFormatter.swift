@@ -32,7 +32,9 @@ public class CurrencyFormatter {
     /// See https://github.com/woocommerce/woocommerce-ios/issues/13829 for discussion and further work to fix this.
     public func convertToDecimal(_ stringValue: String, locale: Locale = .current) -> NSDecimalNumber? {
 
-        let latinValue = stringValue.applyingTransform(StringTransform.toLatin, reverse: false) ?? stringValue
+        // `.toLatin` alone leaves combining marks on Persian digits.
+        let asciiDigitsValue = stringValue.withASCIIDigits
+        let latinValue = asciiDigitsValue.applyingTransform(StringTransform.toLatin, reverse: false) ?? asciiDigitsValue
 
         // NSDecimalNumber use by default the local decimal separator to evaluate a decimal amount.
         // We substitute the current decimal separator with the locale decimal separator.
@@ -121,7 +123,16 @@ public class CurrencyFormatter {
 
         // Remove all occurrences of the minus sign from the string amount.
         // We want to position the minus sign manually.
-        let amount = amount.replacingOccurrences(of: "-", with: "")
+        //
+        // A plain space between digit groups is direction-neutral, so next to a right-to-left currency symbol
+        // (like the Algerian dinar's) the groups are reordered: 9 000,00 shows as 000,00 9.
+        // A no-break space is a number separator like "." and ",", which keeps the digits in order.
+        //
+        // This is done for every currency on purpose, not only for right-to-left symbols: the amount looks
+        // the same, and it is the space already used between the symbol and the amount.
+        let amount = amount
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: space)
 
         if isNegative && BidirectionalText.containsStrongRightToLeftCharacter(in: symbol) {
             return formatNegativeCurrencyWithStrongRightToLeftSymbol(using: amount,

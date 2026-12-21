@@ -7,6 +7,42 @@ final class ProductPriceSettingsViewModel_ProductVariationTests: XCTestCase {
 
     private typealias Section = ProductPriceSettingsViewModel.Section
 
+    func test_unpriced_variation_when_inherited_tax_class_is_unresolved_then_only_price_edits_are_unsaved() {
+        // Given
+        let mockStores = MockTaxClassStoresManager(missingTaxClass: nil, sessionManager: SessionManager.testingInstance)
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(mockStores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let variation = MockProductVariation().productVariation().copy(regularPrice: "", taxClass: "parent")
+        let viewModel = ProductPriceSettingsViewModel(product: EditableProductVariationModel(productVariation: variation))
+
+        // When
+        waitFor { promise in
+            viewModel.retrieveProductTaxClass { promise(()) }
+        }
+
+        // Then
+        XCTAssertEqual(viewModel.taxClass?.slug, "parent")
+        XCTAssertFalse(viewModel.hasUnsavedChanges())
+
+        // When
+        viewModel.handleRegularPriceChange("12")
+
+        // Then
+        XCTAssertTrue(viewModel.hasUnsavedChanges())
+    }
+
+    func test_unpriced_variation_when_tax_settings_are_missing_then_editor_has_no_unsaved_changes() {
+        // Given
+        let variation = MockProductVariation().productVariation().copy(regularPrice: nil, taxStatusKey: "", taxClass: nil)
+
+        // When
+        let viewModel = ProductPriceSettingsViewModel(product: EditableProductVariationModel(productVariation: variation))
+
+        // Then
+        XCTAssertFalse(viewModel.hasUnsavedChanges())
+    }
+
     func testInitialSectionsWithoutSaleDates() {
         // Arrange
         let saleStartDate: Date? = nil

@@ -2426,6 +2426,46 @@ struct POSPaymentModelTests {
         #expect(sut.paymentState.cash == .collectingCash)
     }
 
+    @Test(arguments: [false, true]) @MainActor
+    func test_connectCardReader_when_reconnecting_during_checkout_then_collects_again(connectedBeforeCheckout: Bool) async throws {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        let sut = makePaymentController(cardPresentPaymentService: service, orderProvider: provider)
+        service.collectPaymentOverride = { .cancellation }
+        if connectedBeforeCheckout {
+            sut.connectCardReader()
+            await waitUntil(false) { sut.isCardPaymentStartPending }
+        }
+        await sut.startPayment()
+        sut.observeReaderReconnection()
+        if !connectedBeforeCheckout {
+            await fireOnce { fire in
+                service.onCollectPaymentCalled = { fire() }
+                sut.connectCardReader()
+            }
+        }
+        try #require(service.spyCollectPaymentMethods == [.bluetooth])
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert], cancelPayment: {}))
+
+        // When
+        await updateReaderConnectionStatus(observedBy: sut) {
+            sut.disconnectCardReader()
+        }
+        service.collectPaymentOverride = nil
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            sut.connectCardReader()
+        }
+
+        // Then
+        try #require(sut.paymentState.card == .cardPaymentSuccessful)
+        await disconnectAndReconnectReader(service: service, observedBy: sut)
+        #expect(service.spyCollectPaymentMethods == [.bluetooth, .bluetooth])
+    }
+
     @Test("reader disconnection observer does not restart card payment during cash flow")
     @MainActor
     func test_observeReaderReconnection_when_cash_payment_active_then_does_not_start_card_payment_on_reconnect() async {

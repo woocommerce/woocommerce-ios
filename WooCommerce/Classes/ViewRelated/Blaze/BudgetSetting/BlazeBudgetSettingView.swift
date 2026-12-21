@@ -126,7 +126,7 @@ private extension BlazeBudgetSettingView {
     var forecastedImpressionsView: some View {
         switch viewModel.forecastedImpressionState {
         case .loading:
-            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+            ProgressView()
         case .result(let formattedResult, _, _):
             Text(formattedResult)
                 .fontWeight(.semibold)

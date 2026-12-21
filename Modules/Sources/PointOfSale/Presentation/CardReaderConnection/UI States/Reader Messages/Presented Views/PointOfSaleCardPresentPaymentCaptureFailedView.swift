@@ -37,16 +37,13 @@ struct PointOfSaleCardPresentPaymentCaptureFailedView: View {
         }
         .multilineTextAlignment(.center)
         // The phone bottom sheet pads its content itself.
-        .padding(compactStyle == .bottomSheet ? metrics.padding.none : metrics.padding.xxLarge)
-        .frame(maxWidth: Layout.maxWidth)
+        .if(compactStyle != .bottomSheet) {
+            $0.posModalCardPadding()
+        }
     }
 }
 
 private extension PointOfSaleCardPresentPaymentCaptureFailedView {
-    enum Layout {
-        static let maxWidth: CGFloat = 896
-    }
-
     enum Localization {
         static let title = NSLocalizedString(
             "pointOfSale.cardPresentPayment.paymentCaptureError.order.may.have.failed.title",

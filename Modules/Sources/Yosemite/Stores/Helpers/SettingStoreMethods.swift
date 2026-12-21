@@ -11,7 +11,6 @@ internal protocol SettingStoreMethodsProtocol: Sendable {
     func synchronizeSubscriptionSiteSettings(siteID: Int64) async throws
     func retrieveSiteAPI(siteID: Int64,
                          detectUnexpectedResponses: Bool,
-                         includeRoutes: Bool,
                          onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void)
     // periphery:ignore
     func retrievePointOfSaleSettings(siteID: Int64) async throws -> [SiteSetting]
@@ -87,10 +86,8 @@ internal final class SettingStoreMethods: SettingStoreMethodsProtocol {
     ///
     func retrieveSiteAPI(siteID: Int64,
                          detectUnexpectedResponses: Bool = false,
-                         includeRoutes: Bool = false,
                          onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void) {
         siteAPIRemote.loadAPIInformation(for: siteID, detectUnexpectedResponses: detectUnexpectedResponses,
-                                         includeRoutes: includeRoutes,
                                          completion: onCompletion)
     }
 

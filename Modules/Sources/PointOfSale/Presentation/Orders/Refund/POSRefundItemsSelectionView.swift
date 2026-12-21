@@ -8,7 +8,6 @@ struct POSRefundItemsSelectionView: View {
     let onRefreshItems: () -> Void
 
     @Environment(POSOrderListModel.self) private var orderListModel
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -73,7 +72,7 @@ struct POSRefundItemsSelectionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
     }
 }
 

@@ -18,32 +18,17 @@ struct POSOtherPaymentMethodsSheet: View {
     var onMarkOrderAsPaid: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: metrics.spacing.none) {
-            HStack(alignment: .top, spacing: metrics.spacing.medium) {
-                Text(Localization.title)
-                    .font(.posHeadingBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-                    .layoutPriority(1)
-
-                // The phone bottom sheet closes with the grabber instead.
-                if horizontalSizeClass != .compact {
-                    POSModalCloseButton(closeAction: dismiss)
-                }
-            }
-            .padding(.bottom, metrics.padding.medium)
-
-            ViewThatFits(in: .vertical) {
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollView {
                 rows
-                ScrollView {
-                    rows
-                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .if(horizontalSizeClass != .compact) {
             $0.posModalPadding()
         }
+        .posModalStepTitle(Localization.title)
     }
 
     private var rows: some View {
@@ -241,5 +226,5 @@ private extension POSOtherPaymentMethodsSheet {
 #endif
 
 extension POSModalStyle {
-    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet)
+    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .bottomSheet)
 }

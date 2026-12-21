@@ -8,23 +8,16 @@ struct PointOfSaleCardPresentPaymentCaptureFailedView: View {
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
             POSErrorExclamationMark()
-                .accessibilityAddTraits(.isHeader)
 
             Spacer()
                 .frame(height: metrics.spacing.large)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(Localization.title)
-                    .foregroundStyle(Color.posOnSurface)
-                    .font(.posHeadingBold)
-
-                VStack(alignment: .center, spacing: metrics.spacing.small) {
-                    Text(Localization.message)
-                    Text(Localization.nextSteps)
-                }
-                .font(.posBodyLargeRegular())
-                .foregroundStyle(Color.posOnSurface)
+                Text(Localization.message)
+                Text(Localization.nextSteps)
             }
+            .font(.posBodyLargeRegular())
+            .foregroundStyle(Color.posOnSurface)
 
             Spacer()
                 .frame(height: metrics.spacing.xxLarge)
@@ -34,12 +27,14 @@ struct PointOfSaleCardPresentPaymentCaptureFailedView: View {
                 isPresented = false
             })
             .buttonStyle(POSFilledButtonStyle(size: .normal))
+            .posModalDismissButton()
         }
         .multilineTextAlignment(.center)
         // The phone bottom sheet pads its content itself.
         .if(compactStyle != .bottomSheet) {
             $0.posModalCardPadding()
         }
+        .posModalStepTitle(Localization.title)
     }
 }
 

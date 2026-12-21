@@ -19,7 +19,7 @@ struct POSModalStyle: Equatable {
     let header: POSModalHeaderStyle
     let compactStyle: POSModalCompactStyle
 
-    static let informationSheet = POSModalStyle(size: .large, height: .hug, header: .none, compactStyle: .bottomSheet)
+    static let informationSheet = POSModalStyle(size: .large, height: .hug, header: .untitled, compactStyle: .bottomSheet)
 }
 
 struct POSModalCardFrame: Equatable {

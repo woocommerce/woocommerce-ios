@@ -86,7 +86,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
 
         // When
         let window = try tapEditButtonTwice(order: order, editingResult: .success(unroundedOrder.copy(status: .pending)))
-        await until { presentationVerifier.presentedViewController != nil }
+        try await assertEventually { presentationVerifier.presentedViewController != nil }
 
         // Then
         let form = try XCTUnwrap(presentationVerifier.presentedViewController as? OrderFormHostingController)
@@ -107,7 +107,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
 
         // When
         let window = try tapEditButtonTwice(order: order, editingResult: .success(paidOrder))
-        await until { presentationVerifier.presentedViewController != nil }
+        try await assertEventually { presentationVerifier.presentedViewController != nil }
 
         // Then
         let form = try XCTUnwrap(presentationVerifier.presentedViewController as? OrderFormHostingController)
@@ -135,7 +135,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
 
         // When
         let window = try tapEditButtonTwice(order: MockOrders().sampleOrder(), editingResult: .failure(NSError(domain: "test", code: 1)))
-        await until { noticePresenter.queuedNotices.isNotEmpty }
+        try await assertEventually { noticePresenter.queuedNotices.isNotEmpty }
 
         // Then
         XCTAssertNil(presentationVerifier.presentedViewController)
@@ -259,6 +259,16 @@ private extension OrderDetailsViewControllerTests {
 // MARK: - Helpers
 
 private extension OrderDetailsViewControllerTests {
+    // TestKit's `until` leaves the main actor, which strict concurrency flags; this wait stays on it.
+    @MainActor
+    func assertEventually(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(2)
+        while !condition(), Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(condition(), file: file, line: line)
+    }
+
     /// The returned window must be kept: the edit form is only presented while the screen is in a window.
     @MainActor
     func tapEditButtonTwice(order: Order, editingResult: Result<Order, Error>) throws -> UIWindow {

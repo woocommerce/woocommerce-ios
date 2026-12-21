@@ -1,12 +1,13 @@
 import SwiftUI
 import Testing
 @testable import PointOfSale
+import struct Yosemite.POSOrder
 
 @MainActor
 struct POSPageHeaderViewTests {
     private static let narrowSidebarWidth: CGFloat = 264
-    private static let ordersTitles = [
-        "Orders", "Pedidos", "Bestellungen", "Commandes", "Bestellingen", "Beställningar", "Заказы", "Siparişler", "Pesanan"
+    nonisolated private static let ordersTitles = [
+        "Orders", "Pedidos", "Bestellungen", "Commandes", "Bestellingen", "Beställningar", "Заказы", "Siparişler", "Pesanan", "注文"
     ]
 
     @Test(arguments: ordersTitles, [DynamicTypeSize.large, .accessibility5])
@@ -68,28 +69,71 @@ struct POSPageHeaderViewTests {
         #expect(narrowTitle.frame.minX == wideTitle.frame.minX)
     }
 
-    @Test func test_title_when_page_actions_can_collapse_then_stays_beside_them() {
+    @Test func test_title_when_it_does_not_fit_beside_the_controls_then_moves_below_them() throws {
         // Given
-        let actions = POSPageActions(primary: .init(id: "refund", title: "Rückerstattung veranlassen", accessibilityHint: "", action: {}),
-                                     secondary: [.init(id: "email", title: "Email", accessibilityHint: "", action: {})])
-        let makeHeader = { (width: CGFloat) in
-            POSPageHeaderView(title: "#251", trailingContent: { POSPageHeaderActions(actions: actions) })
-                .frame(width: width)
-                .environment(\.horizontalSizeClass, .regular)
-        }
+        let narrow = makeOrdersHeader(title: "Orders", isLoading: false, width: Self.narrowSidebarWidth)
+        let wide = makeOrdersHeader(title: "Orders", isLoading: false, width: 600)
 
         // When
-        let narrowHeight = height(of: makeHeader(300))
-        let wideHeight = height(of: makeHeader(900))
+        let narrowTitle = try #require(renderedTitle(in: narrow))
+        let wideTitle = try #require(renderedTitle(in: wide))
 
         // Then
-        #expect(narrowHeight == wideHeight)
+        #expect(narrowTitle.frame.minY >= wideTitle.frame.maxY)
+        #expect(narrowTitle.frame.minX < wideTitle.frame.minX)
+    }
+
+    @Test(arguments: ordersTitles, [DynamicTypeSize.large, .accessibility5])
+    func test_title_when_pane_is_narrow_then_keeps_most_of_its_unconstrained_width(word: String, textSize: DynamicTypeSize) throws {
+        // Given
+        let narrow = makeOrdersHeader(title: word, isLoading: false, width: Self.narrowSidebarWidth, textSize: textSize)
+        let unconstrained = makeOrdersHeader(title: word, isLoading: false, width: 1200, textSize: textSize)
+
+        // When
+        let narrowTitle = try #require(renderedTitle(in: narrow))
+        let unconstrainedTitle = try #require(renderedTitle(in: unconstrained))
+
+        // Then
+        #expect(narrowTitle.frame.width >= unconstrainedTitle.frame.width * 0.8)
+    }
+
+    @Test(arguments: [CGFloat(264), 600])
+    func test_title_when_layout_is_right_to_left_then_is_mirrored(width: CGFloat) throws {
+        // Given
+        let leftToRight = makeOrdersHeader(title: "الطلبات", isLoading: false, width: width)
+        let rightToLeft = makeOrdersHeader(title: "الطلبات", isLoading: false, width: width, layoutDirection: .rightToLeft)
+
+        // When
+        let leftToRightTitle = try #require(renderedTitle(in: leftToRight))
+        let rightToLeftTitle = try #require(renderedTitle(in: rightToLeft))
+
+        // Then
+        #expect(abs(rightToLeftTitle.frame.maxX - (width - leftToRightTitle.frame.minX)) < 1)
+        #expect(rightToLeftTitle.frame.minY == leftToRightTitle.frame.minY)
+    }
+
+    @Test func test_orders_title_when_first_orders_arrive_then_keeps_its_frame() throws {
+        // Given
+        let ordersController = MockPOSOrderListController()
+        let orderListModel = POSOrderListModel(ordersController: ordersController,
+                                               refundController: MockPOSRefundController(),
+                                               receiptSender: MockPOSReceiptSender(),
+                                               refundSubmissionModel: POSRefundSubmissionModel())
+        ordersController.ordersViewState = .loading([])
+        let initialTitle = try #require(renderedLargestText(in: makeOrderList(model: orderListModel)))
+
+        // When
+        ordersController.ordersViewState = .loaded([POSOrderTestFactory.makeOrder()], hasMoreItems: false)
+        let loadedTitle = try #require(renderedLargestText(in: makeOrderList(model: orderListModel)))
+
+        // Then
+        #expect(loadedTitle.frame == initialTitle.frame)
     }
 
     @Test(arguments: ["Receipt information", "カードリーダーの設定"])
     func test_title_when_several_words_do_not_fit_on_one_line_then_wraps_to_two_lines(text: String) throws {
         // Given
-        let header = makeOrdersHeader(title: text, isLoading: nil, width: 400)
+        let header = makeOrdersHeader(title: text, isLoading: false, width: 400)
 
         // When
         let title = try #require(renderedTitle(in: header))
@@ -108,30 +152,46 @@ private extension POSPageHeaderViewTests {
         let glyphCount: Int
     }
 
-    func makeOrdersHeader(title: String, isLoading: Bool?, width: CGFloat, textSize: DynamicTypeSize = .large) -> some View {
+    func makeOrdersHeader(title: String,
+                          isLoading: Bool,
+                          width: CGFloat,
+                          textSize: DynamicTypeSize = .large,
+                          layoutDirection: LayoutDirection = .leftToRight) -> some View {
         POSPageHeaderView(
-            title: title,
-            isLoading: isLoading,
+            items: [.init(title: title, isSelected: true, isLoading: isLoading)],
             backButtonConfiguration: .init(state: .enabled, action: {}, buttonIcon: "xmark"),
+            keepsTitleWhole: true,
             trailingContent: { POSPageHeaderActionButton(systemName: "magnifyingglass", title: "Search") {} }
         )
+        .environment(\.layoutDirection, layoutDirection)
         .frame(width: width)
         .environment(\.horizontalSizeClass, .regular)
         .dynamicTypeSize(textSize)
     }
 
-    func height(of view: some View) -> CGFloat? {
-        ImageRenderer(content: view).uiImage?.size.height
+    func makeOrderList(model: POSOrderListModel) -> some View {
+        POSOrderListView(isSearching: .constant(false), searchTerm: .constant(""), onClose: {})
+            .environment(model)
+            .frame(width: Self.narrowSidebarWidth, height: 600)
+            .environment(\.horizontalSizeClass, .regular)
     }
 
     func renderedTitle(in header: some View) -> RenderedTitle? {
+        renderedTexts(in: header).max { $0.glyphCount < $1.glyphCount }
+    }
+
+    func renderedLargestText(in view: some View) -> RenderedTitle? {
+        renderedTexts(in: view).max { $0.frame.height < $1.frame.height }
+    }
+
+    func renderedTexts(in view: some View) -> [RenderedTitle] {
         let recorder = TitleRecorder()
-        _ = ImageRenderer(content: header.overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+        _ = ImageRenderer(content: view.overlayPreferenceValue(Text.LayoutKey.self) { layouts in
             GeometryReader { proxy in
                 recorder.record(layouts.map { makeRenderedTitle(layout: $0.layout, origin: proxy[$0.origin]) })
             }
         }).uiImage
-        return recorder.titles.max { $0.glyphCount < $1.glyphCount }
+        return recorder.titles
     }
 
     func makeRenderedTitle(layout: Text.Layout, origin: CGPoint) -> RenderedTitle {

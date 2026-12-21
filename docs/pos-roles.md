@@ -1,6 +1,8 @@
-# POS Roles and locking
+# POS Security and PINs
 
-Admin and Cashier PINs control access to POS for one store on one device. Both roles use the signed-in WordPress account. A PIN does not identify a person, change server permissions or secure the device. If the API endpoint contract is missing, report its permissions as unknown.
+POS checks [capabilities](../Modules/Sources/PointOfSale/Roles/Models/POSCapability.swift) to decide whether the current operator can perform a restricted action. [Admin and Cashier](../Modules/Sources/PointOfSale/Roles/Models/POSLocalRole.swift) are hardcoded presets. Admin has every capability. Cashier has none and can still process sales, view orders and apply coupons. These actions require no local capability.
+
+Each PIN unlocks its preset for one store on one device. Both presets use the signed-in WordPress account. A PIN does not identify a person, change server permissions or secure the device. If the API endpoint contract is missing, report its permissions as unknown.
 
 ## Main app
 
@@ -10,7 +12,7 @@ Admin and Cashier PINs control access to POS for one store on one device. Both r
 
 ## POS actions
 
-- Start with [POSCapability](../Modules/Sources/PointOfSale/Roles/Models/POSCapability.swift) and [POSLocalRole](../Modules/Sources/PointOfSale/Roles/Models/POSLocalRole.swift). Check [analytics](../Modules/Sources/PointOfSale/Analytics/POSRolesAnalytics.swift) separately. Event identifiers do not define access.
+- Check the required capability for each restricted action. [POSRolesAnalytics](../Modules/Sources/PointOfSale/Analytics/POSRolesAnalytics.swift) also includes the three shared actions in `operator_pos_capabilities` to keep reports consistent. Do not use this field for access checks.
 - Use the session from [POSLaunchView](../Modules/Sources/PointOfSale/Roles/Views/POSLaunchView.swift). [Keep POS locked](../Modules/Sources/PointOfSale/Roles/Providers/DefaultPOSAccessSession.swift) if the [PIN store](../Modules/Sources/PointOfSale/Roles/Services/POSLocalPINStore.swift) cannot be read.
 - Route every entry to a restricted action through [POSManagerOverrideHandler.gate](../Modules/Sources/PointOfSale/Roles/Models/POSManagerOverrideHandler.swift). Follow [coupon creation](../Modules/Sources/PointOfSale/Presentation/ItemListView.swift) or [refunds](../Modules/Sources/PointOfSale/Presentation/Orders/POSOrderDetailsView.swift). Approval covers one action and keeps Cashier active. After a delay, recheck the original scope with `session.isCurrent(scope)`.
 - Follow [Security settings](../Modules/Sources/PointOfSale/Roles/Models/POSSecuritySettingsController.swift) for PIN changes. Open [authenticated store pages](../Modules/Sources/PointOfSale/Roles/Views/POSAuthenticatedStorePage.swift) through [createAuthenticatedWebView](../WooCommerce/Classes/POS/Adaptors/POSServiceLocatorAdaptor.swift). Check live access on restore. One-off approval does not grant page access.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import Fakes
+import struct NetworkingCore.Order
 @testable import Yosemite
 
 struct RecentOrderCreationsTests {

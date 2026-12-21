@@ -45,6 +45,9 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
     @discardableResult
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool
     func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart
+    /// Up to four image sources per parked cart ID, from the local catalog: product images first, in cart order,
+    /// then nil placeholders for the cart's other products. Carts without products are left out.
+    func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]]
 }
 
 @MainActor
@@ -233,6 +236,77 @@ private extension POSParkedCartsController {
     }
 }
 
+extension POSParkedCartsController {
+    func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
+        let productRows = parkedCarts.reduce(into: [Int64: [POSParkedCartSnapshot.Row]]()) { productRows, parkedCart in
+            guard case .success(let snapshot) = parkedCart.snapshot else { return }
+            let rows = snapshot.rows.filter { $0.isPurchasable }
+            guard rows.isNotEmpty else { return }
+            productRows[parkedCart.id] = rows
+        }
+        guard !productRows.isEmpty else { return [:] }
+
+        var productIDs = Set<Int64>()
+        var variationIDs = Set<Int64>()
+        for row in productRows.values.joined() {
+            switch row {
+            case let .product(productID, _, _):
+                productIDs.insert(productID)
+            case let .variation(productID, variationID, _, _):
+                // The parent is fetched too, for its image when the variation has none.
+                productIDs.insert(productID)
+                variationIDs.insert(variationID)
+            case .coupon, .customAmount:
+                break
+            }
+        }
+
+        let items: [POSItem]
+        do {
+            items = try await itemResolver.items(productIDs: productIDs, variationIDs: variationIDs)
+        } catch {
+            DDLogError("⛔️ [ParkedCarts] Failed to resolve catalog items for parked cart thumbnails: \(error)")
+            return [:]
+        }
+
+        var productImages: [Int64: String] = [:]
+        var variationImages: [Int64: String] = [:]
+        for item in items {
+            switch item {
+            case .simpleProduct(let product):
+                productImages[product.productID] = product.productImageSource
+            case .variableParentProduct(let product):
+                productImages[product.productID] = product.productImageSource
+            case .variation(let variation), .searchResultVariation(let variation, _):
+                variationImages[variation.productVariationID] = variation.productImageSource
+            case .coupon:
+                break
+            }
+        }
+
+        return productRows.mapValues { rows in
+            var images: [String] = []
+            for row in rows {
+                let image: String?
+                switch row {
+                case let .product(productID, _, _):
+                    image = productImages[productID]
+                case let .variation(productID, variationID, _, _):
+                    image = variationImages[variationID] ?? productImages[productID]
+                case .coupon, .customAmount:
+                    image = nil
+                }
+                if let image, !images.contains(image) {
+                    images.append(image)
+                }
+            }
+            let tileCount = min(rows.count, Constants.maximumThumbnailCount)
+            let shownImages: [String?] = Array(images.prefix(tileCount))
+            return shownImages + Array(repeating: nil, count: tileCount - shownImages.count)
+        }
+    }
+}
+
 private extension POSParkedCartSnapshot {
     var productIDs: Set<Int64> {
         Set(rows.compactMap { row in
@@ -254,4 +328,19 @@ private extension POSParkedCartSnapshot {
             return true
         }
     }
+}
+
+private extension POSParkedCartSnapshot.Row {
+    var isPurchasable: Bool {
+        switch self {
+        case .product, .variation:
+            return true
+        case .coupon, .customAmount:
+            return false
+        }
+    }
+}
+
+private enum Constants {
+    static let maximumThumbnailCount = 4
 }

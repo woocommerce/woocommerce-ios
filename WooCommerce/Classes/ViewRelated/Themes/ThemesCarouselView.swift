@@ -94,7 +94,7 @@ private extension ThemesCarouselView {
     var loadingView: some View {
         VStack {
             Spacer()
-            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+            ProgressView()
             Text(Localization.loadingThemes)
                 .secondaryBodyStyle()
             Spacer()

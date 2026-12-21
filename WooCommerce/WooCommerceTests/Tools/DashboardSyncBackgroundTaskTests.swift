@@ -27,8 +27,7 @@ struct DashboardSyncBackgroundTaskTests {
     ) async throws {
         // Given
         let stores = makeStores()
-        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled)
-        let task = makeTask(stores: stores, redesignChecker: redesignChecker)
+        let task = makeTask(stores: stores, isRedesignEnabled: isRedesignEnabled)
 
         // When
         try await task.dispatch()
@@ -37,15 +36,13 @@ struct DashboardSyncBackgroundTaskTests {
         // The redesigned cards share one range, so syncing the old per-card ranges would leave them stale.
         #expect(performanceRanges(in: stores) == [expectedPerformanceRange])
         #expect(topPerformersRanges(in: stores) == [expectedTopPerformersRange])
-        // Background time is short, so the task uses the saved flag instead of waiting on a fetch.
-        #expect(redesignChecker.refreshCallCount == 0)
     }
 
     @Test func test_dispatch_when_cards_without_background_sync_come_first_then_still_syncs_the_analytics_cards() async throws {
         // Given
         // The default card order puts these cards before the analytics ones.
         let stores = makeStores(cards: [.aiAssistant, .onboarding, .performance, .topPerformers])
-        let task = makeTask(stores: stores, redesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: false))
+        let task = makeTask(stores: stores, isRedesignEnabled: false)
 
         // When
         try await task.dispatch()
@@ -63,7 +60,7 @@ struct DashboardSyncBackgroundTaskTests {
         // Given
         let stores = makeStores()
         let task = makeTask(stores: stores,
-                            redesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: isRedesignEnabled),
+                            isRedesignEnabled: isRedesignEnabled,
                             remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
 
         // When
@@ -83,13 +80,13 @@ private extension DashboardSyncBackgroundTaskTests {
     }
 
     func makeTask(stores: MockStoresManager,
-                  redesignChecker: MockAnalyticsCardsRedesignChecker,
+                  isRedesignEnabled: Bool,
                   remoteConfig: RemoteConfigProviding = MockRemoteConfig()) -> DashboardSyncBackgroundTask {
         DashboardSyncBackgroundTask(siteID: siteID,
                                     siteTimezone: .gmt,
                                     stores: stores,
                                     timestampStore: timestampStore,
-                                    analyticsCardsRedesignChecker: redesignChecker,
+                                    featureFlagService: MockFeatureFlagService.redesignedAnalyticsCards(isEnabled: isRedesignEnabled),
                                     remoteConfig: remoteConfig)
     }
 

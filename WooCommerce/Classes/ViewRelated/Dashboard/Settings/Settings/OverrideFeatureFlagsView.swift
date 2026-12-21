@@ -94,7 +94,7 @@ fileprivate struct FeatureFlagRow: View {
     }
 
     private var effectiveValue: Bool {
-        overrideValue ?? defaultValue
+        overrideValue ?? ServiceLocator.featureFlagService.isFeatureFlagEnabled(featureFlag)
     }
 
     private var isOverridden: Bool {
@@ -127,9 +127,9 @@ fileprivate struct FeatureFlagRow: View {
             Toggle(isOn: Binding(
                 get: { effectiveValue },
                 set: { newValue in
-                    if newValue == defaultValue {
-                        resetValue()
-                    } else {
+                    resetValue()
+                    // The value without an override can come from the server, not only from the default.
+                    if newValue != effectiveValue {
                         overrideValue = newValue
                         ServiceLocator.featureFlagOverrideStore.setOverrideValue(newValue, for: featureFlag)
                     }

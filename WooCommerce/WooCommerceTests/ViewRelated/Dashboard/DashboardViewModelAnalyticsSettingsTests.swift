@@ -298,10 +298,10 @@ private extension DashboardViewModelAnalyticsSettingsTests {
         DashboardViewModel(siteID: siteID,
                            stores: stores,
                            storageManager: storageManager,
+                           featureFlags: MockFeatureFlagService.redesignedAnalyticsCards(isEnabled: true),
                            userDefaults: userDefaults,
                            blazeEligibilityChecker: MockBlazeEligibilityChecker(isSiteEligible: true),
-                           googleAdsEligibilityChecker: MockGoogleAdsEligibilityChecker(isEligible: false),
-                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
+                           googleAdsEligibilityChecker: MockGoogleAdsEligibilityChecker(isEligible: false))
     }
 
     func cacheOrderDateType(_ type: AnalyticsOrderDateType) {

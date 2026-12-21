@@ -253,7 +253,7 @@ private extension MobileStatusReportProvider {
     }
 
     /// `.null` is skipped: it is a throwaway case that exists only so the enum can declare a raw type, and the
-    /// service answers it through the `default` branch, so it would appear as a real flag that is switched on.
+    /// service answers `true` for it, so it would appear as a real flag that is switched on.
     func localFeatureFlags() -> [String] {
         FeatureFlag.allCases.filter { $0 != .null }
             .map { entry(String(describing: $0), String(featureFlagService.isFeatureFlagEnabled($0))) }

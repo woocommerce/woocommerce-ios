@@ -72,11 +72,35 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
     ///
     case pointOfSaleParkedCarts
+
+    /// Shows the redesigned analytics cards on My store instead of the current ones.
+    ///
+    case analyticsCardsRedesign
 }
 
 public extension FeatureFlag {
     /// The `mobile/feature-flags` key that can change this flag, `nil` for local-only flags.
     var remoteKey: String? {
-        nil
+        switch self {
+        case .analyticsCardsRedesign:
+            return "woo_analytics_cards_redesign"
+        case .null,
+             .updateOrderOptimistically,
+             .pointOfSale,
+             .backgroundProductImageUpload,
+             .pointOfSaleRoles,
+             .pointOfSaleCustomAmounts,
+             .pointOfSaleScanToPay,
+             .pointOfSaleMarkOrderAsPaid,
+             .selfDrivenPushToken,
+             .clientSideDashboardBanner,
+             .loggedOutFFPanel,
+             .storeDesignSystem,
+             .starReceiptPrinterSupport,
+             .pointOfSaleOnboardingGuide,
+             .productImageEditor,
+             .pointOfSaleParkedCarts:
+            return nil
+        }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Yosemite
+import protocol Experiments.FeatureFlagService
 
 /// Task to sync dashboard card data in the background.
 ///
@@ -12,20 +13,20 @@ struct DashboardSyncBackgroundTask {
     let stores: StoresManager
 
     private let timestampStore: UserDefaults
-    private let analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol
+    private let featureFlagService: FeatureFlagService
     private let remoteConfig: RemoteConfigProviding
 
     init(siteID: Int64,
          siteTimezone: TimeZone = .siteTimezone,
          stores: StoresManager = ServiceLocator.stores,
          timestampStore: UserDefaults = .standard,
-         analyticsCardsRedesignChecker: AnalyticsCardsRedesignCheckerProtocol? = nil,
+         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig) {
         self.siteID = siteID
         self.siteTimezone = siteTimezone
         self.stores = stores
         self.timestampStore = timestampStore
-        self.analyticsCardsRedesignChecker = analyticsCardsRedesignChecker ?? AnalyticsCardsRedesignChecker(stores: stores)
+        self.featureFlagService = featureFlagService
         self.remoteConfig = remoteConfig
     }
 
@@ -35,12 +36,13 @@ struct DashboardSyncBackgroundTask {
     func dispatch() async throws {
         DDLogInfo("📱 Synchronizing dashboard cards in the background...")
         let dashboardCards = await loadDashboardCardsFromStorage()
+        let usesRedesignedAnalyticsCards = featureFlagService.usesRedesignedAnalyticsCards
         // `nil` lets each card use its own last range.
-        let sharedTimeRange = analyticsCardsRedesignChecker.isEnabled
+        let sharedTimeRange = usesRedesignedAnalyticsCards
             ? DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).loadAnalyticsTimeRange()
             : nil
         let topPerformersQuantity = TopPerformersCardDataSyncUseCase.itemLimit(
-            isAnalyticsRedesignEnabled: analyticsCardsRedesignChecker.isEnabled,
+            isAnalyticsRedesignEnabled: usesRedesignedAnalyticsCards,
             remoteConfig: remoteConfig
         )
 

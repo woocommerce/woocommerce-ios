@@ -20,4 +20,25 @@ struct FeatureFlagServiceWooTests {
         // When, Then
         #expect(featureFlagService.usesStoreDesignSystem == false)
     }
+
+    @Test(arguments: [
+        (isDesignSystemOn: true, isRedesignOn: true, expected: true),
+        (isDesignSystemOn: true, isRedesignOn: false, expected: false),
+        (isDesignSystemOn: false, isRedesignOn: true, expected: false)
+    ])
+    func test_usesRedesignedAnalyticsCards_when_either_flag_is_off_then_returns_false_because_the_cards_need_the_design_system(
+        isDesignSystemOn: Bool,
+        isRedesignOn: Bool,
+        expected: Bool
+    ) {
+        // Given
+        let featureFlagService = MockFeatureFlagService()
+        featureFlagService.isFeatureFlagEnabledReturnValue = [.storeDesignSystem: isDesignSystemOn, .analyticsCardsRedesign: isRedesignOn]
+
+        // When
+        let usesRedesignedAnalyticsCards = featureFlagService.usesRedesignedAnalyticsCards
+
+        // Then
+        #expect(usesRedesignedAnalyticsCards == expected)
+    }
 }

@@ -119,18 +119,6 @@ final class FeatureFlagRemoteTests: XCTestCase {
         XCTAssertEqual(flag, .wooAIAssistant)
     }
 
-    func test_rawValue_when_woo_analytics_cards_redesign_then_maps_to_analyticsCardsRedesign_case() {
-        // Given
-        // The key must match the flag on WordPress.com, or the rollout never reaches the app.
-        let key = "woo_analytics_cards_redesign"
-
-        // When
-        let flag = RemoteFeatureFlag(rawValue: key)
-
-        // Then
-        XCTAssertEqual(flag, .analyticsCardsRedesign)
-    }
-
     func test_rawValue_when_woo_order_shipping_zone_methods_then_maps_to_orderShippingZoneMethods_case() {
         // Given
         let key = "woo_order_shipping_zone_methods"

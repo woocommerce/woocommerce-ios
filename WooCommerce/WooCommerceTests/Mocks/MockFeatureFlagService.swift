@@ -40,3 +40,11 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
         }
     }
 }
+
+extension MockFeatureFlagService {
+    static func redesignedAnalyticsCards(isEnabled: Bool) -> MockFeatureFlagService {
+        let service = MockFeatureFlagService()
+        service.isFeatureFlagEnabledReturnValue = [.storeDesignSystem: true, .analyticsCardsRedesign: isEnabled]
+        return service
+    }
+}

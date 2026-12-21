@@ -1,6 +1,6 @@
-import Kingfisher
 import StoreDesignSystem
 import SwiftUI
+import struct WooFoundation.ProductImageThumbnail
 
 struct StoreTopPerformersRow: View {
 
@@ -12,17 +12,16 @@ struct StoreTopPerformersRow: View {
     var body: some View {
         Button(action: { data.tapHandler?() }) {
             AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .top) {
-                KFImage(data.imageURL)
-                    .placeholder {
-                        Image(uiImage: data.placeHolder)
-                            .foregroundStyle(.storeOnSurfaceVariant)
-                    }
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: imageSize, height: imageSize)
-                    .clipShape(.rect(cornerRadius: StoreRadius.small))
-                    .accessibilityHidden(true)
-                    .renderedIf(data.showImage)
+                ProductImageThumbnail(productImageURL: data.imageURL,
+                                      productImageSize: imageSize,
+                                      scale: 1,
+                                      productImageCornerRadius: StoreRadius.small,
+                                      foregroundColor: .storeOnSurfaceVariant,
+                                      downsamplesImageData: true) {
+                    Image(uiImage: data.placeHolder.withRenderingMode(.alwaysTemplate))
+                        .foregroundStyle(.storeOnSurfaceVariant)
+                }
+                .renderedIf(data.showImage)
 
                 VStack(spacing: StoreSpacing.s0) {
                     HStack(alignment: .top, spacing: StoreSpacing.s3) {

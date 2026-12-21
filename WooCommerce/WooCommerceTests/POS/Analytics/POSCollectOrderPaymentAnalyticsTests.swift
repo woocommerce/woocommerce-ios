@@ -303,32 +303,49 @@ struct POSCollectOrderPaymentAnalyticsTests {
         #expect(property("milliseconds_since_card_tapped", in: "card_present_collect_payment_success") == "0.0")
     }
 
-    @Test @MainActor func test_track_successful_card_payment_when_timing_markers_are_set_then_reports_correct_elapsed_milliseconds() {
+    @Test(arguments: [false, true])
+    @MainActor func test_card_success_when_payment_is_interac_then_both_events_share_final_timings(isInterac: Bool) {
         // Given
         let clock = TestClock()
-        let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics,
-                                                         configuration: CardPresentPaymentsConfiguration(country: .US),
-                                                         currentTimestamp: { clock.now })
-        let capturedPaymentData = CardPresentCapturedPaymentData(paymentMethod: .cardPresent(details: .fake()), receiptParameters: nil)
+        let sut = makeTimedAdaptor(clock: clock)
+        let payment = CardPresentCapturedPaymentData(paymentMethod: isInterac ? .interacPresent(details: .fake()) : .cardPresent(details: .fake()),
+                                                     receiptParameters: nil)
+        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: payment.paymentMethod)])
+        clock.now = 1
+        sut.trackCustomerInteractionStarted()
+        clock.now = 2
+        sut.trackCheckoutTapped()
+        clock.now = 3
+        sut.trackOrderSyncSuccess()
+        sut.prepareForCardPayment(order: Self.order)
+        clock.now = 4
+        sut.trackCardReaderReady()
+        clock.now = 5
+        sut.trackCardReaderTapped()
 
         // When
-        clock.now = 1000 // customer interaction started
-        sut.trackCustomerInteractionStarted()
-        clock.now = 1001 // order synced
-        sut.trackOrderSyncSuccess()
-        clock.now = 1002 // reader ready
-        sut.trackCardReaderReady()
-        clock.now = 1003 // card tapped
-        sut.trackCardReaderTapped()
-        clock.now = 1005 // payment success
-        sut.prepareForCardPayment(order: POSPaymentAnalyticsOrder(orderID: 42, currency: "USD", total: "19.99", paymentMethodID: ""))
-        sut.trackSuccessfulCardPayment(capturedPaymentData: capturedPaymentData)
+        clock.now = 6
+        sut.trackProcessingCompletion(intent: intent, recordPaymentConfirmation: true)
+        #expect(!analytics.events.contains { $0.eventName == "card_interac_collect_payment_success" })
+        clock.now = 8
+        sut.trackSuccessfulCardPayment(capturedPaymentData: payment)
 
         // Then
-        #expect(property("milliseconds_since_customer_interaction_started", in: "card_present_collect_payment_success") == "5000.0")
-        #expect(property("milliseconds_since_order_sync_success", in: "card_present_collect_payment_success") == "4000.0")
-        #expect(property("milliseconds_since_reader_ready_to_collect_payment", in: "card_present_collect_payment_success") == "3000.0")
-        #expect(property("milliseconds_since_card_tapped", in: "card_present_collect_payment_success") == "2000.0")
+        let successes = analytics.events.filter { $0.eventName == "card_present_collect_payment_success" }
+        #expect(successes.count == 1)
+        let interac = analytics.events.filter { $0.eventName == "card_interac_collect_payment_success" }
+        #expect(interac.count == (isInterac ? 1 : 0))
+        #expect(successes.first?.properties["payment_method_type"] as? String == (isInterac ? "card_interac" : "card"))
+        for properties in (successes + interac).map(\.properties) {
+            #expect(properties["milliseconds_since_customer_interaction_started"] as? String == "7000.0")
+            #expect(properties["pos_time_since_checkout_started_ms"] as? Int == 6000)
+            #expect(properties["pos_time_since_order_sync_completed_ms"] as? Int == 5000)
+            #expect(properties["milliseconds_since_order_sync_success"] as? String == "5000.0")
+            #expect(properties["milliseconds_from_order_sync_to_reader_ready"] as? Int == 1000)
+            #expect(properties["milliseconds_since_reader_ready_to_collect_payment"] as? String == "4000.0")
+            #expect(properties["milliseconds_since_card_tapped"] as? String == "3000.0")
+            #expect(properties["pos_time_since_payment_confirmed_ms"] as? Int == 2000)
+        }
     }
 
     @Test @MainActor func test_track_card_reader_tapped_when_processing_event_repeats_then_preserves_first_card_tapped_timestamp() {
@@ -597,31 +614,18 @@ struct POSCollectOrderPaymentAnalyticsTests {
         #expect(property("milliseconds_since_card_tapped", in: "card_present_collect_payment_failed") == "2000.0")
     }
 
-    @Test(arguments: [false, true]) @MainActor
-    func test_track_processing_completion_when_payment_method_is_interac_then_tracks_interac_success(recordPaymentConfirmation: Bool) {
+    @Test @MainActor func test_interac_when_capture_fails_then_tracks_only_failure() {
         // Given
-        let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics,
-                                                         configuration: CardPresentPaymentsConfiguration(country: .CA))
+        let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics)
         let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: .interacPresent(details: .fake()))])
-
-        // When
-        sut.trackProcessingCompletion(intent: intent, recordPaymentConfirmation: recordPaymentConfirmation)
-
-        // Then
-        #expect(property("country", in: "card_interac_collect_payment_success") == "CA")
-    }
-
-    @Test @MainActor func test_track_processing_completion_when_payment_method_is_not_interac_then_tracks_nothing() {
-        // Given
-        let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics,
-                                                         configuration: CardPresentPaymentsConfiguration(country: .US))
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: .cardPresent(details: .fake()))])
+        sut.prepareForCardPayment(order: Self.order)
 
         // When
         sut.trackProcessingCompletion(intent: intent, recordPaymentConfirmation: true)
+        sut.trackPaymentFailure(with: TestError())
 
         // Then
-        #expect(analytics.events.isEmpty)
+        #expect(analytics.events.map(\.eventName) == ["card_present_collect_payment_failed"])
     }
 
     @Test @MainActor func test_track_payment_failure_when_checkout_retried_then_preserves_checkout_tap_count() {

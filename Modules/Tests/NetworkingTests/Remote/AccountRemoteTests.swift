@@ -106,6 +106,24 @@ final class AccountRemoteTests: XCTestCase {
         XCTAssertEqual(publicSites.count, 1)
     }
 
+    func test_loadSites_requests_staging_site_field() throws {
+        // Given
+        let remote = AccountRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "me/sites", filename: "sites")
+
+        // When
+        _ = waitFor { promise in
+            remote.loadSites().sink { result in
+                promise(result)
+            }.store(in: &self.cancellables)
+        }
+
+        // Then
+        let request = try XCTUnwrap(network.requestsForResponseData.first as? DotcomRequest)
+        let fields = try XCTUnwrap(request.parameters?["fields"] as? String)
+        XCTAssertTrue(fields.components(separatedBy: ",").contains("is_wpcom_staging_site"))
+    }
+
     // MARK: - `checkIfWooCommerceIsActive`
 
     func test_checkIfWooCommerceIsActive_emits_true_when_response_is_valid() throws {

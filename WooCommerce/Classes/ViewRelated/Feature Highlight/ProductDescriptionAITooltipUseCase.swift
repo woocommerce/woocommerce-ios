@@ -28,8 +28,8 @@ struct ProductDescriptionAITooltipUseCase {
         }
     }
 
-    /// Tooltip will only be shown 3 times if the user never interacts with it.
-    func shouldShowTooltip(for product: ProductFormDataModel) -> Bool {
+    /// The impression limit applies when starting a new presentation.
+    func shouldShowTooltip(for product: ProductFormDataModel, isAlreadyPresented: Bool = false) -> Bool {
         guard isDescriptionAIEnabled else {
             return false
         }
@@ -38,6 +38,6 @@ struct ProductDescriptionAITooltipUseCase {
             return false
         }
 
-        return numberOfTimesWriteWithAITooltipIsShown < 3 && !hasDismissedWriteWithAITooltip
+        return !hasDismissedWriteWithAITooltip && (isAlreadyPresented || numberOfTimesWriteWithAITooltipIsShown < 3)
     }
 }

@@ -21,13 +21,12 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
                     .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
             }
 
-            if let primaryButtonViewModel = viewModel.primaryButtonViewModel {
+            if let button = viewModel.primaryButtonViewModel {
                 Spacer(minLength: metrics.spacing.large)
 
-                Button(primaryButtonViewModel.title,
-                       action: primaryButtonViewModel.actionHandler)
-                .buttonStyle(POSFilledButtonStyle(size: .normal))
-                .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
+                Button(button.title, action: button.actionHandler)
+                    .buttonStyle(POSFilledButtonStyle(size: .normal))
+                    .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
             }
         }
         .frame(maxHeight: .infinity)
@@ -38,10 +37,11 @@ struct PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressView: View {
         .onAppear {
             isTitleFocused = true
         }
-        .posSheet(isPresented: $viewModel.shouldShowSettingsWebView) {
+        .posSheet(isPresented: $viewModel.shouldShowSettingsWebView, onDismiss: viewModel.settingsWebViewWasDismissed) {
             externalViews.createAuthenticatedWebView(url: viewModel.settingsAdminUrl,
-                                                    title: Localization.settingsWebViewTitle,
-                                                    completion: viewModel.settingsWebViewWasDismissed)
+                                                    title: Localization.settingsWebViewTitle) {
+                viewModel.shouldShowSettingsWebView = false
+            }
         }
     }
 }

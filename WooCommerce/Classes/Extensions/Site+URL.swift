@@ -58,6 +58,14 @@ extension Site {
         adminURL + "admin.php?page=wc-settings&tab=point-of-sale"
     }
 
+    /// Store address to share, or nil when it is a WordPress.com store that isn't public.
+    var urlToShare: URL? {
+        guard !isWordPressComStore || visibility == .publicSite else {
+            return nil
+        }
+        return URL(string: url)
+    }
+
     /// Returns the WooCommerce admin URL, or attempts to construct it from the site URL.
     ///
     func adminURLWithFallback() -> URL? {

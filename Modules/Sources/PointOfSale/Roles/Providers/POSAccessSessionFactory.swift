@@ -10,6 +10,8 @@ enum POSAccessSessionFactory {
                      credentialProvider: POSPINCredentialProviding? = nil,
                      rateLimiter: POSLocalRateLimiter? = nil,
                      userDefaults: UserDefaults = .standard,
+                     analytics: POSAnalyticsProviding = EmptyPOSAnalytics(),
+                     lockSettings: POSLockSettings? = nil,
                      shouldCreate: @MainActor () -> Bool = { true }) async throws -> POSAccessSession {
         guard featureFlags.isFeatureFlagEnabled(.pointOfSaleRoles) else {
             return UnrestrictedPOSAccessSession()
@@ -19,8 +21,13 @@ enum POSAccessSessionFactory {
         if let rateLimiter {
             limiter = rateLimiter
         } else {
-            limiter = rateLimiters[siteID].flatMap { $0.isRetired ? nil : $0 } ?? POSLocalRateLimiter(siteID: siteID)
-            rateLimiters[siteID] = limiter
+            if let current = rateLimiters[siteID], !current.isRetired {
+                limiter = current
+            } else {
+                // A retired limiter means the PIN setup was cleared, for example on logout.
+                limiter = POSLocalRateLimiter(siteID: siteID)
+                rateLimiters[siteID] = limiter
+            }
         }
         try await limiter.pendingPINChanges.waitUntilEmpty()
         try Task.checkCancellation()
@@ -30,7 +37,9 @@ enum POSAccessSessionFactory {
             authenticator: DefaultPOSPINAuthenticator(credentialProvider: credentialProvider),
             rateLimiter: limiter,
             credentialProvider: credentialProvider,
-            userDefaults: userDefaults
+            userDefaults: userDefaults,
+            analytics: analytics,
+            lockSettings: lockSettings
         )
     }
 }

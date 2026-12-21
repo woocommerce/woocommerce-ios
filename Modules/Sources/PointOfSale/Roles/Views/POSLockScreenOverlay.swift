@@ -4,19 +4,23 @@ struct POSLockScreenOverlay<Content: View>: View {
     private let content: Content
     private let session: POSAccessSession
 
-    init(session: POSAccessSession, @ViewBuilder content: () -> Content) {
+    private let locksInBackground: () -> Bool
+
+    init(session: POSAccessSession, locksInBackground: @escaping () -> Bool, @ViewBuilder content: () -> Content) {
         self.content = content()
         self.session = session
+        self.locksInBackground = locksInBackground
     }
 
     var body: some View {
-        content
+        ZStack { content }
             .disabled(session.isLocked)
             .accessibilityHidden(session.isLocked)
             // Keep POS mounted; hide its covered rendering without animating the lock-state change.
             .opacity(session.isLocked ? 0 : 1)
             .animation(nil, value: session.isLocked)
             .background(POSLockPresentationHost(session: session,
+                                                 locksInBackground: locksInBackground,
                                                  lockContent: POSLockScreenView(session: session).id(ObjectIdentifier(session))))
             .overlay {
                 if session.isLocked {
@@ -31,7 +35,7 @@ private struct POSLockScreenOverlayModifier: ViewModifier {
     @Environment(\.posAccessSession) private var session
 
     func body(content: Content) -> some View {
-        POSLockScreenOverlay(session: session) {
+        POSLockScreenOverlay(session: session, locksInBackground: { false }) {
             content
         }
     }
@@ -48,6 +52,7 @@ extension View {
     NavigationStack {
         PointOfSaleDashboardView()
             .environment(POSPreviewHelpers.makePreviewAggregateModel())
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
             .posLockScreenOverlay()
     }

@@ -115,9 +115,7 @@ struct DashboardView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if let url = viewModel.siteURLToShare {
-                    ShareLink(item: url) {
-                        Image(systemName: "square.and.arrow.up")
-                    }
+                    ShareStoreButton(url: url, onTap: viewModel.trackShareStoreButtonTapped)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -486,6 +484,11 @@ extension DashboardView {
             "dashboardView.title",
             value: "My store",
             comment: "Title of the bottom tab item that presents the user's store dashboard, and default title for the store dashboard"
+        )
+        static let analyticsHubButtonLabel = NSLocalizedString(
+            "dashboardView.analyticsHubButton.accessibilityLabel",
+            value: "Analytics",
+            comment: "Accessibility label of the My store toolbar button that opens the Analytics Hub"
         )
         static let done = NSLocalizedString(
             "dashboardView.supportForm.done",

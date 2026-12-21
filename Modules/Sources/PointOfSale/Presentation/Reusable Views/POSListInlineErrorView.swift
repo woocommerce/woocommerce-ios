@@ -22,7 +22,7 @@ struct POSListInlineErrorView: View {
     @ViewBuilder
     private var largerView: some View {
         HStack(spacing: metrics.spacing.none) {
-            POSErrorXMark(size: .small)
+            POSErrorXMark(size: .inline(.small))
                 .frame(width: min(metrics.productCardSize * scale, metrics.productCardSize * Constants.maximumCardSizeMultiplier),
                        height: metrics.productCardSize * scale)
             VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
@@ -51,7 +51,7 @@ struct POSListInlineErrorView: View {
     @ViewBuilder
     private var compactView: some View {
         HStack(spacing: metrics.spacing.small) {
-            POSErrorXMark(size: .small)
+            POSErrorXMark(size: .inline(.small))
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                     Text(errorState.title)

@@ -12,6 +12,7 @@ import struct Yosemite.OrderItem
 import struct Yosemite.POSCoupon
 import enum Hardware.HIDBarcodeParserError
 import struct Yosemite.POSCustomAmount
+import struct Yosemite.POSParkedCart
 import enum Yosemite.POSItem
 import enum Yosemite.SystemStatusAction
 import protocol Yosemite.POSSearchHistoryProviding
@@ -73,6 +74,9 @@ protocol PointOfSaleAggregateModelProtocol {
     /// Lives on the model because add starts in the products pane and edit starts in the cart.
     var customAmountFlow: POSCustomAmountFlow?
 
+    /// Coupon codes a resumed parked cart could not apply. The cart shows them in a notice until dismissed.
+    private(set) var unavailableResumedCouponCodes: [String] = []
+
     var orderState: PointOfSaleOrderState { orderController.orderState.externalState }
 
     let entryPointController: POSEntryPointController
@@ -95,6 +99,9 @@ protocol PointOfSaleAggregateModelProtocol {
 
     private let soundPlayer: PointOfSaleSoundPlayerProtocol
     private let cartProductObserver: POSCartProductObserving?
+
+    /// nil when parking is unavailable (feature flag off or local catalog not in use).
+    let parkedCartsController: POSParkedCartsControllerProtocol?
 
     /// Indicates whether the local catalog feature is enabled for this store
     let isLocalCatalogEligible: Bool
@@ -169,7 +176,9 @@ protocol PointOfSaleAggregateModelProtocol {
          receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
-         customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences()) {
+         customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences(),
+         isPOSLocked: @escaping @MainActor () -> Bool = { false },
+         parkedCartsController: POSParkedCartsControllerProtocol? = nil) {
         self.entryPointController = entryPointController
         self.purchasableItemsController = itemsController
         self.purchasableItemsSearchController = purchasableItemsSearchController
@@ -188,6 +197,7 @@ protocol PointOfSaleAggregateModelProtocol {
         self.customAmountTaxPreferences = customAmountTaxPreferences
         self.catalogSyncCoordinator = catalogSyncCoordinator
         self.cartProductObserver = cartProductObserver
+        self.parkedCartsController = parkedCartsController
         self.isLocalCatalogEligible = isLocalCatalogEligible
         self.tapToPayAvailabilityController = tapToPayAvailabilityController
         self.receiptPrinter = receiptPrinter
@@ -215,7 +225,8 @@ protocol PointOfSaleAggregateModelProtocol {
             collectOrderPaymentAnalyticsTracker: collectOrderPaymentAnalyticsTracker,
             preferredConnectionMethod: preferredConnectionMethod,
             cardPaymentSelectionMode: cardPaymentSelectionMode,
-            paymentState: paymentState)
+            paymentState: paymentState,
+            isPOSLocked: isPOSLocked)
         weakSelf = self
 
         setupReaderReconnectionObservation()
@@ -293,6 +304,7 @@ extension PointOfSaleAggregateModel {
     }
 
     func startNewCart() {
+        unavailableResumedCouponCodes = []
         collectOrderPaymentAnalyticsTracker.resetCheckoutTiming()
         removeAllItemsFromCart()
         orderController.clearOrder()
@@ -346,6 +358,51 @@ extension PointOfSaleAggregateModel {
                 DDLogError("⚠️ Failed to auto-remove unavailable products from local catalog: \(error)")
             }
         }
+    }
+}
+
+// MARK: - Parked carts
+extension PointOfSaleAggregateModel {
+    var isParkingAvailable: Bool {
+        parkedCartsController != nil
+    }
+
+    var canParkCart: Bool {
+        isParkingAvailable && orderStage == .building && cart.hasLoadedItems
+    }
+
+    func parkCart(name: String?) async throws(POSParkedCartsError) {
+        guard let parkedCartsController, canParkCart else {
+            throw .parkFailed
+        }
+        try await parkedCartsController.park(cart: cart, name: name, heldOrder: orderController.orderState.order)
+        startNewCart()
+        analytics.track(.pointOfSaleCartParked)
+    }
+
+    /// Replaces the current cart with the parked one. Returns the coupon codes that could no longer be applied.
+    func resumeParkedCart(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> [String] {
+        // Resuming over a cart that is being paid for would orphan its order.
+        guard let parkedCartsController, orderStage == .building else {
+            throw .resumeFailed
+        }
+        let resumed = try await parkedCartsController.resume(parkedCart)
+        startNewCart()
+        cart = resumed.cart
+        unavailableResumedCouponCodes = resumed.missingCouponCodes
+        analytics.track(.pointOfSaleParkedCartResumed)
+        return resumed.missingCouponCodes
+    }
+
+    /// Parks the current cart without a name, then resumes `parkedCart` in its place.
+    /// Parking first means a failed resume leaves the current cart parked rather than lost.
+    func parkCartAndResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> [String] {
+        try await parkCart(name: nil)
+        return try await resumeParkedCart(parkedCart)
+    }
+
+    func dismissUnavailableResumedCouponsNotice() {
+        unavailableResumedCouponCodes = []
     }
 }
 
@@ -519,11 +576,14 @@ extension PointOfSaleAggregateModel {
         try await paymentModel.sendReceipt(to: emailAddress)
     }
 
-    func printReceipt() async throws {
-        // Refresh the store's receipt settings so the printout reflects any changes made this
-        // session. On failure the previously loaded values are kept, so printing still proceeds
-        // with the best available information.
+    /// Refreshes the store's receipt settings so the next printout reflects any changes made this
+    /// session. On failure the previously loaded values are kept, so printing still proceeds with the
+    /// best available information.
+    func refreshReceiptStoreInformation() async {
         await settingsController.storeViewModel.retrievePOSReceiptSettings()
+    }
+
+    func printReceipt() async throws {
         try await paymentModel.printReceipt(storeInformation: receiptStoreInformation())
     }
 

@@ -53,6 +53,8 @@ final class HubMenuViewModel: ObservableObject {
 
     @Published private(set) var storeURL = WooConstants.URLs.blog.asURL()
 
+    @Published private(set) var storeURLToShare: URL?
+
     @Published private(set) var woocommerceAdminURL = WooConstants.URLs.blog.asURL()
 
     /// Settings Elements
@@ -83,7 +85,7 @@ final class HubMenuViewModel: ObservableObject {
     private let googleAdsEligibilityChecker: GoogleAdsEligibilityChecker
 
     private let posEligibilityService: POSEligibilityServiceProtocol
-    private let bookingsEligibilityCheckerFactory: (Site) -> BookingsTabEligibilityCheckerProtocol
+    private let bookingsEligibilityCheckerFactory: @MainActor (Site) -> BookingsTabEligibilityCheckerProtocol
     private let isPad: Bool
 
     private let appPasswordSupportState = ApplicationPasswordsExperimentState()
@@ -131,7 +133,7 @@ final class HubMenuViewModel: ObservableObject {
          blazeEligibilityChecker: BlazeEligibilityCheckerProtocol = BlazeEligibilityChecker(),
          googleAdsEligibilityChecker: GoogleAdsEligibilityChecker = DefaultGoogleAdsEligibilityChecker(),
          posEligibilityService: POSEligibilityServiceProtocol = POSEligibilityService(),
-         bookingsEligibilityCheckerFactory: @escaping (Site) -> BookingsTabEligibilityCheckerProtocol = { site in
+         bookingsEligibilityCheckerFactory: @escaping @MainActor (Site) -> BookingsTabEligibilityCheckerProtocol = { site in
              BookingsTabEligibilityChecker(site: site)
          },
          // Injected for mocking in tests.
@@ -217,6 +219,10 @@ final class HubMenuViewModel: ObservableObject {
 
     func trackMenuItemTapEvent(menu: HubMenuItem) {
         analytics.track(.hubMenuOptionTapped, withProperties: [AnalyticsKeys.trackingOption: menu.trackingOption])
+    }
+
+    func trackViewStoreShareButtonTapped() {
+        analytics.track(.viewStoreShareButtonTapped)
     }
 
     func createGoogleAdsCampaignCoordinator(with navigationController: UINavigationController) -> GoogleAdsCampaignCoordinator {
@@ -326,6 +332,10 @@ private extension HubMenuViewModel {
                 return url
             }
             .assign(to: &$storeURL)
+
+        $currentSite
+            .map { $0?.urlToShare }
+            .assign(to: &$storeURLToShare)
 
         $currentSite
             .compactMap { $0?.name }

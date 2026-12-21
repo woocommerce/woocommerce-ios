@@ -44,7 +44,7 @@ struct POSSettingsCard: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(subtitle)")
     }

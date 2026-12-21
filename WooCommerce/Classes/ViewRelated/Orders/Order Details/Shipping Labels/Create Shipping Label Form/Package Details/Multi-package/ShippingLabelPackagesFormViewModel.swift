@@ -8,6 +8,7 @@ import protocol Storage.StorageManagerType
 
 /// View model for `ShippingLabelPackagesForm`.
 ///
+@MainActor
 final class ShippingLabelPackagesFormViewModel: ObservableObject {
 
     var foundMultiplePackages: Bool {
@@ -406,7 +407,7 @@ private extension ShippingLabelPackagesFormViewModel {
 /// API Requests
 ///
 private extension ShippingLabelPackagesFormViewModel {
-    func syncProducts(onCompletion: ((Error?) -> ())? = nil) {
+    func syncProducts(onCompletion: (@MainActor @Sendable (Error?) -> Void)? = nil) {
         let action = ProductAction.requestMissingProducts(for: order) { error in
             if let error {
                 DDLogError("⛔️ Error synchronizing Products: \(error)")

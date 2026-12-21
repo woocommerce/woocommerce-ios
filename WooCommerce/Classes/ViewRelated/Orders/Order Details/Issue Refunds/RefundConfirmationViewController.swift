@@ -79,7 +79,7 @@ extension RefundConfirmationViewController {
                          showInProgressUI: { [weak self] in
             self?.onRefundCreationAction?()
         }, onCompletion: { [weak self] result in
-            if let error = result.failure {
+            if let error = result.failure, (error as? RefundAPIError) != .refundSentOrderUpdateFailed {
                 self?.displayNotice(with: error)
             }
             self?.onRefundCompletion?(result.failure)
@@ -115,6 +115,7 @@ private extension RefundConfirmationViewController {
         tableView.backgroundColor = .listBackground
 
         // Dimensions
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNormalMagnitude))
         tableView.sectionFooterHeight = .leastNonzeroMagnitude
 
         // Add to view
@@ -129,7 +130,7 @@ private extension RefundConfirmationViewController {
     }
 
     func configureButtonTableFooterView() {
-        tableView.tableFooterView = ButtonTableFooterView(frame: .zero, title: Localization.refund) { [weak self] in
+        tableView.tableFooterView = ButtonTableFooterView(frame: .zero, title: viewModel.refundActionTitle) { [weak self] in
             guard let self else { return }
             self.onRefundButtonAction?()
             self.viewModel.trackSummaryButtonTapped()
@@ -229,7 +230,6 @@ extension RefundConfirmationViewController: IssueRefundInteractiveDismissDelegat
 
 private extension RefundConfirmationViewController {
     enum Localization {
-        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let refundError = NSLocalizedString("There was an error issuing the refund",
                                                    comment: "Text of the notice that is displayed while the refund creation fails.")
     }

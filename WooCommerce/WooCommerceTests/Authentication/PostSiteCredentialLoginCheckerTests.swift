@@ -314,6 +314,26 @@ final class PostSiteCredentialLoginCheckerTests: XCTestCase {
         XCTAssertTrue(navigationController.presentedViewController is UIAlertController)
     }
 
+    func test_checkEligibility_when_the_store_rejects_the_application_password_then_shows_its_message_without_retry() throws {
+        // Given
+        let body = #"{"code":"invalid_application_credentials","message":"Error: API login for user disabled."}"#
+        let roleCheckUseCase = MockRoleEligibilityUseCase()
+        roleCheckUseCase.errorToReturn = .unknown(error: NetworkError.unacceptableStatusCode(statusCode: 401, response: Data(body.utf8)))
+        let checker = PostSiteCredentialLoginChecker(applicationPasswordUseCase: MockApplicationPasswordUseCase(mockGeneratedPassword: applicationPassword),
+                                                     roleEligibilityUseCase: roleCheckUseCase,
+                                                     previousViewController: nil)
+
+        // When
+        checker.checkEligibility(for: testURL, from: navigationController) {}
+        waitUntil { self.navigationController.presentedViewController != nil }
+
+        // Then
+        let alert = try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.title, "Your store rejected the app's sign-in")
+        XCTAssertEqual(alert.message, "Error: API login for user disabled.")
+        XCTAssertEqual(alert.actions.map(\.title), ["Contact Support", "Log In With Another Account"])
+    }
+
     func test_onSuccess_is_triggered_when_the_site_has_active_woo() {
         // Given
         let appPasswordUseCase = MockApplicationPasswordUseCase(mockGeneratedPassword: applicationPassword)
@@ -342,6 +362,35 @@ final class PostSiteCredentialLoginCheckerTests: XCTestCase {
         waitUntil {
             isSuccess == true
         }
+    }
+
+    func test_woo_checks_when_overlapping_requests_succeed_then_triggers_on_success_once() {
+        // Given
+        let roleCheckUseCase = DuplicateSuccessRoleEligibilityUseCase()
+        let checker = PostSiteCredentialLoginChecker(
+            applicationPasswordUseCase: MockApplicationPasswordUseCase(mockApplicationPassword: applicationPassword),
+            roleEligibilityUseCase: roleCheckUseCase,
+            stores: stores,
+            previousViewController: nil
+        )
+        var siteInfoCompletions: [(Result<Site, Error>) -> Void] = []
+        stores.whenReceivingAction(ofType: WordPressSiteAction.self) { action in
+            guard case .fetchSiteInfo(_, _, let completion) = action else { return }
+            siteInfoCompletions.append(completion)
+        }
+        var successCallCount = 0
+        checker.checkEligibility(for: testURL, from: navigationController) {
+            successCallCount += 1
+        }
+        XCTAssertEqual(siteInfoCompletions.count, 2)
+
+        // When
+        siteInfoCompletions.forEach {
+            $0(.success(.fake().copy(isWooCommerceActive: true)))
+        }
+
+        // Then
+        XCTAssertEqual(successCallCount, 1)
     }
 
     func test_error_alert_is_displayed_if_the_site_does_not_have_active_woo() {
@@ -693,6 +742,13 @@ private final class MockApplicationPasswordUseCase: ApplicationPasswordUseCase {
 
     func deletePassword(locally: Bool) async throws {
         throw mockDeletionError ?? NetworkError.notFound()
+    }
+}
+
+private final class DuplicateSuccessRoleEligibilityUseCase: RoleEligibilityUseCaseProtocol {
+    func checkEligibility(for storeID: Int64, completion: @escaping (Result<Void, RoleEligibilityError>) -> Void) {
+        completion(.success(()))
+        completion(.success(()))
     }
 }
 

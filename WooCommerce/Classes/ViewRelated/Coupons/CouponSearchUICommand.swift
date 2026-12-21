@@ -1,7 +1,6 @@
 import Foundation
 import UIKit
 import Yosemite
-import class SwiftUI.UIHostingController
 
 /// Implementation of `SearchUICommand` for Coupon search.
 final class CouponSearchUICommand: SearchUICommand {
@@ -64,8 +63,7 @@ final class CouponSearchUICommand: SearchUICommand {
             noticePresenter.presentingViewController = viewController
             noticePresenter.enqueue(notice: notice)
         })
-        let couponDetails = CouponDetails(viewModel: detailsViewModel)
-        let hostingController = UIHostingController(rootView: couponDetails)
+        let hostingController = CouponDetailsHostingController(viewModel: detailsViewModel)
         viewController.navigationController?.pushViewController(hostingController, animated: true)
     }
 

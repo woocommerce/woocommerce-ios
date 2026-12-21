@@ -24,6 +24,7 @@ struct POSOtherPaymentMethodsSheet: View {
                     .font(.posHeadingBold)
                     .foregroundStyle(Color.posOnSurface)
                     .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(1)
 
                 // The phone bottom sheet closes with the grabber instead.
                 if horizontalSizeClass != .compact {
@@ -41,7 +42,7 @@ struct POSOtherPaymentMethodsSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .if(horizontalSizeClass != .compact) {
-            $0.posModalSizing(fitsContentHeight: true)
+            $0.posModalPadding()
         }
     }
 
@@ -125,7 +126,7 @@ struct POSOtherPaymentMethodsSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .disabled(!isEnabled)
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityElement(children: .combine)
@@ -238,3 +239,7 @@ private extension POSOtherPaymentMethodsSheet {
     )
 }
 #endif
+
+extension POSModalStyle {
+    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet)
+}

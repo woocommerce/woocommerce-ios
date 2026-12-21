@@ -4,13 +4,11 @@ import SwiftUI
 enum POSModalCompactStyle: Equatable {
     case dialog
     case bottomSheet
-    case fullScreen(title: String)
+    case fullScreen(preservesOnLock: Bool = false)
 
-    var fullScreenTitle: String? {
-        guard case .fullScreen(let title) = self else {
-            return nil
-        }
-        return title
+    var preservesOnLock: Bool {
+        guard case .fullScreen(let preservesOnLock) = self else { return false }
+        return preservesOnLock
     }
 }
 
@@ -19,13 +17,24 @@ struct POSRootModalViewModifier: ViewModifier {
     @EnvironmentObject var modalManager: POSModalManager
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posHeaderTopPadding) private var topPadding
+    @Environment(\.posAccessSession) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bottomSheetDragOffset: CGFloat = 0
 
-    private let animationDuration = Constants.animationDuration
+    static let animationDuration = Constants.animationDuration
     private let scaleTransitionAmount = Constants.scaleTransitionAmount
 
     private var isFullScreen: Bool {
         (modalManager.isFullScreen || horizontalSizeClass == .compact) && !isCompactDialog && !isCompactBottomSheet
+    }
+
+    private var cardStyle: POSModalStyle? {
+        isFullScreen || horizontalSizeClass == .compact ? nil : modalManager.style
+    }
+
+    /// Narrow iPad windows are compact too, but keep the iPad animation.
+    private var slidesFromBottom: Bool {
+        isFullScreen && horizontalSizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone
     }
 
     private var isCompactDialog: Bool {
@@ -41,7 +50,7 @@ struct POSRootModalViewModifier: ViewModifier {
     }
 
     private var activeCompactStyle: POSModalCompactStyle? {
-        horizontalSizeClass == .compact && !modalManager.isFullScreen ? modalManager.compactStyle : nil
+        horizontalSizeClass == .compact && !modalManager.isFullScreen ? modalManager.style?.compactStyle : nil
     }
 
     private var dismissActionIfAllowed: (() -> Void)? {
@@ -75,7 +84,8 @@ struct POSRootModalViewModifier: ViewModifier {
                             // Phone full-screen: paint the bright surface as a sibling above the dim
                             // backdrop so the screen reads as a single solid take-over, with no
                             // backdrop showing through above the status bar.
-                            if isFullScreen {
+                            // A sliding modal carries its own surface instead, so the surface moves with it.
+                            if isFullScreen && !slidesFromBottom {
                                 Color.posSurfaceBright
                                     .edgesIgnoringSafeArea(.all)
                                     .animation(nil, value: modalManager.isPresented)
@@ -86,10 +96,13 @@ struct POSRootModalViewModifier: ViewModifier {
                                 ZStack {
                                     modalManager.getContent()
                                         .environment(\.posModalParentSize, geometry.size)
-                                        .environment(\.posHeaderTopPadding, isFullScreen ? topPadding : nil)
                                         .environment(\.posModalDismissAction, { modalManager.dismiss() })
                                         .environment(\.posModalCompactStyle, activeCompactStyle)
-                                        .posFullScreenFlowHeader(style: activeCompactStyle, dismissAction: dismissActionIfAllowed)
+                                        .posModalHeader(modalManager.style?.header ?? .none, dismissAction: dismissActionIfAllowed)
+                                        .environment(\.posHeaderTopPadding, isFullScreen ? topPadding : nil)
+                                        .posModalCardFrame(style: cardStyle,
+                                                           availableSize: CGSize(width: geometry.size.width - 2 * modalPadding,
+                                                                                 height: geometry.size.height - 2 * modalPadding))
                                         .accessibilityElement(children: .contain)
                                         .accessibilityAddTraits(.isModal)
                                         .background(isFullScreen ? Color.clear : Color.posSurfaceBright)
@@ -98,12 +111,16 @@ struct POSRootModalViewModifier: ViewModifier {
                                                    cornerRadius: isFullScreen ? 0 : POSCornerRadiusStyle.extraLarge.value)
                                         .padding(modalPadding)
                                 }
+                                .frame(maxWidth: slidesFromBottom ? .infinity : nil, maxHeight: slidesFromBottom ? .infinity : nil)
+                                .background(slidesFromBottom ? Color.posSurfaceBright : Color.clear, ignoresSafeAreaEdges: .all)
                                 .zIndex(1)
                                 // Scale the modal container in and out, fading appropriately.
                                 // Unfortunately combined doesn't work on removal.
                                 // The extra ZStack prevents changing modalContent from scaling and fading, but the ZIndex needs to be
                                 // consistent even when animating out, which it wouldn't be if unspecified.
-                                .transition(.scale(scale: scaleTransitionAmount).combined(with: .opacity))
+                                .transition(modalTransition(screenHeight: geometry.size.height
+                                                            + geometry.safeAreaInsets.top
+                                                            + geometry.safeAreaInsets.bottom))
                             }
                         }
                     }
@@ -112,7 +129,10 @@ struct POSRootModalViewModifier: ViewModifier {
                 // Center cards across the bottom system inset; full-screen content and bottom sheets keep the safe area.
                 .ignoresSafeArea(.container, edges: isFullScreen || isCompactBottomSheet ? [] : .bottom)
             }
-            .animation(.easeInOut(duration: animationDuration), value: modalManager.isPresented)
+            .animation(.easeInOut(duration: Self.animationDuration), value: modalManager.isPresented)
+            .onChange(of: session.isLocked, initial: true) { _, isLocked in
+                if isLocked { modalManager.dismissForLock() }
+            }
             .onChange(of: modalManager.isPresented) { _, isPresented in
                 if isPresented {
                     bottomSheetDragOffset = 0
@@ -123,16 +143,25 @@ struct POSRootModalViewModifier: ViewModifier {
 }
 
 private extension POSRootModalViewModifier {
+    /// The sliding modal moves by the full screen height, not its own frame, because its surface extends into the safe areas.
+    func modalTransition(screenHeight: CGFloat) -> AnyTransition {
+        guard slidesFromBottom else {
+            return .scale(scale: scaleTransitionAmount).combined(with: .opacity)
+        }
+        return reduceMotion ? .opacity : .offset(y: screenHeight)
+    }
+
     func bottomSheet(parentSize: CGSize, bottomSafeArea: CGFloat) -> some View {
         VStack(spacing: metrics.spacing.none) {
             Spacer(minLength: metrics.spacing.xxLarge)
 
             modalManager.getContent()
                 .environment(\.posModalParentSize, parentSize)
-                .environment(\.posHeaderTopPadding, nil)
                 .environment(\.posModalDismissAction, { modalManager.dismiss() })
                 .environment(\.posModalCompactStyle, activeCompactStyle)
-                .padding(metrics.bottomSheetContentInsets)
+                .posModalHeader(sheetHeader, dismissAction: nil)
+                .environment(\.posHeaderTopPadding, nil)
+                .padding(metrics.bottomSheetContentInsets(hasHeader: sheetHeader != .none))
                 // The home indicator area is already enough space under the content.
                 .padding(.bottom, bottomSafeArea > 0 ? metrics.padding.none : metrics.padding.xxLarge)
                 .frame(maxWidth: .infinity)
@@ -154,13 +183,17 @@ private extension POSRootModalViewModifier {
                 UnevenRoundedRectangle(topLeadingRadius: POSCornerRadiusStyle.extraLarge.value,
                                        topTrailingRadius: POSCornerRadiusStyle.extraLarge.value)
                 .fill(Color.posSurfaceBright)
-                .ignoresSafeArea(edges: .bottom)
+                .ignoresSafeArea(edges: [.horizontal, .bottom])
             }
             .offset(y: bottomSheetDragOffset)
             .gesture(bottomSheetDismissGesture)
         }
         .zIndex(1)
         .transition(.move(edge: .bottom))
+    }
+
+    var sheetHeader: POSModalHeaderStyle {
+        modalManager.style?.header ?? .none
     }
 
     func dismissInteractively() {
@@ -215,64 +248,57 @@ extension View {
 }
 
 struct POSModalViewModifier<Item: Identifiable & Equatable, ModalContent: View>: ViewModifier {
-    let compactStyle: POSModalCompactStyle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.posAccessSession) private var session
+    @State private var owner = UUID()
+    let style: POSModalStyle
     @EnvironmentObject var modalManager: POSModalManager
     @EnvironmentObject var coverManager: POSFullScreenCoverManager
     @Binding var item: Item?
     let onDismiss: (() -> Void)?
+    let onDismissCompleted: ((Item) -> Void)?
     let modalContent: (Item) -> ModalContent
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: item) { _, newItem in
+            .posDismissOnLock($item, to: nil, when: session.isLocked && !style.compactStyle.preservesOnLock)
+            .onChange(of: item, initial: style.compactStyle.preservesOnLock) { _, newItem in
                 if let newItem {
-                    // Don't show a modal if a full screen overlay is presented on top
-                    guard !coverManager.isPresented else { return }
-
-                    modalManager.present(compactStyle: compactStyle, onDismiss: {
-                        // Internal dismissal, i.e. from tapping the background
-                        onDismiss?()
-                        item = nil
-                    }) {
-                        modalContent(newItem)
-                            .animation(.default, value: item)
-                    }
+                    present(newItem)
+                } else if onDismissCompleted != nil, reduceMotion {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { dismiss() }
                 } else {
-                    // External dismissal
-                    modalManager.dismiss()
+                    dismiss()
                 }
             }
+            .onChange(of: coverManager.isPresented) { _, hasCover in
+                if !hasCover, style.compactStyle.preservesOnLock, let item { present(item) }
+            }
+    }
+
+    private func present(_ item: Item) {
+        // Don't show a modal if a full screen overlay is presented on top
+        guard !coverManager.isPresented else { return }
+        let completed = onDismissCompleted.map { completion in { completion(item) } }
+        modalManager.present(style: style, owner: owner, session: session, onDismiss: {
+            onDismiss?()
+            self.item = nil
+        }, onDismissCompleted: completed) {
+            modalContent(item).animation(.default, value: self.item)
+        }
+    }
+
+    private func dismiss() {
+        modalManager.dismiss(owner: owner)
     }
 }
 
-struct POSModalViewModifierForBool<ModalContent: View>: ViewModifier {
-    let compactStyle: POSModalCompactStyle
-    @EnvironmentObject var modalManager: POSModalManager
-    @EnvironmentObject var coverManager: POSFullScreenCoverManager
-    @Binding var isPresented: Bool
-    let onDismiss: (() -> Void)?
-    let modalContent: () -> ModalContent
+private enum POSModalPresence: Hashable, Identifiable {
+    case presented
 
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: isPresented) { _, newValue in
-                if newValue {
-                    // Don't show a modal if a full screen overlay is presented on top
-                    guard !coverManager.isPresented else { return }
-
-                    modalManager.present(compactStyle: compactStyle, onDismiss: {
-                        // Internal dismissal, i.e. from tapping the background
-                        onDismiss?()
-                        isPresented = false
-                    }) {
-                        modalContent()
-                    }
-                } else {
-                    // External dismissal
-                    modalManager.dismiss()
-                }
-            }
-    }
+    var id: Self { self }
 }
 
 extension View {
@@ -280,47 +306,48 @@ extension View {
     ///
     /// Note that the content will not be redrawn in response to changes outside of the view builder.
     /// Use the `posModal(item: content:)` modifier to work around this limitation.
-    /// The content is responsible for setting its own size – it will be presented at that size, with minimal padding around it.
     ///
     /// This will only work in a view heirarchy containing a `posRootModal` modifier.
     ///
     /// - Parameters:
     ///   - isPresented: Binding to control when the modal is shown.
-    ///   - compactStyle: How the modal is shown on phone. Regular width always shows a centered card.
+    ///   - style: The card size and height in regular width, and how the modal is shown on phone.
     ///   - content: Content to show – note this will not update in response to changes outside the scope of the view builder
     /// - Returns: a modified view which can show the modal content specified, when applicable.
     func posModal<ModalContent: View>(isPresented: Binding<Bool>,
-                                      compactStyle: POSModalCompactStyle,
+                                      style: POSModalStyle,
                                       onDismiss: (() -> Void)? = nil,
                                       @ViewBuilder content: @escaping () -> ModalContent) -> some View {
-        self.modifier(
-            POSModalViewModifierForBool(compactStyle: compactStyle,
-                                        isPresented: isPresented,
-                                        onDismiss: onDismiss,
-                                        modalContent: content))
+        let item = Binding<POSModalPresence?>(get: {
+            isPresented.wrappedValue ? .presented : nil
+        }, set: {
+            isPresented.wrappedValue = $0 != nil
+        })
+        return posModal(item: item, style: style, onDismiss: onDismiss) { _ in content() }
     }
 
     /// Shows a modal view over the Point of Sale experience.
     ///
     /// The content will update when the item changes.
-    /// The content is responsible for setting its own size – it will be presented at that size, with minimal padding around it.
     ///
     /// This will only work in a view heirarchy containing a `posRootModal` modifier.
     ///
     /// - Parameters:
     ///   - item: Binding to control when the modal is shown. When non-nil, the item is used to build the content.
-    ///   - compactStyle: How the modal is shown on phone. Regular width always shows a centered card.
+    ///   - style: The card size and height in regular width, and how the modal is shown on phone.
     ///   - content: Content to show
     /// - Returns: a modified view which can show the modal content specified, when applicable.
     func posModal<Item: Identifiable & Equatable, ModalContent: View>(
         item: Binding<Item?>,
-        compactStyle: POSModalCompactStyle,
+        style: POSModalStyle,
         onDismiss: (() -> Void)? = nil,
+        onDismissCompleted: ((Item) -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> ModalContent) -> some View {
         self.modifier(
-            POSModalViewModifier(compactStyle: compactStyle,
+            POSModalViewModifier(style: style,
                                  item: item,
                                  onDismiss: onDismiss,
+                                 onDismissCompleted: onDismissCompleted,
                                  modalContent: content))
     }
 }
@@ -403,7 +430,10 @@ extension EnvironmentValues {
     }
 
     var isPOSModalFullScreenFlow: Bool {
-        posModalCompactStyle?.fullScreenTitle != nil
+        guard case .fullScreen = posModalCompactStyle else {
+            return false
+        }
+        return true
     }
 }
 
@@ -442,7 +472,7 @@ extension EnvironmentValues {
             showModal = true
         }
     }
-    .posModal(isPresented: $showModal, compactStyle: .cardReaderConnection) {
+    .posModal(isPresented: $showModal, style: .cardReaderConnection) {
         PointOfSaleCardPresentPaymentAlert(alertType: .connectionSuccess(
             viewModel: PointOfSaleCardPresentPaymentConnectionSuccessAlertViewModel(doneAction: {
             })
@@ -465,7 +495,7 @@ extension EnvironmentValues {
             showModal = true
         }
     }
-    .posModal(isPresented: $showModal, compactStyle: .barcodeScannerSetup) {
+    .posModal(isPresented: $showModal, style: .barcodeScannerSetup) {
         POSBarcodeScannerSetup(isPresented: $showModal, analytics: EmptyPOSAnalytics())
     }
     .posRootModal()
@@ -476,8 +506,8 @@ extension EnvironmentValues {
 
 extension POSMetrics {
     /// The top inset is measured from the top edge of the sheet, so the title clears the grabber.
-    var bottomSheetContentInsets: EdgeInsets {
-        EdgeInsets(top: padding.xxLarge + padding.large,
+    func bottomSheetContentInsets(hasHeader: Bool) -> EdgeInsets {
+        EdgeInsets(top: hasHeader ? padding.xxLarge : padding.xxLarge + padding.large,
                    leading: padding.xxLarge,
                    bottom: padding.none,
                    trailing: padding.xxLarge)

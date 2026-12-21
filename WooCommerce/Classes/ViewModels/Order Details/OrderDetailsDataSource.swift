@@ -47,8 +47,22 @@ final class OrderDetailsDataSource: NSObject {
 
     /// Whether the order is eligible for card present payment.
     ///
-    var isEligibleForPayment: Bool {
+    private var isEligibleForPayment: Bool {
         return order.datePaid == nil
+    }
+
+    private var isRefreshingPaidOrder = false
+
+    var canCollectPayment: Bool {
+        isEligibleForPayment && !isRefreshingPaidOrder
+    }
+
+    func hideCollectPayment(while refresh: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        isRefreshingPaidOrder = true
+        return Task {
+            await refresh()
+            isRefreshingPaidOrder = false
+        }
     }
 
     var isEligibleForRefund: Bool {
@@ -215,6 +229,11 @@ final class OrderDetailsDataSource: NSObject {
 
     var shouldShowGiftCards: Bool {
         appliedGiftCards.isNotEmpty
+    }
+
+    /// Billing and shipping fields show under their addresses instead.
+    private var additionalCheckoutInformationFields: [OrderAdditionalCheckoutField] {
+        order.additionalCheckoutFields(in: [.contact, .order])
     }
 
     private lazy var currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
@@ -462,6 +481,8 @@ private extension OrderDetailsDataSource {
             configureSubscriptions(cell: cell, at: indexPath)
         case let cell as TitleAndValueTableViewCell where row == .giftCards:
             configureGiftCards(cell: cell, at: indexPath)
+        case let cell as TitleAndValueTableViewCell where row == .additionalCheckoutField:
+            configureAdditionalCheckoutField(cell: cell, at: indexPath)
         case let cell as TitleAndValueTableViewCell where row == .attributionOrigin:
             configureAttributionOrigin(cell: cell, at: indexPath)
         case let cell as TitleAndValueTableViewCell where row == .attributionSourceType:
@@ -889,6 +910,13 @@ private extension OrderDetailsDataSource {
         cell.apply(style: .boldValue)
     }
 
+    private func configureAdditionalCheckoutField(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
+        guard let field = additionalCheckoutField(at: indexPath) else {
+            return
+        }
+        cell.updateUI(title: field.label, value: field.value)
+    }
+
     private func configureTracking(cell: OrderTrackingTableViewCell, at indexPath: IndexPath) {
         guard let tracking = orderTracking(at: indexPath) else {
             return
@@ -932,18 +960,20 @@ private extension OrderDetailsDataSource {
 
     private func configureShippingAddress(cell: CustomerInfoTableViewCell) {
         let shippingAddress = order.shippingAddress
+        let shippingFieldLines = AdditionalCheckoutFieldsFormatter.lines(for: order.additionalCheckoutFields(in: [.shipping]))
 
         cell.name = shippingAddress?.fullNameWithCompany
 
         if let formattedPostalAddress = shippingAddress?.formattedPostalAddressWithPhone {
             cell.title = Title.shippingAddress
-            cell.address = formattedPostalAddress
+            cell.address = [formattedPostalAddress, shippingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
             cell.onEditTapped = { [weak self] in
                 self?.onCellAction?(.editShippingAddress, nil)
             }
         } else {
-            cell.title = nil
-            cell.address = nil
+            // Shipping fields can exist without an address, so they keep the title and the add button.
+            cell.title = shippingFieldLines == nil ? nil : Title.shippingAddress
+            cell.address = shippingFieldLines
             cell.onAddTapped = { [weak self] in
                 self?.onCellAction?(.editShippingAddress, nil)
             }
@@ -1268,6 +1298,15 @@ extension OrderDetailsDataSource {
             return Section(category: .customFields, row: .customFields)
         }()
 
+        let additionalCheckoutFields: Section? = {
+            guard additionalCheckoutInformationFields.isNotEmpty else {
+                return nil
+            }
+            return Section(category: .additionalCheckoutFields,
+                           title: Title.additionalCheckoutFields,
+                           rows: Array(repeating: .additionalCheckoutField, count: additionalCheckoutInformationFields.count))
+        }()
+
         let refundedProducts: Section? = {
             // Refunds on
             guard refundedProductsCount > 0 else {
@@ -1445,8 +1484,9 @@ extension OrderDetailsDataSource {
                 return items.contains(where: { $0.productID == product.productID})
             }.allSatisfy { $0.virtual == true }
 
-
-            if order.shippingAddress != nil && orderContainsOnlyVirtualProducts == false {
+            // Shipping fields can exist without an address. Virtual-only orders still hide the row.
+            let hasShippingDetails = order.shippingAddress != nil || order.additionalCheckoutFields(in: [.shipping]).isNotEmpty
+            if hasShippingDetails && orderContainsOnlyVirtualProducts == false {
                 rows.append(.shippingAddress)
             }
 
@@ -1467,6 +1507,7 @@ extension OrderDetailsDataSource {
             products,
             customAmountsSection,
             customFields,
+            additionalCheckoutFields,
             refundedProducts,
             wooShippingSection
         ] + shippingLabelSections + [
@@ -1499,7 +1540,7 @@ extension OrderDetailsDataSource {
             rows.append(contentsOf: Array(repeating: .refund, count: condensedRefunds.count))
             rows.append(.netAmount)
         }
-        if isEligibleForPayment {
+        if canCollectPayment {
             rows.append(.collectCardPaymentButton)
         }
         if isEligibleForBackendReceipt {
@@ -1585,6 +1626,10 @@ extension OrderDetailsDataSource {
         }
 
         return appliedGiftCards[orderIndex]
+    }
+
+    func additionalCheckoutField(at indexPath: IndexPath) -> OrderAdditionalCheckoutField? {
+        additionalCheckoutInformationFields[safe: indexPath.row]
     }
 
     func orderTracking(at indexPath: IndexPath) -> ShipmentTracking? {
@@ -1773,6 +1818,11 @@ extension OrderDetailsDataSource {
         static let shippingLines = NSLocalizedString("orderDetailsDataSource.shippingLines.title",
                                                      value: "Shipping",
                                                      comment: "Title of Shipping Section in Order Details screen")
+        static let additionalCheckoutFields = NSLocalizedString(
+            "orderDetailsDataSource.additionalCheckoutFields.title",
+            value: "Additional checkout information",
+            comment: "Title of the section in Order Details screen that lists the contact and order fields added at checkout."
+        )
     }
 
     enum Footer {
@@ -1814,6 +1864,7 @@ extension OrderDetailsDataSource {
             case addTracking
             case notes
             case customFields
+            case additionalCheckoutFields
             case attribution
             case trashOrder
             case shippingLines
@@ -1918,6 +1969,7 @@ extension OrderDetailsDataSource {
         case orderNoteHeader
         case orderNote
         case customFields
+        case additionalCheckoutField
         case attributionOrigin
         case attributionSourceType
         case attributionCampaign
@@ -1984,6 +2036,8 @@ extension OrderDetailsDataSource {
             case .subscriptions:
                 return OrderSubscriptionTableViewCell.reuseIdentifier
             case .giftCards:
+                return TitleAndValueTableViewCell.reuseIdentifier
+            case .additionalCheckoutField:
                 return TitleAndValueTableViewCell.reuseIdentifier
             case .attributionOrigin,
                     .attributionSourceType,

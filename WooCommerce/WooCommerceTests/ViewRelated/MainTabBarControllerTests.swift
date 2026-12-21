@@ -1,6 +1,6 @@
 import Combine
 import Photos
-import PointOfSale
+@testable import PointOfSale
 import StoreDesignSystem
 import SwiftUI
 import TestKit
@@ -31,6 +31,10 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     override func tearDown() {
+        // XCTest runs `tearDown` on the main thread.
+        MainActor.assumeIsolated {
+            TestingAppDelegate.mockTabBarController = nil
+        }
         window.resignKey()
         window.rootViewController = nil
 
@@ -440,6 +444,201 @@ final class MainTabBarControllerTests: XCTestCase {
         assertEqual("product", analyticsProvider.receivedProperties[safe: 1]?["type"] as? String)
     }
 
+    @MainActor
+    func test_navigateTo_when_pos_has_persisted_lock_at_launch_then_drops_route_before_pos_opens() throws {
+        // Given
+        let siteID: Int64 = 134
+        let defaultsName = "POSNavigation.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        stores.updateDefaultStore(storeID: siteID)
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: self.stores, userDefaults: defaults)
+        })
+        XCTAssertNil(tabBar.presentedViewController)
+
+        // When
+        tabBar.navigateTo(.orders) {
+            XCTFail("The blocked request must not complete")
+        }
+
+        // Then
+        XCTAssertTrue(tabBar.posContainment.blocksExit)
+        XCTAssertNil(tabBar.presentedViewController)
+    }
+
+    @MainActor
+    func test_afterLaunchReopen_when_reopen_is_saved_then_waits_for_the_reopen() throws {
+        // Given
+        let siteID: Int64 = 134
+        let defaultsName = "POSStartupOrder.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        stores.updateDefaultStore(storeID: siteID)
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: self.stores, userDefaults: defaults)
+        })
+        var actions: [String] = []
+
+        // When
+        let waitsWithoutLock = tabBar.posContainment.afterLaunchReopen { actions.append("regular") }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        let waitsWithLock = tabBar.posContainment.afterLaunchReopen { actions.append("locked") }
+
+        // Then
+        XCTAssertFalse(waitsWithoutLock)
+        XCTAssertTrue(waitsWithLock)
+        XCTAssertEqual(actions, ["regular"])
+    }
+
+    @MainActor
+    func test_navigateTo_when_admin_is_waiting_for_pos_to_load_then_keeps_pos_open() async throws {
+        // Given
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        pos.accessContext = POSExternalViewContext(session: MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff))
+        tabBar.present(pos, animated: false)
+        let dismissed = expectation(description: "POS dismissed without confirmation")
+        dismissed.isInverted = true
+        pos.onDismiss = { dismissed.fulfill() }
+        XCTAssertFalse(tabBar.posContainment.blocksExit)
+
+        // When
+        tabBar.navigateTo(.orders) {
+            XCTFail("Navigation must wait for an explicit exit")
+        }
+
+        // Then
+        await fulfillment(of: [dismissed], timeout: 0.5)
+        XCTAssertTrue(tabBar.presentedViewController === pos)
+        XCTAssertFalse(pos.isBeingDismissed)
+    }
+
+    @MainActor
+    func test_leavePOS_when_confirmed_then_runs_only_the_confirmed_route_after_dismissal() async throws {
+        // Given
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        let session = UnrestrictedPOSAccessSession()
+        let context = POSExternalViewContext(session: session)
+        let flow = POSExitFlow()
+        context.requestExit = { flow.request(session: session, onExit: $0) }
+        pos.accessContext = context
+        tabBar.present(pos, animated: false)
+        let routed = expectation(description: "Route after dismissal")
+        var actions: [String] = []
+        pos.onDismiss = { actions.append("dismissed") }
+
+        // When
+        tabBar.posContainment.leavePOS { actions.append("cancelled") }
+        XCTAssertNotNil(flow.confirmation)
+        flow.cancelConfirmation()
+        tabBar.posContainment.leavePOS {
+            actions.append("confirmed")
+            routed.fulfill()
+        }
+        XCTAssertTrue(actions.isEmpty)
+        let request = try XCTUnwrap(flow.confirmation)
+        flow.confirm(request)
+        flow.confirmationDismissed(request, session: session, reason: "Exit") { XCTFail("Unexpected manual exit") }
+
+        // Then
+        await fulfillment(of: [routed], timeout: 2)
+        XCTAssertEqual(actions, ["dismissed", "confirmed"])
+        XCTAssertNil(tabBar.presentedViewController)
+    }
+
+    @MainActor
+    func test_navigateTo_when_cashier_then_only_the_approved_route_runs_after_dismissal() async throws {
+        // Given
+        let siteID: Int64 = 134
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        TestingAppDelegate.mockTabBarController = tabBar
+        defer { TestingAppDelegate.mockTabBarController = nil }
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        let context = POSExternalViewContext(session: session)
+        let flow = POSExitFlow()
+        context.requestExit = { flow.request(session: session, onExit: $0) }
+        pos.accessContext = context
+        tabBar.present(pos, animated: false)
+        let notification = try XCTUnwrap(WooCommerce.PushNotification.from(userInfo: [
+            "blog": siteID, "type": "store_order", "aps": ["alert": "New order"]
+        ]))
+        let initialTab = tabBar.selectedIndex
+
+        func confirmExit() throws {
+            let request = try XCTUnwrap(flow.confirmation)
+            flow.confirm(request)
+            flow.confirmationDismissed(request, session: session, reason: "Exit") { XCTFail("Unexpected manual exit") }
+            XCTAssertEqual(flow.approvalHandler.request?.capability, .exitPOS)
+        }
+
+        // When
+        XCTAssertFalse(POSContainment.blocksExternalRoutes)
+        XCTAssertTrue(POSContainment.blocksUnconfirmedRoutes)
+        MainTabBarController.switchStoreIfNeededAndPresentNotificationDetails(notification: notification)
+        try confirmExit()
+        flow.approvalHandler.cancel()
+        let routed = expectation(description: "Approved route")
+        tabBar.navigateTo(.products) {
+            XCTAssertNil(tabBar.presentedViewController)
+            routed.fulfill()
+        }
+        try confirmExit()
+        tabBar.navigateTo(.orders) { XCTFail("Second route during approval") }
+        XCTAssertTrue(tabBar.presentedViewController === pos)
+        XCTAssertEqual(tabBar.selectedIndex, initialTab)
+        await flow.approvalHandler.submit(pin: "1234")
+
+        // Then
+        await fulfillment(of: [routed], timeout: 2)
+        XCTAssertEqual(tabBar.selectedIndex, WooTab.products.visibleIndex(isPOSTabVisible: false))
+        XCTAssertEqual(session.managerApprovalCapabilities, [.exitPOS])
+        XCTAssertEqual(session.currentStaff, POSLocalRole.cashier.staff)
+    }
+
+    @MainActor
+    func test_navigateTo_when_pos_locked_then_keeps_pos_and_discards_the_request() throws {
+        // Given
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        window.rootViewController = tabBar
+        let pos = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        pos.modalPresentationStyle = .fullScreen
+        let session = MockPOSAccessSession(isLocked: true)
+        pos.accessContext = POSExternalViewContext(session: session)
+        pos.accessContext?.requestExit = { _ in XCTFail("Locked POS must not ask for approval") }
+        defer { pos.accessContext = nil }
+        tabBar.present(pos, animated: false)
+        XCTAssertTrue(tabBar.presentedViewController === pos)
+
+        // When
+        tabBar.navigateTo(.products) {
+            XCTFail("The blocked request must not complete")
+        }
+        tabBar.navigate(to: OrdersDestination.orderList)
+        XCTAssertTrue(tabBar.posContainment.blocksExit)
+        session.currentStaff = POSLocalRole.admin.staff
+        session.isLocked = false
+
+        // Then
+        XCTAssertTrue(tabBar.presentedViewController === pos)
+        XCTAssertFalse(tabBar.posContainment.blocksExit)
+    }
+
     func test_navigateToTabWithNavigationController_returns_UIViewController_of_the_newly_selected_tab() throws {
         // Given
         let siteID: Int64 = 134
@@ -502,6 +701,42 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_navigateToOrderList_when_orders_tab_has_a_pushed_screen_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        MainTabBarController.navigateToOrderList()
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
+    func test_navigate_when_destination_is_orderList_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        tabBarController.navigate(to: OrdersDestination.orderList)
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
+    func test_SpotlightManager_handleUserActivity_when_activity_is_orders_then_switches_to_orders_tab_and_pops_to_order_list() throws {
+        // Given
+        let (tabBarController, ordersNavigationController) = try makeTabBarControllerWithScreenPushedOnOrdersTab()
+
+        // When
+        SpotlightManager.handleUserActivity(NSUserActivity(activityType: WooActivityType.orders.rawValue))
+
+        // Then
+        assertOrdersTabShowsOrderList(tabBarController: tabBarController, ordersNavigationController: ordersNavigationController)
+    }
+
+    @MainActor
     func test_navigating_to_order_creation_presents_order_form_on_first_visit_to_orders_tab() throws {
         // Given
         let siteID: Int64 = 256
@@ -523,6 +758,101 @@ final class MainTabBarControllerTests: XCTestCase {
 
         // Resets the tab bar controller mock at the end of the test.
         TestingAppDelegate.mockTabBarController = nil
+    }
+
+    @MainActor
+    func test_pos_exit_when_opened_from_the_tab_then_does_not_run_the_locked_launch_reopen() throws {
+        // Given
+        let mockPOSEligibilityChecker = MockAsyncPOSEligibilityChecker()
+        mockPOSEligibilityChecker.initialVisibility = true
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            if case let .publishCardReaderConnections(completion) = action {
+                completion(Just<[CardReader]>([]).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderUpdateState(completion) = action {
+                completion(Just(.none).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderReconnectionState(completion) = action {
+                completion(Just(.idle).eraseToAnyPublisher())
+            }
+        }
+        let siteID: Int64 = 1126
+        let defaultsName = "POSRegularExit.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: stores,
+                                 posTabVisibilityCheckerFactory: { _ in mockPOSEligibilityChecker }, userDefaults: defaults)
+        })
+        window.rootViewController = tabBar
+        XCTAssertNotNil(tabBar.view)
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        waitUntil { tabBar.tabRootViewControllers.count == 5 }
+        let posTab = try XCTUnwrap(tabBar.viewControllers?[WooTab.pointOfSale.visibleIndex(isPOSTabVisible: true)] as? TabContainerController)
+
+        // When
+        XCTAssertFalse(tabBar.tabBarController(tabBar, shouldSelect: posTab))
+        waitUntil { tabBar.presentedViewController is POSHostingController }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        tabBar.dismiss(animated: false)
+        waitUntil { tabBar.presentedViewController == nil }
+
+        // Then
+        XCTAssertFalse(tabBar.posContainment.blocksExit)
+    }
+
+    @MainActor
+    func test_launch_reopen_when_pos_reopens_then_keeps_the_launch_cover_until_pos_closes() throws {
+        // Given
+        let mockPOSEligibilityChecker = MockAsyncPOSEligibilityChecker()
+        mockPOSEligibilityChecker.initialVisibility = true
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            if case let .publishCardReaderConnections(completion) = action {
+                completion(Just<[CardReader]>([]).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderUpdateState(completion) = action {
+                completion(Just(.none).eraseToAnyPublisher())
+            }
+            if case let .observeCardReaderReconnectionState(completion) = action {
+                completion(Just(.idle).eraseToAnyPublisher())
+            }
+        }
+        let siteID: Int64 = 1126
+        let defaultsName = "POSLaunchCover.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        defaults.set(true, forKey: POSLockStateKey.key(for: siteID))
+        let featureFlags = MockFeatureFlagService()
+        featureFlags.isFeatureFlagEnabledReturnValue[.pointOfSaleRoles] = true
+        stores.updateDefaultStore(storeID: siteID)
+        let tabBar = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController { coder in
+            MainTabBarController(coder: coder, featureFlagService: featureFlags, stores: stores,
+                                 posTabVisibilityCheckerFactory: { _ in mockPOSEligibilityChecker }, userDefaults: defaults)
+        })
+        window.rootViewController = tabBar
+        window.makeKeyAndVisible()
+        let hasLaunchCover = { tabBar.view.subviews.contains { $0.accessibilityViewIsModal } }
+
+        // When
+        tabBar.posContainment.updateLaunchCover()
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        waitUntil { tabBar.presentedViewController is POSHostingController }
+
+        // Then
+        XCTAssertTrue(hasLaunchCover())
+
+        // When
+        tabBar.dismiss(animated: false)
+        waitUntil { tabBar.presentedViewController == nil }
+        tabBar.posContainment.updateLaunchCover()
+
+        // Then
+        XCTAssertFalse(hasLaunchCover())
     }
 
     @MainActor
@@ -578,7 +908,7 @@ final class MainTabBarControllerTests: XCTestCase {
         XCTAssertFalse(tabBarController.tabBarController(tabBarController, shouldSelect: posTabContainerController))
 
         waitUntil {
-            posTabContainerController.presentedViewController is UIHostingController<POSPresentationRootView>
+            posTabContainerController.presentedViewController is POSHostingController
         }
 
         // When POS tab becomes invisible
@@ -875,6 +1205,49 @@ final class MainTabBarControllerTests: XCTestCase {
     }
 }
 
+private extension MainTabBarControllerTests {
+    /// Returns a tab bar controller showing My store, with a screen pushed onto the Orders tab's order list.
+    @MainActor
+    func makeTabBarControllerWithScreenPushedOnOrdersTab() throws -> (MainTabBarController, UINavigationController) {
+        let siteID: Int64 = 256
+        stores.updateDefaultStore(storeID: siteID)
+        stores.updateDefaultStore(.fake().copy(siteID: siteID))
+        ServiceLocator.setFeatureFlagService(MockFeatureFlagService())
+
+        let tabBarController = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController() as? MainTabBarController)
+        TestingAppDelegate.mockTabBarController = tabBarController
+        window.rootViewController = tabBarController
+
+        waitFor { promise in
+            tabBarController.navigateTo(.orders) {
+                promise(())
+            }
+        }
+        let tabContainerController = try XCTUnwrap(tabBarController.selectedViewController as? TabContainerController)
+        let ordersSplitViewWrapper = try XCTUnwrap(tabContainerController.wrappedController as? OrdersSplitViewWrapperController)
+        let splitViewController = try XCTUnwrap(ordersSplitViewWrapper.children.first as? UISplitViewController)
+        let ordersNavigationController = try XCTUnwrap(splitViewController.viewController(for: .primary) as? UINavigationController)
+        ordersNavigationController.pushViewController(UIViewController(), animated: false)
+        waitFor { promise in
+            tabBarController.navigateTo(.myStore) {
+                promise(())
+            }
+        }
+        XCTAssertNotEqual(tabBarController.selectedIndex, WooTab.orders.visibleIndex(isPOSTabVisible: false))
+        XCTAssertEqual(ordersNavigationController.viewControllers.count, 2)
+        return (tabBarController, ordersNavigationController)
+    }
+
+    @MainActor
+    func assertOrdersTabShowsOrderList(tabBarController: MainTabBarController, ordersNavigationController: UINavigationController) {
+        waitUntil {
+            tabBarController.selectedIndex == WooTab.orders.visibleIndex(isPOSTabVisible: false)
+                && ordersNavigationController.viewControllers.count == 1
+        }
+        XCTAssertTrue(ordersNavigationController.topViewController is OrdersRootViewController)
+    }
+}
+
 private final class SpyReselectionController: UIViewController, TabReselectionHandling {
     private(set) var handledCount = 0
 
@@ -965,7 +1338,7 @@ private final class MockAsyncPOSEligibilityChecker: POSTabVisibilityCheckerProto
 }
 
 @MainActor
-private final class MockAsyncBookingsEligibilityChecker: @preconcurrency BookingsTabEligibilityCheckerProtocol {
+private final class MockAsyncBookingsEligibilityChecker: BookingsTabEligibilityCheckerProtocol {
     private var visibilityResult: Bool?
     private var visibilityContinuation: CheckedContinuation<Bool, Never>?
 

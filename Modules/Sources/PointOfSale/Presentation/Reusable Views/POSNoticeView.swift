@@ -95,6 +95,7 @@ struct POSNoticeView<Content: View>: View {
                                 .accessibilityLabel(Localization.dismissAccessibilityLabel)
                         }
                     )
+                    .buttonStyle(.posPlain)
                     .padding(Constants.dismissIconPadding)
                     Spacer()
                 }

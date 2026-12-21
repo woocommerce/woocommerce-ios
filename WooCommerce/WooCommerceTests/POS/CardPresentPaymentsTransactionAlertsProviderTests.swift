@@ -4,6 +4,21 @@ import Testing
 
 @MainActor
 struct CardPresentPaymentsTransactionAlertsProviderTests {
+    @Test func test_displayReaderMessage_when_reader_requests_another_card_then_preserves_retry_prompt() {
+        // Given
+        let provider = CardPresentPaymentsTransactionAlertsProvider()
+
+        // When
+        let event = provider.displayReaderMessage(message: .retryPrompt("Another card"))
+
+        // Then
+        guard case .displayReaderMessage(let message) = event else {
+            Issue.record("Expected a reader message")
+            return
+        }
+        #expect(message == .retryPrompt("Another card"))
+    }
+
     @Test @MainActor func test_paymentCancellationConfirmation_confirmationDisabled_returnsNil() {
         // Given
         let provider = CardPresentPaymentsTransactionAlertsProvider()

@@ -24,9 +24,11 @@ struct POSPaymentModelTests {
 
         // When
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert], cancelPayment: {}))
+        let firstInputMessage = sut.cardPresentPaymentInlineMessage
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .insert, cancelPayment: {}))
 
         // Then
+        #expect(firstInputMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: [.tap, .insert], retryPrompt: prompt)))
         #expect(sut.paymentState.card == .acceptingCard)
         #expect(sut.paymentState.allowsCashPayment)
         guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {

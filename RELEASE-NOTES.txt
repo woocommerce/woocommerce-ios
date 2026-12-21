@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Point of Sale: On iPad in portrait, the Orders title no longer breaks across two lines or moves while orders load. [https://github.com/woocommerce/woocommerce-ios/pull/18685]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]

@@ -54,7 +54,7 @@ struct POSBarcodeScannerSetup: View {
         ) {
             modalContent
                 .posModalCloseButton(action: close)
-                .posModalCardPadding(metrics.padding.xLarge)
+                .posModalCardPadding()
                 .background(Color.posSurfaceBright)
         }
         // `.posModalFullScreen(isCompactWidth)` is intentionally not called here —

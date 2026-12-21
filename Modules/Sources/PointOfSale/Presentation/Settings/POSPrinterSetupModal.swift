@@ -69,7 +69,7 @@ struct POSPrinterSetupModal: View {
                 // Same padding as the other phone flows, so the buttons line up.
                 core.posModalPadding()
             } else {
-                core.posModalCardPadding(metrics.padding.xLarge)
+                core.posModalCardPadding()
             }
         }
         .background(Color.posSurfaceBright)

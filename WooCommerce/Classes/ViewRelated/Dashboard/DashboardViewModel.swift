@@ -506,7 +506,7 @@ final class DashboardViewModel: ObservableObject {
     @MainActor
     func saveAnalyticsImportUpdateMode(_ mode: AnalyticsImportUpdateMode) async {
         guard mode != analyticsImportUpdateMode, !isSavingAnalyticsSettings else { return }
-        await saveAnalyticsSetting(errorTitle: AnalyticsUpdateModeBottomSheet.updateErrorNotice, retry: { [weak self] in
+        await saveAnalyticsSetting(errorTitle: StoreAnalyticsUpdateModeSheet.Localization.updateErrorNotice, retry: { [weak self] in
             await self?.saveAnalyticsImportUpdateMode(mode)
         }, save: {
             defer { updateModeSaveCount += 1 }

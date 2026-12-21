@@ -154,7 +154,7 @@ final class DashboardViewModelAnalyticsSettingsTests {
         #expect(viewModel.storePerformanceViewModel.analyticsImportUpdateMode == .scheduled)
         #expect(viewModel.isSavingAnalyticsSettings == false)
         let notice = try #require(viewModel.notice)
-        #expect(notice.title == AnalyticsUpdateModeBottomSheet.updateErrorNotice)
+        #expect(notice.title == StoreAnalyticsUpdateModeSheet.Localization.updateErrorNotice)
         #expect(notice.feedbackType == .error)
 
         updateResult = .success(())

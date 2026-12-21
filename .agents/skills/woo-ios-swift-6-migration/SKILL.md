@@ -26,7 +26,7 @@ task_dir=$(mktemp -d .agent-artifacts/swift6.XXXXXX)
 Scripts/StrictConcurrency/count-warnings.sh "$task_dir/before.json"
 ```
 
-For a smaller scope, use `build-for-testing` on the affected scheme with `SWIFT_STRICT_CONCURRENCY=complete`. Check disk space before large builds. Reuse `~/Library/Developer/Xcode/DerivedData/woo-strict-before` and `~/Library/Developer/Xcode/DerivedData/woo-strict-after` across tasks for the respective builds.
+For a smaller scope, select the affected scheme and an available simulator. Check disk space before large builds. Run `build-for-testing` with `SWIFT_STRICT_CONCURRENCY=complete` from the checkout root. Pass `-derivedDataPath "$PWD/DerivedData/strict-before"` for the before build and `-derivedDataPath "$PWD/DerivedData/strict-after"` for the after build. Reuse these folders within the task. Each worktree has its own folders, which are removed with the worktree.
 
 To iterate on one package target in seconds:
 

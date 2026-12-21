@@ -197,6 +197,8 @@ private extension PointOfSaleBarcodeScannerSetupCompleteView {
 
 struct PointOfSaleBarcodeScannerErrorView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
@@ -213,7 +215,7 @@ struct PointOfSaleBarcodeScannerErrorView: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .padding(metrics.spacing.xLarge)
+        .padding(horizontalSizeClass == .compact ? metrics.padding.xLarge : metrics.padding.none)
     }
 
     private enum Localization {

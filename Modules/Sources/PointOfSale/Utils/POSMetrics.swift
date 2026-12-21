@@ -56,6 +56,10 @@ struct POSMetrics: Equatable {
                                     cartRowSize: 80,
                                     checkboxSize: 24)
 
+    func modalCardPadding(isCompactWidth: Bool) -> CGFloat {
+        isCompactWidth ? padding.medium : padding.xLarge
+    }
+
     static func metrics(for layoutScale: POSLayoutScale) -> POSMetrics {
         switch layoutScale {
         case .regular:

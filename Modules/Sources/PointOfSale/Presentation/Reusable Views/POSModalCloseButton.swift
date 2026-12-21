@@ -70,6 +70,11 @@ struct POSModalCloseButtonModifier: ViewModifier {
     let fontStyle: POSFontStyle
     let foregroundColor: Color
     @Environment(\.posModalHasHeader) private var hasHeader
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var minimumSpacerLength: CGFloat? {
+        horizontalSizeClass == .compact ? nil : 0
+    }
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
@@ -81,11 +86,11 @@ struct POSModalCloseButtonModifier: ViewModifier {
                                     closeAction: closeAction)
             }
 
-            Spacer()
+            Spacer(minLength: minimumSpacerLength)
 
             content
 
-            Spacer()
+            Spacer(minLength: minimumSpacerLength)
         }
         .posModalFlowCloseAction(accessibilityIdentifier: accessibilityIdentifier, action: closeAction)
     }

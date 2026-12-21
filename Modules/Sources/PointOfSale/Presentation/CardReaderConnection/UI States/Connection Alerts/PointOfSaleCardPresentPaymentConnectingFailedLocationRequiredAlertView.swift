@@ -4,7 +4,7 @@ struct PointOfSaleCardPresentPaymentConnectingFailedLocationRequiredAlertView: V
     @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentConnectingFailedLocationRequiredAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
+    @AccessibilityFocusState private var isSubtitleFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,19 +12,11 @@ struct PointOfSaleCardPresentPaymentConnectingFailedLocationRequiredAlertView: V
                 PointOfSaleAssets.location.image
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-                VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                    Text(viewModel.subtitle)
-                        .font(POSFontStyle.posBodyLargeRegular())
-                        .fixedSize(horizontal: false, vertical: true)
-                        .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-                }
+                Text(viewModel.subtitle)
+                    .font(POSFontStyle.posBodyLargeRegular())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityFocused($isSubtitleFocused)
+                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -38,12 +30,14 @@ struct PointOfSaleCardPresentPaymentConnectingFailedLocationRequiredAlertView: V
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
         .frame(maxHeight: .infinity)
+        .posModalStepTitle(viewModel.title)
         .posModalCloseButton(action: viewModel.cancelButtonViewModel.actionHandler,
                              accessibilityLabel: viewModel.cancelButtonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
         .onAppear {
-            isTitleFocused = true
+            // The location pre-alert has the same title, so the header does not move VoiceOver focus here.
+            isSubtitleFocused = true
         }
     }
 }

@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentScanningForReadersView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentScanningForReadersAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentScanningForReadersAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -17,27 +16,16 @@ struct PointOfSaleCardPresentPaymentScanningForReadersView: View {
             Image(decorative: viewModel.imageName, bundle: .module)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-            VStack(spacing: metrics.spacing.medium) {
-                Text(viewModel.title)
-                    .font(POSFontStyle.posHeadingBold)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                Text(viewModel.instruction)
-                    .font(POSFontStyle.posBodyLargeRegular())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-            }
+            Text(viewModel.instruction)
+                .font(POSFontStyle.posBodyLargeRegular())
+                .fixedSize(horizontal: false, vertical: true)
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
         }
+        .posModalStepTitle(viewModel.title)
         .posModalCloseButton(action: viewModel.buttonViewModel.actionHandler,
                              accessibilityLabel: viewModel.buttonViewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

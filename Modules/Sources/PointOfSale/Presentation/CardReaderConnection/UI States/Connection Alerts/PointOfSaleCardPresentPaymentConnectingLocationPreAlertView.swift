@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentConnectingLocationPreAlertView: View {
     @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentConnectingLocationPreAlertViewModel
     let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,24 +14,15 @@ struct PointOfSaleCardPresentPaymentConnectingLocationPreAlertView: View {
                     .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
                 VStack(spacing: metrics.spacing.medium) {
-                    Text(viewModel.title)
-                        .font(POSFontStyle.posHeadingBold)
+                    Text(viewModel.subtitle)
+                        .font(POSFontStyle.posBodyLargeRegular())
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-                        .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
 
-                    VStack(spacing: metrics.spacing.medium) {
-                        Text(viewModel.subtitle)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        Text(viewModel.detail)
-                            .font(POSFontStyle.posBodyLargeRegular())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
+                    Text(viewModel.detail)
+                        .font(POSFontStyle.posBodyLargeRegular())
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
             }
             .frame(maxWidth: .infinity)
             .scrollVerticallyIfNeeded()
@@ -46,11 +36,9 @@ struct PointOfSaleCardPresentPaymentConnectingLocationPreAlertView: View {
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
         .frame(maxHeight: .infinity)
+        .posModalStepTitle(viewModel.title)
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 }
 

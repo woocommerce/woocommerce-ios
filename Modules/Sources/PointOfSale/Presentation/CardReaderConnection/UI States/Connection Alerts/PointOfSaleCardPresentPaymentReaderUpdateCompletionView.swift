@@ -4,7 +4,6 @@ struct PointOfSaleCardPresentPaymentReaderUpdateCompletionView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderUpdateCompletionAlertViewModel
     private let animation: POSCardPresentPaymentAlertAnimation
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     init(viewModel: PointOfSaleCardPresentPaymentReaderUpdateCompletionAlertViewModel,
          animation: POSCardPresentPaymentAlertAnimation) {
@@ -21,25 +20,14 @@ struct PointOfSaleCardPresentPaymentReaderUpdateCompletionView: View {
             .accessibilityHidden(true)
             .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
 
-            VStack(spacing: metrics.spacing.medium) {
-                Text(viewModel.title)
-                    .font(POSFontStyle.posHeadingBold)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
-
-                Text(viewModel.progressTitle)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .font(POSFontStyle.posBodyLargeRegular())
-                    .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
-            }
+            Text(viewModel.progressTitle)
+                .fixedSize(horizontal: false, vertical: true)
+                .font(POSFontStyle.posBodyLargeRegular())
+                .matchedGeometryEffect(id: animation.contentTransitionId, in: animation.namespace, properties: .position)
         }
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .contain)
-        .onAppear {
-            isTitleFocused = true
-        }
+        .posModalStepTitle(viewModel.title)
         .posModalCloseButton(action: viewModel.buttonViewModel.actionHandler)
     }
 }

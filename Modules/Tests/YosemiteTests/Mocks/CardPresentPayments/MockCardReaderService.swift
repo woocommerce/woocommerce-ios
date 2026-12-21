@@ -146,14 +146,16 @@ final class MockCardReaderService: @MainActor CardReaderService {
         }
     }
 
-    func waitForInsertedCardToBeRemoved() -> Future<Void, Never> {
+    func waitForInsertedCardToBeRemoved() -> AnyPublisher<Void, Never> {
         didHitWaitForInsertedCardToBeRemoved = true
-        return waitForInsertedCardToBeRemovedFuture ??
-        Future() { promise in
+        if let waitForInsertedCardToBeRemovedFuture {
+            return waitForInsertedCardToBeRemovedFuture.eraseToAnyPublisher()
+        }
+        return Future<Void, Never> { promise in
             Task { @MainActor in
                 promise(.success(()))
             }
-        }
+        }.eraseToAnyPublisher()
     }
 
     func clear() { }

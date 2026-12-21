@@ -41,8 +41,7 @@ public final class StripeCardReaderService: NSObject {
     private var readerLocationProvider: ReaderLocationProvider?
 
     /// Keeps track of whether a chip card needs to be removed
-    private var timerCancellable: Cancellable?
-    private var isChipCardInserted: Bool = false
+    private let isChipCardInserted = CurrentValueSubject<Bool, Never>(false)
 
     /// Stripe don't tell us where a cancellation comes from: if we keep track of when we trigger one,
     /// we can infer when it comes from the cancel button on the reader instead
@@ -299,32 +298,20 @@ extension StripeCardReaderService: CardReaderService {
         }
     }
 
-    public func waitForInsertedCardToBeRemoved() -> Future<Void, Never> {
-        return Future() { [weak self] promise in
-            guard let self else {
-                return
-            }
-
-            // If there is no chip card inserted, it is ok to immediately return. The payment method may have been swipe or tap.
-            guard self.isChipCardInserted else {
-                return promise(.success(()))
-            }
-
-            // When this is used for a new payment, there is a new subscription to readerEvents, which won't rely the
-            // old `.removeCard` message. If there is a card inserted, we manually send a display message prompting to
-            // remove the card, and wait for that before continuing.
-            self.sendReaderEvent(CardReaderEvent.make(displayMessage: .removeCard))
-
-            self.timerCancellable = Timer.publish(every: 1, tolerance: 0.1, on: .main, in: .default)
-                .autoconnect()
-                .receive(on: DispatchQueue.main)
-                .sink(receiveValue: { _ in
-                    if !self.isChipCardInserted {
-                        self.timerCancellable?.cancel()
-                        return promise(.success(()))
-                    }
-                })
+    public func waitForInsertedCardToBeRemoved() -> AnyPublisher<Void, Never> {
+        guard isChipCardInserted.value else {
+            return Just(()).eraseToAnyPublisher()
         }
+
+        sendReaderEvent(CardReaderEvent.make(displayMessage: .removeCard))
+
+        return isChipCardInserted
+            .receive(on: DispatchQueue.main)
+            .first { [isChipCardInserted] inserted in
+                !inserted && !isChipCardInserted.value
+            }
+            .map { _ in () }
+            .eraseToAnyPublisher()
     }
 
     public func clear() {
@@ -348,11 +335,6 @@ extension StripeCardReaderService: CardReaderService {
 
     public func capturePayment(_ parameters: PaymentIntentParameters,
                                beforePaymentConfirmation: @escaping (PaymentIntent) -> AnyPublisher<Void, Error>) -> AnyPublisher<PaymentIntent, Error> {
-        // The documentation for this protocol method promises that this will produce either
-        // a single value or it will fail.
-        // This isn't enforced by the type system, but it is guaranteed as long as all the
-        // steps produce a Future.
-
         let paymentAttemptID = paymentAttemptTracker.beginAttempt()
 
         // If a card was left from a previous payment attempt, we want that removed before we initiate a new payment.
@@ -1140,12 +1122,16 @@ extension StripeCardReaderService: MobileReaderDelegate {
     /// So we can make sure inserted cards are removed during the collection of payment
     ///
     public func reader(_ reader: Reader, didReportReaderEvent event: ReaderEvent, info: [AnyHashable: Any]?) {
+        handleReaderEvent(event)
+    }
+
+    func handleReaderEvent(_ event: ReaderEvent) {
         switch event {
         case .cardInserted:
-            isChipCardInserted = true
+            isChipCardInserted.send(true)
             sendReaderEvent(.cardInserted)
         case .cardRemoved:
-            isChipCardInserted = false
+            isChipCardInserted.send(false)
             sendReaderEvent(.cardRemoved)
         default:
             break

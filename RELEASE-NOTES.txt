@@ -25,6 +25,7 @@
 - [*] Products: Simple subscription and Variable subscription product types now follow the Woo Subscriptions store settings when adding a product or changing a product's type. [https://github.com/woocommerce/woocommerce-ios/pull/18624]
 - [*] Store picker: WordPress.com staging sites no longer show the "Site plan expired" alert, and the alert now names the affected store. [https://github.com/woocommerce/woocommerce-ios/pull/18623]
 - [*] Orders: "View all orders" on My store, Spotlight, the Orders home screen shortcut and order list links now open the order list instead of the last screen viewed in the Orders tab. [https://github.com/woocommerce/woocommerce-ios/pull/18635]
+- [Internal] POS: The local catalog is requested with the same fields as on Android, so a store using POS on both platforms generates one catalog file instead of two. [https://github.com/woocommerce/woocommerce-ios/pull/18668]
 - [**] Point of Sale: Save Cart allows serving other customers and resuming the current cart later. [https://github.com/woocommerce/woocommerce-ios/pull/18601]
 - [*] Payments: On Canadian stores with WooPayments, the card reader no longer waits for an extra check of the store before each payment. [https://github.com/woocommerce/woocommerce-ios/pull/18670]
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]

@@ -52,17 +52,10 @@ struct PointOfSaleBarcodeScannerPairingView: View {
                 .resizable()
                 .frame(width: Constants.gearIconSize, height: Constants.gearIconSize)
 
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(Localization.title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+            Text(instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
 
             Button {
                 analytics.track(event: WooAnalyticsEvent.PointOfSale.barcodeScannerSetupOpenSystemSettingsTapped(scanner: scanner))
@@ -80,6 +73,7 @@ struct PointOfSaleBarcodeScannerPairingView: View {
             .buttonStyle(.posPlain)
             .padding(.top, metrics.spacing.large)
         }
+        .posModalStepTitle(Localization.title)
     }
 
     private var instruction: String {
@@ -165,18 +159,12 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
             POSSuccessIcon()
                 .accessibilityHidden(true)
 
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(Localization.title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(Localization.instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+            Text(Localization.instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
         }
+        .posModalStepTitle(Localization.title)
     }
 }
 
@@ -203,19 +191,13 @@ struct PointOfSaleBarcodeScannerErrorView: View {
         VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
 
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(Localization.title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(Localization.instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+            Text(Localization.instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
         }
         .padding(horizontalSizeClass == .compact ? metrics.padding.xLarge : metrics.padding.none)
+        .posModalStepTitle(Localization.title)
     }
 
     private enum Localization {

@@ -2916,12 +2916,12 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
     }
 
-    func test_migrating_from_141_to_142_removes_booking_entities_and_product_booking_attributes() throws {
+    func test_migrating_from_140_to_141_removes_booking_entities_and_product_booking_attributes() throws {
         // Given
         let bookingEntityNames = ["Booking", "BookingOrderInfo", "BookingCustomerInfo", "BookingProductInfo", "BookingPaymentInfo", "BookingResource"]
         let productBookingAttributes = ["bookingDuration", "bookingDurationUnit", "bookingResourceIDs"]
 
-        let sourceContainer = try startPersistentContainer("Model 141")
+        let sourceContainer = try startPersistentContainer("Model 140")
         let sourceContext = sourceContainer.viewContext
 
         let booking = insertBooking(to: sourceContext)
@@ -2932,7 +2932,7 @@ final class MigrationTests: XCTestCase {
         booking.setValue(orderInfo, forKey: "orderInfo")
         _ = insertBookingResource(to: sourceContext)
 
-        let product = insertProduct(to: sourceContext, forModel: 141)
+        let product = insertProduct(to: sourceContext, forModel: 140)
         product.setValue("Yoga class", forKey: "name")
         product.setValue(30, forKey: "bookingDuration")
         product.setValue("minute", forKey: "bookingDurationUnit")
@@ -2947,7 +2947,7 @@ final class MigrationTests: XCTestCase {
         }
 
         // When
-        let targetContainer = try migrate(sourceContainer, to: "Model 142")
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
 
         // Then
         let targetContext = targetContainer.viewContext

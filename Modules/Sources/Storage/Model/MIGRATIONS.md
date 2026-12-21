@@ -2,12 +2,10 @@
 
 This file documents changes in the WCiOS Storage data model. Please explain any changes to the data model as well as any custom migrations.
 
-## Model 142 (Release 26.4.0.0)
+## Model 141 (Release 26.4.0.0)
 - @itsmeichigo 2026-12-21
   - Removed `Booking`, `BookingOrderInfo`, `BookingCustomerInfo`, `BookingProductInfo`, `BookingPaymentInfo` and `BookingResource` entities.
   - Removed `bookingDuration`, `bookingDurationUnit` and `bookingResourceIDs` attributes from `Product` entity.
-
-## Model 141 (Release 26.4.0.0)
 - @itsmeichigo 2026-12-15
   - Added `isWordPressComStagingSite` attribute (default `NO`) to `Site` entity.
 - @AdamGrzybkowski 2026-12-14

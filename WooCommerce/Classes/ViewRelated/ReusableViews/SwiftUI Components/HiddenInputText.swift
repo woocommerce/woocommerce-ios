@@ -11,6 +11,7 @@ struct HiddenInputText: View {
     let isFocused: Bool
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @State private var appActivationCount = 0
 
     var body: some View {
         (text(beforeCursor).customAttribute(BeforeCursor()) + text(afterCursor))
@@ -24,6 +25,9 @@ struct HiddenInputText: View {
                         let leadingEdge = layoutDirection == .leftToRight ? lineRect.minX : lineRect.maxX
 
                         TextCursor(text: beforeCursor)
+                            // iOS stops the blinking while the app is in the background and restarts it only for text fields,
+                            // so a new cursor replaces this one when the app becomes active again.
+                            .id(appActivationCount)
                             .frame(width: Layout.cursorWidth, height: lineRect.height)
                             .position(x: origin.x + (endOfTextBeforeCursor(in: line) ?? leadingEdge),
                                       y: origin.y + lineRect.midY)
@@ -31,6 +35,9 @@ struct HiddenInputText: View {
                 }
                 // `Text.Layout` measures from the left in both directions, but `position` is mirrored in right-to-left layouts.
                 .environment(\.layoutDirection, .leftToRight)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                appActivationCount += 1
             }
     }
 }

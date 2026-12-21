@@ -416,7 +416,7 @@ private extension OrderDetailsViewController {
             guard !Task.isCancelled, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
             do {
                 let order = try result.get()
-                // Without a newer modified date, a status update may still be in flight, so the status on screen wins.
+                // A status update may still be in flight, so the status on screen wins unless the store's copy is newer.
                 let isNewer = order.dateModified > viewModel.order.dateModified
                 editOrder(isNewer ? order : order.copy(status: viewModel.order.status))
             } catch {

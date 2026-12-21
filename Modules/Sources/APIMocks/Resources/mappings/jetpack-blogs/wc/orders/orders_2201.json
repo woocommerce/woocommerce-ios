@@ -32,15 +32,20 @@
                 "total_tax": "0.00",
                 "customer_id": 0,
                 "customer_note": "",
+                "billing": {"first_name": "Mira", "last_name": "Workman", "company": "", "address_1": "", "address_2": "", "city": "", "state": "", "postcode": "", "country": "FR", "email": "", "phone": ""},
+                "shipping": {"first_name": "Mira", "last_name": "Workman", "company": "", "address_1": "123 Main Street", "address_2": "", "city": "San Francisco", "state": "CA", "postcode": "94119", "country": "US"},
                 "payment_method": "",
                 "payment_method_title": "",
+                "date_paid_gmt": "{{now format=customformat}}",
                 "line_items": [
-                    {"id": 34, "name": "Black Coral shades", "product_id": 2130, "variation_id": 0, "quantity": 5, "tax_class": "", "subtotal": "750.00", "subtotal_tax": "0.00", "total": "750.00", "total_tax": "0.00", "taxes": []},
-                    {"id": 35, "name": "Malaya shades", "product_id": 2123, "variation_id": 0, "quantity": 4, "tax_class": "", "subtotal": "560.00", "subtotal_tax": "0.00", "total": "560.00", "total_tax": "0.00", "taxes": []}
+                    {"id": 34, "name": "Black Coral shades", "product_id": 2130, "variation_id": 0, "quantity": 5, "tax_class": "", "subtotal": "750.00", "subtotal_tax": "0.00", "total": "750.00", "total_tax": "0.00", "taxes": [], "meta_data": [], "sku": "", "price": 150},
+                    {"id": 35, "name": "Malaya shades", "product_id": 2123, "variation_id": 0, "quantity": 4, "tax_class": "", "subtotal": "560.00", "subtotal_tax": "0.00", "total": "560.00", "total_tax": "0.00", "taxes": [], "meta_data": [], "sku": "", "price": 140}
                 ],
+                "shipping_lines": [],
                 "coupon_lines": [],
                 "fee_lines": [],
-                "tax_lines": []
+                "tax_lines": [],
+                "refunds": []
             }
         },
         "headers": {

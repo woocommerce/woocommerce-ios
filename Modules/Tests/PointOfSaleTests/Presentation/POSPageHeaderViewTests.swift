@@ -9,6 +9,15 @@ struct POSPageHeaderViewTests {
     nonisolated private static let ordersTitles = [
         "Orders", "Pedidos", "Bestellungen", "Commandes", "Bestellingen", "Beställningar", "Заказы", "Siparişler", "Pesanan", "注文"
     ]
+    private static let resourceBundlesFromTestBundle: Void = {
+        if let testBundlePath = ProcessInfo.processInfo.environment["XCTestBundlePath"] {
+            setenv("PACKAGE_RESOURCE_BUNDLE_PATH", testBundlePath, 0)
+        }
+    }()
+
+    init() {
+        _ = Self.resourceBundlesFromTestBundle
+    }
 
     @Test(arguments: ordersTitles, [DynamicTypeSize.large, .accessibility5])
     func test_title_when_one_word_does_not_fit_beside_the_controls_then_stays_whole_on_one_line(word: String, textSize: DynamicTypeSize) throws {

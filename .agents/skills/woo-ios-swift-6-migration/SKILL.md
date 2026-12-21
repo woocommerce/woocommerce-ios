@@ -18,10 +18,12 @@ Before you analyze warnings, check the Xcode and Swift versions, language mode, 
 - Do not set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` on a whole target. On the pinned toolchain it crashes the compiler, Release-Alpha archive optimization and XCTest (`swift_task_deinitOnExecutorMainActorBackDeploy`), and its counts are not comparable. Use explicit `@MainActor`, `nonisolated` and `Sendable`.
 - The toolchain in `.xcode-version` is authoritative. Another local Xcode gives a different warning set; label local counts as local.
 
-Read the script before changing its settings. For workspace measurements, leave `STRICT_CONCURRENCY_DERIVED_DATA` unset so the script creates fresh DerivedData and removes it on exit. Create the task directory first and copy the build log from the printed path into it alongside the JSON.
+Read the script before changing its settings. For workspace measurements, leave `STRICT_CONCURRENCY_DERIVED_DATA` unset so the script creates fresh DerivedData and removes it on exit. The script prints the build log path at startup. Copy that log into `"$task_dir"` alongside the JSON.
 
 ```bash
-Scripts/StrictConcurrency/count-warnings.sh .agent-artifacts/<task>/before.json
+mkdir -p .agent-artifacts
+task_dir=$(mktemp -d .agent-artifacts/swift6.XXXXXX)
+Scripts/StrictConcurrency/count-warnings.sh "$task_dir/before.json"
 ```
 
 For a smaller scope, use `build-for-testing` on the affected scheme with `SWIFT_STRICT_CONCURRENCY=complete`. Check disk space before large builds. Reuse `~/Library/Developer/Xcode/DerivedData/woo-strict-before` and `~/Library/Developer/Xcode/DerivedData/woo-strict-after` across tasks for the respective builds.

@@ -22,12 +22,6 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
                 centeredReaders
                     .scrollVerticallyIfNeeded()
             } else {
-                Text(Localization.headline)
-                    .font(.posHeadingBold)
-                    .padding(headerPadding)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-
                 scanningText()
 
                 List(readerIDs, id: \.self) { readerID in
@@ -44,11 +38,12 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
                 Text(Localization.cancel)
             }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+            .posModalDismissButton()
             .padding(buttonPadding)
         }
         .padding(contentPadding)
         .accessibilityElement(children: .contain)
-        .posModalFlowHeaderTitle(Localization.headline)
+        .posModalStepTitle(Localization.headline)
         .onAppear {
             isTitleFocused = true
         }
@@ -134,10 +129,6 @@ private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
     var contentPadding: EdgeInsets {
         let horizontal = isFullScreenFlow ? metrics.padding.none : metrics.padding.medium
         return .init(top: metrics.padding.none, leading: horizontal, bottom: metrics.padding.none, trailing: horizontal)
-    }
-
-    var headerPadding: EdgeInsets {
-        .init(top: metrics.padding.medium, leading: metrics.padding.xSmall, bottom: metrics.padding.medium, trailing: metrics.padding.xSmall)
     }
 
     var buttonPadding: EdgeInsets {

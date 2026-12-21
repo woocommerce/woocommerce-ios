@@ -188,15 +188,30 @@ private extension StoreDashboardView {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    func analyticsSettingsMenu(showsOrderDateType: Bool, accessibilityPrefix: String) -> StoreAnalyticsSettingsMenu {
+        StoreAnalyticsSettingsMenu(showsOrderDateType: showsOrderDateType,
+                                   updateMode: viewModel.analyticsImportUpdateMode,
+                                   orderDateType: viewModel.analyticsOrderDateType,
+                                   isSaving: viewModel.isSavingAnalyticsSettings,
+                                   onSelectUpdateMode: { mode in Task { await viewModel.saveAnalyticsImportUpdateMode(mode) } },
+                                   onSelectOrderDateType: { type in Task { await viewModel.saveAnalyticsOrderDateType(type) } },
+                                   accessibilityPrefix: accessibilityPrefix)
+    }
+
     @ViewBuilder
     func dashboardCard(for card: DashboardCard) -> some View {
         switch card.type {
         case .performance where viewModel.showsRedesignedAnalyticsCards:
             StoreAnalyticsPerformanceCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
-                                          timeRange: $viewModel.analyticsTimeRange)
+                                          timeRange: $viewModel.analyticsTimeRange,
+                                          settingsMenu: analyticsSettingsMenu(showsOrderDateType: true, accessibilityPrefix: "performance"))
         case .topPerformers where viewModel.showsRedesignedAnalyticsCards:
-            StoreAnalyticsTopPerformersCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
-                                            timeRange: $viewModel.analyticsTimeRange)
+            StoreAnalyticsTopPerformersCard(viewModel: viewModel.topPerformersViewModel,
+                                            timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                            timeRange: $viewModel.analyticsTimeRange,
+                                            settingsMenu: analyticsSettingsMenu(showsOrderDateType: false,
+                                                                                accessibilityPrefix: "top-performers"),
+                                            onViewAllAnalytics: { actions.viewAllAnalyticsTapped?($0, $1, $2) })
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

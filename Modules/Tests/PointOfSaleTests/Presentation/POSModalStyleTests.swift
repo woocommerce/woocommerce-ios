@@ -66,7 +66,7 @@ struct POSModalStyleTests {
         #expect(POSModalStyle.pinApproval.height == .hug)
         #expect(POSModalStyle.pinSetup.size == .medium)
         #expect(POSModalStyle.pinSetup.height == .fixed)
-        #expect(POSModalStyle.dialog == POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .dialog))
+        #expect(POSModalStyle.dialog == POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .dialog))
         #expect(POSModalStyle.paymentMethodsSheet == POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet))
         #expect(POSModalStyle.informationSheet == POSModalStyle(size: .large, height: .hug, header: .none, compactStyle: .bottomSheet))
         #expect(POSModalStyle.cardReaderConnection.size == .medium)

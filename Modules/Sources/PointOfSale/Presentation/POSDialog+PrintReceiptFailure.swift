@@ -8,7 +8,7 @@ extension POSDialog {
                   title: failure.title,
                   message: failure.message,
                   primaryAction: .init(title: Localization.retryButton, action: { selectAction(.retry) }),
-                  dismissal: .closeButton(.init(accessibilityLabel: Localization.closeButtonAccessibilityLabel, action: close),
+                  dismissal: .closeButton(.init(action: close),
                                           secondaryAction: .init(title: Localization.emailButton, action: { selectAction(.emailReceipt) })),
                   maximumDynamicTypeSize: .accessibility1)
     }
@@ -24,9 +24,4 @@ private enum Localization {
         "pos.printReceiptFailure.emailButton",
         value: "Email receipt",
         comment: "Button to email the receipt instead of printing it, from the POS print failure modal.")
-
-    static let closeButtonAccessibilityLabel = NSLocalizedString(
-        "pos.printReceiptFailure.closeButton.accessibilityLabel",
-        value: "Close",
-        comment: "Accessibility label of the button that closes the POS print failure dialog.")
 }

@@ -132,16 +132,18 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
             leadingContent
 
-            if shouldShowItemsContent {
-                itemsContent
-            }
+            HStack(alignment: hStackAlignment, spacing: metrics.spacing.none) {
+                if shouldShowItemsContent {
+                    itemsContent
+                }
 
-            if items.isNotEmpty {
-                Spacer(minLength: 0)
-            }
+                if items.isNotEmpty {
+                    Spacer(minLength: metrics.spacing.medium)
+                }
 
-            trailingContent
-                .frame(minHeight: navigationRowMinHeight)
+                trailingContent
+                    .frame(minHeight: navigationRowMinHeight)
+            }
         }
     }
 
@@ -215,16 +217,24 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     }
 
     private func titleText(_ title: String, isSelected: Bool, font: Font?) -> some View {
-        titleLabel(title, font: font)
+        let fit = titleFit(for: title)
+        return titleLabel(title, font: font)
             .multilineTextAlignment(.leading)
-            // Single titles can shrink by up to 20% and wrap to two lines;
-            // selectable titles keep their natural width for the horizontal scroll fallback.
-            .lineLimit(hasSelectableTitles ? 1 : 2)
-            .minimumScaleFactor(hasSelectableTitles ? 1 : 0.8)
+            .lineLimit(fit.lineLimit)
+            .minimumScaleFactor(fit.minimumScaleFactor)
             .allowsTightening(!hasSelectableTitles)
             .fixedSize(horizontal: hasSelectableTitles, vertical: false)
             .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
             .foregroundColor(isSelected ? .posOnSurface : .posOnSurfaceVariantLowest)
+    }
+
+    /// Selectable titles keep their natural width for the horizontal scroll fallback.
+    /// A one-word title only shrinks, because a second line would split the word.
+    private func titleFit(for title: String) -> (lineLimit: Int, minimumScaleFactor: CGFloat) {
+        if hasSelectableTitles {
+            return (1, 1)
+        }
+        return title.isSingleWord ? (1, 0.35) : (2, 0.8)
     }
 
     @ViewBuilder
@@ -296,6 +306,17 @@ private struct POSHeaderScrollableTitles<Content: View>: View {
 
 private enum Constants {
     static let subtitleLineLimit: Int = 2
+}
+
+private extension String {
+    var isSingleWord: Bool {
+        var wordCount = 0
+        enumerateSubstrings(in: startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, stop in
+            wordCount += 1
+            stop = wordCount > 1
+        }
+        return wordCount == 1
+    }
 }
 
 struct POSHeaderBackButtonConfigurationKey: EnvironmentKey {

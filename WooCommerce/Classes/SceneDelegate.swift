@@ -98,6 +98,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Task { @MainActor in
             await refreshRemoteConfig()
         }
+        Task { @MainActor in
+            await refreshFeatureFlags()
+        }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
@@ -115,6 +118,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         DDLogInfo("Remote config fetch failed: \(failure)")
         guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure) else {
+            return
+        }
+        ServiceLocator.analytics.track(event: event)
+    }
+
+    private func refreshFeatureFlags() async {
+        guard let failure = await ServiceLocator.fetchedFeatureFlagService.refresh() else {
+            return
+        }
+        DDLogInfo("Feature flags fetch failed: \(failure)")
+        guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure, statName: .featureFlagsFetchFailed) else {
             return
         }
         ServiceLocator.analytics.track(event: event)

@@ -62,6 +62,7 @@ class DefaultStoresManager: StoresManager {
     private let cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache
 
     private let grdbManagerProvider: GRDBManagerProviding
+    private let featureFlagService: FetchedFeatureFlagService
 
     private let wordPressComSiteInfoFetcher: WordPressComSiteInfoFetcher
 
@@ -182,6 +183,7 @@ class DefaultStoresManager: StoresManager {
          stateFactory: (SessionManagerProtocol) -> StoresManagerState = { AuthenticatedState(sessionManager: $0) ?? DeauthenticatedState() },
          cardPresentPaymentOnboardingStateCache: CardPresentPaymentOnboardingStateCache = .shared,
          grdbManagerProvider: GRDBManagerProviding = ServiceLocatorGRDBManagerProvider(),
+         featureFlagService: FetchedFeatureFlagService = ServiceLocator.fetchedFeatureFlagService,
          wordPressComSiteInfoFetcher: @escaping WordPressComSiteInfoFetcher = { siteURL, completion in
              WordPressAuthenticator.fetchSiteInfo(for: siteURL, onCompletion: completion)
          }) {
@@ -192,6 +194,7 @@ class DefaultStoresManager: StoresManager {
         self.pushNotificationDefaults = pushNotificationDefaults
         self.cardPresentPaymentOnboardingStateCache = cardPresentPaymentOnboardingStateCache
         self.grdbManagerProvider = grdbManagerProvider
+        self.featureFlagService = featureFlagService
         self.wordPressComSiteInfoFetcher = wordPressComSiteInfoFetcher
 
         isLoggedIn = isAuthenticated
@@ -536,6 +539,7 @@ class DefaultStoresManager: StoresManager {
         sessionManager.deleteApplicationPassword(locally: true)
         sessionManager.reset()
         state = DeauthenticatedState()
+        featureFlagService.startLoggedOutState()
 
         ServiceLocator.analytics.refreshUserData()
         ZendeskProvider.shared.reset()

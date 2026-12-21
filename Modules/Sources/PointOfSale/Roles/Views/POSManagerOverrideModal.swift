@@ -14,7 +14,7 @@ private struct POSManagerOverrideModalModifier: ViewModifier {
             .onChange(of: session.isLocked) { _, isLocked in
                 if isLocked { handler.cancel() }
             }
-            .posModal(item: requestBinding, compactStyle: .pinEntry) { request in
+            .posModal(item: requestBinding, style: .pinApproval) { request in
                 modalContent(for: request)
             }
     }
@@ -54,13 +54,12 @@ extension View {
 private struct POSManagerOverrideModalSizing: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
-            .frame(width: frameWidth)
     }
 }
 
@@ -74,14 +73,8 @@ private extension POSManagerOverrideModalSizing {
     }
 
     var verticalPadding: CGFloat {
-        isCompactWidth ? metrics.padding.none : metrics.padding.xxLarge
-    }
-
-    var frameWidth: CGFloat? {
-        guard !isCompactWidth else {
-            return nil
-        }
-        return min(parentSize.width, POSPINEntryView.contentWidth + metrics.padding.xxLarge * 2)
+        if isCompactWidth { return metrics.padding.none }
+        return verticalSizeClass == .compact ? metrics.padding.small : metrics.padding.xLarge
     }
 }
 

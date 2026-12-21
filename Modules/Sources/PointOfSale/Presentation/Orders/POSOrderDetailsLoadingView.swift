@@ -2,6 +2,7 @@ import SwiftUI
 
 struct POSOrderDetailsLoadingView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(
@@ -24,7 +25,7 @@ struct POSOrderDetailsLoadingView: View {
                 .padding(.bottom, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
     }
 
@@ -140,8 +141,7 @@ struct POSOrderDetailsLoadingView: View {
 
     @ViewBuilder
     private var divider: some View {
-        Divider()
-            .overlay(Color.posOutlineVariant.opacity(0.5))
+        POSDivider()
             .padding(.vertical, metrics.spacing.small)
     }
 }

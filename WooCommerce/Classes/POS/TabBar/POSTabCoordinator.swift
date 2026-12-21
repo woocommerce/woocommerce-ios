@@ -198,17 +198,14 @@ final class POSTabCoordinator {
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
-        setPOSHasBeenOpened()
+        setPOSLastOpenedDate()
         presentPOSView(siteID: siteID, entryPoint: entryPoint)
     }
 }
 
 private extension POSTabCoordinator {
-    func setPOSHasBeenOpened() {
+    func setPOSLastOpenedDate() {
         Task { @MainActor in
-            let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-            storesManager.dispatch(action)
-
             // Track last opened date for sync eligibility
             let lastOpenedAction = AppSettingsAction.setPOSLastOpenedDate(siteID: siteID, date: Date()) {}
             storesManager.dispatch(lastOpenedAction)
@@ -446,15 +443,7 @@ private extension POSTabCoordinator {
 
 /// Temporary payment coverage must not end the POS presentation.
 final class POSHostingController: UIHostingController<AnyView> {
-    var accessContext: POSExternalViewContext? {
-        didSet {
-            AuthenticatedWebViewController.posSessionPolicy = accessContext.map { context in
-                { [weak self] in
-                    self?.presentingViewController != nil && !context.canReuseAppWebSignIn ? .isolatedSignIn : .app
-                }
-            }
-        }
-    }
+    var accessContext: POSExternalViewContext?
     var endSession: (() -> Void)?
     var onDismiss: (() -> Void)?
 

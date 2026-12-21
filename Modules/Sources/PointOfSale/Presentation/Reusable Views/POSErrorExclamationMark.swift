@@ -2,9 +2,10 @@ import SwiftUI
 
 struct POSErrorExclamationMark: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.posMetrics) private var metrics
 
     private let size: POSErrorAndAlertIconSize
-    init(size: POSErrorAndAlertIconSize = .medium) {
+    init(size: POSErrorAndAlertIconSize = .fullScreen) {
         self.size = size
     }
 
@@ -12,7 +13,7 @@ struct POSErrorExclamationMark: View {
         PointOfSaleAssets.exclamationMark.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(maxHeight: size.dimension)
+            .frame(idealHeight: size.dimension(in: metrics), maxHeight: size.dimension(in: metrics))
             .layoutPriority(-1)
             .accessibilityHidden(true)
             .renderedIf(!dynamicTypeSize.isAccessibilitySize)
@@ -21,8 +22,9 @@ struct POSErrorExclamationMark: View {
 
 #Preview {
     HStack {
-        POSErrorExclamationMark(size: .small)
-        POSErrorExclamationMark(size: .medium)
-        POSErrorExclamationMark(size: .large)
+        POSErrorExclamationMark(size: .inline(.small))
+        POSErrorExclamationMark(size: .inline(.medium))
+        POSErrorExclamationMark(size: .dialog)
+        POSErrorExclamationMark()
     }
 }

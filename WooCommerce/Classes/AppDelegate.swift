@@ -351,6 +351,7 @@ extension AppDelegate {
 
         #if DEBUG
         if let credentials = ProcessConfiguration.debugAutoLoginCredentials {
+            ProcessConfiguration.saveDebugAutoLoginApplicationPassword(for: credentials)
             ServiceLocator.stores.authenticate(credentials: credentials)
             ServiceLocator.stores.updateDefaultStore(storeID: ProcessConfiguration.debugAutoLoginStoreID)
         }
@@ -434,7 +435,10 @@ extension AppDelegate {
 
 extension AppDelegate: UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard response.actionIdentifier == UNNotificationDismissActionIdentifier || !POSContainment.blocksExternalRoutes else { return }
+        if response.actionIdentifier != UNNotificationDismissActionIdentifier {
+            let isPush = response.notification.request.trigger is UNPushNotificationTrigger
+            guard !(isPush ? POSContainment.blocksExternalRoutes : POSContainment.blocksUnconfirmedRoutes) else { return }
+        }
         await ServiceLocator.pushNotesManager.handleUserResponseToNotification(response)
     }
 
@@ -477,7 +481,7 @@ extension AppDelegate {
                 .timeout(.seconds(30), scheduler: DispatchQueue.main)
                 .first(where: { $0 != nil })
                 .sink { [weak self] site in
-                    guard let site, !POSContainment.blocksExternalRoutes else { return }
+                    guard let site, !POSContainment.blocksUnconfirmedRoutes else { return }
                     _ = self?.handleAuthenticationUrlForJetpackSetup(with: site, url: url, rootViewController: rootViewController)
                 }
                 .store(in: &subscriptions)

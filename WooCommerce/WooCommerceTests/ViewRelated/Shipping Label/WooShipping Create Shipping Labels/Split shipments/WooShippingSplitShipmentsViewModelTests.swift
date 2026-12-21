@@ -5,18 +5,14 @@ import Yosemite
 import struct Networking.WooShippingLabelData
 import struct Networking.ShippingLabel
 
+@MainActor
 final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
 
-    private var currencySettings: CurrencySettings!
-    private var shippingSettingsService: MockShippingSettingsService!
+    private lazy var currencySettings = CurrencySettings()
+    private lazy var shippingSettingsService = MockShippingSettingsService(dimensionUnit: "cm",
+                                                                           weightUnit: "kg")
 
     let sampleOrder = Order.fake().copy(currency: "INR")
-
-    override func setUp() {
-        currencySettings = CurrencySettings()
-        shippingSettingsService = MockShippingSettingsService(dimensionUnit: "cm",
-                                                              weightUnit: "kg")
-    }
 
     func test_inits_with_expected_values() throws {
         // Given
@@ -548,7 +544,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
 
     // MARK: - `saveShipmentInfo`
 
-    @MainActor
     func test_save_shipping_info_sends_correct_request_to_save_when_there_are_no_fulfilled_shipments() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -590,7 +585,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
         XCTAssertEqual(receivedShipmentToUpdate, expectedShipmentToUpdate)
     }
 
-    @MainActor
     func test_save_shipping_info_sends_correct_request_to_save_when_there_is_change_to_fulfilled_shipments_index() async throws {
         // Given
         let items = [sampleItem(id: 1, weight: 5, value: 10, quantity: 2),
@@ -904,7 +898,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
 
     // MARK: - `enableDoneButton`
 
-    @MainActor
     func test_containsUnsavedChanges_is_false_initially() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -921,7 +914,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.containsUnsavedChanges)
     }
 
-    @MainActor
     func test_containsUnsavedChanges_turns_true_when_changes_made_to_shipments() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -957,7 +949,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.containsUnsavedChanges)
     }
 
-    @MainActor
     func test_containsUnsavedChanges_turns_false_when_shipment_changes_are_saved_to_remote() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())
@@ -993,7 +984,6 @@ final class WooShippingSplitShipmentsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.containsUnsavedChanges)
     }
 
-    @MainActor
     func test_containsUnsavedChanges_turns_false_when_shipment_changes_are_undone() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())

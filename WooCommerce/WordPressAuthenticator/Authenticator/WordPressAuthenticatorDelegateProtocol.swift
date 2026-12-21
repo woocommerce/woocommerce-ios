@@ -174,7 +174,7 @@ public protocol WordPressAuthenticatorDelegate: AnyObject {
     ///     - onRecovery: asks for an endpoint address; returns whether the recovery UI was displayed.
     ///     - onFailure: the block to trigger error handling. The closure accepts an error, a boolean indicating if the
     ///       login failed with incorrect credentials, the verified login entry address when one is already known,
-    ///       and whether browser authentication could plausibly solve this credential-response failure.
+    ///       and whether browser authentication could plausibly solve this failure.
     ///
     @MainActor
     func authenticateSiteCredentials(credentials: WordPressOrgCredentials,

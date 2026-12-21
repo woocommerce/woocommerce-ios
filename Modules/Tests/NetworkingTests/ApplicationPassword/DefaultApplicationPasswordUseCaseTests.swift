@@ -192,7 +192,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
                                  filename: "generate-application-password-using-wporg-creds-success")
         network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
-        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123), network: network)
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"), network: network)
 
         // When
         let password = try await sut.generateNewPassword()
@@ -207,7 +207,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         let error = AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 501))
         network.simulateError(requestUrlSuffix: URLSuffix.applicationPassword, error: error)
         network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
-        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123), network: network)
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"), network: network)
 
         // When
         var failure: ApplicationPasswordUseCaseError?
@@ -226,7 +226,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         let error = AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 401))
         network.simulateError(requestUrlSuffix: URLSuffix.applicationPassword, error: error)
         network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
-        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123), network: network)
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"), network: network)
 
         // When
         var failure: ApplicationPasswordUseCaseError?
@@ -244,7 +244,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         // Given
         let storage = MockApplicationPasswordStorage()
         let sut = DefaultApplicationPasswordUseCase(
-            type: .wpcom(siteID: 123),
+            type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
             network: network,
             passwordName: "test-name",
             storage: storage
@@ -252,7 +252,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
 
         let uuid = "8ffe00cb-f903-49f9-a3e7-7674fb90fd1b"
         let password = ApplicationPassword(wpOrgUsername: "test", password: .init("secret"), uuid: uuid)
-        storage.saveApplicationPassword(password)
+        storage.saveApplicationPassword(password, for: .wpcomSite(address: "https://test.com"))
 
         network.simulateResponse(
             requestUrlSuffix: URLSuffix.applicationPassword,
@@ -273,10 +273,11 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
     func test_delete_application_password_with_locally_true_clears_storage() async throws {
         // Given
         let storage = MockApplicationPasswordStorage()
-        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123), network: network, storage: storage)
+        let sut = DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"), network: network, storage: storage)
 
         let uuid = "4567-8901-2345-6789"
-        storage.saveApplicationPassword(ApplicationPassword(wpOrgUsername: "testuser", password: .init("password123"), uuid: uuid))
+        storage.saveApplicationPassword(ApplicationPassword(wpOrgUsername: "testuser", password: .init("password123"), uuid: uuid),
+                                        for: .wpcomSite(address: "https://test.com"))
 
         network.simulateResponse(
             requestUrlSuffix: "users/me/application-passwords/\(uuid)",
@@ -288,6 +289,38 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
 
         // Then
         XCTAssertNil(storage.applicationPassword)
+    }
+
+    // MARK: - Validation
+
+    @MainActor
+    func test_validateApplicationPassword_when_signed_in_with_site_credentials_then_asks_the_site_with_the_saved_password() async throws {
+        // Given
+        let root = "https://test.com/wp-json/"
+        let session = MockURLSession()
+        session.simulateResponse(for: root + "wp/v2/users/me/application-passwords/introspect",
+                                 data: Data(#"{"code":"blocked_by_plugin","message":"Blocked"}"#.utf8),
+                                 statusCode: 401)
+        let storage = MockApplicationPasswordStorage()
+        storage.saveApplicationPassword(.init(wpOrgUsername: "demo", password: Secret("app-password"), uuid: "uuid"),
+                                        for: .site(address: "https://test.com", username: "demo"))
+        let sut = DefaultApplicationPasswordUseCase(type: .wporg(username: "demo", password: "site-password", siteAddress: "https://test.com"),
+                                                    network: network,
+                                                    storage: storage,
+                                                    rootCache: MockRESTAPIRootCache(stubbedRoot: root),
+                                                    validationSession: session)
+
+        // When
+        let result = try await sut.validateApplicationPassword()
+
+        // Then
+        guard case .rejected(let rejection) = result else {
+            return XCTFail("Expected a rejection, got \(result)")
+        }
+        XCTAssertEqual(rejection, .init(code: "blocked_by_plugin", message: "Blocked"))
+        let request = try XCTUnwrap(session.lastRequest)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Basic " + Data("demo:app-password".utf8).base64EncodedString())
+        XCTAssertFalse(request.httpShouldHandleCookies)
     }
 
     func test_wporg_initializer_with_mismatched_endpoint_site_throws() throws {

@@ -15,12 +15,16 @@ final class RequestProcessor: RequestInterceptor, @unchecked Sendable {
 
     private let creationGate: ApplicationPasswordCreationGate
 
+    private let connectionErrorRecorder: StoreConnectionErrorRecording
+
     init(requestAuthenticator: RequestAuthenticator,
          notificationCenter: NotificationCenter = .default,
-         creationGate: ApplicationPasswordCreationGate = .shared) {
+         creationGate: ApplicationPasswordCreationGate = .shared,
+         connectionErrorRecorder: StoreConnectionErrorRecording = StoreConnectionErrorMonitor.shared) {
         self.notificationCenter = notificationCenter
         self.state = RequestProcessorState(requestAuthenticator: requestAuthenticator)
         self.creationGate = creationGate
+        self.connectionErrorRecorder = connectionErrorRecorder
     }
 
     weak var delegate: RequestProcessorDelegate? {
@@ -99,6 +103,12 @@ extension RequestProcessor: RequestRetrier {
 }
 
 extension RequestProcessor {
+    /// Whose credentials a request used: it can end after a logout and a new login, so observers need to know.
+    static func sessionUserInfo(for authenticator: RequestAuthenticator) -> [String: String] {
+        [ApplicationPasswordGenerationUserInfoKey.siteAddress: authenticator.credentials?.siteAddress,
+         ApplicationPasswordGenerationUserInfoKey.username: authenticator.credentials?.username].compactMapValues { $0 }
+    }
+
     /// Creations that save the same site's password for the same account share one request.
     static func creationKey(for authenticator: RequestAuthenticator) -> String {
         [authenticator.jetpackSiteID.map { String($0) } ?? "",
@@ -116,13 +126,21 @@ private extension RequestProcessor {
                 return
             }
             let authenticator = generation.authenticator
-            var userInfo: [AnyHashable: Any] = [
-                ApplicationPasswordGenerationUserInfoKey.path: generation.path,
-                ApplicationPasswordGenerationUserInfoKey.isRegeneration: generation.isRegeneration
-            ]
-            // The attempt can end after a logout and a new login, so observers need to know whose credentials it used.
-            userInfo[ApplicationPasswordGenerationUserInfoKey.siteAddress] = authenticator.credentials?.siteAddress
-            userInfo[ApplicationPasswordGenerationUserInfoKey.username] = authenticator.credentials?.username
+            // A 401 doesn't prove that the saved password is wrong, so the store is asked before it's replaced.
+            if generation.isRegeneration, authenticator.canValidateApplicationPassword() {
+                do {
+                    let validation = try await authenticator.validateApplicationPassword()
+                    if let retryResult = self.retryResultKeepingPassword(after: validation, sessionUserInfo: Self.sessionUserInfo(for: authenticator)) {
+                        self.completeGeneration(self.state.finishGeneration(failure: nil), with: retryResult)
+                        return
+                    }
+                } catch {
+                    DDLogError("⛔️ Could not check the application password with the store: \(error)")
+                }
+            }
+            var userInfo: [AnyHashable: Any] = Self.sessionUserInfo(for: authenticator)
+            userInfo[ApplicationPasswordGenerationUserInfoKey.path] = generation.path
+            userInfo[ApplicationPasswordGenerationUserInfoKey.isRegeneration] = generation.isRegeneration
             let creationKey = Self.creationKey(for: authenticator)
             // Whether this processor ran the creation, so it alone tracks the outcome and reports failures.
             var ranCreation = false
@@ -175,6 +193,32 @@ private extension RequestProcessor {
         }
     }
 
+    /// What to do with the waiting requests when a new password wouldn't help, or `nil` when the password has to be replaced.
+    func retryResultKeepingPassword(after validation: ApplicationPasswordValidationResult, sessionUserInfo: [String: String]) -> RetryResult? {
+        switch validation {
+        case .valid:
+            // Another network may have replaced the password after these requests were sent.
+            return .retryWithDelay(0)
+        case .rejected(let rejection):
+            recordRejection(rejection)
+            return .doNotRetry
+        case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled):
+            // The store wouldn't create a new password for this user either.
+            notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                    object: ApplicationPasswordUseCaseError.applicationPasswordsDisabled,
+                                    userInfo: sessionUserInfo)
+            return .doNotRetry
+        case .invalid:
+            return nil
+        }
+    }
+
+    func recordRejection(_ rejection: ApplicationPasswordRejection) {
+        DDLogWarn("⚠️ The store rejected the application password: \(rejection.code)")
+        // Only sessions without WordPress.com check their password, and those have no site ID of their own.
+        connectionErrorRecorder.recordApplicationPasswordRejection(rejection, siteID: WooConstants.placeholderSiteID)
+    }
+
     func completeGeneration(_ finished: RequestProcessorState.FinishedGeneration, with result: RetryResult) {
         finished.completions.forEach { $0(result) }
         // Requests for stores the user has left: a retry would use the selected store's authenticator,
@@ -193,8 +237,15 @@ private extension RequestProcessor {
                 let result = try await authenticator.validateApplicationPassword()
                 self.state.setAuthenticating(false)
 
-                if case let .invalid(error) = result {
-                    self.notificationCenter.post(name: .ApplicationPasswordInvalidated, object: error, userInfo: nil)
+                switch result {
+                case .valid:
+                    break
+                case .invalid(let error):
+                    self.notificationCenter.post(name: .ApplicationPasswordInvalidated,
+                                                 object: error,
+                                                 userInfo: Self.sessionUserInfo(for: authenticator))
+                case .rejected(let rejection):
+                    self.recordRejection(rejection)
                 }
 
                 self.completeRequests()
@@ -277,7 +328,8 @@ public extension NSNotification.Name {
     ///
     static let ApplicationPasswordsGenerationFailed = NSNotification.Name(rawValue: "ApplicationPasswordsGenerationFailed")
 
-    /// Posted when the stored application password is rejected by the site.
+    /// Posted when the stored application password no longer works and the session can't get another one.
+    /// The object is the error that says why.
     ///
     static let ApplicationPasswordInvalidated = NSNotification.Name(rawValue: "ApplicationPasswordInvalidated")
 

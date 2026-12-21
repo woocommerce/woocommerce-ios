@@ -68,6 +68,9 @@ class PasswordViewController: LoginViewController {
         loginFields.meta.userIsDotCom = true
         configureSubmitButton(animating: false)
         loginLinkCell?.enableButton(true)
+
+        // QR login pushes this screen straight from screens that hide the bar, which would leave no way back.
+        navigationController?.setNavigationBarHidden(false, animated: animated)
     }
 
     override func viewDidAppear(_ animated: Bool) {

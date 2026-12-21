@@ -10,6 +10,16 @@ enum POSLockReason: String {
     case failClosed = "fail_closed"
 }
 
+enum POSSecurityOpenSource: String {
+    case settings
+    case recoveryReminder = "recovery_reminder"
+}
+
+enum POSDeviceSecurityGuideSource: String {
+    case pinSetup = "pin_setup"
+    case security
+}
+
 @MainActor
 extension POSAnalyticsProviding {
     func trackLock(reason: POSLockReason) {
@@ -25,19 +35,39 @@ extension POSAnalyticsProviding {
     }
 
     func trackUnlockFailure(_ error: POSAuthError) {
-        var properties: [String: WooAnalyticsEventPropertyType]
-        switch error {
-        case .invalidPIN: properties = ["reason": "incorrect_pin"]
-        case .rateLimited(let seconds): properties = ["reason": "rate_limited", "wait_seconds_remaining": seconds]
-        case .unknown: properties = ["reason": "unavailable"]
-        }
-        track(.pointOfSaleUnlockFailed, parameters: properties)
+        track(.pointOfSaleUnlockFailed, parameters: failureProperties(for: error))
     }
 
-    func trackApprovalGranted(for capability: POSCapability, mode: String?, requester: POSStaff?) {
-        var properties = operatorProperties(mode: mode, staff: requester)
-        properties["required_capability"] = capability.rawValue
-        track(.pointOfSaleApprovalGranted, parameters: properties)
+    func trackApprovalRequested(_ request: POSManagerOverrideRequest) {
+        track(.pointOfSaleApprovalRequested, parameters: approvalProperties(for: request))
+    }
+
+    func trackApprovalFailure(_ request: POSManagerOverrideRequest, error: POSAuthError) {
+        var properties = failureProperties(for: error)
+        properties["required_capability"] = request.capability.rawValue
+        track(.pointOfSaleApprovalFailed, parameters: properties)
+    }
+
+    func trackApprovalGranted(_ request: POSManagerOverrideRequest) {
+        track(.pointOfSaleApprovalGranted, parameters: approvalProperties(for: request))
+    }
+
+    func trackDeviceSecurityGuideOpened(source: POSDeviceSecurityGuideSource) {
+        track(.pointOfSaleDeviceSecurityGuideOpened, parameters: ["method": "guided_access", "source": source.rawValue])
+    }
+
+    private func approvalProperties(for request: POSManagerOverrideRequest) -> [String: WooAnalyticsEventPropertyType] {
+        var properties = operatorProperties(mode: request.accessControlMode, staff: request.requester)
+        properties["required_capability"] = request.capability.rawValue
+        return properties
+    }
+
+    private func failureProperties(for error: POSAuthError) -> [String: WooAnalyticsEventPropertyType] {
+        switch error {
+        case .invalidPIN: ["reason": "incorrect_pin"]
+        case .rateLimited(let seconds): ["reason": "rate_limited", "wait_seconds_remaining": seconds]
+        case .unknown: ["reason": "verification_error"]
+        }
     }
 
     private func operatorProperties(mode: String?, staff: POSStaff?) -> [String: WooAnalyticsEventPropertyType] {
@@ -46,6 +76,18 @@ extension POSAnalyticsProviding {
         if let staff, let data = try? JSONEncoder().encode(staff.capabilities.map(\.rawValue).sorted()) {
             properties["operator_pos_capabilities"] = String(decoding: data, as: UTF8.self)
         }
+        return properties
+    }
+}
+
+@MainActor
+extension POSAccessSession {
+    /// Roles properties for `pos_loaded`; unknown values and values hidden by the Roles flag are `nil` and omitted.
+    func loadedAnalyticsProperties(isDeviceSecurityActive: Bool?) -> [String: WooAnalyticsEventPropertyType] {
+        var properties: [String: WooAnalyticsEventPropertyType] = [:]
+        properties["access_control_mode"] = accessControlMode
+        properties["cashier_pin_configured"] = isCashierPINConfigured
+        properties["device_security_active"] = isDeviceSecurityActive
         return properties
     }
 }

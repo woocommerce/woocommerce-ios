@@ -1083,6 +1083,23 @@ extension AppSettingsStoreTests {
         XCTAssertNil(settingsForSite.selectedTaxRateID)
     }
 
+    func test_setSelectedTaxRateID_when_nil_then_keeps_other_store_settings() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
+            GeneralStoreSettings(selectedTaxRateID: 34,
+                                 lastSelectedMostActiveCouponsTimeRange: StatsTimeRangeV4.thisYear.rawValue,
+                                 syncPOSCatalogOverCellular: false)
+
+        // When
+        subject?.onAction(AppSettingsAction.setSelectedTaxRateID(id: nil, siteID: TestConstants.siteID))
+
+        // Then
+        // Clearing the tax rate must not reset unrelated preferences the merchant picked.
+        let settingsForSite = mockSiteSpecificAppSettingsStoreMethods.storeSettings
+        XCTAssertEqual(StatsTimeRangeV4.thisYear.rawValue, settingsForSite.lastSelectedMostActiveCouponsTimeRange)
+        XCTAssertFalse(settingsForSite.syncPOSCatalogOverCellular)
+    }
+
     func test_loadSelectedTaxRateID_works_correctly() throws {
         // Given
         let storedTaxRateID: Int64 = 4321
@@ -1458,6 +1475,47 @@ extension AppSettingsStoreTests {
         XCTAssertNil(loadedTimeRange)
     }
 
+    // MARK: - Shared time range for the redesigned analytics cards
+
+    func test_loadLastSelectedAnalyticsTimeRange_when_never_saved_then_seeds_once_from_Performance_range_or_today() throws {
+        let cases: [(label: String, performanceRange: String, expected: StatsTimeRangeV4)] = [
+            ("copies the Performance range", StatsTimeRangeV4.thisYear.rawValue, .thisYear),
+            ("falls back to Today", "", .today)
+        ]
+
+        for (label, performanceRange, expected) in cases {
+            // Given
+            mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings(lastSelectedPerformanceTimeRange: performanceRange)
+
+            // When
+            let firstLoad = loadAnalyticsTimeRange()
+            subject?.onAction(AppSettingsAction.setLastSelectedPerformanceTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
+            let secondLoad = loadAnalyticsTimeRange()
+
+            // Then
+            XCTAssertEqual(expected, firstLoad, label)
+            // Later Performance picks must not move the shared range, or the two would stay linked.
+            XCTAssertEqual(expected, secondLoad, label)
+        }
+    }
+
+    func test_setLastSelectedAnalyticsTimeRange_then_leaves_current_cards_ranges_untouched() throws {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings =
+            GeneralStoreSettings(lastSelectedPerformanceTimeRange: StatsTimeRangeV4.thisMonth.rawValue,
+                                 lastSelectedTopPerformersTimeRange: StatsTimeRangeV4.thisYear.rawValue)
+
+        // When
+        subject?.onAction(AppSettingsAction.setLastSelectedAnalyticsTimeRange(siteID: TestConstants.siteID, timeRange: .thisWeek))
+
+        // Then
+        let settings = mockSiteSpecificAppSettingsStoreMethods.storeSettings
+        assertEqual(StatsTimeRangeV4.thisWeek, loadAnalyticsTimeRange())
+        // Turning the redesign flag off is only safe if the current cards keep their own ranges.
+        assertEqual(StatsTimeRangeV4.thisMonth.rawValue, settings.lastSelectedPerformanceTimeRange)
+        assertEqual(StatsTimeRangeV4.thisYear.rawValue, settings.lastSelectedTopPerformersTimeRange)
+    }
+
     // MARK: - Last selected stock type for Stock dashboard card
 
     func test_setLastSelectedStockType_works_correctly() throws {
@@ -1679,8 +1737,7 @@ extension AppSettingsStoreTests {
     func test_getHasPOSBeenOpenedAtLeastOnce_returns_true_after_setting() throws {
         // Given
         try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
-        let setAction = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-        subject?.onAction(setAction)
+        try generalAppSettings?.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
 
         // When
         let result: Bool = waitFor { promise in
@@ -1694,22 +1751,17 @@ extension AppSettingsStoreTests {
         XCTAssertTrue(result)
     }
 
-    func test_setHasPOSBeenOpenedAtLeastOnce_stores_value_correctly() throws {
+    func test_resetHasPOSBeenOpenedAtLeastOnce_when_POS_was_opened_then_stores_false() throws {
         // Given
         try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
+        try generalAppSettings?.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
 
         // When
-        var result: Result<Void, Error>?
-        let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { aResult in
-            result = aResult
-        }
-        subject?.onAction(action)
+        subject?.onAction(AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce)
 
         // Then
-        XCTAssertTrue(try XCTUnwrap(result).isSuccess)
-
         let savedSettings: GeneralAppSettings = try XCTUnwrap(fileStorage?.data(for: expectedGeneralAppSettingsFileURL))
-        XCTAssertTrue(savedSettings.hasPOSBeenOpenedAtLeastOnce)
+        XCTAssertFalse(savedSettings.hasPOSBeenOpenedAtLeastOnce)
     }
 
     func test_resetPOSSurveyNotificationScheduled_resets_all_flags_to_false() throws {
@@ -1721,8 +1773,7 @@ extension AppSettingsStoreTests {
         subject?.onAction(setPotentialAction)
         let setCurrentAction = AppSettingsAction.setPOSSurveyCurrentMerchantNotificationScheduled { _ in }
         subject?.onAction(setCurrentAction)
-        let setPOSOpenedAction = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-        subject?.onAction(setPOSOpenedAction)
+        try generalAppSettings?.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
 
         // 2. Verify all are true
         let checkPotentialBeforeReset: Bool = waitFor { promise in
@@ -1921,6 +1972,14 @@ extension AppSettingsStoreTests {
 // MARK: - Utils
 
 private extension AppSettingsStoreTests {
+    func loadAnalyticsTimeRange() -> StatsTimeRangeV4? {
+        var loadedTimeRange: StatsTimeRangeV4?
+        subject?.onAction(AppSettingsAction.loadLastSelectedAnalyticsTimeRange(siteID: TestConstants.siteID) { timeRange in
+            loadedTimeRange = timeRange
+        })
+        return loadedTimeRange
+    }
+
     var expectedGeneralAppSettingsFileURL: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
         return documents!.appendingPathComponent("general-app-settings.plist")

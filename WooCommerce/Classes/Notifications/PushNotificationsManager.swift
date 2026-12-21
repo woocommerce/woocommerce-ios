@@ -14,12 +14,12 @@ import protocol Storage.StorageManagerType
 
 /// PushNotificationsManager: Encapsulates all the tasks related to Push Notifications Auth + Registration + Handling.
 ///
+@MainActor
 final class PushNotificationsManager: PushNotesManager {
 
-    @MainActor private lazy var paidOrderNoticeSuppressor = PaidOrderNoticeSuppressor(stores: stores,
+    private lazy var paidOrderNoticeSuppressor = PaidOrderNoticeSuppressor(stores: stores,
                                                                                    currentDate: currentDate)
 
-    @MainActor
     func suppressNewOrderNotice(for order: Order) {
         paidOrderNoticeSuppressor.recordPayment(for: order)
     }
@@ -142,7 +142,9 @@ final class PushNotificationsManager: PushNotesManager {
 
     private let backgroundSynchronizerFactory: PushNotificationBackgroundSynchronizerFactoryProtocol
     private let selfDriventPNEligiblityChecker: WooPushNotificationEligibilityCheck
-    private let pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol
+    typealias MakePluginVersionChecker = @MainActor (Int64, String, String) -> PluginVersionCheckerProtocol & Sendable
+    private let makePluginVersionChecker: MakePluginVersionChecker
+    private let remoteConfig: RemoteConfigProviding
     private var selfDrivenPushNotificationEnabled: Bool?
     private var pendingTokenData: Data?
     private var selfDrivenPushEligibilityCheck: Task<Void, Never>?
@@ -166,19 +168,24 @@ final class PushNotificationsManager: PushNotesManager {
     ///
     /// - Parameter configuration: PushNotificationsConfiguration Instance that should be used.
     ///
-    init(configuration: PushNotificationsConfiguration = .default,
+    init(configuration: PushNotificationsConfiguration? = nil,
          backgroundSynchronizerFactory: PushNotificationBackgroundSynchronizerFactoryProtocol = PushNotificationBackgroundSynchronizerFactory(),
          analytics: Analytics = ServiceLocator.analytics,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
-         pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol = PluginVersionCheckerFactory(),
+         makePluginVersionChecker: @escaping MakePluginVersionChecker = {
+             PluginVersionChecker(siteID: $0, pluginPath: $1, minimumVersion: $2)
+         },
+         remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          currentDate: @escaping () -> Date = Date.init) {
+        let configuration = configuration ?? .default
         self.configuration = configuration
         self.registrationState = PushNotificationRegistrationState(defaults: configuration.defaults, log: { DDLogInfo($0) })
         self.backgroundSynchronizerFactory = backgroundSynchronizerFactory
         self.analytics = analytics
         self.storageManager = storageManager
-        self.pluginVersionCheckerFactory = pluginVersionCheckerFactory
+        self.makePluginVersionChecker = makePluginVersionChecker
+        self.remoteConfig = remoteConfig
         self.currentDate = currentDate
         self.selfDriventPNEligiblityChecker = WooPushNotificationEligibilityCheck(
             featureFlagService: featureFlagService,
@@ -197,16 +204,16 @@ extension PushNotificationsManager {
     ///
     /// - Parameter onCompletion: Closure to be executed on completion. Receives a Boolean indicating if we've got Push Permission.
     ///
-    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool = false, onCompletion: ((Bool) -> Void)? = nil) {
+    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool = false, onCompletion: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         let nc = configuration.userNotificationsCenter
 
-        nc.loadAuthorizationStatus(queue: .main) { [weak self] status in
+        nc.loadAuthorizationStatus { [weak self] status in
             guard status == .notDetermined || status == .provisional else {
                 onCompletion?(status == .authorized)
                 return
             }
 
-            nc.requestAuthorization(queue: .main, includesProvisionalAuth: includesProvisionalAuth) { [weak self] allowed in
+            nc.requestAuthorization(includesProvisionalAuth: includesProvisionalAuth) { [weak self] allowed in
                 let stat: WooAnalyticsStat = allowed ? .pushNotificationOSAlertAllowed : .pushNotificationOSAlertDenied
                 self?.analytics.track(stat)
 
@@ -229,7 +236,6 @@ extension PushNotificationsManager {
     /// and sends it to the push-tokens endpoint.
     /// - Returns: The token ID on success.
     /// - Throws: If any step in the registration pipeline fails.
-    @MainActor
     func registerDeviceAndWaitForTokenAcceptance() async throws -> Int64 {
         #if targetEnvironment(simulator)
         if !isRunningTests {
@@ -273,7 +279,6 @@ extension PushNotificationsManager {
     /// Waits for the device token to arrive via `registerDeviceToken(with:)`.
     /// Returns immediately if a result is already available, otherwise subscribes
     /// to `deviceTokenResult` with a 10-second timeout.
-    @MainActor
     private func waitForDeviceToken() async throws -> String {
         isAwaitingTokenForRegistration = true
 
@@ -285,17 +290,14 @@ extension PushNotificationsManager {
             return try existing.get()
         }
 
-        guard
-            let result = await deviceTokenResult
-                .compactMap({ $0 })
-                .timeout(.seconds(10), scheduler: DispatchQueue.main)
-                .values
-                .first(where: { _ in true })
-        else {
-            throw PushNotificationError.deviceTokenTimeout
+        let results = deviceTokenResult
+            .compactMap { $0 }
+            .timeout(.seconds(10), scheduler: DispatchQueue.main)
+            .values
+        for await result in results {
+            return try result.get()
         }
-
-        return try result.get()
+        throw PushNotificationError.deviceTokenTimeout
     }
 
 
@@ -416,7 +418,6 @@ extension PushNotificationsManager {
     /// Registers a specific site for self-driven push notifications when it is not already registered and its next check is due.
     /// - Parameter siteID: The site ID to register.
     /// - Throws: If registration fails or device token is not available.
-    @MainActor
     func registerSiteForSelfDrivenPushNotifications(_ siteID: Int64) async throws {
         guard selfDrivenPushNotificationEnabled == true else {
             DDLogDebug("📱 Self-driven push notifications not enabled — skipping registration for site \(siteID)")
@@ -433,7 +434,6 @@ extension PushNotificationsManager {
     }
 
     /// Re-registers the device token with every visible store whose next check is due.
-    @MainActor
     func refreshWooPushRegistrationsIfNeeded() async {
         let refreshCredentials = stores.sessionManager.defaultCredentials
         let previousRefresh = wooPushRefreshTask
@@ -534,15 +534,11 @@ extension PushNotificationsManager {
                 registerForWPComPushNotificationsIfPossible()
                 return
             }
-            // PushNotesManager declares no isolation yet; remove with WOOMOB-4073.
-            nonisolated(unsafe) weak let manager = self
-            registerForWPComPushNotificationsIfPossible { deviceID in
-                MainActor.assumeIsolated {
-                    guard let manager else { return }
-                    manager.enableWPComPushNotifications(siteIDs: fallbackSites, deviceID: deviceID) { success in
-                        if success {
-                            manager.deleteWooPushRegistrations(for: fallbackSites)
-                        }
+            registerForWPComPushNotificationsIfPossible { [weak self] deviceID in
+                guard let self else { return }
+                self.enableWPComPushNotifications(siteIDs: fallbackSites, deviceID: deviceID) { success in
+                    if success {
+                        self.deleteWooPushRegistrations(for: fallbackSites)
                     }
                 }
             }
@@ -587,7 +583,6 @@ extension PushNotificationsManager {
     /// - Parameter notification: The delivered `UNNotification`
     /// - Returns: `UNNotificationPresentationOptions` indicating how (if at all) the system should present its own UI for this notification
     ///
-    @MainActor
     func handleNotificationInTheForeground(_ notification: UNNotification) async -> UNNotificationPresentationOptions {
         let content = notification.request.content
         // Check if this is a local notification
@@ -648,7 +643,6 @@ extension PushNotificationsManager {
         return UNNotificationPresentationOptions(rawValue: 0)
     }
 
-    @MainActor
     func handleUserResponseToNotification(_ response: UNNotificationResponse) async {
         let userInfo = response.notification.request.content.userInfo
 
@@ -678,7 +672,6 @@ extension PushNotificationsManager {
     ///
     /// - Parameter userInfo: The notification's payload.
     /// - Returns: Whether there is any data fetched in the background.
-    @MainActor
     func handleRemoteNotificationInTheBackground(userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard applicationState == .background, // Proceeds only if the app is in background.
               userInfo[APNSKey.type] != nil // Ensures that we are only processing a remote notification.
@@ -892,7 +885,6 @@ private extension PushNotificationsManager {
     /// Handles a remote notification while the app is inactive.
     ///
     /// - Parameter notification: Push notification content from a remote notification.
-    @MainActor
     func handleInactiveRemoteNotification(notification: WooCommerce.PushNotification) async {
         guard applicationState == .inactive else {
             return
@@ -934,7 +926,6 @@ private extension PushNotificationsManager {
 private extension PushNotificationsManager {
 
     /// Re-registers the stored token with every visible store whose next check is due.
-    @MainActor
     func performWooPushRefresh() async {
         guard stores.isAuthenticated, let deviceToken = registrationState.deviceToken else {
             return
@@ -991,17 +982,13 @@ private extension PushNotificationsManager {
             return
         }
         let deviceID = registrationState.deviceID
-        // PushNotesManager declares no isolation yet; remove with WOOMOB-4073.
-        nonisolated(unsafe) let manager = self
-        MainActor.assumeIsolated {
-            manager.enableWPComPushNotifications(siteIDs: [siteID], deviceID: deviceID) { [weak manager] enabled in
-                guard enabled, let manager,
-                      manager.stores.isAuthenticated,
-                      manager.registrationState.deviceToken == deviceToken else {
-                    return
-                }
-                manager.scheduleNextWooPushCheck(for: siteID, after: Self.wooPushRefreshInterval)
+        enableWPComPushNotifications(siteIDs: [siteID], deviceID: deviceID) { [weak self] enabled in
+            guard enabled, let self,
+                  self.stores.isAuthenticated,
+                  self.registrationState.deviceToken == deviceToken else {
+                return
             }
+            self.scheduleNextWooPushCheck(for: siteID, after: Self.wooPushRefreshInterval)
         }
     }
 
@@ -1057,7 +1044,6 @@ private extension PushNotificationsManager {
 
     /// Registers the push notification token for all user sites concurrently.
     /// Throws if any site fails to register.
-    @MainActor
     func registerSelfDrivenPushNotificationsForAllSites(with deviceToken: String) async throws {
         let hiddenSiteIDs = UserDefaults.standard.hiddenStoreIDs
         var allSiteIDs = storageManager.viewStorage.loadAllSites()
@@ -1116,7 +1102,6 @@ private extension PushNotificationsManager {
 
     /// Registers the push notification token for a single site with analytics tracking.
     /// - Throws: Error if registration fails.
-    @MainActor
     private func registerSelfDrivenPushNotification(with deviceToken: String, siteID: Int64) async throws {
         DDLogDebug("📱 Requesting push token registration for site \(siteID)")
         do {
@@ -1155,12 +1140,8 @@ extension PushNotificationsManager {
                 onCompletion(.failure(PushNotificationError.notAuthenticated))
                 return
             }
-            let minimumVersion = WooPluginRequirements.minimumVersion
-            let pluginVersionChecker = pluginVersionCheckerFactory.makeChecker(
-                siteID: siteID,
-                pluginPath: WooPluginRequirements.pluginPath,
-                minimumVersion: minimumVersion
-            )
+            let minimumVersion = remoteConfig.value(for: .pushNotificationsMinWooVersion)
+            let pluginVersionChecker = makePluginVersionChecker(siteID, WooPluginRequirements.pluginPath, minimumVersion)
             do {
                 let result = try await pluginVersionChecker.checkCompatibility()
                 guard isRegistrationSessionCurrent(siteID: siteID, siteAddress: registrationSiteAddress) else {
@@ -1309,10 +1290,8 @@ private extension PushNotificationsManager {
             ])
         }
         let siteSettings = NotificationSettings(blogs: updatedBlogs)
-        // Lifetime-only reference; remove with WOOMOB-4073.
-        nonisolated(unsafe) weak let manager = self
-        stores.dispatch(AccountAction.updateNotificationSettings(notificationSettings: siteSettings, onCompletion: { [analytics] result in
-            guard manager != nil else { return }
+        stores.dispatch(AccountAction.updateNotificationSettings(notificationSettings: siteSettings, onCompletion: { [weak self, analytics] result in
+            guard self != nil else { return }
             switch result {
             case .success:
                 analytics.track(.wpcomDeviceDisablePushNotificationsSuccess)
@@ -1328,7 +1307,6 @@ private extension PushNotificationsManager {
     /// - Note: re-enables both `newComment` and `storeOrder` — any custom WPCom preference was
     ///   already lost when we disabled them on Woo registration.
     ///
-    @MainActor
     func enableWPComPushNotifications(siteIDs: [Int64], deviceID: String?, onCompletion: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard let deviceID, let deviceIDInt = Int64(deviceID),
               siteIDs.isNotEmpty,
@@ -1347,7 +1325,6 @@ private extension PushNotificationsManager {
         })
     }
 
-    @MainActor
     private func makeWPComPushNotificationCompletion(
         onCompletion: @escaping @MainActor @Sendable (Bool) -> Void
     ) -> @MainActor @Sendable (Result<Void, Error>) -> Void {
@@ -1399,7 +1376,6 @@ private extension PushNotificationsManager {
 
     /// Dispatched directly rather than through the registration flow so the upsert doesn't
     /// re-mark the site or overwrite the stored record ID.
-    @MainActor
     private func upsertWooPushTokenRecord(siteID: Int64) async throws -> Int64 {
         guard let deviceToken = registrationState.deviceToken else {
             throw PushNotificationError.missingDeviceToken
@@ -1420,7 +1396,6 @@ private extension PushNotificationsManager {
         }
     }
 
-    @MainActor
     private func deleteWooPushTokenRecord(siteID: Int64, tokenID: Int64) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             stores.dispatch(NotificationAction.unregisterFromSelfDrivenPushNotifications(
@@ -1531,7 +1506,6 @@ private extension PushNotificationsManager {
 
     /// Synchronizes all of the Notifications. On success this method will always signal `.newData`, and `.noData` on error.
     ///
-    @MainActor
     func synchronizeNotifications() async -> UIBackgroundFetchResult {
         await withCheckedContinuation { continuation in
             let action = NotificationAction.synchronizeNotifications { error in

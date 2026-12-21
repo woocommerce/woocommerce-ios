@@ -145,11 +145,43 @@ final class RefundConfirmationViewModel {
                 self.updateOrder { _ in
                     onCompletion(.success(()))
                 }
+            case .failure(RefundAPIError.refundSentOrderUpdateFailed):
+                // The store kept the refund, so the order details must show it before the merchant can act again.
+                self.updateOrderAndRefunds {
+                    onCompletion(result)
+                }
             default:
                 onCompletion(result)
             }
             self.submissionUseCase = nil
         })
+    }
+
+    /// Reloads the order and its refunds. The failed request returned no refund to store locally,
+    /// so the order details would otherwise list the refund without its amount.
+    @MainActor
+    private func updateOrderAndRefunds(onCompletion: @escaping () -> Void) {
+        let finish: @MainActor @Sendable () -> Void = { onCompletion() }
+        let reloadRefunds: @MainActor @Sendable (Order?) -> Void = { [weak self] order in
+            guard let self, let order, order.refunds.isNotEmpty else {
+                return finish()
+            }
+            let refundsAction = RefundAction.retrieveRefunds(siteID: order.siteID,
+                                                             orderID: order.orderID,
+                                                             refundIDs: order.refunds.map { $0.refundID },
+                                                             deleteStaleRefunds: false) { @Sendable _ in
+                Task { @MainActor in
+                    finish()
+                }
+            }
+            self.actionProcessor.dispatch(refundsAction)
+        }
+        let action = OrderAction.retrieveOrderRemotely(siteID: details.order.siteID, orderID: details.order.orderID) { result in
+            Task { @MainActor in
+                reloadRefunds(try? result.get())
+            }
+        }
+        actionProcessor.dispatch(action)
     }
 
     /// Updates the order associated with the refund to reflect the latest refund status.

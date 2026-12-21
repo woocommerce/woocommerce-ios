@@ -37,24 +37,13 @@ final class AnalyticsUpdateModeBottomSheetViewModel {
         defer { updatingMode = nil }
 
         do {
-            try await updateAnalyticsImportUpdateMode(mode)
+            try await DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores).updateUpdateMode(mode)
             selectedMode = mode
             onModeUpdated(mode)
             return true
         } catch {
             DDLogError("Error updating analytics import update mode: \(error)")
             throw error
-        }
-    }
-}
-
-private extension AnalyticsUpdateModeBottomSheetViewModel {
-    func updateAnalyticsImportUpdateMode(_ mode: AnalyticsImportUpdateMode) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let action = SettingAction.updateAnalyticsImportUpdateMode(siteID: siteID, value: mode) { result in
-                continuation.resume(with: result)
-            }
-            stores.dispatch(action)
         }
     }
 }

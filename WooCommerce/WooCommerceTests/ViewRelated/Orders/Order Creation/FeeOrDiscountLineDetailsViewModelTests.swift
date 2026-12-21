@@ -505,4 +505,43 @@ final class FeeOrDiscountLineDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(discountedPrice, expectedFormattedDiscountedPrice)
         XCTAssertEqual(viewModel.discountExceedsProductPrice, true)
     }
+
+    func test_saveData_when_discount_amount_has_eastern_arabic_digits_then_saves_amount() {
+        // Given
+        var savedDiscount: Decimal?
+        let viewModel = FeeOrDiscountLineDetailsViewModel(isExistingLine: false,
+                                                          baseAmount: 100,
+                                                          initialTotal: .zero,
+                                                          lineType: .discount,
+                                                          locale: Locale(identifier: "ar_SA"),
+                                                          storeCurrencySettings: usStoreSettings,
+                                                          didSelectSave: { savedDiscount = $0 })
+        viewModel.updateAmount("١٠")
+
+        // When
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(savedDiscount, 10)
+    }
+
+    func test_saveData_when_discount_percentage_has_eastern_arabic_digits_then_saves_percentage_of_base_amount() {
+        // Given
+        var savedDiscount: Decimal?
+        let viewModel = FeeOrDiscountLineDetailsViewModel(isExistingLine: false,
+                                                          baseAmount: 200,
+                                                          initialTotal: .zero,
+                                                          lineType: .discount,
+                                                          locale: Locale(identifier: "ar_SA"),
+                                                          storeCurrencySettings: usStoreSettings,
+                                                          didSelectSave: { savedDiscount = $0 })
+        viewModel.feeOrDiscountType = .percentage
+        viewModel.updatePercentage("١٠")
+
+        // When
+        viewModel.saveData()
+
+        // Then
+        XCTAssertEqual(savedDiscount, 20)
+    }
 }

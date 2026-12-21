@@ -73,3 +73,10 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case pointOfSaleParkedCarts
 }
+
+public extension FeatureFlag {
+    /// The `mobile/feature-flags` key that can change this flag, `nil` for local-only flags.
+    var remoteKey: String? {
+        nil
+    }
+}

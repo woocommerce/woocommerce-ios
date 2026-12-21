@@ -95,12 +95,75 @@ struct POSTonalButtonStyle: ButtonStyle {
     }
 }
 
+struct POSTextButtonStyle: ButtonStyle {
+    private let size: POSButtonSize
+
+    init(size: POSButtonSize) {
+        self.size = size
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        POSButtonStyleInternal(configuration: configuration, variant: .text, size: size, state: .idle)
+    }
+}
+
+/// For buttons whose label draws its own look, such as tappable rows, cards, links and icon buttons.
+struct POSPlainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        POSPlainButtonStyleBody(configuration: configuration)
+    }
+}
+
+extension ButtonStyle where Self == POSPlainButtonStyle {
+    static var posPlain: POSPlainButtonStyle { POSPlainButtonStyle() }
+}
+
+private struct POSPlainButtonStyleBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        // Worked out here because the keyframe content closure is not main-actor isolated.
+        let fixedOpacity = fixedOpacity
+        configuration.label
+            // Triggering on `isPressed` starts the release keyframes in the same update as the release,
+            // so the label does not show full opacity for a frame before the fade.
+            .keyframeAnimator(initialValue: Constants.releasedOpacity, trigger: configuration.isPressed) { content, releaseOpacity in
+                content.opacity(fixedOpacity ?? releaseOpacity)
+            } keyframes: { _ in
+                // Taps in a scroll view report press and release almost together, because the scroll view
+                // delays touches to detect scrolling. Keeping the highlight briefly after release makes quick taps visible.
+                MoveKeyframe(Constants.pressedOpacity)
+                LinearKeyframe(Constants.pressedOpacity, duration: Constants.releaseHoldDuration)
+                LinearKeyframe(Constants.releasedOpacity, duration: Constants.releaseFadeDuration, timingCurve: .easeOut)
+            }
+    }
+
+    /// The opacity when it does not come from the release keyframes.
+    private var fixedOpacity: Double? {
+        if !isEnabled {
+            return Constants.disabledOpacity
+        }
+        return configuration.isPressed ? Constants.pressedOpacity : nil
+    }
+
+    private enum Constants {
+        static let pressedOpacity: Double = 0.7
+        static let releasedOpacity: Double = 1.0
+        static let disabledOpacity: Double = 0.5
+        static let releaseHoldDuration: TimeInterval = 0.1
+        static let releaseFadeDuration: TimeInterval = 0.25
+    }
+}
+
 /// The visual variant of the POS button.
 fileprivate enum POSButtonVariant {
     case filled
     case outlined
     case infoCardOutlined
     case tonal
+    case text
 }
 
 private struct POSButtonStyleInternal: View {
@@ -178,6 +241,8 @@ private struct POSButtonStyleInternal: View {
                 .posSurface
         case (.tonal, false):
                 .posDisabledContainer
+        case (.text, _):
+                .clear
         }
     }
 
@@ -198,6 +263,10 @@ private struct POSButtonStyleInternal: View {
         case (.tonal, true):
                 .posOnSurface
         case (.tonal, false):
+                .posOnDisabledContainer
+        case (.text, true):
+                .posOnSurface
+        case (.text, false):
                 .posOnDisabledContainer
         }
     }
@@ -292,6 +361,9 @@ struct POSButtonStyle_Previews: View {
                 previewSection(title: "Outlined Buttons - Extra Small",
                                variant: .outlined, size: .extraSmall)
 
+                previewSection(title: "Text Buttons - Normal",
+                               variant: .text, size: .normal)
+
                 LoadingPreviewSection(title: "Loading Buttons - Normal", size: .normal)
 
                 LoadingPreviewSection(title: "Loading Buttons - Extra Small", size: .extraSmall)
@@ -349,6 +421,13 @@ struct POSButtonStyle_Previews: View {
 
                 Button("Disabled Button") {}
                     .buttonStyle(POSTonalButtonStyle(size: size))
+                    .disabled(true)
+            case .text:
+                Button("Enabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
+
+                Button("Disabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
                     .disabled(true)
             }
         }

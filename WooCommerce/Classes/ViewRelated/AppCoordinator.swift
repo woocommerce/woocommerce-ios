@@ -39,6 +39,7 @@ final class AppCoordinator {
     private let themeInstaller: ThemeInstaller
     private let notificationCenter: NotificationCenter
     private let applicationStateProvider: () -> UIApplication.State
+    private let posRolesCleanup: POSRolesLoginCleanupProtocol
 
     /// Checks on whether the Apple ID credential is valid when the app is logged in and becomes active.
     ///
@@ -62,6 +63,7 @@ final class AppCoordinator {
          ageRangeVerificationCoordinator: AgeRangeVerificationCoordinatorProtocol = AgeRangeVerificationCoordinator(),
          notificationCenter: NotificationCenter = .default,
          applicationStateProvider: @escaping () -> UIApplication.State = { UIApplication.shared.applicationState },
+         posRolesCleanup: POSRolesLoginCleanupProtocol? = nil,
          blockerPresentationRetryDelay: Duration = Constants.blockerPresentationRetryDelay) {
         self.window = window
         self.tabBarController = {
@@ -86,12 +88,17 @@ final class AppCoordinator {
         self.ageRangeVerificationCoordinator = ageRangeVerificationCoordinator
         self.notificationCenter = notificationCenter
         self.applicationStateProvider = applicationStateProvider
+        self.posRolesCleanup = posRolesCleanup ?? POSRolesLoginCleanup(stores: stores)
         self.blockerPresentationRetryDelay = blockerPresentationRetryDelay
 
         // Configures authenticator first in case `WordPressAuthenticator` is used in other `AppDelegate` launch events.
         configureAuthenticator()
 
         schedulePOSSurveyNotificationIfNeeded()
+    }
+
+    deinit {
+        posRolesCleanup.cancel()
     }
 
     func start() {
@@ -104,10 +111,14 @@ final class AppCoordinator {
         authStatesSubscription = Publishers.CombineLatest(stores.isLoggedInPublisher, stores.needsDefaultStorePublisher)
             .sink {  [weak self] isLoggedIn, needsDefaultStore in
                 guard let self else { return }
+                if isLoggedIn {
+                    self.posRolesCleanup.cancel()
+                }
 
                 // More details about the UI states: https://github.com/woocommerce/woocommerce-ios/pull/3498
                 switch (isLoggedIn, needsDefaultStore) {
                 case (false, true):
+                    self.posRolesCleanup.cleanUpIfNeeded()
                     // The session can end underneath the consent blocker (e.g. token invalidation);
                     // the login UI replaces the whole hierarchy, so drop the blocker with it.
                     self.cancelDeferredAgeVerification()
@@ -510,7 +521,7 @@ private extension AppCoordinator {
                 // invalid UI state — e.g. while the blocker itself is mid-presentation) must not
                 // tear it down.
                 switch result {
-                case .eligible, .ineligibleForAgeFeatures, .featureUnavailable:
+                case .eligible, .ineligibleForAgeFeatures:
                     self.dismissSignificantChangeBlockerIfNeeded()
                 case .ineligible, .declinedSharing, .invalidUIState, .sdkError, .unknown:
                     break

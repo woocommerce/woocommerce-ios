@@ -10,7 +10,8 @@ struct POSRefundRecoveryTests {
             (.refundExceedsRemaining, .refreshItems),
             (.refundTotalExceedsLine, .refreshItems),
             (.orderNotRefundable, .dismiss),
-            (.invalidRefundAmount, .dismiss)
+            (.invalidRefundAmount, .dismiss),
+            (.refundSentOrderUpdateFailed, .dismiss)
         ]
 
         for (rejection, recovery) in expected {
@@ -27,7 +28,8 @@ struct POSRefundRecoveryTests {
             .orderNotRefundable,
             .refundExceedsRemaining,
             .refundTotalExceedsLine,
-            .invalidRefundAmount
+            .invalidRefundAmount,
+            .refundSentOrderUpdateFailed
         ]
 
         #expect(rejections.allSatisfy { $0.recovery != .retry })

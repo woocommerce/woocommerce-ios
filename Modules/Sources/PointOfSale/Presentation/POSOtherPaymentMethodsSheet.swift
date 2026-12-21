@@ -42,7 +42,7 @@ struct POSOtherPaymentMethodsSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .if(horizontalSizeClass != .compact) {
-            $0.posModalSizing(fitsContentHeight: true)
+            $0.posModalPadding()
         }
     }
 
@@ -126,7 +126,7 @@ struct POSOtherPaymentMethodsSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .disabled(!isEnabled)
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityElement(children: .combine)
@@ -239,3 +239,7 @@ private extension POSOtherPaymentMethodsSheet {
     )
 }
 #endif
+
+extension POSModalStyle {
+    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet)
+}

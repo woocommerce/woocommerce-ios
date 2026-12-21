@@ -16,34 +16,56 @@ struct POSDialog {
         }
     }
 
+    enum Dismissal {
+        case button(Action)
+        case closeButton(CloseAction, secondaryAction: Action? = nil)
+
+        var secondaryAction: Action? {
+            switch self {
+            case .button(let action), .closeButton(_, let action?):
+                action
+            case .closeButton(_, nil):
+                nil
+            }
+        }
+
+        var closeAction: CloseAction? {
+            guard case .closeButton(let closeAction, _) = self else {
+                return nil
+            }
+            return closeAction
+        }
+    }
+
     enum Icon {
         case exclamationMark
         case errorXMark
     }
 
-    let icon: Icon?
+    let icon: Icon
     let title: String
     let message: String
     let primaryAction: Action
-    let secondaryAction: Action?
-    let closeAction: CloseAction?
+    let dismissal: Dismissal
     let maximumDynamicTypeSize: DynamicTypeSize
 
-    init(icon: Icon? = nil,
+    init(icon: Icon,
          title: String,
          message: String,
          primaryAction: Action,
-         secondaryAction: Action? = nil,
-         closeAction: CloseAction? = nil,
+         dismissal: Dismissal,
          maximumDynamicTypeSize: DynamicTypeSize = .accessibility5) {
         self.icon = icon
         self.title = title
         self.message = message
         self.primaryAction = primaryAction
-        self.secondaryAction = secondaryAction
-        self.closeAction = closeAction
+        self.dismissal = dismissal
         self.maximumDynamicTypeSize = maximumDynamicTypeSize
     }
+}
+
+extension POSModalStyle {
+    static let dialog = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .dialog)
 }
 
 extension View {
@@ -51,7 +73,7 @@ extension View {
                    onDismiss: (() -> Void)? = nil,
                    onAppear: (() -> Void)? = nil,
                    dialog: @escaping () -> POSDialog) -> some View {
-        posModal(isPresented: isPresented, compactStyle: .dialog, onDismiss: onDismiss) {
+        posModal(isPresented: isPresented, style: .dialog, onDismiss: onDismiss) {
             POSDialogView(dialog: dialog())
                 .onAppear(perform: onAppear)
         }
@@ -61,7 +83,7 @@ extension View {
                                                    onDismiss: (() -> Void)? = nil,
                                                    onDismissCompleted: ((Item) -> Void)? = nil,
                                                    dialog: @escaping (Item) -> POSDialog) -> some View {
-        posModal(item: item, compactStyle: .dialog, onDismiss: onDismiss, onDismissCompleted: onDismissCompleted) { item in
+        posModal(item: item, style: .dialog, onDismiss: onDismiss, onDismissCompleted: onDismissCompleted) { item in
             POSDialogView(dialog: dialog(item))
         }
     }
@@ -73,7 +95,7 @@ struct POSDialogView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            if let closeAction = dialog.closeAction {
+            if let closeAction = dialog.dismissal.closeAction {
                 POSModalCloseButton(accessibilityLabel: closeAction.accessibilityLabel,
                                     accessibilityIdentifier: closeAction.accessibilityIdentifier,
                                     fontStyle: .posButtonSymbolLarge,
@@ -82,11 +104,9 @@ struct POSDialogView: View {
 
             switch dialog.icon {
             case .exclamationMark:
-                POSErrorExclamationMark(size: .large)
+                POSErrorExclamationMark(size: .dialog)
             case .errorXMark:
-                POSErrorXMark(size: .large)
-            case nil:
-                EmptyView()
+                POSErrorXMark(size: .dialog)
             }
 
             ViewThatFits(in: .vertical) {
@@ -96,10 +116,9 @@ struct POSDialogView: View {
                 }
             }
 
-            POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.secondaryAction))
+            POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.dismissal.secondaryAction))
         }
         .padding(metrics.padding.medium)
-        .frame(maxWidth: metrics.dialogMaxWidth)
         .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
     }
 
@@ -118,36 +137,21 @@ struct POSDialogView: View {
     }
 }
 
-extension POSMetrics {
-    var dialogMaxWidth: CGFloat {
-        900
-    }
-}
-
 #if DEBUG
-#Preview("Compact") {
-    POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
-                                message: "Any orders in progress will be lost.",
-                                primaryAction: .init(title: "Exit", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
-    .environment(\.horizontalSizeClass, .compact)
-}
-
-#Preview("With icon") {
+#Preview("Close and secondary action") {
     POSDialogView(dialog: .init(icon: .exclamationMark,
                                 title: "Receipt didn't print",
                                 message: "The printer is out of paper.",
                                 primaryAction: .init(title: "Retry", action: {}),
-                                secondaryAction: .init(title: "Email receipt", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
+                                dismissal: .closeButton(.init(accessibilityLabel: "Close", action: {}),
+                                                        secondaryAction: .init(title: "Email receipt", action: {}))))
 }
 
-#Preview("Regular") {
-    POSDialogView(dialog: .init(title: "Exit Point of Sale mode?",
-                                message: "Any orders in progress will be lost.",
-                                primaryAction: .init(title: "Exit", action: {}),
-                                secondaryAction: .init(title: "Cancel", action: {}),
-                                closeAction: .init(accessibilityLabel: "Close", action: {})))
-    .environment(\.horizontalSizeClass, .regular)
+#Preview("Cancel button") {
+    POSDialogView(dialog: .init(icon: .errorXMark,
+                                title: "Catalog update failed",
+                                message: "Check your connection and try again.",
+                                primaryAction: .init(title: "Retry", action: {}),
+                                dismissal: .button(.init(title: "Cancel", action: {}))))
 }
 #endif

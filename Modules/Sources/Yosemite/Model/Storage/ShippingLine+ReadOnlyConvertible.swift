@@ -12,6 +12,7 @@ extension Storage.ShippingLine: ReadOnlyConvertible {
         shippingID = shippingLine.shippingID
         methodTitle = shippingLine.methodTitle
         methodID = shippingLine.methodID
+        instanceID = shippingLine.instanceID
         total = shippingLine.total
         totalTax = shippingLine.totalTax
     }
@@ -23,6 +24,7 @@ extension Storage.ShippingLine: ReadOnlyConvertible {
         return ShippingLine(shippingID: shippingID,
                             methodTitle: methodTitle ?? "",
                             methodID: methodID ?? "",
+                            instanceID: instanceID,
                             total: total ?? "",
                             totalTax: totalTax ?? "",
                             taxes: lineTaxes)

@@ -144,6 +144,27 @@ struct QRLoginPostExchangeServiceTests {
         #expect(analytics.receivedEvents.contains(WooAnalyticsStat.signedIn.rawValue) == false)
     }
 
+    @Test(arguments: [true, false])
+    func complete_when_the_store_rejects_the_ap_then_revokes_it_and_returns_applicationPasswordRejected(atSiteInfo: Bool) async throws {
+        // Given
+        let body = #"{"code":"invalid_application_credentials","message":"Error: API login for user disabled."}"#
+        let rejection = NetworkRequestError.unacceptableStatusCode(statusCode: 401, response: Data(body.utf8))
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let appPasswordUseCase = MockApplicationPasswordUseCase()
+        stubFetchSiteInfo(stores: stores, result: atSiteInfo ? .failure(rejection) : .success(makeWooSite()))
+        let service = makeService(stores: stores,
+                                  roleEligibility: StubRoleEligibilityUseCase(result: .failure(.unknown(error: rejection))),
+                                  appPasswordUseCase: appPasswordUseCase)
+
+        // When
+        let result = try await complete(service, response: response)
+
+        // Then
+        #expect(result.failure == .init(kind: .applicationPasswordRejected, phase: .postExchange, primaryAction: .scanAgain))
+        #expect(appPasswordUseCase.deletePasswordCallCount == 1)
+        #expect(stores.isAuthenticated == false)
+    }
+
     @Test func complete_when_site_is_not_woo_then_revokes_ap_and_returns_notAWooSite() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())

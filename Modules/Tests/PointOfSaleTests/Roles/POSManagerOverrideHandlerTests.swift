@@ -510,6 +510,144 @@ struct POSManagerOverrideHandlerTests {
         #expect(await approval.value == .completed)
     }
 
+    @Test func test_approval_events_when_operator_changes_after_request_opens_then_keep_the_captured_requester_context() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, capability: .issueRefunds)
+        let request = try #require(sut.request)
+
+        // When
+        session.currentStaff = POSLocalRole.admin.staff
+        session.isPINProtectionEnabled = false
+        sut.requestPresented(request.id)
+        #expect(await sut.submit(pin: "1111"))
+
+        // Then
+        #expect(await approval.value == .completed)
+        #expect(analytics.events.map(\.eventName) == ["pos_approval_requested", "pos_approval_granted"])
+        let cashierCapabilities = #"["woocommerce_pos_apply_coupons","woocommerce_pos_process_sales","woocommerce_pos_view_orders"]"#
+        for event in analytics.events {
+            #expect(event.properties.count == 3)
+            #expect(event.properties["operator_pos_capabilities"] as? String == cashierCapabilities)
+            #expect(event.properties["access_control_mode"] as? String == "local")
+            #expect(event.properties["required_capability"] as? String == "woocommerce_pos_issue_refunds")
+        }
+    }
+
+    @Test func test_approval_requested_when_no_operator_is_active_then_omits_capabilities() async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession()
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, capability: .exitPOS)
+        let request = try #require(sut.request)
+
+        // When
+        sut.requestPresented(request.id)
+
+        // Then
+        let event = try #require(analytics.events.first)
+        #expect(event.eventName == "pos_approval_requested")
+        #expect(Set(event.properties.keys) == ["access_control_mode", "required_capability"])
+        await cancel(sut, approval)
+    }
+
+    @Test func test_approval_failure_when_PIN_is_rejected_then_tracks_one_failure() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff, managerApprovalResult: .failure(.invalidPIN))
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, capability: .exitPOS)
+
+        // When
+        #expect(await sut.submit(pin: "0000") == false)
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_approval_failed"])
+        #expect(analytics.events.first?.properties["reason"] as? String == "incorrect_pin")
+        await cancel(sut, approval)
+    }
+
+    @Test func test_approval_failure_when_PIN_session_is_no_longer_current_then_is_not_tracked() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff, managerApprovalResult: .failure(.unknown))
+        session.rolesAnalytics = analytics
+        session.isCurrentPINSession = false
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, capability: .exitPOS)
+
+        // When
+        #expect(await sut.submit(pin: "0000") == false)
+
+        // Then
+        #expect(analytics.events.isEmpty)
+        await cancel(sut, approval)
+    }
+
+    @Test func test_approval_failure_when_operation_fails_after_PIN_is_accepted_then_is_not_tracked() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, operation: { _, onPINAccepted throws(POSAuthError) in
+            onPINAccepted()
+            throw .unknown
+        })
+
+        // When
+        #expect(await sut.submit(pin: "1111") == false)
+
+        // Then
+        #expect(analytics.events.map(\.eventName) == ["pos_approval_granted"])
+        await cancel(sut, approval)
+    }
+
+    @Test func test_approval_failure_when_polling_a_wait_or_operation_returns_false_then_is_not_tracked() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff,
+                                           checkLockoutResult: .failure(.rateLimited(remainingSeconds: 30)))
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, operation: { _, _ in false })
+
+        // When
+        await sut.refreshWait()
+        session.checkLockoutResult = .success(())
+        await sut.refreshWait()
+        #expect(await sut.submit(pin: "0000") == false)
+
+        // Then
+        #expect(analytics.events.isEmpty)
+        await cancel(sut, approval)
+    }
+
+    @Test func test_approval_failure_when_request_is_cancelled_during_PIN_check_then_is_not_tracked() async {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
+        session.rolesAnalytics = analytics
+        let sut = POSManagerOverrideHandler(session: session)
+        let approval = await present(sut, operation: { _, _ throws(POSAuthError) in
+            sut.cancel()
+            throw .invalidPIN
+        })
+
+        // When
+        #expect(await sut.submit(pin: "0000"))
+
+        // Then
+        #expect(await approval.value == .cancelled)
+        #expect(analytics.events.isEmpty)
+    }
+
     private func present(_ sut: POSManagerOverrideHandler,
                          capability: POSCapability = .manageStoreSettings,
                          operation: POSManagerOverrideHandler.PINOperation? = nil) async -> Task<POSManagerOverrideHandler.ApprovalResult, Never> {

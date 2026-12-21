@@ -77,6 +77,9 @@ public protocol Network: Sendable {
     /// can fail Jetpack's signature verification, and only a tunnel success proves the connection works,
     /// so anything judging the store's Jetpack connection needs to know which path was used.
     ///
+    /// This describes where `request` would go now. `Remote` asks it once a response is in, unless the
+    /// network adopts `RouteReportingNetwork` and recorded the route that response took.
+    ///
     func usesJetpackTunnel(for request: URLRequestConvertible) -> Bool
 }
 

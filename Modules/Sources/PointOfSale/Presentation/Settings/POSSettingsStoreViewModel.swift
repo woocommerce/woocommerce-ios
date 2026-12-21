@@ -12,7 +12,7 @@ final class POSSettingsStoreViewModel: ObservableObject {
     @Published var receiptInformation = POSReceiptInformation.empty
     @Published var shouldShowReceiptInformation: Bool = false
 
-    let receiptSettingsAdminURL: String
+    let receiptSettingsAdminURL: URL?
 
     private let siteID: Int64
     private let settingsService: PointOfSaleSettingsServiceProtocol
@@ -31,13 +31,7 @@ final class POSSettingsStoreViewModel: ObservableObject {
         self.pluginsService = pluginsService
         self.defaultSiteName = defaultSiteName
         self.siteSettings = siteSettings
-        self.receiptSettingsAdminURL = receiptSettingsAdminURL
-    }
-
-    /// The receipt editor opens WP Admin signed in with the store account, so only operators who manage store settings see it.
-    @MainActor
-    func showsReceiptEditButton(for session: POSAccessSession) -> Bool {
-        !receiptSettingsAdminURL.isEmpty && session.allows(.manageStoreSettings)
+        self.receiptSettingsAdminURL = receiptSettingsAdminURL.isEmpty ? nil : URL(string: receiptSettingsAdminURL)
     }
 
     var storeName: String {

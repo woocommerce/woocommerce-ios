@@ -39,12 +39,6 @@ final class PrintShippingLabelViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    deinit {
-        cancellables.forEach {
-            $0.cancel()
-        }
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
 

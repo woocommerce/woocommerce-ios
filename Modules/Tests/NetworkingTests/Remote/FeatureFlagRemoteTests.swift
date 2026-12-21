@@ -33,7 +33,7 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
         // Then
         XCTAssertEqual(featureFlags, [
-            .storeCreationCompleteNotification: false
+            .pointOfSale: false
         ])
     }
 
@@ -104,6 +104,29 @@ final class FeatureFlagRemoteTests: XCTestCase {
         XCTAssertEqual(flag, .wooAIAssistant)
     }
 
+    func test_rawValue_when_woo_analytics_cards_redesign_then_maps_to_analyticsCardsRedesign_case() {
+        // Given
+        // The key must match the flag on WordPress.com, or the rollout never reaches the app.
+        let key = "woo_analytics_cards_redesign"
+
+        // When
+        let flag = RemoteFeatureFlag(rawValue: key)
+
+        // Then
+        XCTAssertEqual(flag, .analyticsCardsRedesign)
+    }
+
+    func test_rawValue_when_woo_order_shipping_zone_methods_then_maps_to_orderShippingZoneMethods_case() {
+        // Given
+        let key = "woo_order_shipping_zone_methods"
+
+        // When
+        let flag = RemoteFeatureFlag(rawValue: key)
+
+        // Then
+        XCTAssertEqual(flag, .orderShippingZoneMethods)
+    }
+
     func test_rawValue_when_retired_ipp_country_expansion_key_then_returns_nil() {
         let retiredKeys = [
             "woo_ipp_country_expansion",
@@ -114,17 +137,6 @@ final class FeatureFlagRemoteTests: XCTestCase {
         for key in retiredKeys {
             XCTAssertNil(RemoteFeatureFlag(rawValue: key))
         }
-    }
-
-    func test_rawValue_when_smarter_notifications_then_maps_to_smarterNotifications_case() {
-        // Given
-        let key = "smarter_notifications"
-
-        // When
-        let flag = RemoteFeatureFlag(rawValue: key)
-
-        // Then
-        XCTAssertEqual(flag, .smarterNotifications)
     }
 
     func test_rawValue_when_unknown_key_then_returns_nil() {

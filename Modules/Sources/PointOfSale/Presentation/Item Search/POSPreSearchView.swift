@@ -91,6 +91,7 @@ struct POSPreSearchView: View {
                         .cornerRadius(POSCornerRadiusStyle.medium.value)
                         .posShadow(.medium, cornerRadius: POSCornerRadiusStyle.medium.value)
                     }
+                    .buttonStyle(.posPlain)
                 }
             }
             .padding(.top, metrics.padding.medium)

@@ -1,3 +1,4 @@
+import Kingfisher
 import StoreDesignSystem
 import SwiftUI
 import WooFoundation
@@ -5,6 +6,7 @@ import Yosemite
 
 /// Design-system Products list row; plain content, the hosting table cell owns taps.
 struct StoreProductListRow: View {
+    @Environment(\.displayScale) private var displayScale
     @ScaledMetric(relativeTo: .body) private var imageSize = StoreSize.iconContainerSize
     @ScaledMetric(relativeTo: .body) private var minHeight = Constants.minHeight
 
@@ -55,23 +57,36 @@ struct StoreProductListRow: View {
         }
     }
 
+    /// `http` image URLs load over https and keep the original URL as cache key, like the legacy list.
+    var imageResource: KF.ImageResource? {
+        DefaultImageService.imageResource(from: viewModel.imageUrl)
+    }
+
+    // Mirrors `ProductImageThumbnail`, which does not load `http` images over https yet.
     private var thumbnail: some View {
-        ProductImageThumbnail(productImageURL: viewModel.imageUrl.flatMap(URL.init(string:)),
-                              productImageSize: imageSize,
-                              scale: 1,
-                              productImageCornerRadius: StoreRadius.medium,
-                              foregroundColor: .storeOnSurfaceVariant,
-                              downsamplesImageData: true) {
-            Image(uiImage: .productPlaceholderImage.withRenderingMode(.alwaysTemplate))
-                .foregroundStyle(.storeOnSurfaceVariant)
-        }
-        .opacity(viewModel.hasPendingUploads ? Constants.uploadingThumbnailOpacity : 1)
-        .overlay {
-            if viewModel.hasPendingUploads {
-                ProgressView()
-                    .tint(.storeOnSurface)
+        KFImage
+            .resource(imageResource)
+            .placeholder {
+                Image(uiImage: .productPlaceholderImage.withRenderingMode(.alwaysTemplate))
+                    .foregroundStyle(.storeOnSurfaceVariant)
             }
-        }
+            .setProcessor(DownsamplingImageProcessor(size: CGSize(width: imageSize * displayScale, height: imageSize * displayScale)))
+            .onFailure { error in
+                DefaultImageService.logLoadFailure(originalURL: viewModel.imageUrl.flatMap(URL.init(string:)), error: error)
+            }
+            .resizable()
+            .scaledToFill()
+            .frame(width: imageSize, height: imageSize)
+            .clipShape(RoundedRectangle(cornerRadius: StoreRadius.medium))
+            .foregroundStyle(.storeOnSurfaceVariant)
+            .accessibilityHidden(true)
+            .opacity(viewModel.hasPendingUploads ? Constants.uploadingThumbnailOpacity : 1)
+            .overlay {
+                if viewModel.hasPendingUploads {
+                    ProgressView()
+                        .tint(.storeOnSurface)
+                }
+            }
     }
 
     /// Legacy cell composition: status • stock • price • variations, then the SKU on its own line.

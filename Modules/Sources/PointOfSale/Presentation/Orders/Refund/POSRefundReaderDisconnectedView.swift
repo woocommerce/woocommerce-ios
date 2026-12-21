@@ -6,7 +6,6 @@ struct POSRefundReaderDisconnectedView: View {
     let onCancel: () -> Void
     let onBack: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var paymentMessageNamespace
 
@@ -29,7 +28,7 @@ struct POSRefundReaderDisconnectedView: View {
             headerView
         }
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         .posEdgeSwipeBackAction(onBack: onBack)
     }
 }
@@ -51,6 +50,7 @@ private extension POSRefundReaderDisconnectedView {
                 Text(Image(systemName: "chevron.backward"))
                     .font(.posButtonSymbolLarge)
             }
+            .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.backButtonAccessibilityLabel)
 
             Spacer()

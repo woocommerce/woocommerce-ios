@@ -1,12 +1,12 @@
 import XCTest
 import Combine
-import ParcelFittingCheck
 import YosemiteTestHelpers
 @testable import WooCommerce
 @testable import Networking
 import WooFoundation
 import Yosemite
 
+@MainActor
 final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
 
     func test_inits_with_expected_values_for_shipping_label_creation() {
@@ -152,7 +152,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isPurchaseButtonEnabled)
     }
 
-    @MainActor
     func test_purchaseLabel_when_FedEx_rate_and_destination_phone_empty_then_does_not_purchase() async throws {
         // Given
         var purchaseRequested = false
@@ -281,7 +280,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.shippingRates[3].amount, "$8.25")
     }
 
-    @MainActor
     func test_purchaseLabel_sets_postPurchase_with_purchased_shipping_label() async throws {
         // Given
         let expectedShippingLabel = ShippingLabel.fake().copy(carrierID: "usps", trackingNumber: "1234567890")
@@ -319,7 +317,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.postPurchase?.trackingURL, ShippingLabelTrackingURLGenerator.url(for: expectedShippingLabel))
     }
 
-    @MainActor
     func test_purchaseLabel_sets_hazmat_category_correctly() async throws {
         // Given
         var encodedHazmat: RequestParameterDictionary?
@@ -363,7 +360,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(shipmentDetails["category"], .string(ShippingLabelHazmatCategory.class3.rawValue))
     }
 
-    @MainActor
     func test_purchaseLabel_triggers_onLabelPurchase_with_correct_purchased_shipping_label() async throws {
         // Given
         let expectedShippingLabel = ShippingLabel.fake().copy(carrierID: "usps", trackingNumber: "1234567890")
@@ -476,7 +472,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(packageWeightForLabelRates, expectedWeight)
     }
 
-    @MainActor
     func test_changing_customs_form_when_rates_are_loaded_then_sends_new_form_once() {
         // Given
         var sentCustomsForms: [ShippingLabelCustomsForm?] = []
@@ -931,7 +926,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.customsInformationIsCompleted)
     }
 
-    @MainActor
     func test_refreshPackagesAndShippingRates_updates_selected_package_and_rate() async throws {
         // Given
         let originAddressSubject = CurrentValueSubject<WooShippingAddress?, Never>(sampleOriginAddress(country: "US", state: "NY"))
@@ -1183,7 +1177,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(requirementChecks, 1)
     }
 
-    @MainActor
     func test_purchaseLabel_when_requirement_check_is_pending_then_does_not_purchase() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1494,37 +1487,6 @@ final class WooShippingShipmentDetailsViewModelTests: XCTestCase {
         }
         viewModel.customsFormViewModel.onDismiss()
         XCTAssertNil(viewModel.currentPackage?.customsForm)
-    }
-
-    func test_parcelFittingDidConfirm_when_called_then_sets_package_and_caches_AR_state() {
-        // Given
-        let originAddressSubject = CurrentValueSubject<WooShippingAddress?, Never>(nil)
-        let destinationAddressSubject = CurrentValueSubject<WooShippingAddress?, Never>(nil)
-        let viewModel = WooShippingShipmentDetailsViewModel(order: Order.fake(),
-                                                             shipment: sampleShipment,
-                                                             shippingLabel: nil,
-                                                             originAddress: originAddressSubject.eraseToAnyPublisher(),
-                                                             destinationAddress: destinationAddressSubject.eraseToAnyPublisher())
-
-        let package = ParcelPresetPackage(id: "usps_medium", name: "Medium Box", length: 11, width: 8.5, height: 5.5)
-        let carrier = ParcelPresetCarrier(id: "usps", name: "USPS", packages: [package])
-        let measurement = ParcelDimensions(length: 10, width: 8, height: 5)
-        let result = ParcelFittingResult.carrierPackage(package, measurement: measurement)
-
-        // When
-        viewModel.parcelFittingDidConfirm(result,
-                                           carriers: [carrier],
-                                           starredPackageIDs: ["usps_medium"],
-                                           dimensionUnit: .inches)
-
-        // Then
-        XCTAssertNotNil(viewModel.selectedPackage)
-        XCTAssertEqual(viewModel.selectedPackage?.id, "usps_medium")
-        XCTAssertNotNil(viewModel.lastARState)
-        XCTAssertNotNil(viewModel.lastARState?.measurement)
-        XCTAssertEqual(viewModel.lastARState?.carriers.count, 1)
-        XCTAssertTrue(viewModel.lastARState?.starredPackageIDs.contains("usps_medium") == true)
-        XCTAssertEqual(viewModel.lastARState?.dimensionUnit, .inches)
     }
 }
 

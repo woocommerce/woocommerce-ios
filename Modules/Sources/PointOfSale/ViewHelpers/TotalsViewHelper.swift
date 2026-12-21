@@ -9,6 +9,7 @@ struct TotalsViewHelper {
         case checkoutMethods([POSCheckoutPaymentMethod])
         case cashAndOtherMethods
         case readerAndOtherMethods
+        case readerAndCash
     }
 
     func shouldShowReconnectingMessage(readerConnectionStatus: CardPresentPaymentReaderConnectionStatus,
@@ -102,8 +103,11 @@ struct TotalsViewHelper {
                 return .cashAndOtherMethods
             }
         case .unavailable, nil:
+            if isReaderDisconnected {
+                return hasOtherPaymentMethodsAvailable ? .readerAndOtherMethods : .readerAndCash
+            }
             if hasOtherPaymentMethodsAvailable {
-                return isReaderDisconnected ? .readerAndOtherMethods : .cashAndOtherMethods
+                return .cashAndOtherMethods
             }
         case .unknown:
             break
@@ -127,7 +131,12 @@ struct TotalsViewHelper {
     }
 
     func shouldShowCardReaderInOtherPaymentMethods(bottomControlState: BottomControlState) -> Bool {
-        bottomControlState != .readerAndOtherMethods
+        switch bottomControlState {
+        case .readerAndOtherMethods, .readerAndCash:
+            return false
+        case .hidden, .checkoutMethods, .cashAndOtherMethods:
+            return true
+        }
     }
 
     func shouldShowTotalDiscountField(cart: Cart, orderTotals: PointOfSaleOrderTotals?) -> Bool {

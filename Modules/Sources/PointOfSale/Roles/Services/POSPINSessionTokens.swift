@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 final class POSPINSessionTokens: Sendable {
-    struct Token: Equatable, Sendable {
+    struct Token: Hashable, Sendable {
         fileprivate let id = UUID()
     }
 

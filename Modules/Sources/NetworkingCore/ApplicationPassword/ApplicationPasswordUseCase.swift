@@ -23,6 +23,8 @@ public enum ApplicationPasswordUseCaseError: Error {
 public enum ApplicationPasswordValidationResult {
     case valid
     case invalid(Error)
+    /// The store refuses the password with its own error, so the password itself may be fine.
+    case rejected(ApplicationPasswordRejection)
 }
 
 public protocol ApplicationPasswordUseCase {
@@ -53,10 +55,19 @@ public protocol ApplicationPasswordUseCase {
     /// or only sends an API request to delete it from the site.
     ///
     func deletePassword(locally: Bool) async throws
+
+    /// Deletes the password with `uuid` from the site, or this device's password found by name when `uuid` is `nil`.
+    /// The saved password is left as is.
+    ///
+    func deletePassword(uuid: String?) async throws
 }
 
 public extension ApplicationPasswordUseCase {
     var canValidateApplicationPassword: Bool { false }
+
+    func deletePassword(uuid: String?) async throws {
+        try await deletePassword(locally: false)
+    }
 
     func validateApplicationPassword() async throws -> ApplicationPasswordValidationResult {
         throw ApplicationPasswordUseCaseError.notSupported
@@ -88,15 +99,22 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     ///
     private let discoveryTask: Task<Void, Never>?
 
+    /// Checks the saved password with a site authenticated by username and password.
+    /// `nil` for stores reached through WordPress.com, where the Jetpack tunnel is the fallback.
+    ///
+    private let validator: ApplicationPasswordValidator?
+
     /// Internal initializer
     public init(type: AuthenticationType,
                 network: Network,
                 passwordName: String? = nil,
                 storage: ApplicationPasswordStorageType? = nil,
                 rootCache: RESTAPIRootCaching = WordPressRESTAPIRootCache.shared,
+                validationSession: URLSessionProtocol = URLSession.shared,
                 detectUnexpectedResponses: Bool = false) {
         self.detectUnexpectedResponses = detectUnexpectedResponses
         self.authenticationType = type
+        self.validator = Self.makeValidator(for: type, rootCache: rootCache, session: validationSession)
         self.storage = storage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
         self.network = network
         self.applicationPasswordName = passwordName ?? Self.createPasswordName()
@@ -116,6 +134,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
                 network: Network? = nil,
                 storage: ApplicationPasswordStorageType? = nil,
                 rootCache: RESTAPIRootCaching = WordPressRESTAPIRootCache.shared,
+                validationSession: URLSessionProtocol = URLSession.shared,
                 detectUnexpectedResponses: Bool = false) throws {
         let defaultEndpoints: CookieNonceAuthenticationEndpoints
         do {
@@ -136,6 +155,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 
         self.detectUnexpectedResponses = detectUnexpectedResponses
         self.authenticationType = .wporg(username: username, password: password, siteAddress: siteAddress)
+        self.validator = Self.makeValidator(for: authenticationType, rootCache: rootCache, session: validationSession)
         self.storage = storage ?? ApplicationPasswordStorage(keychain: Keychain(service: WooConstants.keychainServiceName))
         self.applicationPasswordName = Self.createPasswordName()
 
@@ -165,14 +185,39 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
         }
     }
 
+    private static func makeValidator(for type: AuthenticationType,
+                                      rootCache: RESTAPIRootCaching,
+                                      session: URLSessionProtocol) -> ApplicationPasswordValidator? {
+        guard case let .wporg(_, _, siteAddress) = type else {
+            return nil
+        }
+        return ApplicationPasswordValidator(siteAddress: siteAddress, session: session) { _ in
+            if let cachedRoot = rootCache.root(for: siteAddress) {
+                return cachedRoot
+            }
+            return await WordPressAPIDiscovery().resolveRESTAPIRootURL(for: siteAddress)
+        }
+    }
+
     /// Returns the locally saved ApplicationPassword if available
     ///
     public var applicationPassword: ApplicationPassword? {
-        storage.applicationPassword
+        storage.applicationPassword(for: owner)
     }
 
     /// Whether the use case is capable of re-generating password
     public var canRegenerateApplicationPassword: Bool { true }
+
+    public var canValidateApplicationPassword: Bool {
+        validator != nil && applicationPassword != nil
+    }
+
+    public func validateApplicationPassword() async throws -> ApplicationPasswordValidationResult {
+        guard let validator, let applicationPassword else {
+            throw ApplicationPasswordUseCaseError.notSupported
+        }
+        return try await validator.validate(applicationPassword)
+    }
 
     /// Generates new ApplicationPassword
     ///
@@ -195,7 +240,8 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
             }
         }()
 
-        storage.saveApplicationPassword(applicationPassword)
+        // The store may have changed while the password was created, so it's saved for the store it was created for.
+        storage.saveApplicationPassword(applicationPassword, for: owner)
         return applicationPassword
     }
 
@@ -204,17 +250,14 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     ///  Deletes locally and also sends an API request to delete it from the site
     ///
     public func deletePassword(locally: Bool) async throws {
-        // Get the uuid before removing the password from storage
-        let uuidFromLocalPassword = locally ? storage.applicationPassword?.uuid : nil
+        // Removing returns the removed password, so its uuid is the one deleted from the site.
+        try await deletePassword(uuid: locally ? storage.removeApplicationPassword(for: owner)?.uuid : nil)
+    }
 
-        if locally {
-            // Remove password from storage
-            storage.removeApplicationPassword()
-        }
-
+    public func deletePassword(uuid: String?) async throws {
         let uuidToBeDeleted = try await {
-            if let uuidFromLocalPassword {
-                return uuidFromLocalPassword
+            if let uuid {
+                return uuid
             } else {
                 return try await self.fetchUUIDForApplicationPassword(applicationPasswordName)
             }
@@ -224,6 +267,15 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 }
 
 private extension DefaultApplicationPasswordUseCase {
+    var owner: ApplicationPasswordOwner {
+        switch authenticationType {
+        case let .wporg(username, _, siteAddress):
+            return .site(address: siteAddress, username: username)
+        case let .wpcom(_, siteAddress):
+            return .wpcomSite(address: siteAddress)
+        }
+    }
+
     /// Awaits REST API discovery before making REST requests when the network is not `AlamofireNetwork`.
     /// No-op when the discovery task is nil (e.g. for wpcom auth or when `AlamofireNetwork` handles it).
     ///
@@ -258,7 +310,7 @@ private extension DefaultApplicationPasswordUseCase {
 
     private func constructRequest(method: HTTPMethod, path: String, requestParameters: RequestParameterDictionary?) -> Request {
         let request: Request = switch authenticationType {
-        case .wpcom(let siteID):
+        case .wpcom(let siteID, _):
             JetpackRequest(wooApiVersion: .none,
                            method: method,
                            siteID: siteID,
@@ -288,7 +340,7 @@ private extension DefaultApplicationPasswordUseCase {
             switch authenticationType {
             case .wporg(let username, _, _):
                 return username
-            case .wpcom(let siteID):
+            case .wpcom(let siteID, _):
                 return try await fetchWPOrgUsername(siteID: siteID)
             }
         }()
@@ -415,7 +467,7 @@ private extension DefaultApplicationPasswordUseCase {
 extension DefaultApplicationPasswordUseCase {
     public enum AuthenticationType {
         case wporg(username: String, password: String, siteAddress: String)
-        case wpcom(siteID: Int64)
+        case wpcom(siteID: Int64, siteAddress: String)
     }
 }
 

@@ -191,6 +191,21 @@ struct StoreInfoDataServiceTests {
     }
 
     @MainActor
+    @Test(.timeLimit(.minutes(1)))
+    func fetchGeneralSettings_when_response_arrives_after_request_returns_then_returns_currency_settings() async throws {
+        // Given
+        let network = MockAsynchronousNetwork()
+        network.simulateResponse(requestUrlSuffix: "settings/general", filename: "settings-general")
+        let sut = StoreInfoDataService(network: network)
+
+        // When
+        let settings = try await sut.fetchGeneralSettings(siteID: 1234)
+
+        // Then
+        #expect(settings.currencyCode == .USD)
+    }
+
+    @MainActor
     @Test func fetchGeneralSettings_when_response_has_incomplete_currency_settings_then_throws() async {
         // Given
         let network = MockNetwork()

@@ -13,6 +13,7 @@ import protocol PointOfSale.POSConnectivityProviding
 import protocol PointOfSale.POSExternalNavigationProviding
 import protocol PointOfSale.POSExternalViewProviding
 import protocol PointOfSale.POSPINRecoveryProviding
+import struct PointOfSale.POSAuthenticatedStorePage
 
 final class POSServiceLocatorAdaptor: POSDependencyProviding {
     private let entryPoint: POSAnalyticsEntryPoint
@@ -139,6 +140,8 @@ private struct POSExternalViewAdaptor: POSExternalViewProviding {
     }
 
     func createAuthenticatedWebView(url: URL, title: String, completion: @escaping () -> Void) -> AnyView {
-        AnyView(WCAuthenticatedWebView(url: url, title: title, completion: completion))
+        AnyView(POSAuthenticatedStorePage(close: completion) {
+            WCAuthenticatedWebView(url: url, title: title, completion: completion)
+        })
     }
 }

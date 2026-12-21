@@ -28,6 +28,39 @@ final class ProductImageStatus_HelpersTests: XCTestCase {
         XCTAssertEqual(statuses.images, [productImage])
     }
 
+    // MARK: - `imageIndex`
+
+    func test_imageIndex_when_an_upload_follows_the_remote_images_then_it_is_the_position_of_the_remote_image() {
+        // Given
+        let firstImage = ProductImage.fake().copy(imageID: 17)
+        let secondImage = ProductImage.fake().copy(imageID: 18)
+        let statuses: [ProductImageStatus] = [
+            .remote(image: firstImage, siteID: siteID, productID: productID),
+            .remote(image: secondImage, siteID: siteID, productID: productID),
+            .uploading(asset: .phAsset(asset: PHAsset()), siteID: siteID, productID: productID)
+        ]
+
+        // Then
+        XCTAssertEqual(statuses.imageIndex(ofStatusAt: 0), 0)
+        XCTAssertEqual(statuses.imageIndex(ofStatusAt: 1), 1)
+    }
+
+    func test_imageIndex_when_uploads_are_before_and_between_the_remote_images_then_only_earlier_remote_images_count() {
+        // Given
+        let firstImage = ProductImage.fake().copy(imageID: 17)
+        let secondImage = ProductImage.fake().copy(imageID: 18)
+        let statuses: [ProductImageStatus] = [
+            .uploading(asset: .phAsset(asset: PHAsset()), siteID: siteID, productID: productID),
+            .remote(image: firstImage, siteID: siteID, productID: productID),
+            .uploadFailure(asset: .phAsset(asset: PHAsset()), error: MediaActionError.unknown, siteID: siteID, productID: productID),
+            .remote(image: secondImage, siteID: siteID, productID: productID)
+        ]
+
+        // Then
+        XCTAssertEqual(statuses.imageIndex(ofStatusAt: 1), 0)
+        XCTAssertEqual(statuses.imageIndex(ofStatusAt: 3), 1)
+    }
+
     // MARK: - `hasPendingUpload`
 
     func testHasPendingUploadWithNoImages() {

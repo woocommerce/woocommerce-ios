@@ -17,10 +17,11 @@ final class POSSecurityPINPresentation {
             }
         }
 
-        var compactStyle: POSModalCompactStyle {
+        var modalStyle: POSModalStyle {
             switch self {
-            case .approval, .editor: .pinEntry
-            case .guidedAccessGuide: .fullScreen(title: POSGuidedAccessGuideView.Localization.title)
+            case .approval: .pinApproval
+            case .editor: .pinSetup
+            case .guidedAccessGuide: POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen())
             }
         }
 

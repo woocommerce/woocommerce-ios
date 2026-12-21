@@ -47,10 +47,10 @@ final class POSLockSettings {
         do {
             userDefaults.set(try JSONEncoder().encode(updated), forKey: key)
             if updated.locksInBackground != previous.locksInBackground {
-                trackChange("lock_on_background", to: updated.locksInBackground)
+                trackChange("lock_on_background", to: String(updated.locksInBackground))
             }
             if updated.locksAfterSale != previous.locksAfterSale {
-                trackChange("lock_after_sale", to: updated.locksAfterSale)
+                trackChange("lock_after_sale", to: String(updated.locksAfterSale))
             }
             if updated.inactivityTimeout != previous.inactivityTimeout {
                 trackChange("inactivity_timeout", to: updated.inactivityTimeout.analyticsValue)
@@ -60,7 +60,7 @@ final class POSLockSettings {
         }
     }
 
-    private func trackChange(_ setting: String, to value: WooAnalyticsEventPropertyType) {
+    private func trackChange(_ setting: String, to value: String) {
         analytics.track(.pointOfSaleLockSettingChanged, parameters: ["setting": setting, "new_value": value])
     }
 

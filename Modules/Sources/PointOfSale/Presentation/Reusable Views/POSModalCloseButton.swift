@@ -50,6 +50,7 @@ struct POSModalCloseButton: View {
             Text(Image(systemName: "xmark"))
                 .font(fontStyle)
         })
+        .buttonStyle(.posPlain)
         .foregroundColor(foregroundColor)
         .accessibilityLabel(accessibilityLabel)
         .accessibilitySortPriority(-1)
@@ -68,11 +69,11 @@ struct POSModalCloseButtonModifier: ViewModifier {
     let accessibilityIdentifier: String?
     let fontStyle: POSFontStyle
     let foregroundColor: Color
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalHasHeader) private var hasHeader
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
-            if !isFullScreenFlow {
+            if !hasHeader {
                 POSModalCloseButton(accessibilityLabel: accessibilityLabel,
                                     accessibilityIdentifier: accessibilityIdentifier,
                                     fontStyle: fontStyle,
@@ -86,7 +87,7 @@ struct POSModalCloseButtonModifier: ViewModifier {
 
             Spacer()
         }
-        .preference(key: POSModalFlowCloseAccessibilityIdentifierKey.self, value: accessibilityIdentifier)
+        .posModalFlowCloseAction(accessibilityIdentifier: accessibilityIdentifier, action: closeAction)
     }
 }
 

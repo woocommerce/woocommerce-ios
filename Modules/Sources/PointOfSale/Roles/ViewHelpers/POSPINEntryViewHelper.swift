@@ -21,12 +21,16 @@ struct POSPINEntryViewHelper {
     }
 
     static func lockScreenKeySize(fitting size: CGSize, preferred: CGFloat, metrics: POSMetrics) -> CGFloat {
+        let minimum = max(Constants.minimumKeySize, preferred * Constants.minimumKeyScale)
+        return fittedKeySize(in: size, preferred: preferred, minimum: minimum, metrics: metrics)
+    }
+
+    static func fittedKeySize(in size: CGSize, preferred: CGFloat, minimum: CGFloat, metrics: POSMetrics) -> CGFloat {
         let columns = CGFloat(keypadRows[0].count)
         let rows = CGFloat(keypadRows.count)
         let spacing = lockScreenKeySpacing(metrics)
         let widthLimit = (size.width - spacing * (columns - 1)) / columns
         let heightLimit = (size.height - spacing * (rows - 1)) / rows
-        let minimum = max(Constants.minimumKeySize, preferred * Constants.minimumKeyScale)
         return min(preferred, max(minimum, min(widthLimit, heightLimit).rounded(.down)))
     }
 

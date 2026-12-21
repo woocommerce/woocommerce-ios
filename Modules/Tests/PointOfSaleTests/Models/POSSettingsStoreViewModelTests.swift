@@ -203,40 +203,20 @@ struct POSSettingsStoreViewModelTests {
         #expect(storeAddress == "456 Main Road")
     }
 
-    @Test func showsReceiptEditButton_when_operator_manages_store_settings_then_returns_true() {
+    @Test func test_receiptSettingsAdminURL_when_site_supplies_a_page_then_exposes_its_destination() {
         // Given
         let sut = makeReceiptEditSUT(receiptSettingsAdminURL: Constants.receiptSettingsAdminURL)
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-
-        // When
-        let showsButton = sut.showsReceiptEditButton(for: session)
 
         // Then
-        #expect(showsButton == true)
+        #expect(sut.receiptSettingsAdminURL?.absoluteString == Constants.receiptSettingsAdminURL)
     }
 
-    @Test func showsReceiptEditButton_when_operator_lacks_store_settings_then_returns_false() {
-        // Given
-        let sut = makeReceiptEditSUT(receiptSettingsAdminURL: Constants.receiptSettingsAdminURL)
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff)
-
-        // When
-        let showsButton = sut.showsReceiptEditButton(for: session)
-
-        // Then
-        #expect(showsButton == false)
-    }
-
-    @Test func showsReceiptEditButton_when_admin_URL_is_empty_then_returns_false() {
+    @Test func test_receiptSettingsAdminURL_when_URL_is_empty_then_editor_has_no_destination() {
         // Given
         let sut = makeReceiptEditSUT(receiptSettingsAdminURL: "")
-        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
-
-        // When
-        let showsButton = sut.showsReceiptEditButton(for: session)
 
         // Then
-        #expect(showsButton == false)
+        #expect(sut.receiptSettingsAdminURL == nil)
     }
 
     private enum Constants {

@@ -13,7 +13,7 @@ extension WooAnalyticsEvent {
             case age13To17 = "age_13_17"
             case below13 = "below_13"
             case declinedSharing = "declined_sharing"
-            /// Feature flag off, or the age range API isn't available on this OS/account.
+            /// The age range API isn't available on this OS/account.
             case unavailable
             /// The account isn't under a covered regime.
             case notApplicable = "not_applicable"
@@ -187,7 +187,6 @@ extension WooAnalyticsEvent.AgeVerification {
         case .ineligible: return .below13
         case .declinedSharing: return .declinedSharing
         case .ineligibleForAgeFeatures: return .notApplicable
-        case .featureUnavailable: return .unavailable
         case .invalidUIState: return .invalidUIState
         case let .sdkError(error): return reportableError(error) == nil ? .unavailable : .sdkError
         case .unknown: return .unknown

@@ -43,12 +43,12 @@ final class FeatureFlagStoreTests: XCTestCase {
 
     func test_isRemoteFeatureFlagEnabled_returns_value_from_remote_on_success() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // When
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
                 promise(result)
             })
         }
@@ -64,7 +64,7 @@ final class FeatureFlagStoreTests: XCTestCase {
         // When
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
                     promise(result)
                 })
         }
@@ -75,23 +75,23 @@ final class FeatureFlagStoreTests: XCTestCase {
 
     func test_isRemoteFeatureFlagEnabled_when_useCache_is_true_returns_cached_value_without_remote_call() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // First call to populate the cache
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
 
         // Change the remote response to verify cache is used
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: false]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
 
         // When
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
                     promise(result)
                 })
         }
@@ -103,23 +103,23 @@ final class FeatureFlagStoreTests: XCTestCase {
 
     func test_isRemoteFeatureFlagEnabled_when_useCache_is_false_fetches_from_remote() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // First call to populate the cache
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
 
         // Change the remote response
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: false]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
 
         // When - use useCache: false to force remote fetch
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: true, useCache: false) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: true, useCache: false) { result in
                     promise(result)
                 })
         }
@@ -132,12 +132,12 @@ final class FeatureFlagStoreTests: XCTestCase {
     func test_isRemoteFeatureFlagEnabled_when_cache_is_expired_fetches_from_remote() throws {
         // Given
         let cacheMaxAge: TimeInterval = 24 * 60 * 60
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // First call to populate the cache
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
@@ -146,12 +146,12 @@ final class FeatureFlagStoreTests: XCTestCase {
         currentDate = currentDate.addingTimeInterval(cacheMaxAge + 1)
 
         // Change the remote response
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: false]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
 
         // When - useCache is true but cache is expired
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: true, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: true, useCache: true) { result in
                     promise(result)
                 })
         }
@@ -164,12 +164,12 @@ final class FeatureFlagStoreTests: XCTestCase {
     func test_isRemoteFeatureFlagEnabled_when_cache_is_not_expired_returns_cached_value() throws {
         // Given
         let cacheMaxAge: TimeInterval = 24 * 60 * 60
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // First call to populate the cache
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
@@ -178,12 +178,12 @@ final class FeatureFlagStoreTests: XCTestCase {
         currentDate = currentDate.addingTimeInterval(cacheMaxAge - 1)
 
         // Change the remote response
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: false]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
 
         // When
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
                     promise(result)
                 })
         }
@@ -195,21 +195,21 @@ final class FeatureFlagStoreTests: XCTestCase {
 
     func test_isRemoteFeatureFlagEnabled_when_useCache_is_false_updates_cache() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
 
         // First call to populate the cache
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
 
         // Change the remote response and fetch with useCache: false
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: false]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: true, useCache: false) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: true, useCache: false) { _ in
                     promise(())
                 })
         }
@@ -217,7 +217,7 @@ final class FeatureFlagStoreTests: XCTestCase {
         // When - fetch with useCache: true, should use updated cache
         let isEnabled = waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: true, useCache: true) { result in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: true, useCache: true) { result in
                     promise(result)
                 })
         }
@@ -248,7 +248,7 @@ final class FeatureFlagStoreTests: XCTestCase {
         remote.whenLoadingAllFeatureFlags(thenReturn: .failure(NetworkError.timeout()))
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
@@ -266,11 +266,11 @@ final class FeatureFlagStoreTests: XCTestCase {
 
     func test_loadRemoteFeatureFlagsInEffect_reports_fetched_values_without_fetching_again() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true,
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true,
                                                                 .pointOfSale: false]))
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }
@@ -283,7 +283,7 @@ final class FeatureFlagStoreTests: XCTestCase {
         }
 
         // Then
-        XCTAssertEqual(values, [.storeCreationCompleteNotification: true, .pointOfSale: false])
+        XCTAssertEqual(values, [.qrCodeLogin: true, .pointOfSale: false])
         XCTAssertEqual(remote.loadAllFeatureFlagsCallCount, 1)
     }
 
@@ -291,10 +291,10 @@ final class FeatureFlagStoreTests: XCTestCase {
     /// behaviour the app is not exhibiting.
     func test_loadRemoteFeatureFlagsInEffect_reports_nothing_rather_than_the_aged_out_values() throws {
         // Given
-        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.storeCreationCompleteNotification: true]))
+        remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: true]))
         waitFor { promise in
             self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.storeCreationCompleteNotification, defaultValue: false, useCache: true) { _ in
+                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { _ in
                     promise(())
                 })
         }

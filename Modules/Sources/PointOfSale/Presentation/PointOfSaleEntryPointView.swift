@@ -1,9 +1,11 @@
 import SwiftUI
+import class WooFoundation.WaitingTimeTracker
 import UIKit
 import protocol Storage.GRDBManagerProtocol
 import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
 import protocol Yosemite.POSCartProductObserving
 import class Yosemite.POSCartProductObserver
+import class Yosemite.POSCatalogItemResolver
 import protocol Yosemite.POSOrderListFetchStrategyFactoryProtocol
 import protocol Yosemite.POSOrderServiceProtocol
 import protocol Yosemite.POSRefundsServiceProtocol
@@ -35,6 +37,7 @@ public struct PointOfSaleEntryPointView: View {
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.posRequestExit) private var requestExit
     @State private var onboardingGuideModel: POSOnboardingGuideModel
+    @State private var posOpenedLoadTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded)
 
     private let onPointOfSaleModeActiveStateChange: ((Bool) -> Void)
     private let registerOnDismiss: (@escaping () -> Void) -> Bool
@@ -57,6 +60,7 @@ public struct PointOfSaleEntryPointView: View {
     private let catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol?
     private let cartProductObserver: POSCartProductObserving?
     private let isLocalCatalogEligible: Bool
+    private let parkedCartsController: POSParkedCartsControllerProtocol?
     private let tapToPayAvailabilityChecker: POSTapToPayAvailabilityChecking?
     private let preferredConnectionMethod: CardReaderConnectionMethod
     private let receiptPrinter: ReceiptPrinterServiceProtocol?
@@ -181,6 +185,18 @@ public struct PointOfSaleEntryPointView: View {
         } else {
             self.cartProductObserver = nil
         }
+        if services.featureFlags.isFeatureFlagEnabled(.pointOfSaleParkedCarts), isLocalCatalogEligible, let grdbManager {
+            self.parkedCartsController = POSParkedCartsController(
+                orderService: orderService,
+                itemResolver: POSCatalogItemResolver(siteID: siteID,
+                                                     grdbManager: grdbManager,
+                                                     currencySettings: services.currency.currencySettings),
+                couponService: couponProvider,
+                couponFetchStrategyFactory: couponFetchStrategyFactory,
+                currencySettingsProvider: services.currency)
+        } else {
+            self.parkedCartsController = nil
+        }
         self.siteTimezone = siteTimezone
         self.services = services
         self.siteID = siteID
@@ -205,13 +221,17 @@ public struct PointOfSaleEntryPointView: View {
         Group {
             if let posModel, let lockSettings {
                 PointOfSaleDashboardView(httpsConfigurationNotice: httpsConfigurationNotice,
-                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown)
+                                         opensAfterOnboardingGuide: onboardingGuideModel.wasShown,
+                                         // After the guide, time loading from Start selling rather than from POS open.
+                                         posOpenedLoadTracker: onboardingGuideModel.wasShown ? nil : posOpenedLoadTracker,
+                                         onLoaded: onboardingGuideModel.posLoaded)
                     .environment(posModel)
                     .environment(posModel.paymentModel)
                     .posAutoLockActivityTracking(
                         session: accessSession,
                         paymentModel: posModel.paymentModel,
                         aggregateModel: posModel,
+                        orderListModel: orderListModel,
                         settings: lockSettings
                     )
             } else {
@@ -267,7 +287,8 @@ public struct PointOfSaleEntryPointView: View {
                 receiptPrinter: receiptPrinter,
                 preferredConnectionMethod: preferredConnectionMethod,
                 cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
-                isPOSLocked: { session.isLocked })
+                isPOSLocked: { session.isLocked },
+                parkedCartsController: parkedCartsController)
 
             let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in
                 onPointOfSaleModeActiveStateChange(false)
@@ -303,11 +324,24 @@ public struct PointOfSaleEntryPointView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             Task { @MainActor in
                 posModel?.paymentModel.cancelCardPaymentForLock()
+                if accessSession.isLocked || (accessSession.isPINProtectionEnabled && lockSettings?.preferences.locksInBackground == true) {
+                    interruptRefundForLock()
+                }
             }
         }
         .onChange(of: accessSession.isLocked) { _, isLocked in
-            guard !isLocked, let paymentModel = posModel?.paymentModel else { return }
+            if isLocked {
+                interruptRefundForLock()
+                return
+            }
+            guard let paymentModel = posModel?.paymentModel else { return }
             Task { await paymentModel.restartCardPaymentAfterUnlock() }
+        }
+    }
+
+    private func interruptRefundForLock() {
+        if orderListModel.interruptRefundForLock() {
+            refundSubmissionProcessor.interruptCardPresentRefundForLock()
         }
     }
 }

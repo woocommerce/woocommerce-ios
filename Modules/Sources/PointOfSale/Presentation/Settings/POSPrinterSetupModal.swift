@@ -40,12 +40,9 @@ struct POSPrinterSetupModal: View {
             }
     }
 
-    // In regular width the modal hugs its content up to a share of the parent.
+    // In regular width `posModal` sets the width and the modal hugs its content up to a share of the parent height.
     private var modalMaxWidth: CGFloat {
-        if isFullScreenFlow {
-            return .infinity
-        }
-        return isCompactWidth ? parentSize.width : parentSize.width * Constants.parentWidthRatio
+        isCompactWidth && !isFullScreenFlow ? parentSize.width : .infinity
     }
 
     private var modalMaxHeight: CGFloat {
@@ -70,9 +67,9 @@ struct POSPrinterSetupModal: View {
 
             if isFullScreenFlow {
                 // Same padding as the other phone flows, so the buttons line up.
-                core.posModalSizing()
+                core.posModalPadding()
             } else {
-                core.padding(metrics.padding.xLarge)
+                core.posModalCardPadding(metrics.padding.xLarge)
             }
         }
         .background(Color.posSurfaceBright)
@@ -102,7 +99,6 @@ struct POSPrinterSetupModal: View {
 /// to present pairing guidance, progress, results, or errors.
 private struct POSPrinterSetupContent: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     let controller: POSPrinterConnectionController
     // Passed in, not read from the controller, so the page sliding out keeps showing its own state.
     let state: PrinterDiscoveryState
@@ -110,17 +106,17 @@ private struct POSPrinterSetupContent: View {
     var body: some View {
         switch state {
         case .idle:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: pairContent.title,
                            message: pairContent.message)
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
                            message: Localization.noPrintersMessage)
         case .foundOne(let device):
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: String(format: Localization.foundPrinterFormat, device.name),
                            message: Localization.foundPrinterMessage)
         case .foundMultiple(let devices):
@@ -128,11 +124,11 @@ private struct POSPrinterSetupContent: View {
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -149,13 +145,17 @@ private struct POSPrinterSetupContent: View {
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
+    private var printerIcon: some View {
+        PointOfSaleAssets.printer.decorativeImage
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .foregroundStyle(Color.posOnSurface)
+    }
+
+    private func messageContent(icon: some View, title: String, message: String) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
-                .foregroundStyle(Color.posOnSurface)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(title)
@@ -186,14 +186,6 @@ private struct POSPrinterSetupContent: View {
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
-            if !isFullScreenFlow {
-                Text(Localization.severalPrintersTitle)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-            }
-
             if controller.isDiscovering {
                 scanningIndicator
             }
@@ -215,7 +207,7 @@ private struct POSPrinterSetupContent: View {
                 }
             }
         }
-        .posModalFlowHeaderTitle(Localization.severalPrintersTitle)
+        .posModalStepTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {
@@ -391,13 +383,9 @@ private extension POSPrinterSetupModal {
     }
 }
 
-extension POSModalCompactStyle {
-    static var receiptPrinterSetup: POSModalCompactStyle {
-        .fullScreen(title: NSLocalizedString(
-            "pos.printerSetup.modal.title",
-            value: "Receipt printer",
-            comment: "Title in the header of the full-screen receipt printer setup flow on phone."
-        ), preservesOnLock: true)
+extension POSModalStyle {
+    static var receiptPrinterSetup: POSModalStyle {
+        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 
@@ -420,7 +408,6 @@ private extension PrinterDiscoveryState {
 private extension POSPrinterSetupModal {
     enum Constants {
         static let maxParentHeightRatio: CGFloat = 0.9
-        static let parentWidthRatio: CGFloat = 0.75
     }
 
     enum Localization {

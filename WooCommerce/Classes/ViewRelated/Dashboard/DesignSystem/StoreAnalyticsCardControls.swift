@@ -10,12 +10,22 @@ struct StoreAnalyticsCardControls: View {
     let accessibilityPrefix: String
 
     var body: some View {
-        HStack(spacing: StoreSpacing.s4) {
-            StoreDashboardDateRangePicker(options: timeRangeOptions,
-                                          timeRange: $timeRange,
-                                          accessibilityPrefix: accessibilityPrefix)
-            settingsMenu
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: StoreSpacing.s4) {
+                chips
+            }
+            VStack(alignment: .leading, spacing: StoreSpacing.s4) {
+                chips
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        StoreDashboardDateRangePicker(options: timeRangeOptions,
+                                      timeRange: $timeRange,
+                                      accessibilityPrefix: accessibilityPrefix)
+        settingsMenu
     }
 }

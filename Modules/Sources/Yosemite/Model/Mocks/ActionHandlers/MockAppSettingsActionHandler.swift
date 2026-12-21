@@ -27,6 +27,8 @@ struct MockAppSettingsActionHandler: MockActionHandler {
             onCompletion(false)
         case .getInPersonPaymentsSetupNoticeDismissed(_, let onCompletion):
             onCompletion(false)
+        case .setInPersonPaymentsSetupNoticeDismissed(_, let onCompletion):
+            onCompletion(.success(()))
         case .loadSiteHasAtLeastOneIPPTransactionFinished(_, let onCompletion):
             onCompletion(false)
         case .loadLastSelectedPerformanceTimeRange(_, let onCompletion):
@@ -72,8 +74,7 @@ struct MockAppSettingsActionHandler: MockActionHandler {
                 .setPOSLastOpenedDate,
                 .setHTTPSConfigurationUpdateRequired,
                 .getHTTPSConfigurationWarningState,
-                .dismissHTTPSConfigurationWarning,
-                .setInPersonPaymentsSetupNoticeDismissed:
+                .dismissHTTPSConfigurationWarning:
             break
         default: unimplementedAction(action: action)
         }

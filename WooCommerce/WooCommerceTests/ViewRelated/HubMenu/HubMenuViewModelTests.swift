@@ -804,6 +804,42 @@ final class HubMenuViewModelTests: XCTestCase {
             XCTAssertNil(eventProperties)
         }
     }
+
+    @MainActor
+    func test_inPersonPaymentsMenuViewModel_when_tap_to_pay_badge_changes_then_it_changes_with_the_payments_badge() {
+        // Given
+        var isSetupNoticeDismissed = false
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.sessionManager.setStoreId(sampleSiteID)
+        stores.whenReceivingAction(ofType: AppSettingsAction.self) { action in
+            switch action {
+            case let .getInPersonPaymentsSetupNoticeDismissed(_, onCompletion):
+                onCompletion(isSetupNoticeDismissed)
+            case let .getFeatureAnnouncementVisibility(_, onCompletion):
+                onCompletion(.success(true))
+            default:
+                break
+            }
+        }
+        let supportDeterminer = MockCardReaderSupportDeterminer()
+        supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
+        supportDeterminer.shouldReturnDeviceSupportsTapToPayReader = true
+        let badgeChecker = TapToPayBadgePromotionChecker(stores: stores, supportDeterminerFactory: { _ in supportDeterminer })
+        let viewModel = HubMenuViewModel(siteID: sampleSiteID, tapToPayBadgePromotionChecker: badgeChecker, stores: stores)
+        let paymentsMenu = viewModel.inPersonPaymentsMenuViewModel
+        waitUntil {
+            viewModel.shouldShowNewFeatureBadgeOnPayments && paymentsMenu.shouldBadgeTapToPayOnIPhone
+        }
+
+        // When
+        isSetupNoticeDismissed = true
+        badgeChecker.refreshBadgeVisibility()
+
+        // Then
+        waitUntil {
+            viewModel.shouldShowNewFeatureBadgeOnPayments == false && paymentsMenu.shouldBadgeTapToPayOnIPhone == false
+        }
+    }
 }
 
 private extension HubMenuViewModelTests {

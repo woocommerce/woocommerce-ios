@@ -11,6 +11,7 @@ final class TapToPayBadgePromotionChecker {
     @Published private(set) var shouldShowTapToPayBadges: Bool = false
 
     private var cancellables: Set<AnyCancellable> = []
+    private var visibilityCheck: Task<Void, Never>?
 
     init(stores: StoresManager = ServiceLocator.stores,
          supportDeterminerFactory: @escaping @MainActor (Int64) -> CardReaderSupportDetermining = { CardReaderSupportDeterminer(siteID: $0) }) {
@@ -18,9 +19,8 @@ final class TapToPayBadgePromotionChecker {
         self.supportDeterminerFactory = supportDeterminerFactory
 
         listenToTapToPayBadgeReloadRequired()
-        Task {
-            await checkTapToPayBadgeVisibility()
-        }
+        listenToStoreChange()
+        refreshBadgeVisibility()
     }
 
     func hideTapToPayBadge() {
@@ -34,7 +34,7 @@ final class TapToPayBadgePromotionChecker {
 
     private func checkTapToPayBadgeVisibility() async {
         guard let siteID = stores.sessionManager.defaultStoreID else {
-            return shouldShowTapToPayBadges = false
+            return updateBadgeVisibility(false)
         }
 
         let supportDeterminer = supportDeterminerFactory(siteID)
@@ -42,7 +42,7 @@ final class TapToPayBadgePromotionChecker {
               supportDeterminer.siteSupportsTapToPayReader(),
               await supportDeterminer.deviceSupportsTapToPayReader(),
               await !supportDeterminer.hasPreviousTapToPayUsage() else {
-            return shouldShowTapToPayBadges = false
+            return updateBadgeVisibility(false)
         }
 
         do {
@@ -52,10 +52,28 @@ final class TapToPayBadgePromotionChecker {
                 }
                 self?.stores.dispatch(action)
             })
-            shouldShowTapToPayBadges = visible
+            updateBadgeVisibility(visible)
         } catch {
             DDLogError("Could not fetch feature announcement visibility \(error)")
         }
+    }
+
+    private func updateBadgeVisibility(_ isVisible: Bool) {
+        guard !Task.isCancelled else {
+            return
+        }
+        shouldShowTapToPayBadges = isVisible
+    }
+
+    private func listenToStoreChange() {
+        stores.siteID
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.shouldShowTapToPayBadges = false
+                self?.refreshBadgeVisibility()
+            }
+            .store(in: &cancellables)
     }
 
     private func isSetupNoticeDismissed(siteID: Int64) async -> Bool {
@@ -88,7 +106,8 @@ final class TapToPayBadgePromotionChecker {
     }
 
     @objc func refreshBadgeVisibility() {
-        Task {
+        visibilityCheck?.cancel()
+        visibilityCheck = Task {
             await checkTapToPayBadgeVisibility()
         }
     }

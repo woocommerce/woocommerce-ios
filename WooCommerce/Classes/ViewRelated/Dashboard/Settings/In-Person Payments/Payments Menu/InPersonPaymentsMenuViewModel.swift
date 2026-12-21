@@ -356,10 +356,17 @@ private extension InPersonPaymentsMenuViewModel {
     }
 
     func dismissSetupNotice() {
-        dependencies.stores.dispatch(AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: siteID))
-        isSetupNoticeDismissed = true
-        hideDismissedSetupNotice()
-        dependencies.tapToPayBadgePromotionChecker.refreshBadgeVisibility()
+        let action = AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { [weak self] result in
+            guard let self, case .success = result else {
+                return
+            }
+            isSetupNoticeDismissed = true
+            if cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
+                hideDismissedSetupNotice()
+            }
+            dependencies.tapToPayBadgePromotionChecker.refreshBadgeVisibility()
+        }
+        dependencies.stores.dispatch(action)
     }
 
     func hideDismissedSetupNotice() {

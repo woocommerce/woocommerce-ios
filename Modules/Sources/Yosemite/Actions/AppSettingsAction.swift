@@ -292,12 +292,8 @@ public enum AppSettingsAction: Action {
     ///
     case getSkippedCashOnDeliveryOnboardingStep(siteID: Int64, onCompletion: (Bool) -> Void)
 
-    /// Marks the In-Person Payments setup notice as dismissed for the store
-    ///
-    case setInPersonPaymentsSetupNoticeDismissed(siteID: Int64)
+    case setInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Result<Void, Error>) -> Void)
 
-    /// Gets whether the In-Person Payments setup notice has been dismissed for the store
-    ///
     case getInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Bool) -> Void)
 
     /// Loads the date of the first In Person Payments transaction made on this device using a particular card reader type. This is site-specific.

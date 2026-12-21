@@ -41,8 +41,6 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     ///
     public let skippedCashOnDeliveryOnboardingStep: Bool
 
-    /// Stores whether the merchant dismissed the In-Person Payments setup notice for this store
-    ///
     public let isInPersonPaymentsSetupNoticeDismissed: Bool
 
     /// The raw value string of `StatsTimeRangeV4` that indicates the last selected time range tab in store stats.

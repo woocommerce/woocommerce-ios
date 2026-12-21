@@ -253,8 +253,8 @@ public class AppSettingsStore: Store {
             setSkippedCashOnDeliveryOnboardingStep(siteID: siteID)
         case .getSkippedCashOnDeliveryOnboardingStep(siteID: let siteID, onCompletion: let completion):
             getSkippedCashOnDeliveryOnboardingStep(siteID: siteID, onCompletion: completion)
-        case .setInPersonPaymentsSetupNoticeDismissed(siteID: let siteID):
-            setInPersonPaymentsSetupNoticeDismissed(siteID: siteID)
+        case .setInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
+            setInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
         case .getInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
             getInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
         case .setLastSelectedStatsTimeRange(let siteID, let timeRange):
@@ -591,16 +591,12 @@ private extension AppSettingsStore {
         onCompletion(storeSettings.skippedCashOnDeliveryOnboardingStep)
     }
 
-    /// Marks the In-Person Payments setup notice as dismissed
-    ///
-    func setInPersonPaymentsSetupNoticeDismissed(siteID: Int64) {
+    func setInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: @escaping (Result<Void, Error>) -> Void) {
         let storeSettings = getStoreSettings(for: siteID)
         let newSettings = storeSettings.copy(isInPersonPaymentsSetupNoticeDismissed: true)
-        setStoreSettings(settings: newSettings, for: siteID)
+        setStoreSettings(settings: newSettings, for: siteID, onCompletion: onCompletion)
     }
 
-    /// Gets whether the In-Person Payments setup notice has been dismissed
-    ///
     func getInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Bool) -> Void) {
         let storeSettings = getStoreSettings(for: siteID)
         onCompletion(storeSettings.isInPersonPaymentsSetupNoticeDismissed)

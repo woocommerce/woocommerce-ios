@@ -28,6 +28,7 @@
 - [**] Point of Sale: Save Cart allows serving other customers and resuming the current cart later. [https://github.com/woocommerce/woocommerce-ios/pull/18601]
 - [*] Payments: On Canadian stores with WooPayments, the card reader no longer waits for an extra check of the store before each payment. [https://github.com/woocommerce/woocommerce-ios/pull/18670]
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
+- [*] Orders: Editing an existing order no longer changes its total by a penny or two on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
 
 
 26.3

@@ -1,5 +1,7 @@
 import AVFoundation
 import Combine
+import os
+import Synchronization
 import UIKit
 import Vision
 
@@ -37,13 +39,21 @@ final class CodeScannerViewController: UIViewController {
     private let sessionQueue = DispatchQueue(label: "qrlogincamerasession.queue.serial")
     // Keep Vision results in frame order and avoid performing the same request concurrently.
     private let detectionQueue = DispatchQueue(label: "codescanner.detection.queue.serial")
-    private let session = AVCaptureSession()
-    private var requests = [VNRequest]()
+    // The preview layer retains the session, so it cannot be transferred into a Mutex.
+    // Configure it before startup, then serialize startup and camera changes on sessionQueue.
+    nonisolated private let session = OSAllocatedUnfairLock(uncheckedState: AVCaptureSession())
+    nonisolated private let requests = Mutex<[VNRequest]>([])
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var cancellables = Set<AnyCancellable>()
 
-    private lazy var throttler = Throttler(seconds: 0.1)
-    private var isDetecting = false
+    nonisolated private let sampler = ScannerFrameSampler()
+    private var detection: UUID?
+    private var isVisible = false
+
+    private var canDeliverResult: Bool {
+        guard let detection, isVisible, sampler.isCurrent(detection) else { return false }
+        return session.withLockIfAvailableUnchecked { $0.isRunning } == true
+    }
 
     private let instructionText: String
     private let format: ScannedCodeFormat
@@ -94,7 +104,21 @@ final class CodeScannerViewController: UIViewController {
         swapCameraButton.addTarget(self, action: #selector(swapCamera), for: .touchUpInside)
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        sampler.reset()
+        isVisible = true
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        isVisible = false
+        sampler.reset(paused: true)
+    }
+
     @objc func cancelButtonTapped() {
+        isVisible = false
+        sampler.reset(paused: true)
         dismiss(animated: true)
     }
 
@@ -141,41 +165,39 @@ final class CodeScannerViewController: UIViewController {
 
 extension CodeScannerViewController: AVCaptureVideoDataOutputSampleBufferDelegate {
     /// Performs Vision request from live video stream.
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        // For barcode scanning, it is not necessary to perform detection on each frame. Here we throttle the sampling from the video output.
-        throttler.throttle { [weak self] in
+    nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let image = CIImage(cvPixelBuffer: buffer)
+        let cameraData = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix, attachmentModeOut: nil) as? Data
+
+        sampler.sample { [weak self] generation in
             // Access of view frame is required on the main thread.
             DispatchQueue.main.async { [weak self] in
-                guard let self, !self.isDetecting else { return }
+                guard let self, self.isVisible, self.detection == nil, self.sampler.isCurrent(generation) else { return }
 
                 let orientation = self.imageOrientationFromDeviceOrientation()
-                guard let ciImage = self.imageForBarcodeDetection(from: sampleBuffer, orientation: orientation) else {
-                    return
-                }
+                let ciImage = self.imageForBarcodeDetection(from: image, orientation: orientation)
 
                 // Drop sampled frames until the current request finishes instead of retaining a backlog.
-                self.isDetecting = true
+                self.detection = generation
                 self.detectionQueue.async { [weak self] in
                     guard let self else { return }
                     defer {
                         DispatchQueue.main.async { [weak self] in
-                            self?.isDetecting = false
+                            self?.detection = nil
                         }
                     }
 
-                    // Configures options for `VNImageRequestHandler`.
-                    var requestOptions: [VNImageOption: Any] = [:]
-                    if let cameraData = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix, attachmentModeOut: nil) {
-                        requestOptions = [.cameraIntrinsics: cameraData]
-                    }
-
-                    let imageRequestHandler = VNImageRequestHandler(ciImage: ciImage, orientation: orientation, options: requestOptions)
                     do {
-                        try imageRequestHandler.perform(self.requests)
+                        try self.requests.withLock { requests in
+                            let options: [VNImageOption: Any] = cameraData.map { [.cameraIntrinsics: $0] } ?? [:]
+                            let handler = VNImageRequestHandler(ciImage: ciImage, orientation: orientation, options: options)
+                            try handler.perform(requests)
+                        }
                     } catch {
                         DDLogError("Error performing barcode detection request: \(error)")
                         DispatchQueue.main.async { [weak self] in
-                            guard let self, self.session.isRunning else { return }
+                            guard let self, self.canDeliverResult else { return }
                             if case let .barcode(completion) = self.format {
                                 // Already on main; the helper schedules another hop, so deliver directly here.
                                 completion(.failure(error))
@@ -191,16 +213,8 @@ extension CodeScannerViewController: AVCaptureVideoDataOutputSampleBufferDelegat
 // MARK: Video Processing
 //
 private extension CodeScannerViewController {
-    /// Returns a `CIImage` for barcode detection Vision request, if available. This has to be run on the main thread due to frame access.
-    /// - Parameters:
-    ///   - videoSampleBuffer: sample buffer from video.
-    ///   - orientation: expected orientation for the image.
-    func imageForBarcodeDetection(from videoSampleBuffer: CMSampleBuffer, orientation: CGImagePropertyOrientation) -> CIImage? {
-        // Converts video output sample buffer to a `CIImage`.
-        guard let pixelBuffer = CMSampleBufferGetImageBuffer(videoSampleBuffer) else {
-            return nil
-        }
-        let ciImage = CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation)
+    func imageForBarcodeDetection(from image: CIImage, orientation: CGImagePropertyOrientation) -> CIImage {
+        let ciImage = image.oriented(orientation)
 
         // Calculates the scan area frame after scaling to the video image size.
         let imageExtent = ciImage.extent
@@ -218,6 +232,10 @@ private extension CodeScannerViewController {
 private extension CodeScannerViewController {
     /// Enables and starts live stream video, if available.
     func startLiveVideo() {
+        session.withLockUnchecked { configureSession($0) }
+    }
+
+    func configureSession(_ session: AVCaptureSession) {
         session.sessionPreset = .photo
         if session.isMultitaskingCameraAccessSupported {
             session.isMultitaskingCameraAccessEnabled = true
@@ -231,7 +249,7 @@ private extension CodeScannerViewController {
         let deviceOutput = AVCaptureVideoDataOutput()
         deviceOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)]
         // Sets the quality of the video.
-        deviceOutput.setSampleBufferDelegate(self, queue: DispatchQueue.global(qos: DispatchQoS.QoSClass.default))
+        deviceOutput.setSampleBufferDelegate(self, queue: sampler.queue)
         // What the camera is seeing.
         session.addInput(deviceInput)
         // What we will display on the screen.
@@ -255,7 +273,7 @@ private extension CodeScannerViewController {
             .store(in: &cancellables)
 
         sessionQueue.async { [weak self] in
-            self?.session.startRunning()
+            self?.session.withLockUnchecked { $0.startRunning() }
         }
     }
 }
@@ -264,28 +282,28 @@ private extension CodeScannerViewController {
 //
 private extension CodeScannerViewController {
     func configureBarcodeDetection() {
-        let requests: [VNRequest]
-        switch format {
-            case let .barcode(completion):
-                let barcodeRequest = VNDetectBarcodesRequest { [weak self] request, error in
-                    self?.handleBarcodeDetectionResults(request: request, error: error, completion: completion)
+        requests.withLock { requests in
+            switch format {
+            case .barcode:
+                let barcodeRequest = VNDetectBarcodesRequest { @Sendable [weak self] request, error in
+                    self?.handleBarcodeDetectionResults(request: request, error: error)
                 }
                 requests = [barcodeRequest]
-            case let .text(recognitionLevel, completion):
-                let textRequest = VNRecognizeTextRequest { [weak self] request, error in
-                    self?.handleTextDetectionResults(request: request, error: error, completion: completion)
+            case let .text(recognitionLevel, _):
+                let textRequest = VNRecognizeTextRequest { @Sendable [weak self] request, error in
+                    self?.handleTextDetectionResults(request: request, error: error)
                 }
                 if let recognitionLevel {
                     textRequest.recognitionLevel = recognitionLevel
                 }
                 requests = [textRequest]
+            }
         }
-        self.requests = requests
     }
 
-    func handleBarcodeDetectionResults(request: VNRequest, error: Error?, completion: @escaping (Result<[ScannedBarcode], Error>) -> Void) {
+    nonisolated func handleBarcodeDetectionResults(request: VNRequest, error: Error?) {
         if let error {
-            deliverBarcodeDetectionResult(.failure(error), completion: completion)
+            deliverBarcodeDetectionResult(.failure(error))
             return
         }
         let barcodeObservations = request.results?.compactMap { $0 as? VNBarcodeObservation } ?? []
@@ -298,19 +316,19 @@ private extension CodeScannerViewController {
             return ScannedBarcode(payloadStringValue: payloadStringValue, symbology: $0.symbology)
         }.uniqued()
 
-        deliverBarcodeDetectionResult(.success(barcodes), completion: completion)
+        deliverBarcodeDetectionResult(.success(barcodes))
     }
 
-    func deliverBarcodeDetectionResult(_ result: Result<[ScannedBarcode], Error>,
-                                       completion: @escaping (Result<[ScannedBarcode], Error>) -> Void) {
+    nonisolated func deliverBarcodeDetectionResult(_ result: Result<[ScannedBarcode], Error>) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.session.isRunning else { return }
+            guard let self, self.canDeliverResult else { return }
+            guard case let .barcode(completion) = self.format else { return }
             // Empty frames and errors must reach consumers to interrupt consecutive detection streaks.
             completion(result)
         }
     }
 
-    func handleTextDetectionResults(request: VNRequest, error: Error?, completion: @escaping (Result<[String], Error>) -> Void) {
+    nonisolated func handleTextDetectionResults(request: VNRequest, error: Error?) {
         guard let textObservations = request.results?.compactMap({ $0 as? VNRecognizedTextObservation }) else {
             return
         }
@@ -321,7 +339,8 @@ private extension CodeScannerViewController {
         }.uniqued()
 
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.session.isRunning, recognizedStrings.isNotEmpty else { return }
+            guard let self, self.canDeliverResult, recognizedStrings.isNotEmpty else { return }
+            guard case let .text(_, completion) = self.format else { return }
             completion(.success(recognizedStrings))
         }
     }
@@ -435,6 +454,16 @@ private extension CodeScannerViewController {
 
 private extension CodeScannerViewController {
     @objc func swapCamera() {
+        guard sampler.isActive else { return }
+        sampler.reset(paused: true)
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.session.withLockUnchecked { self.switchInput(in: $0) }
+            self.sampler.queue.async { [weak self] in self?.sampler.reset() }
+        }
+    }
+
+    nonisolated func switchInput(in session: AVCaptureSession) {
         // Get current input
         guard let input = session.inputs.first as? AVCaptureDeviceInput else { return }
 
@@ -471,7 +500,7 @@ private extension CodeScannerViewController {
     }
 
     /// Create new capture device with requested position
-    func captureDevice(with position: AVCaptureDevice.Position) -> AVCaptureDevice? {
+    nonisolated func captureDevice(with position: AVCaptureDevice.Position) -> AVCaptureDevice? {
         let devices = AVCaptureDevice.DiscoverySession(deviceTypes:
                                                         [
                                                             .builtInWideAngleCamera,
@@ -488,5 +517,49 @@ private extension CodeScannerViewController {
         }
 
         return nil
+    }
+}
+
+// Capture and delayed work use the same serial queue. A reset also invalidates frames already sent to Vision.
+final class ScannerFrameSampler: Sendable {
+    private struct State {
+        var generation: UUID? = UUID()
+        var lastRun = Date.distantPast
+        var pending: DispatchWorkItem?
+    }
+
+    let queue = DispatchQueue(label: "codescanner.frames")
+    private let state = Mutex(State())
+
+    var isActive: Bool { state.withLock { $0.generation != nil } }
+
+    func isCurrent(_ generation: UUID) -> Bool {
+        state.withLock { $0.generation == generation }
+    }
+
+    func reset(paused: Bool = false) {
+        state.withLock { state in
+            state.pending?.cancel()
+            state = State(generation: paused ? nil : UUID())
+        }
+    }
+
+    func sample(_ process: @escaping @Sendable (UUID) -> Void) {
+        state.withLock { state in
+            guard let generation = state.generation else { return }
+            state.pending?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.state.withLock({ state in
+                    guard state.generation == generation else { return false }
+                    state.lastRun = Date()
+                    state.pending = nil
+                    return true
+                }) else { return }
+                process(generation)
+            }
+            state.pending = work
+            let delay = Date().timeIntervalSince(state.lastRun) > 0.1 ? 0.0 : 0.1
+            queue.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     }
 }

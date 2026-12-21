@@ -6,6 +6,7 @@ import WooFoundation
 
 /// Provides data needed for inventory settings.
 ///
+@MainActor
 protocol ProductInventorySettingsViewModelOutput {
     typealias Section = ProductInventorySettingsViewController.Section
 
@@ -43,11 +44,14 @@ protocol ProductInventorySettingsViewModelOutput {
 
 /// Handles actions related to the inventory settings data.
 ///
+@MainActor
 protocol ProductInventorySettingsActionHandler {
+    typealias SKUValidation = @MainActor @Sendable (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void
+
     // Input field actions
-    func handleSKUChange(_ sku: String?, onValidation: @escaping (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void)
+    func handleSKUChange(_ sku: String?, onValidation: @escaping SKUValidation)
     func handleGlobalUniqueIdentifierChange(_ globalUniqueID: String?, onValidation: @escaping (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void)
-    func handleSKUFromBarcodeScanner(_ sku: String?, onValidation: @escaping (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void)
+    func handleSKUFromBarcodeScanner(_ sku: String?, onValidation: @escaping SKUValidation)
     func handleGlobalUniqueIdentifierFromBarcodeScanner(_ globalUniqueID: String?,
                                                         onValidation: @escaping (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void)
     func handleManageStockEnabledChange(_ manageStockEnabled: Bool)
@@ -63,6 +67,7 @@ protocol ProductInventorySettingsActionHandler {
 
 /// Provides view data for inventory settings, and handles init/UI/navigation actions needed in product inventory settings.
 ///
+@MainActor
 final class ProductInventorySettingsViewModel: ProductInventorySettingsViewModelOutput {
     typealias FormType = ProductInventorySettingsViewController.FormType
     let formType: FormType
@@ -134,7 +139,7 @@ final class ProductInventorySettingsViewModel: ProductInventorySettingsViewModel
 }
 
 extension ProductInventorySettingsViewModel: ProductInventorySettingsActionHandler {
-    func handleSKUChange(_ sku: String?, onValidation: @escaping (_ isValid: Bool, _ shouldBringUpKeyboard: Bool) -> Void) {
+    func handleSKUChange(_ sku: String?, onValidation: @escaping SKUValidation) {
         self.sku = sku
 
         // If the sku is identical to the old one, is always valid
@@ -148,7 +153,7 @@ extension ProductInventorySettingsViewModel: ProductInventorySettingsActionHandl
 
         // Throttled API call
         let siteID = self.siteID
-        throttler.throttle { [weak self] in
+        throttler.throttle { @Sendable [weak self] in
             DispatchQueue.main.async { [weak self] in
                 let action = ProductAction.validateProductSKU(sku, siteID: siteID) { [weak self] isValid in
                     guard let self else {
@@ -197,7 +202,7 @@ extension ProductInventorySettingsViewModel: ProductInventorySettingsActionHandl
         onValidation(true, shouldBringUpKeyboard)
     }
 
-    func handleSKUFromBarcodeScanner(_ sku: String?, onValidation: @escaping (Bool, Bool) -> Void) {
+    func handleSKUFromBarcodeScanner(_ sku: String?, onValidation: @escaping SKUValidation) {
         // Displays SKU before validation.
         self.sku = sku
         reloadSections()

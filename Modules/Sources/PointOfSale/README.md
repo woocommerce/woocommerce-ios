@@ -84,34 +84,11 @@ This approach improves development speed and test isolation, while keeping the c
 The `PointOfSale` module depends on shared internal modules (e.g. `WooFoundation`, `Yosemite`) and on adaptor protocols that are injected from the main app.
 
 * **`PointOfSaleEntryPointView`** — The main POS entry point, exposed publicly to the main app target.
+* [Roles and locking](../../../docs/pos-roles.md) covers access checks, app windows and relaunch.
 * **`POSDependencyProviding`** — The protocol defining all dependencies injected from the main app (e.g. analytics, feature flags, navigation).
 * **`POSTabCoordinator`** — Acts as a factory of PointOfSaleEntryPointView and injects the main app target dependencies.
 * **Adaptors Layer** — Implementations of the dependency protocols, located in the Woo app target, bridging POS to main app functionality.
 * **Environment Integration** — Dependencies are injected through environment values, providing access in SwiftUI views without using singletons directly.
-
-### Roles and locking
-
-- Admin and optional Cashier PINs control POS per store and device. Both use the same WordPress account. PINs do not identify people, change server permissions or secure the device.
-- [Both roles](Roles/Models/POSLocalRole.swift) can sell, view orders and apply coupons without separate action checks. [Analytics](Analytics/POSRolesAnalytics.swift) records [capability identifiers](Roles/Models/POSCapability.swift) even without a check.
-- Check the API endpoint contract. If the contract is missing, report the permission as unknown. Do not assume POS capabilities or `manage_woocommerce`.
-
-#### Actions and pages
-
-Use `posAccessSession` from [POSLaunchView](Roles/Views/POSLaunchView.swift). [POS starts locked](Roles/Providers/DefaultPOSAccessSession.swift) if an Admin PIN exists or the [Keychain read](Roles/Services/POSLocalPINStore.swift) fails. A successful read without an Admin PIN allows all POS actions. See [Roles tests](../../Tests/PointOfSaleTests/Roles).
-
-- Route every entry to a restricted action through [POSManagerOverrideHandler.gate](Roles/Models/POSManagerOverrideHandler.swift) and `.posManagerOverrideModal`. Run the action in the callback. Admin proceeds directly. Approval lets Cashier act once without changing roles. See [coupon creation](Presentation/ItemListView.swift), [refunds](Presentation/Orders/POSOrderDetailsView.swift), [exit](Roles/Models/POSExitFlow.swift) and [cellular full sync settings](Presentation/Settings/POSSettingsLocalCatalogViewModel.swift).
-- Capture `session.accessScope` before approval. Recheck `session.isCurrent(scope)` before delayed presentation or submission. Locking or changing operators invalidates it.
-- Hide [Security](Roles/Models/POSSecuritySettingsController.swift) without `manageStoreSettings`. Changing or removing the Admin PIN requires fresh Admin approval.
-- Settings and reader setup open authenticated links with `posExternalViews.createAuthenticatedWebView`. [POSAuthenticatedStorePage](Roles/Views/POSAuthenticatedStorePage.swift) requires an unlocked Admin when protected, even on restore. One-off approval does not apply.
-
-#### Lock and recovery
-
-- [POSAutoLockWindowAttacher](Roles/Services/POSAutoLockWindowAttacher.swift) tracks standard fields in the foreground POS window. Every user edit in a focused field resets the full timeout, including the last rapid edit. Prefill does not.
-- Either [isAutoLockSuppressing](Models/PointOfSalePaymentState.swift) or [isCardPresentRefundInProgress](Models/POSOrderListModel.swift) blocks idle lock and both manual lock menus. Background lock is separate.
-- On lock, dismiss ordinary POS sheets and keep checkout. After unlock, [restart eligible card payments](Controllers/POSPaymentModel.swift) only after confirmed cancellation. A timeout is inconclusive. See [payment tests](../../Tests/PointOfSaleTests/Controllers/POSPaymentModelTests.swift).
-- Refresh interrupted refunds. Block retries for the same order if a card-present refund requires review. See [refund tests](../../Tests/PointOfSaleTests/Models/POSOrderListModelTests.swift).
-- [Forgot PIN](../../../WooCommerce/Classes/POS/Adaptors/POSPINRecoveryService.swift) signs out on confirmation and can leave a setup reminder for the same account and store. Logout requests cleanup across stores.
-- [Startup cleanup](../../../WooCommerce/Classes/POS/Adaptors/POSRolesLoginCleanup.swift) requires available protected data, no signed-in account, no selected store and a fresh `defaultCredentials` read that returns `nil`. Cancel pending cleanup on sign-in.
 
 ### Adaptive split layouts
 

@@ -5,21 +5,24 @@ import UIKit
 @MainActor
 struct OrderNoteTableViewCellTests {
 
-    @Test func test_statusLabel_when_note_is_private_then_accessibilityLabel_has_no_dash_or_brackets() throws {
+    @Test func test_cell_when_note_is_private_then_it_is_one_accessibility_element_with_heading_and_contents() throws {
         // Given
         let cell = OrderNoteTableViewCell.instantiateFromNib()
 
         // When
         cell.author = "WooCommerce"
         cell.dateCreated = "18:13"
+        cell.contents = "Order status changed from Pending payment to Completed."
 
         // Then
-        let statusLabel = try #require(statusLabel(in: cell))
+        let statusLabel = try #require(cell.contentView.subviews.compactMap { $0 as? UILabel }.first)
         #expect(statusLabel.text == "18:13 - WooCommerce (Private)")
-        #expect(statusLabel.accessibilityLabel == "18:13, WooCommerce, private note")
+        #expect(cell.isAccessibilityElement)
+        #expect(cell.accessibilityLabel == "18:13, WooCommerce, private note")
+        #expect(cell.accessibilityValue == "Order status changed from Pending payment to Completed.")
     }
 
-    @Test func test_statusLabel_when_note_is_for_customer_then_accessibilityLabel_says_note_to_customer() throws {
+    @Test func test_cell_when_note_is_for_customer_then_accessibilityLabel_says_note_to_customer() {
         // Given
         let cell = OrderNoteTableViewCell.instantiateFromNib()
 
@@ -29,11 +32,10 @@ struct OrderNoteTableViewCellTests {
         cell.isCustomerNote = true
 
         // Then
-        let statusLabel = try #require(statusLabel(in: cell))
-        #expect(statusLabel.accessibilityLabel == "05:30 PM, Jane, note to customer")
+        #expect(cell.accessibilityLabel == "05:30 PM, Jane, note to customer")
     }
 
-    @Test func test_statusLabel_when_note_is_from_system_then_accessibilityLabel_says_system_note() throws {
+    @Test func test_cell_when_note_is_from_system_then_accessibilityLabel_says_system_note() {
         // Given
         let cell = OrderNoteTableViewCell.instantiateFromNib()
 
@@ -43,13 +45,6 @@ struct OrderNoteTableViewCellTests {
         cell.isSystemAuthor = true
 
         // Then
-        let statusLabel = try #require(statusLabel(in: cell))
-        #expect(statusLabel.accessibilityLabel == "05:30 PM, WooCommerce, system note")
-    }
-}
-
-private extension OrderNoteTableViewCellTests {
-    func statusLabel(in cell: OrderNoteTableViewCell) -> UILabel? {
-        cell.contentView.subviews.compactMap { $0 as? UILabel }.first
+        #expect(cell.accessibilityLabel == "05:30 PM, WooCommerce, system note")
     }
 }

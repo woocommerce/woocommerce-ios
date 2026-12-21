@@ -3,7 +3,7 @@
 
 26.4
 -----
-- [*] Order details: VoiceOver now reads the time, author and type of an order note more naturally. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
+- [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]

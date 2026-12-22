@@ -8,6 +8,7 @@ struct POSBarcodeScannerSetup: View {
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
+    @Environment(\.posModalHasHeader) private var hasHeader
 
     init(isPresented: Binding<Bool>, analytics: POSAnalyticsProviding) {
         self._isPresented = isPresented
@@ -54,7 +55,7 @@ struct POSBarcodeScannerSetup: View {
         ) {
             modalContent
                 .posModalCloseButton(action: close)
-                .posModalCardPadding(metrics.padding.xLarge)
+                .posModalCardPadding()
                 .background(Color.posSurfaceBright)
         }
         // `.posModalFullScreen(isCompactWidth)` is intentionally not called here —
@@ -80,17 +81,18 @@ struct POSBarcodeScannerSetup: View {
     }
 
     private var modalContent: some View {
-        VStack(spacing: metrics.spacing.xLarge) {
+        VStack(spacing: metrics.spacing.none) {
             ScrollView(showsIndicators: false) {
-                HStack {
-                    Spacer()
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
                     currentContent
-                    Spacer()
+                    Spacer(minLength: metrics.spacing.none)
                 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
 
             flowButtons
+                .padding(.top, hasVisibleButtons ? metrics.spacing.xLarge : metrics.spacing.none)
         }
     }
 
@@ -107,6 +109,11 @@ struct POSBarcodeScannerSetup: View {
         if flowManager.buttonConfiguration.primaryButton != nil || flowManager.buttonConfiguration.secondaryButton != nil {
             POSFlowButtonsView(configuration: flowManager.buttonConfiguration)
         }
+    }
+
+    private var hasVisibleButtons: Bool {
+        let visible = POSFlowButtonsView.visibleConfiguration(for: flowManager.buttonConfiguration, hasHeader: hasHeader)
+        return visible.primaryButton != nil || visible.secondaryButton != nil
     }
 
     // MARK: - Computed Properties

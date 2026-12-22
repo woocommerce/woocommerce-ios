@@ -146,7 +146,7 @@ struct BlazeCampaignListView: View {
                         .frame(maxHeight: .infinity)
                 }
             case .syncingFirstPage:
-                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                ProgressView()
             }
         }
         .padding(Layout.contentSpacing)

@@ -6,6 +6,7 @@ import enum Yosemite.StatsTimeRangeV4
 struct StoreAnalyticsPerformanceCard: View {
     let timeRangeOptions: [StatsTimeRangeV4]
     @Binding var timeRange: StatsTimeRangeV4
+    let settingsMenu: StoreAnalyticsSettingsMenu
 
     private let title = DashboardCard.CardType.performance.name
 
@@ -14,6 +15,7 @@ struct StoreAnalyticsPerformanceCard: View {
             StoreAnalyticsCardHeader(title: title,
                                      timeRangeOptions: timeRangeOptions,
                                      timeRange: $timeRange,
+                                     settingsMenu: settingsMenu,
                                      accessibilityPrefix: "performance")
             VStack(alignment: .leading, spacing: StoreSpacing.s3) {
                 ForEach(0..<3, id: \.self) { _ in
@@ -31,8 +33,12 @@ struct StoreAnalyticsPerformanceCard: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    StoreAnalyticsPerformanceCard(timeRangeOptions: [.today], timeRange: .constant(.today))
+    StoreAnalyticsPerformanceCard(timeRangeOptions: [.today],
+                                  timeRange: .constant(.today),
+                                  settingsMenu: .preview(showsOrderDateType: true))
         .padding(StorePadding.p7)
         .background(Color.storeSurface)
 }
+#endif

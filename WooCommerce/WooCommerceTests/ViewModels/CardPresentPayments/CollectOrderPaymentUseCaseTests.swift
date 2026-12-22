@@ -27,8 +27,8 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
     private var notificationCenter: NotificationCenter!
     private var applicationState: UIApplication.State!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         stores = MockStoresManager(sessionManager: .testingInstance)
         stores.reset()
         mockAnalyticsTracker = MockCollectOrderPaymentAnalyticsTracker()

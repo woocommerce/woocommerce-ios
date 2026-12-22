@@ -39,9 +39,9 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
             }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
             .posModalDismissButton()
-            .padding(buttonPadding)
+            .padding(.top, metrics.padding.medium)
+            .padding(.bottom, isFullScreenFlow ? metrics.padding.medium : metrics.padding.none)
         }
-        .padding(contentPadding)
         .accessibilityElement(children: .contain)
         .posModalStepTitle(Localization.headline)
         .onAppear {
@@ -122,17 +122,6 @@ private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
             value: "Cancel",
             comment: "Button to allow the user to close the modal without connecting."
         )
-    }
-}
-
-private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
-    var contentPadding: EdgeInsets {
-        let horizontal = isFullScreenFlow ? metrics.padding.none : metrics.padding.medium
-        return .init(top: metrics.padding.none, leading: horizontal, bottom: metrics.padding.none, trailing: horizontal)
-    }
-
-    var buttonPadding: EdgeInsets {
-        .init(top: metrics.padding.medium, leading: metrics.padding.none, bottom: metrics.padding.medium, trailing: metrics.padding.none)
     }
 }
 

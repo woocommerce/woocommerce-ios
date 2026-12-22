@@ -161,7 +161,7 @@ struct JetpackSetupView: View {
                 // Loading indicator for when checking plugin details
                 HStack {
                     Spacer()
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                     Spacer()
                 }
                 .renderedIf(viewModel.shouldShowInitialLoadingIndicator)
@@ -175,7 +175,7 @@ struct JetpackSetupView: View {
                                 .frame(width: Constants.stepImageSize * scale, height: Constants.stepImageSize * scale)
                                 .foregroundColor(Color(uiColor: .error))
                         } else if viewModel.isSetupStepInProgress(step) {
-                            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                            ProgressView()
                         } else if viewModel.isSetupStepPending(step) {
                             Image(uiImage: .checkEmptyCircleImage)
                                 .resizable()

@@ -26,4 +26,13 @@ struct POSOnboardingGuideStepTests {
         // Then
         #expect(phoneSteps.dropFirst() == tabletSteps.dropFirst())
     }
+
+    @Test(arguments: [true, false])
+    func all_then_only_the_first_step_has_the_video(isPhone: Bool) {
+        // When
+        let steps = POSOnboardingGuideStep.all(isPhone: isPhone)
+
+        // Then
+        #expect(steps.map(\.hasVideo) == [true, false, false])
+    }
 }

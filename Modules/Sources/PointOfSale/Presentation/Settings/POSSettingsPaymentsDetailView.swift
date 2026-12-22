@@ -3,6 +3,8 @@ import SwiftUI
 struct POSSettingsPaymentsDetailView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
+    @Environment(\.posFeatureFlags) private var featureFlags
+    @State private var methodsApproval = POSManagerOverrideHandler()
     private let viewModel: POSSettingsPaymentsViewModel
 
     init(viewModel: POSSettingsPaymentsViewModel) {
@@ -16,19 +18,34 @@ struct POSSettingsPaymentsDetailView: View {
 
             ScrollView {
                 VStack(spacing: metrics.spacing.medium) {
+                    if showsPaymentMethods {
+                        POSSettingsPaymentMethodsCard(viewModel: viewModel, approvalHandler: methodsApproval)
+                    }
                     POSInformationCard {
-                        POSInformationCardFieldRowWithToggle(
-                            label: Localization.paymentSuccessSoundTitle,
-                            value: Localization.paymentSuccessSoundSubtitle,
-                            showSeparator: false,
-                            isOn: paymentSuccessSoundBinding
-                        )
+                        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
+                            if showsPaymentMethods {
+                                Text(Localization.otherSettingsTitle)
+                                    .font(.posBodyLargeBold)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            POSInformationCardFieldRowWithToggle(
+                                label: Localization.paymentSuccessSoundTitle,
+                                value: Localization.paymentSuccessSoundSubtitle,
+                                showSeparator: false,
+                                isOn: paymentSuccessSoundBinding
+                            )
+                        }
                     }
                 }
                 .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
         .background(backgroundColor)
+        .posManagerOverrideModal(handler: methodsApproval)
+    }
+
+    private var showsPaymentMethods: Bool {
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
     }
 
     private var paymentSuccessSoundBinding: Binding<Bool> {
@@ -49,6 +66,12 @@ private extension POSSettingsPaymentsDetailView {
             comment: "Navigation title for the payments settings in Point of Sale settings."
         )
 
+        static let otherSettingsTitle = NSLocalizedString(
+            "posSettingsPaymentsDetailView.otherSettings.title",
+            value: "Other settings",
+            comment: "Heading above the settings that are not payment methods in the Point of Sale payments settings."
+        )
+
         static let paymentSuccessSoundTitle = NSLocalizedString(
             "posSettingsPaymentsDetailView.paymentSuccessSound.title",
             value: "Payment success sound",
@@ -65,7 +88,6 @@ private extension POSSettingsPaymentsDetailView {
 
 #if DEBUG
 #Preview {
-    POSSettingsPaymentsDetailView(viewModel: POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
-                                                                          analytics: EmptyPOSAnalytics()))
+    POSSettingsPaymentsDetailView(viewModel: POSSettingsPreviewController().paymentsViewModel)
 }
 #endif

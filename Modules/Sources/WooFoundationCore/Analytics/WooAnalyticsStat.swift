@@ -1407,6 +1407,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleSettingsHelpTapped = "settings_help_tapped"
     case pointOfSaleSettingsPaymentsTapped = "settings_payments_tapped"
     case pointOfSalePaymentSuccessSoundToggled = "payment_success_sound_toggled"
+    case pointOfSalePaymentMethodsChanged = "payment_methods_changed"
     case pointOfSaleEmptyCartSetupScannerTapped = "empty_cart_set_up_scanner_tapped"
     case pointOfSaleOrdersMenuItemTapped = "orders_menu_item_tapped"
     case pointOfSaleOrdersListLoaded = "pos_orders_list_loaded"

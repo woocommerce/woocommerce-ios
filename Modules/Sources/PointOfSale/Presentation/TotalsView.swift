@@ -400,9 +400,13 @@ private struct MaxHeightProposalLayout: Layout {
     }
 }
 
-/// Shared with the order details totals so both breakdowns use the same label.
+/// Shared with the order details totals and the payments settings, so they use the same labels.
 extension TotalsView {
     enum SharedLocalization {
+        static let cashPaymentTitle = NSLocalizedString(
+            "pos.totalsView.cash.button.title",
+            value: "Cash payment",
+            comment: "Title for the cash payment button title")
         static let customAmountsTotal = NSLocalizedString(
             "pos.totalsView.customAmountsTotal",
             value: "Custom amounts",
@@ -452,10 +456,6 @@ private extension TotalsView {
             "pos.totalsView.connectCardReader.button.title.1",
             value: "Connect card reader",
             comment: "Title for the primary Point of Sale checkout button that starts the card reader connection flow.")
-        static let cashPaymentButtonTitle = NSLocalizedString(
-            "pos.totalsView.cash.button.title",
-            value: "Cash payment",
-            comment: "Title for the cash payment button title")
         static let otherPaymentMethodsButtonTitle = NSLocalizedString(
             "pos.totalsView.otherPaymentMethods.button.title",
             value: "Other payment methods",
@@ -940,7 +940,7 @@ private extension TotalsView {
 
     func cashPaymentButton(lineLimit: Int? = nil) -> some View {
         Button(action: handleCashPaymentTapped) {
-            Text(Localization.cashPaymentButtonTitle)
+            Text(SharedLocalization.cashPaymentTitle)
                 .font(secondaryPaymentButtonFont)
                 .lineLimit(lineLimit)
                 .fixedSize(horizontal: lineLimit != nil, vertical: false)

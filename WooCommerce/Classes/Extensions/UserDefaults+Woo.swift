@@ -89,9 +89,6 @@ extension UserDefaults {
 
         /// Per-site currency settings fetched lazily by the Store Stats widget extension
         case widgetSiteCurrencySettingsCache
-
-        /// Last fetched value of the analytics cards redesign remote feature flag
-        case analyticsCardsRedesignEnabled
     }
 }
 

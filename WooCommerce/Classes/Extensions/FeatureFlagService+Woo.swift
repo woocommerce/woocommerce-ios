@@ -5,4 +5,9 @@ extension FeatureFlagService {
     var usesStoreDesignSystem: Bool {
         isFeatureFlagEnabled(.storeDesignSystem)
     }
+
+    /// The redesigned analytics cards are built from design system components only.
+    var usesRedesignedAnalyticsCards: Bool {
+        usesStoreDesignSystem && isFeatureFlagEnabled(.analyticsCardsRedesign)
+    }
 }

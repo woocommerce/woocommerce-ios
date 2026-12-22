@@ -3,21 +3,34 @@ import Testing
 @testable import WooCommerce
 
 struct FeatureFlagServiceWooTests {
-    @Test func test_uses_store_design_system_when_feature_flag_is_enabled() {
+    @Test(arguments: [true, false])
+    func test_usesStoreDesignSystem_when_feature_flag_is_set_then_follows_it(isEnabled: Bool) {
         // Given
         let featureFlagService = MockFeatureFlagService()
-        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = true
+        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = isEnabled
 
         // When, Then
-        #expect(featureFlagService.usesStoreDesignSystem)
+        #expect(featureFlagService.usesStoreDesignSystem == isEnabled)
     }
 
-    @Test func test_does_not_use_store_design_system_when_feature_flag_is_disabled() {
+    @Test(arguments: [
+        (isDesignSystemOn: true, isRedesignOn: true, expected: true),
+        (isDesignSystemOn: true, isRedesignOn: false, expected: false),
+        (isDesignSystemOn: false, isRedesignOn: true, expected: false)
+    ])
+    func test_usesRedesignedAnalyticsCards_when_flags_vary_then_returns_true_only_if_both_are_on_because_the_cards_need_the_design_system(
+        isDesignSystemOn: Bool,
+        isRedesignOn: Bool,
+        expected: Bool
+    ) {
         // Given
         let featureFlagService = MockFeatureFlagService()
-        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = false
+        featureFlagService.isFeatureFlagEnabledReturnValue = [.storeDesignSystem: isDesignSystemOn, .analyticsCardsRedesign: isRedesignOn]
 
-        // When, Then
-        #expect(featureFlagService.usesStoreDesignSystem == false)
+        // When
+        let usesRedesignedAnalyticsCards = featureFlagService.usesRedesignedAnalyticsCards
+
+        // Then
+        #expect(usesRedesignedAnalyticsCards == expected)
     }
 }

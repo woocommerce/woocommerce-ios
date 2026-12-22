@@ -302,24 +302,21 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_showsRedesignedAnalyticsCards_when_created_then_uses_saved_value_and_refreshes_for_next_launch() async throws {
+    func test_showsRedesignedAnalyticsCards_when_the_flag_changes_after_creation_then_keeps_the_value_from_creation() {
         // Given
-        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: true)
-
-        // When
+        let featureFlags = MockFeatureFlagService.redesignedAnalyticsCards(isEnabled: true)
         let viewModel = DashboardViewModel(siteID: sampleSiteID,
                                            stores: stores,
                                            storageManager: storageManager,
+                                           featureFlags: featureFlags,
                                            blazeEligibilityChecker: blazeEligibilityChecker,
-                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
-                                           analyticsCardsRedesignChecker: redesignChecker)
-        let showsCardsAtCreation = viewModel.showsRedesignedAnalyticsCards
-        redesignChecker.isEnabled = false
-        try await assertEventually { redesignChecker.refreshCallCount == 1 }
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
+
+        // When
+        featureFlags.isFeatureFlagEnabledReturnValue[.analyticsCardsRedesign] = false
 
         // Then
-        // Reading the saved value at creation keeps My store from swapping cards after the fetch lands.
-        XCTAssertTrue(showsCardsAtCreation)
+        // Reading the flag once keeps My store from swapping cards when a fetch lands.
         XCTAssertTrue(viewModel.showsRedesignedAnalyticsCards)
     }
 
@@ -579,9 +576,9 @@ final class DashboardViewModelTests: XCTestCase {
         // Given
         let viewModel = DashboardViewModel(siteID: sampleSiteID,
                                            stores: stores,
+                                           featureFlags: MockFeatureFlagService.redesignedAnalyticsCards(isEnabled: true),
                                            analytics: analytics,
-                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
-                                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
         viewModel.analyticsTimeRange = .thisMonth
 
         // When
@@ -839,11 +836,11 @@ final class DashboardViewModelTests: XCTestCase {
         DashboardViewModel(siteID: sampleSiteID,
                            stores: stores,
                            storageManager: storageManager,
+                           featureFlags: MockFeatureFlagService.redesignedAnalyticsCards(isEnabled: analyticsCardsRedesignEnabled),
                            userDefaults: userDefaults,
                            blazeEligibilityChecker: blazeEligibilityChecker,
                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
-                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
                            remoteConfig: remoteConfig,
                            application: application)
     }

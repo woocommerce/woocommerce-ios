@@ -42,6 +42,20 @@ struct FetchedFeatureFlagServiceTests {
         #expect(sut.isFeatureFlagEnabled(.null) == false)
     }
 
+    @Test func test_isFeatureFlagEnabled_when_server_turns_the_analytics_cards_redesign_on_then_returns_true_so_it_can_roll_out() async {
+        // Given
+        let sut = makeSUT()
+        let valueBeforeRollout = sut.isFeatureFlagEnabled(.analyticsCardsRedesign)
+        anonymousRemote.whenLoading(thenReturn: .success(["woo_analytics_cards_redesign": true]))
+
+        // When
+        await sut.refresh()
+
+        // Then
+        #expect(valueBeforeRollout == false)
+        #expect(sut.isFeatureFlagEnabled(.analyticsCardsRedesign) == true)
+    }
+
     @Test func test_isFeatureFlagEnabled_when_flags_are_not_migrated_then_ignores_their_real_server_keys_so_their_values_do_not_change() async {
         // Given
         let serverKeys: [FeatureFlag: String] = [

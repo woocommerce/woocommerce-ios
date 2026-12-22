@@ -74,4 +74,8 @@ public enum FeatureFlag: String, CaseIterable {
     /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
     ///
     case pointOfSaleParkedCarts = "not_migrated_woo_pos_parked_carts"
+
+    /// Shows the redesigned analytics cards on My store instead of the current ones.
+    ///
+    case analyticsCardsRedesign = "woo_analytics_cards_redesign"
 }

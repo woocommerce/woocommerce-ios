@@ -34,6 +34,8 @@ class WooCommerceScreenshots: XCTestCase {
         app.launchArguments.append("-simulate-stripe-card-reader")
         app.launchArguments.append("disable-animations")
         app.launchArguments.append("-mocks-push-notification")
+        // The redesign shows placeholder cards, so screenshots keep the current ones until it ships.
+        app.launchArguments.append(contentsOf: ["-com.woocommerce.featureflag.override.analyticsCardsRedesign", "NO"])
         if shouldShowPOS {
             app.launchArguments.append("bypass-pos-eligibility-checks")
             app.launchArguments.append("load-mocked-pos-products")

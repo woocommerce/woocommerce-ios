@@ -35,6 +35,8 @@ public struct DefaultFeatureFlagService: FeatureFlagService, Sendable {
             return true
         case .productImageEditor:
             return buildConfig == .localDeveloper || buildConfig == .alpha
+        case .analyticsCardsRedesign:
+            return false
         default:
             return true
         }

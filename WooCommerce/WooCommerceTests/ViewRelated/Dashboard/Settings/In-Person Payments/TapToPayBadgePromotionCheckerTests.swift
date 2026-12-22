@@ -2,6 +2,8 @@ import Combine
 import Foundation
 import Testing
 import Yosemite
+import YosemiteTestHelpers
+import Fakes
 @testable import WooCommerce
 
 @MainActor
@@ -10,6 +12,9 @@ struct TapToPayBadgePromotionCheckerTests {
     private let siteID: Int64 = 12345
     private let otherSiteID: Int64 = 67890
     private let settings = AppSettingsStub()
+    private let storage = MockStorageManager()
+    private let siteSettings = MockSelectedSiteSettings()
+    private let supportDeterminer = MockCardReaderSupportDeterminer()
     private let sessionManager: SessionManager
     private let stores: MockStoresManager
 
@@ -26,15 +31,141 @@ struct TapToPayBadgePromotionCheckerTests {
                     onCompletion(isDismissed)
                 }
             case let .getFeatureAnnouncementVisibility(_, onCompletion):
+                let visible = !settings.campaignDismissed
                 settings.respond(isHeld: settings.holdsVisibilityResponses) {
-                    onCompletion(.success(true))
+                    onCompletion(.success(visible))
                 }
+            case .setFeatureAnnouncementDismissed(.tapToPayHubMenuBadge, _, _):
+                settings.campaignDismissed = true
             default:
                 break
             }
         }
         self.sessionManager = sessionManager
         self.stores = stores
+        storage.setPaymentTestPlugins(siteID: siteID)
+        storage.setPaymentTestPlugins(siteID: otherSiteID)
+    }
+
+    @Test(arguments: CardPresentPaymentsPlugin.allCases, [false, true])
+    func test_badges_when_plugin_is_installed_then_restores_eligibility_until_uninstalled(plugin: CardPresentPaymentsPlugin, active: Bool) async {
+        // Given
+        settings.dismissedSiteIDs.insert(siteID)
+        let sut = makeSut()
+        let recorder = BadgeRecorder(sut)
+        await recorder.waitForValues(count: 2)
+        #expect(!sut.shouldShowTapToPayBadges)
+        #expect(!settings.campaignDismissed)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: siteID, paymentPlugin: plugin, active: active)
+        await waitForBadge(sut, toBeShown: true)
+
+        // Then
+        #expect(sut.shouldShowTapToPayBadges)
+        storage.setPaymentTestPlugins(siteID: siteID)
+        await waitForBadge(sut, toBeShown: false)
+        #expect(settings.dismissedSiteIDs.contains(siteID))
+        #expect(!settings.campaignDismissed)
+    }
+
+    @Test func test_badges_when_plugin_list_is_unknown_then_applies_dismissal_only_after_sync() async {
+        // Given
+        storage.setPaymentTestPlugins(siteID: siteID, synced: false)
+        settings.dismissedSiteIDs.insert(siteID)
+        let sut = makeSut()
+        await waitForBadge(sut, toBeShown: true)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: siteID)
+        await waitForBadge(sut, toBeShown: false)
+
+        // Then
+        #expect(sut.siteWithoutPaymentPlugins == siteID)
+    }
+
+    @Test func test_setup_when_dots_hidden_locally_then_dismisses_campaign_for_other_stores() async {
+        // Given
+        settings.dismissedSiteIDs.insert(siteID)
+        let sut = makeSut()
+        let recorder = BadgeRecorder(sut)
+        await recorder.waitForValues(count: 2)
+        #expect(!sut.shouldShowTapToPayBadges)
+        #expect(!settings.campaignDismissed)
+
+        // When
+        sut.hideTapToPayBadge()
+        #expect(settings.campaignDismissed)
+        let count = recorder.values.count
+        sessionManager.defaultStoreID = otherSiteID
+        await recorder.waitForValues(count: count + 2)
+
+        // Then
+        #expect(!sut.shouldShowTapToPayBadges)
+        #expect(!settings.dismissedSiteIDs.contains(otherSiteID))
+    }
+
+    @Test func test_setup_when_plugin_installed_but_tap_to_pay_already_used_then_keeps_campaign_for_other_stores() async {
+        // Given
+        settings.dismissedSiteIDs.insert(siteID)
+        storage.setPaymentTestPlugins(siteID: siteID, paymentPlugin: .stripe)
+        supportDeterminer.shouldReturnHasPreviousTapToPayUsage = true
+        let sut = makeSut()
+        let recorder = BadgeRecorder(sut)
+        await recorder.waitForValues(count: 2)
+
+        // When
+        sut.hideTapToPayBadge()
+
+        // Then
+        #expect(!sut.shouldShowTapToPayBadges)
+        #expect(!settings.campaignDismissed)
+    }
+
+    @Test func test_setup_when_eligibility_check_is_pending_then_ignores_late_campaign_response() async {
+        // Given
+        let sut = makeSut()
+        await waitForBadge(sut, toBeShown: true)
+        settings.holdsVisibilityResponses = true
+        await settings.waitForHeldResponse { sut.refreshBadgeVisibility() }
+
+        // When
+        sut.hideTapToPayBadge()
+        settings.releaseHeldResponse()
+        settings.holdsVisibilityResponses = false
+        let recorder = BadgeRecorder(sut)
+        sut.refreshBadgeVisibility()
+        await recorder.waitForValues(count: 2)
+
+        // Then
+        #expect(recorder.values.allSatisfy { !$0 })
+    }
+
+    @Test func test_badges_when_country_changes_during_check_then_rechecks_support_on_same_checker() async {
+        // Given
+        let updates = PassthroughSubject<MockSelectedSiteSettings.SettingsUpdate, Never>()
+        siteSettings.mockSettingsStream = updates.eraseToAnyPublisher()
+        let sut = makeSut()
+        await waitForBadge(sut, toBeShown: true)
+        settings.holdsVisibilityResponses = true
+        await settings.waitForHeldResponse { sut.refreshBadgeVisibility() }
+        settings.holdsVisibilityResponses = false
+
+        // When
+        supportDeterminer.shouldReturnSiteSupportsTapToPayReader = false
+        let country = SiteSetting.fake().copy(siteID: siteID, settingID: "woocommerce_default_country", value: "LT")
+        updates.send((siteID, [country], .storageChange))
+        let recorder = BadgeRecorder(sut)
+        settings.releaseHeldResponse()
+        await recorder.waitForValues(count: 2)
+
+        // Then
+        #expect(recorder.values.allSatisfy { !$0 })
+        sut.hideTapToPayBadge()
+        #expect(!settings.campaignDismissed)
+        supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
+        updates.send((siteID, [country.copy(value: "US")], .storageChange))
+        await waitForBadge(sut, toBeShown: true)
     }
 
     @Test func shouldShowTapToPayBadges_when_setup_notice_is_not_dismissed_then_is_true() async {
@@ -154,6 +285,7 @@ struct TapToPayBadgePromotionCheckerTests {
 private extension TapToPayBadgePromotionCheckerTests {
     final class AppSettingsStub {
         var dismissedSiteIDs: Set<Int64> = []
+        var campaignDismissed = false
         var holdsDismissalResponses = false
         var holdsVisibilityResponses = false
         var holdsDeviceSupportResponses = false
@@ -210,7 +342,6 @@ private extension TapToPayBadgePromotionCheckerTests {
     }
 
     func makeSut() -> TapToPayBadgePromotionChecker {
-        let supportDeterminer = MockCardReaderSupportDeterminer()
         supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
         supportDeterminer.shouldReturnDeviceSupportsTapToPayReader = true
         supportDeterminer.onDeviceSupportsTapToPayReaderCalled = { [settings] in
@@ -220,12 +351,31 @@ private extension TapToPayBadgePromotionCheckerTests {
                 }
             }
         }
-        return TapToPayBadgePromotionChecker(stores: stores, supportDeterminerFactory: { _ in supportDeterminer })
+        return TapToPayBadgePromotionChecker(stores: stores,
+                                              plugins: .init(storageManager: storage, sortedBy: []),
+                                              siteSettings: siteSettings,
+                                              supportDeterminerFactory: { [supportDeterminer] _ in supportDeterminer })
     }
 
     func waitForBadge(_ sut: TapToPayBadgePromotionChecker, toBeShown isShown: Bool) async {
         for await value in sut.$shouldShowTapToPayBadges.values where value == isShown {
             break
         }
+    }
+}
+
+extension MockStorageManager {
+    func setPaymentTestPlugins(siteID: Int64, paymentPlugin: CardPresentPaymentsPlugin? = nil, active: Bool = false, synced: Bool = true) {
+        performAndSave({ storage in
+            let wooCommerce = "woocommerce/woocommerce.php"
+            storage.deleteStaleSystemPlugins(siteID: siteID, currentSystemPluginPaths: synced ? [wooCommerce] : [])
+            if synced, storage.loadSystemPlugin(siteID: siteID, path: wooCommerce) == nil {
+                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: .fake().copy(siteID: siteID, plugin: wooCommerce, active: true))
+            }
+            if let paymentPlugin {
+                let path = paymentPlugin.fileNameWithPathExtension + ".php"
+                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: .fake().copy(siteID: siteID, plugin: path, active: active))
+            }
+        }, completion: {}, on: .main)
     }
 }

@@ -297,6 +297,46 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
         XCTAssertFalse(menu.presentManageCardReaders)
     }
 
+    func test_manageCardReadersTapped_when_plugins_change_then_follows_current_onboarding_on_same_menu() throws {
+        // Given
+        let storage = MockStorageManager()
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        let stores = makeStoresForSetupNotice(isNoticeDismissed: true)
+        let checker = TapToPayBadgePromotionChecker(stores: stores,
+                                                   plugins: .init(storageManager: storage, sortedBy: []),
+                                                   siteSettings: MockSelectedSiteSettings(),
+                                                   supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, stores: stores, badgeChecker: checker)
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.shouldShowOnboarding)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .wcPay)
+        onboarding.state = .pluginNotActivated(plugin: .wcPay)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice != nil }
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        onboarding.state = .completed(plugin: .wcPayOnly)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.presentManageCardReaders)
+        XCTAssertFalse(menu.shouldShowOnboarding)
+
+        menu.presentManageCardReaders = false
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        onboarding.state = .pluginNotInstalled
+        waitUntil { menu.selectedPaymentGatewayPlugin == nil }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.shouldShowOnboarding)
+        XCTAssertFalse(menu.presentManageCardReaders)
+    }
+
     func test_manageCardReadersTapped_when_onboarding_is_completed_then_it_presents_card_readers() {
         // Given
         let menu = makeMenuForSetupNotice(state: .completed(plugin: .wcPayOnly), isNoticeDismissed: true)
@@ -331,7 +371,12 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
         supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
         supportDeterminer.shouldReturnDeviceSupportsTapToPayReader = true
         let stores = makeStoresForSetupNotice(isNoticeDismissed: false)
-        let badgeChecker = TapToPayBadgePromotionChecker(stores: stores, supportDeterminerFactory: { _ in supportDeterminer })
+        let storage = MockStorageManager()
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        let badgeChecker = TapToPayBadgePromotionChecker(stores: stores,
+                                                        plugins: .init(storageManager: storage, sortedBy: []),
+                                                        siteSettings: MockSelectedSiteSettings(),
+                                                        supportDeterminerFactory: { _ in supportDeterminer })
         let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, stores: stores, badgeChecker: badgeChecker)
         waitUntil {
             menu.cardPresentPaymentsOnboardingNotice != nil && menu.shouldBadgeTapToPayOnIPhone
@@ -340,8 +385,9 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
     }
 
     private func makeStoresForSetupNotice(isNoticeDismissed: Bool) -> MockStoresManager {
-        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
-        stores.sessionManager.setStoreId(sampleStoreID)
+        let sessionManager = SessionManager.makeForTesting(authenticated: true)
+        sessionManager.defaultStoreID = sampleStoreID
+        let stores = MockStoresManager(sessionManager: sessionManager)
         siteIDsWithDismissedSetupNotice = isNoticeDismissed ? [sampleStoreID] : []
         stores.whenReceivingAction(ofType: AppSettingsAction.self) { [weak self] action in
             switch action {
@@ -367,15 +413,22 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
                                         isNoticeDismissed: Bool = false,
                                         stores: MockStoresManager? = nil,
                                         badgeChecker: TapToPayBadgePromotionChecker? = nil) -> InPersonPaymentsMenuViewModel {
-        InPersonPaymentsMenuViewModel(siteID: sampleStoreID,
+        let stores = stores ?? makeStoresForSetupNotice(isNoticeDismissed: isNoticeDismissed)
+        let storage = MockStorageManager()
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        let checker = badgeChecker ?? TapToPayBadgePromotionChecker(stores: stores,
+                                                                    plugins: .init(storageManager: storage, sortedBy: []),
+                                                                    siteSettings: MockSelectedSiteSettings(),
+                                                                    supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+        return InPersonPaymentsMenuViewModel(siteID: sampleStoreID,
                                       dependencies: .init(cardPresentPaymentsConfiguration: .init(country: .US),
                                                           onboardingUseCase: MockCardPresentPaymentsOnboardingUseCase(initial: state),
                                                           cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
-                                                          tapToPayBadgePromotionChecker: badgeChecker,
+                                                          tapToPayBadgePromotionChecker: checker,
                                                           wooPaymentsPayoutService: nil,
                                                           systemStatusService: systemStatusService,
                                                           analytics: analytics,
-                                                          stores: stores ?? makeStoresForSetupNotice(isNoticeDismissed: isNoticeDismissed)),
+                                                          stores: stores),
                                       payInPersonToggleViewModel: mockPayInPersonToggleViewModel)
     }
 

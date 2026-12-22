@@ -242,8 +242,10 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 private extension InPersonPaymentsMenuViewModel {
     func observeOnboardingChanges() {
         onboardingUseCase.statePublisher
-            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .removeDuplicates()
+            .combineLatest(dependencies.tapToPayBadgePromotionChecker.$siteWithoutPaymentPlugins)
+            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .map { state, _ in state }
             .sink(receiveValue: { [weak self] state in
                 self?.refreshAfterNewOnboardingState(state)
         }).store(in: &cancellables)
@@ -292,7 +294,7 @@ private extension InPersonPaymentsMenuViewModel {
                 .countryNotSupportedStripe(plugin: let plugin, countryCode: _):
             updateForIncompleteOnboarding(selectedPlugin: plugin)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
-        case .pluginNotInstalled:
+        case .pluginNotInstalled where dependencies.tapToPayBadgePromotionChecker.siteWithoutPaymentPlugins == siteID:
             updateForIncompleteOnboarding(selectedPlugin: nil)
             if isSetupNoticeDismissed {
                 hideDismissedSetupNotice()
@@ -361,7 +363,8 @@ private extension InPersonPaymentsMenuViewModel {
                 return
             }
             isSetupNoticeDismissed = true
-            if cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
+            if dependencies.tapToPayBadgePromotionChecker.siteWithoutPaymentPlugins == siteID,
+               cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
                 hideDismissedSetupNotice()
             }
             dependencies.tapToPayBadgePromotionChecker.refreshBadgeVisibility()

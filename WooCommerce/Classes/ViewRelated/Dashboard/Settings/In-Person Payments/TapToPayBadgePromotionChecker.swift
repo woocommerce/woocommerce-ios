@@ -1,114 +1,131 @@
+import Combine
 import Foundation
 import Yosemite
-import Experiments
-import Combine
 
 @MainActor
 final class TapToPayBadgePromotionChecker {
     private let stores: StoresManager
     private let supportDeterminerFactory: @MainActor (Int64) -> CardReaderSupportDetermining
+    private let plugins: ResultsController<StorageSystemPlugin>
 
-    @Published private(set) var shouldShowTapToPayBadges: Bool = false
+    @Published private(set) var shouldShowTapToPayBadges = false
+    @Published private(set) var siteWithoutPaymentPlugins: Int64?
 
     private var cancellables: Set<AnyCancellable> = []
     private var visibilityCheck: Task<Void, Never>?
+    private var isCampaignEligible = false
+    private var isSetupNoticeDismissed = false
 
     init(stores: StoresManager = ServiceLocator.stores,
-         supportDeterminerFactory: @escaping @MainActor (Int64) -> CardReaderSupportDetermining = { CardReaderSupportDeterminer(siteID: $0) }) {
+         plugins: ResultsController<StorageSystemPlugin> = .init(storageManager: ServiceLocator.storageManager, sortedBy: []),
+         siteSettings: SelectedSiteSettingsProtocol = ServiceLocator.selectedSiteSettings,
+         supportDeterminerFactory: (@MainActor (Int64) -> CardReaderSupportDetermining)? = nil) {
         self.stores = stores
-        self.supportDeterminerFactory = supportDeterminerFactory
+        self.plugins = plugins
+        self.supportDeterminerFactory = supportDeterminerFactory ?? { siteID in
+            let country = SiteAddress(siteSettings: siteSettings.siteSettings.filter { $0.siteID == siteID }).countryCode
+            return CardReaderSupportDeterminer(siteID: siteID, configuration: .init(country: country), stores: stores)
+        }
 
-        listenToTapToPayBadgeReloadRequired()
-        listenToStoreChange()
-        refreshBadgeVisibility()
+        NotificationCenter.default.addObserver(self, selector: #selector(hideTapToPayBadge), name: .setUpTapToPayViewDidAppear, object: nil)
+        plugins.onDidChangeContent = { [weak self] in self?.updatePaymentPlugins() }
+        plugins.onDidResetContent = plugins.onDidChangeContent
+        stores.siteID.removeDuplicates().sink { [weak self] siteID in
+            guard let self else { return }
+            resetEligibility()
+            plugins.predicate = siteID.map { NSPredicate(format: "siteID == %lld", $0) } ?? NSPredicate(value: false)
+            updatePaymentPlugins()
+            refreshBadgeVisibility()
+        }.store(in: &cancellables)
+
+        // The new site's country can arrive after the site switch, or change during a settings sync.
+        stores.siteID.removeDuplicates()
+            .map { siteID in
+                siteSettings.settingsStream
+                    .filter { $0.siteID == siteID }
+                    .map { SiteAddress(siteSettings: $0.settings).countryCode }
+                    .removeDuplicates()
+            }
+            .switchToLatest()
+            .sink { [weak self] _ in
+                self?.resetEligibility()
+                self?.refreshBadgeVisibility()
+            }.store(in: &cancellables)
     }
 
-    func hideTapToPayBadge() {
-        guard shouldShowTapToPayBadges else {
-            return
-        }
+    @objc func hideTapToPayBadge() {
+        guard isCampaignEligible else { return }
+        visibilityCheck?.cancel()
         let action = AppSettingsAction.setFeatureAnnouncementDismissed(campaign: .tapToPayHubMenuBadge, remindAfterDays: nil, onCompletion: nil)
         stores.dispatch(action)
+        resetEligibility()
+    }
+
+    private func resetEligibility() {
+        isCampaignEligible = false
         shouldShowTapToPayBadges = false
     }
 
-    private func checkTapToPayBadgeVisibility() async {
-        guard let siteID = stores.sessionManager.defaultStoreID else {
-            return updateBadgeVisibility(false)
+    private func updatePaymentPlugins() {
+        let siteID = stores.sessionManager.defaultStoreID
+        let installed = plugins.fetchedObjects.filter { $0.siteID == siteID }
+        // An empty cache does not confirm absence. A synced list includes WooCommerce itself.
+        let hasPaymentPlugin = installed.contains { plugin in
+            let type = Plugin(systemPlugin: plugin)
+            return type == .wooPayments || type == .stripe
         }
+        let siteWithoutPlugins = installed.isEmpty || hasPaymentPlugin ? nil : siteID
+        guard siteWithoutPaymentPlugins != siteWithoutPlugins else { return }
+        siteWithoutPaymentPlugins = siteWithoutPlugins
+        updateBadgeVisibility()
+    }
 
-        let supportDeterminer = supportDeterminerFactory(siteID)
-        guard await !isSetupNoticeDismissed(siteID: siteID),
+    private func updateBadgeVisibility() {
+        let suppressed = siteWithoutPaymentPlugins != nil && isSetupNoticeDismissed
+        shouldShowTapToPayBadges = isCampaignEligible && !suppressed
+    }
+
+    func refreshBadgeVisibility() {
+        visibilityCheck?.cancel()
+        visibilityCheck = Task {
+            guard let siteID = stores.sessionManager.defaultStoreID, !Task.isCancelled else { return }
+            let supportDeterminer = supportDeterminerFactory(siteID)
+            let dismissed = await setupNoticeDismissed(siteID: siteID)
+            let eligible = await campaignEligible(supportDeterminer)
+            guard !Task.isCancelled, siteID == stores.sessionManager.defaultStoreID else { return }
+            isSetupNoticeDismissed = dismissed
+            isCampaignEligible = eligible
+            updateBadgeVisibility()
+        }
+    }
+
+    private func campaignEligible(_ supportDeterminer: CardReaderSupportDetermining) async -> Bool {
+        guard !Task.isCancelled,
               supportDeterminer.siteSupportsTapToPayReader(),
               await supportDeterminer.deviceSupportsTapToPayReader(),
               await !supportDeterminer.hasPreviousTapToPayUsage() else {
-            return updateBadgeVisibility(false)
+            return false
         }
 
         do {
-            let visible = try await withCheckedThrowingContinuation({ [weak self] continuation in
+            return try await withCheckedThrowingContinuation { continuation in
                 let action = AppSettingsAction.getFeatureAnnouncementVisibility(campaign: .tapToPayHubMenuBadge) { result in
                     continuation.resume(with: result)
                 }
-                self?.stores.dispatch(action)
-            })
-            updateBadgeVisibility(visible)
+                stores.dispatch(action)
+            }
         } catch {
             DDLogError("Could not fetch feature announcement visibility \(error)")
+            return false
         }
     }
 
-    private func updateBadgeVisibility(_ isVisible: Bool) {
-        guard !Task.isCancelled else {
-            return
-        }
-        shouldShowTapToPayBadges = isVisible
-    }
-
-    private func listenToStoreChange() {
-        stores.siteID
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self] _ in
-                self?.shouldShowTapToPayBadges = false
-                self?.refreshBadgeVisibility()
-            }
-            .store(in: &cancellables)
-    }
-
-    private func isSetupNoticeDismissed(siteID: Int64) async -> Bool {
+    private func setupNoticeDismissed(siteID: Int64) async -> Bool {
         await withCheckedContinuation { continuation in
             let action = AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { isDismissed in
                 continuation.resume(returning: isDismissed)
             }
             stores.dispatch(action)
-        }
-    }
-
-    private func listenToTapToPayBadgeReloadRequired() {
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(setUpTapToPayViewDidAppear),
-                                               name: .setUpTapToPayViewDidAppear,
-                                               object: nil)
-        // It's not ideal that we need this, and the notification should be removed when we remove this badge.
-        // Changing the store recreates this class, so we check for support again... however, the store country is
-        // fetched by the CardPresentPaymentsConfigurationLoader, from the `ServiceLocator.selectedSiteSettings`.
-        // The site settings are not updated until slightly later, so we need to refresh the badge logic when they are.
-        // Ideally, we would improve the CardPresentConfigurationLoader to accurately get the current country.
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(refreshBadgeVisibility),
-                                               name: .selectedSiteSettingsRefreshed,
-                                               object: nil)
-    }
-
-    @objc private func setUpTapToPayViewDidAppear() {
-        hideTapToPayBadge()
-    }
-
-    @objc func refreshBadgeVisibility() {
-        visibilityCheck?.cancel()
-        visibilityCheck = Task {
-            await checkTapToPayBadgeVisibility()
         }
     }
 }

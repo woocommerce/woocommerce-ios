@@ -69,7 +69,7 @@ struct POSPrinterSetupModal: View {
                 // Same padding as the other phone flows, so the buttons line up.
                 core.posModalPadding()
             } else {
-                core.posModalCardPadding(metrics.padding.xLarge)
+                core.posModalCardPadding()
             }
         }
         .background(Color.posSurfaceBright)
@@ -77,16 +77,21 @@ struct POSPrinterSetupModal: View {
 
     @ViewBuilder
     private var stepContent: some View {
-        let step = HStack {
-            Spacer()
-            POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
-            Spacer()
-        }
+        let step = POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
         if isFullScreenFlow {
-            step.scrollVerticallyIfNeeded()
+            HStack {
+                Spacer()
+                step
+                Spacer()
+            }
+            .scrollVerticallyIfNeeded()
         } else {
             ScrollView(showsIndicators: false) {
-                step
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
+                    step
+                    Spacer(minLength: metrics.spacing.none)
+                }
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
         }

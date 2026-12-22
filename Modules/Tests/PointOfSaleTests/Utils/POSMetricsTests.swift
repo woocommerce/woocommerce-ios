@@ -59,6 +59,29 @@ struct POSMetricsTests {
         #expect(metrics.statusIconSize.dialog == 60)
     }
 
+    @Test(arguments: [(false, CGFloat(32)), (true, 16)])
+    func test_modalCardPadding_when_regular_metrics_then_is_32_except_in_compact_width(isCompactWidth: Bool, expectedPadding: CGFloat) {
+        // Given
+        let metrics = POSMetrics.metrics(for: .regular)
+
+        // When
+        let padding = metrics.modalCardPadding(isCompactWidth: isCompactWidth)
+
+        // Then
+        #expect(padding == expectedPadding)
+    }
+
+    @Test func test_modalCardPadding_when_phone_metrics_then_keeps_the_dialog_padding() {
+        // Given
+        let metrics = POSMetrics.metrics(for: .compact)
+
+        // When
+        let padding = metrics.modalCardPadding(isCompactWidth: true)
+
+        // Then
+        #expect(padding == 12)
+    }
+
     @Test func test_posMetrics_environment_value_follows_layout_scale() {
         // Given
         var environment = EnvironmentValues()

@@ -78,33 +78,69 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_edit_order_button_is_visible_and_navigates_to_edit_order_screen_when_order_synced() throws {
+    func test_edit_order_button_when_order_synced_then_edits_unrounded_order_with_status_on_screen() async throws {
         // Given
         let presentationVerifier = PresentationVerifier()
-        let storageManager = MockStorageManager()
-        let order = MockOrders().sampleOrder()
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-
-        let viewModel = OrderDetailsViewModel(order: order,
-                                              stores: storesManager,
-                                              storageManager: storageManager,
-                                              syncStateController: OrderDetailsSyncStateController(syncState: .synced))
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let order = MockOrders().sampleOrder().copy(status: .completed)
+        let unroundedOrder = order.copy(total: "9.99000000")
 
         // When
-        _ = try XCTUnwrap(viewController.view)
-        let editItem = try XCTUnwrap(viewController.navigationItem.rightBarButtonItem)
-        Self.performActionOf(item: editItem)
+        let window = try tapEditButtonTwice(order: order, editingResult: .success(unroundedOrder.copy(status: .pending)))
+        try await assertEventually { presentationVerifier.presentedViewController != nil }
 
         // Then
-        switch presentationVerifier.presentedViewController {
-        case is OrderFormHostingController:
-            break //Success
-        case let navController as UINavigationController:
-            XCTAssertTrue(navController.topViewController is OrderFormHostingController)
-        default:
-            XCTFail("Expected OrderFormHostingController to be presented, got: \(String(describing: presentationVerifier.presentedViewController))")
+        let form = try XCTUnwrap(presentationVerifier.presentedViewController as? OrderFormHostingController)
+        guard case let .editing(initialOrder) = form.rootView.viewModel.flow else {
+            return XCTFail("Expected the editing flow")
         }
+        XCTAssertEqual(initialOrder, unroundedOrder)
+        XCTAssertEqual(presentationVerifier.presentedCount, 1)
+        window.isHidden = true
+    }
+
+    @MainActor
+    func test_edit_order_button_when_fetched_order_is_newer_then_edits_it_with_its_own_status() async throws {
+        // Given
+        let presentationVerifier = PresentationVerifier()
+        let order = MockOrders().sampleOrder().copy(status: .pending)
+        let paidOrder = order.copy(status: .processing, dateModified: order.dateModified.addingTimeInterval(1))
+
+        // When
+        let window = try tapEditButtonTwice(order: order, editingResult: .success(paidOrder))
+        try await assertEventually { presentationVerifier.presentedViewController != nil }
+
+        // Then
+        let form = try XCTUnwrap(presentationVerifier.presentedViewController as? OrderFormHostingController)
+        guard case let .editing(initialOrder) = form.rootView.viewModel.flow else {
+            return XCTFail("Expected the editing flow")
+        }
+        XCTAssertEqual(initialOrder, paidOrder)
+        window.isHidden = true
+    }
+
+    @MainActor
+    func test_edit_order_button_when_loading_fails_then_shows_notice_instead_of_editing_rounded_amounts() async throws {
+        // Given
+        let noticePresenter = MockNoticePresenter()
+        let originalNoticePresenter = ServiceLocator.noticePresenter
+        ServiceLocator.setNoticePresenter(noticePresenter)
+        let analyticsProvider = MockAnalyticsProvider()
+        let originalAnalytics = ServiceLocator.analytics
+        ServiceLocator.setAnalytics(WooAnalytics(analyticsProvider: analyticsProvider))
+        defer {
+            ServiceLocator.setNoticePresenter(originalNoticePresenter)
+            ServiceLocator.setAnalytics(originalAnalytics)
+        }
+        let presentationVerifier = PresentationVerifier()
+
+        // When
+        let window = try tapEditButtonTwice(order: MockOrders().sampleOrder(), editingResult: .failure(NSError(domain: "test", code: 1)))
+        try await assertEventually { noticePresenter.queuedNotices.isNotEmpty }
+
+        // Then
+        XCTAssertNil(presentationVerifier.presentedViewController)
+        XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == WooAnalyticsStat.orderEditButtonTapped.rawValue }.count, 2)
+        window.isHidden = true
     }
 
     @MainActor
@@ -223,6 +259,45 @@ private extension OrderDetailsViewControllerTests {
 // MARK: - Helpers
 
 private extension OrderDetailsViewControllerTests {
+    // TestKit's `until` leaves the main actor, which strict concurrency flags; this wait stays on it.
+    @MainActor
+    func assertEventually(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async throws {
+        let deadline = Date().addingTimeInterval(2)
+        while !condition(), Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(condition(), file: file, line: line)
+    }
+
+    /// The returned window must be kept: the edit form is only presented while the screen is in a window.
+    @MainActor
+    func tapEditButtonTwice(order: Order, editingResult: Result<Order, Error>) throws -> UIWindow {
+        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
+        storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
+            switch action {
+            case let .retrieveOrder(_, _, onCompletion):
+                onCompletion(nil, nil)
+            case let .retrieveOrderForEditing(_, _, onCompletion):
+                onCompletion(editingResult)
+            default:
+                break
+            }
+        }
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: storesManager,
+                                              storageManager: MockStorageManager(),
+                                              syncStateController: OrderDetailsSyncStateController(syncState: .synced),
+                                              receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = viewController
+        window.isHidden = false
+        let editItem = try XCTUnwrap(viewController.navigationItem.rightBarButtonItem)
+        Self.performActionOf(item: editItem)
+        Self.performActionOf(item: editItem)
+        return window
+    }
+
     @MainActor
     func verifyLoadingDuringOverlappingSyncs(paymentFinishesFirst: Bool) async throws {
         // Given

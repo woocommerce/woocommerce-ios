@@ -737,7 +737,7 @@ struct PointOfSaleDashboardView: View {
 
                         let totalsWidth = showsCartDuringCheckout ? checkoutWidth : geometry.size.width
 
-                        TotalsView()
+                        TotalsView(onOpenPaymentSettings: { settingsDestination = .payments })
                             .background(Color.posSurface)
                             .frame(width: totalsWidth)
                             .accessibilitySortPriority(posModel.orderStage == .finalizing ? 2 : 0)
@@ -798,6 +798,7 @@ struct PointOfSaleDashboardView: View {
             && posModel.paymentState.cash != .paymentSuccess
             && posModel.paymentState.scanToPay != .paymentSuccess
             && posModel.paymentState.markAsPaid != .paymentSuccess
+            && posModel.paymentState.freeOrder != .completed
     }
 
     private func tabletBackground(_ layout: POSBookPoseLayout) -> some View {
@@ -858,9 +859,15 @@ struct PointOfSaleDashboardView: View {
     }
 
     private enum SettingsDestination: String, Identifiable {
-        case root, security, recoveryReminder
+        case root, security, recoveryReminder, payments
         var id: Self { self }
-        var initialSelection: POSSettingsView.SidebarNavigation? { self == .root ? nil : .security }
+        var initialSelection: POSSettingsView.SidebarNavigation? {
+            switch self {
+            case .root: nil
+            case .security, .recoveryReminder: .security
+            case .payments: .payments
+            }
+        }
         var securitySource: POSSecurityOpenSource { self == .recoveryReminder ? .recoveryReminder : .settings }
     }
 

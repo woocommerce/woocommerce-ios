@@ -272,6 +272,8 @@ struct POSCardPaymentContentView: View {
     let connectCardReaderAction: () -> Void
     let cancelReconnectionAction: () -> Void
     var showLoadingWhenIdle: Bool = false
+    /// Replaces the default text, which suggests cash.
+    var readerDisconnectedInstruction: String?
     var messageNamespace: Namespace.ID?
 
     private let viewHelper = POSPaymentViewHelper()
@@ -290,7 +292,12 @@ struct POSCardPaymentContentView: View {
             }
         } else if viewHelper.shouldShowDisconnectedMessage(readerConnectionStatus: cardReaderConnectionStatus,
                                                     paymentState: paymentState) {
-            PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
+            if let readerDisconnectedInstruction {
+                PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(viewModel: .init(instruction: readerDisconnectedInstruction),
+                                                                           animation: paymentMessageAnimation)
+            } else {
+                PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
+            }
         } else if let spinnerMessage = activeSpinnerMessage {
             POSPaymentLoadingView(title: spinnerMessage.title,
                                   message: spinnerMessage.message,

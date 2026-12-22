@@ -34,6 +34,7 @@ struct CartViewHelper {
         // re-edit an order that's already been paid.
         if paymentState.cash != .idle { return true }
         if paymentState.scanToPay != .idle { return true }
+        if paymentState.freeOrder != .idle { return true }
         return paymentState.markAsPaid != .idle
     }
 

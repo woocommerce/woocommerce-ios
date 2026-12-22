@@ -78,6 +78,7 @@ protocol PointOfSaleAggregateModelProtocol {
     private(set) var unavailableResumedCouponCodes: [String] = []
 
     var orderState: PointOfSaleOrderState { orderController.orderState.externalState }
+    var orderID: Int64? { orderController.orderState.order?.orderID }
 
     let entryPointController: POSEntryPointController
     let purchasableItemsController: PointOfSaleItemsControllerProtocol

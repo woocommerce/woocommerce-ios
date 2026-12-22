@@ -36,6 +36,7 @@ struct PointOfSalePaymentState: Equatable {
     }
 
     var shownFullScreen: Bool {
+        guard freeOrder != .completed else { return true }
         switch activePaymentMethod {
         case .cash:
             return cash.shownFullScreen
@@ -103,6 +104,7 @@ struct PointOfSalePaymentState: Equatable {
     /// network call in flight, QR being scanned). Success and cash flows aren't suppressed
     /// - the cashier can re-enter their PIN from the lock screen if they need to keep working.
     var isAutoLockSuppressing: Bool {
+        if freeOrder == .processing { return true }
         if activePaymentMethod == .card {
             switch card {
             case .validatingOrder, .preparingReader, .acceptingCard,

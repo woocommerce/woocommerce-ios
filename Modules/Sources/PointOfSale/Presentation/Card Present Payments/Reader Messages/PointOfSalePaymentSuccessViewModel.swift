@@ -1,15 +1,24 @@
 import Foundation
 
 struct PointOfSalePaymentSuccessViewModel: Equatable {
-    let title: String = Localization.title
+    let title: String
     let message: String?
 
+    /// A completed order with a zero total. It names no payment method because nothing was paid.
+    static let freeOrder = PointOfSalePaymentSuccessViewModel(title: Localization.freeOrderTitle, message: nil)
+
     init(formattedOrderTotal: String?, paymentMethod: PointOfSalePaymentMethod) {
+        self.title = Localization.title
         if let formattedOrderTotal {
             self.message = String(format: paymentMethod.paymentSuccessMessageFormatString, formattedOrderTotal)
         } else {
             self.message = nil
         }
+    }
+
+    private init(title: String, message: String?) {
+        self.title = title
+        self.message = message
     }
 }
 
@@ -19,6 +28,12 @@ private extension PointOfSalePaymentSuccessViewModel {
             "pointOfSale.paymentSuccessful.title",
             value: "Payment successful",
             comment: "Title shown to users when payment is made successfully."
+        )
+
+        static let freeOrderTitle = NSLocalizedString(
+            "pointOfSale.paymentSuccessful.freeOrder.title",
+            value: "Order completed",
+            comment: "Title shown to users when an order with a zero total is completed without a payment."
         )
 
         static let messageCard = NSLocalizedString(

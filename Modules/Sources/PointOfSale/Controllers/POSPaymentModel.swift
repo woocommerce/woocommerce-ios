@@ -871,12 +871,12 @@ extension POSPaymentModel {
 
 // MARK: - Cash Payment Methods
 extension POSPaymentModel {
-    func startCashPayment() {
+    func startCashPayment(source: POSPaymentSelectionSource? = nil) {
         guard paymentState.cash == .idle else { return }
         guard paymentState.allowsCashPayment else { return }
 
         DDLogInfo("💵 [CashPayment] startCashPayment called - card state: \(paymentState.card), cash state: \(paymentState.cash)")
-        analytics.track(.pointOfSaleCheckoutCashPaymentTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.cash, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
@@ -933,12 +933,12 @@ extension POSPaymentModel {
     /// destination pushes the QR screen now (the view shows a loading spinner while the
     /// promote network call is in flight). When the call returns, `scanToPayURL` is
     /// populated and polling begins.
-    func startScanToPayPayment() async {
+    func startScanToPayPayment(source: POSPaymentSelectionSource? = nil) async {
         guard paymentState.scanToPay == .idle else { return }
         guard paymentState.allowsScanToPayPayment else { return }
 
         DDLogInfo("📲 [ScanToPay] startScanToPayPayment called - card state: \(paymentState.card)")
-        analytics.track(.pointOfSaleCheckoutScanToPayPaymentTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.scanToPay, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
@@ -1145,12 +1145,12 @@ extension POSPaymentModel {
     /// Stage 1: merchant tapped "Mark order as paid" — show the confirmation alert.
     /// The actual order update happens in `confirmMarkAsPaidPayment()`; this just transitions
     /// state so the dashboard can present the alert and we can cancel any in-flight card payment.
-    func startMarkAsPaidPayment() {
+    func startMarkAsPaidPayment(source: POSPaymentSelectionSource? = nil) {
         guard paymentState.markAsPaid == .idle else { return }
         guard paymentState.allowsMarkAsPaidPayment else { return }
 
         DDLogInfo("🪙 [MarkAsPaid] startMarkAsPaidPayment called - card state: \(paymentState.card)")
-        analytics.track(.pointOfSaleCheckoutMarkAsPaidTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.markAsPaid, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil

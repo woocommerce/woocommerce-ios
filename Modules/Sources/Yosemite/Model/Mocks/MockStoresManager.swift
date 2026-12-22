@@ -295,8 +295,7 @@ public class MockStoresManager: StoresManager {
     }
 
     public var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? {
-        get { nil }
-        set { }
+        nil
     }
 }
 

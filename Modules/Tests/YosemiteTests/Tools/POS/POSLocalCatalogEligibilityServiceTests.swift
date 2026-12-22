@@ -18,7 +18,7 @@ struct POSLocalCatalogEligibilityServiceTests {
     }
 
     private func makeService(
-        systemStatusService: MockPOSSystemStatusService? = nil,
+        systemStatusService: MockPOSSystemStatusService,
         remoteFeatureFlagProvider: (@MainActor @Sendable () async -> Bool)? = nil,
         betaFeatureToggleProvider: (@MainActor @Sendable () async -> Bool)? = nil,
         syncStatusChecker: POSCatalogSyncStatusCheckerProtocol? = nil
@@ -33,24 +33,30 @@ struct POSLocalCatalogEligibilityServiceTests {
 
     // MARK: - Eligibility
 
-    @Test func configure_systemStatusService_attaches_the_first_session_service_only() async throws {
+    @Test func test_updatePOSEligibility_when_sessions_overlap_then_each_uses_its_own_status_service() async throws {
         // Given
-        let firstSessionService = MockPOSSystemStatusService()
-        let laterSessionService = MockPOSSystemStatusService(
-            pluginInfoToReturn: .failure(URLError(.notConnectedToInternet))
-        )
-        let service: any POSLocalCatalogEligibilityServiceProtocol = makeService()
-        try await service.updatePOSEligibility(isEligible: true, for: siteID)
+        weak var first: MockPOSSystemStatusService?
+        let firstSession: POSLocalCatalogEligibilityService
+        do {
+            let status = MockPOSSystemStatusService()
+            first = status
+            firstSession = makeService(systemStatusService: status)
+        }
+        let second = MockPOSSystemStatusService(pluginInfoToReturn: .failure(URLError(.notConnectedToInternet)))
+        let secondSession = makeService(systemStatusService: second)
 
         // When
-        #expect(await service.configure(systemStatusService: firstSessionService))
-        #expect(try await service.refreshEligibilityState(for: siteID) == .eligible)
-        #expect(await service.configure(systemStatusService: laterSessionService) == false)
-        #expect(try await service.refreshEligibilityState(for: siteID) == .eligible)
+        try await secondSession.updatePOSEligibility(isEligible: true, for: siteID)
+        try await firstSession.updatePOSEligibility(isEligible: true, for: siteID)
 
         // Then
-        #expect(firstSessionService.loadPluginCallCount == 2)
-        #expect(laterSessionService.loadPluginCallCount == 0)
+        #expect(await firstSession.cachedCatalogEligibility(for: siteID) == .eligible)
+        guard case .ineligible(reason: .versionCheckFailed) = await secondSession.cachedCatalogEligibility(for: siteID) else {
+            Issue.record("Expected only the second session to fail its version check")
+            return
+        }
+        #expect(first?.loadPluginCallCount == 1)
+        #expect(second.loadPluginCallCount == 1)
     }
 
     @Test("Eligible when all checks pass")

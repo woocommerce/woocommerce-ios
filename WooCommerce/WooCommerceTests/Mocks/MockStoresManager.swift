@@ -47,8 +47,7 @@ final class MockStoresManager: DefaultStoresManager {
     }
 
     override var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? {
-        get { testPOSCatalogEligibilityChecker }
-        set { testPOSCatalogEligibilityChecker = newValue }
+        testPOSCatalogEligibilityChecker
     }
 
     // MARK: - Overridden Methods

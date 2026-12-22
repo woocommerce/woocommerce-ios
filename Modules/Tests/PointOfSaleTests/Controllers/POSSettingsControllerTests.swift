@@ -111,6 +111,7 @@ final class MockPOSSettingsController: POSSettingsControllerProtocol {
                                                                               receiptSettingsAdminURL: "")
     var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: MockPOSPaymentSettingsService(),
                                                          analytics: MockPOSAnalytics())
+    var paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: MockPOSPaymentSettingsService())
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel?
     var printerConnectionController: POSPrinterConnectionController?
     var isLocalCatalogEligible = true

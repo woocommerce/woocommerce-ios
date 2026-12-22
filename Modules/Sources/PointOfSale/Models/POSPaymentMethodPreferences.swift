@@ -1,7 +1,8 @@
 import Foundation
 
 /// The payment methods that a merchant can reorder. Card payments have a fixed position, so they are not included.
-enum POSNonCardPaymentMethod: CaseIterable {
+/// The raw values are saved on the device, so do not change them.
+enum POSNonCardPaymentMethod: String, CaseIterable {
     case cash
     case scanToPay
     case markAsPaid

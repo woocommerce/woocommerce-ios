@@ -541,10 +541,8 @@ private extension OrderDetailsDataSource {
             }
         }
 
-        cell.addButtonTitle = NSLocalizedString("Add Customer Note", comment: "Title for the button to add the Customer Provided Note in Order Details")
-        cell.editButtonAccessibilityLabel = NSLocalizedString(
-            "Update Note",
-            comment: "Accessibility Label for the edit button to change the Customer Provided Note in Order Details")
+        cell.addButtonTitle = Titles.addCustomerNote
+        cell.editButtonAccessibilityLabel = Accessibility.updateCustomerNote
     }
 
     private func configureBillingDetail(cell: WooBasicTableViewCell) {
@@ -789,7 +787,7 @@ private extension OrderDetailsDataSource {
 
     private func configureAggregateOrderItem(cell: ProductDetailsTableViewCell, at indexPath: IndexPath) {
         cell.selectionStyle = .default
-        guard let aggregateItem = aggregateOrderItems[safe: indexPath.row] else {
+        guard let content = aggregateOrderItemContent(at: indexPath.row) else {
             ServiceLocator.crashLogging.logMessage(
                 "Invalid aggregate order item index in OrderDetailsDataSource",
                 properties: [
@@ -802,33 +800,10 @@ private extension OrderDetailsDataSource {
             return
         }
 
-        let imageURL: URL? = {
-            if aggregateItem.variationID != 0 {
-                guard let imageURLString = lookUpProductVariation(productID: aggregateItem.productID, variationID: aggregateItem.variationID)?.image?.src,
-                      let encodedImageURLString = imageURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-                    return nil
-                }
-                return URL(string: encodedImageURLString)
-            }
-            return lookUpProduct(by: aggregateItem.productID)?.imageURL
-        }()
-
-        let addOns: [OrderItemProductAddOn] = {
-            guard showAddOns else {
-                return []
-            }
-            return aggregateItem.addOns.isNotEmpty ? aggregateItem.addOns: filterAddOns(of: aggregateItem)
-        }()
-        let isChildWithParent = AggregateDataHelper.isChildItemWithParent(aggregateItem, in: aggregateOrderItems)
-        let itemViewModel = ProductDetailsCellViewModel(aggregateItem: aggregateItem.copy(imageURL: imageURL),
-                                                        currency: order.currency,
-                                                        hasAddOns: addOns.isNotEmpty,
-                                                        isChildWithParent: isChildWithParent)
-
-        cell.configure(item: itemViewModel, imageService: imageService)
+        cell.configure(item: content.viewModel, imageService: imageService)
         cell.accessibilityIdentifier = "single-product-cell"
         cell.onViewAddOnsTouchUp = { [weak self] in
-            self?.onCellAction?(.viewAddOns(addOns: addOns), nil)
+            self?.onCellAction?(.viewAddOns(addOns: content.addOns), nil)
         }
     }
 
@@ -979,10 +954,8 @@ private extension OrderDetailsDataSource {
             }
         }
 
-        cell.addButtonTitle = NSLocalizedString("Add Shipping Address", comment: "Title for the button to add the Shipping Address in Order Details")
-        cell.editButtonAccessibilityLabel = NSLocalizedString(
-            "Update Address",
-            comment: "Accessibility Label for the edit button to change the Customer Shipping Address in Order Details")
+        cell.addButtonTitle = Titles.addShippingAddress
+        cell.editButtonAccessibilityLabel = Accessibility.updateShippingAddress
         cell.configureLayout()
     }
 
@@ -1160,6 +1133,37 @@ extension OrderDetailsDataSource {
 
     func lookUpRefund(by refundID: Int64) -> Refund? {
         return refunds.first(where: { $0.refundID == refundID })
+    }
+
+    /// Product row content shared by the table cell and the Store Design System renderer.
+    func aggregateOrderItemContent(at row: Int) -> (viewModel: ProductDetailsCellViewModel, addOns: [OrderItemProductAddOn])? {
+        guard let aggregateItem = aggregateOrderItems[safe: row] else {
+            return nil
+        }
+
+        let imageURL: URL? = {
+            if aggregateItem.variationID != 0 {
+                guard let imageURLString = lookUpProductVariation(productID: aggregateItem.productID, variationID: aggregateItem.variationID)?.image?.src,
+                      let encodedImageURLString = imageURLString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+                    return nil
+                }
+                return URL(string: encodedImageURLString)
+            }
+            return lookUpProduct(by: aggregateItem.productID)?.imageURL
+        }()
+
+        let addOns: [OrderItemProductAddOn] = {
+            guard showAddOns else {
+                return []
+            }
+            return aggregateItem.addOns.isNotEmpty ? aggregateItem.addOns: filterAddOns(of: aggregateItem)
+        }()
+        let isChildWithParent = AggregateDataHelper.isChildItemWithParent(aggregateItem, in: aggregateOrderItems)
+        let itemViewModel = ProductDetailsCellViewModel(aggregateItem: aggregateItem.copy(imageURL: imageURL),
+                                                        currency: order.currency,
+                                                        hasAddOns: addOns.isNotEmpty,
+                                                        isChildWithParent: isChildWithParent)
+        return (itemViewModel, addOns)
     }
 
     func isMultiShippingLinesAvailable(for order: Order) -> Bool {
@@ -1751,6 +1755,10 @@ extension OrderDetailsDataSource {
 
     enum Titles {
         static let markComplete = NSLocalizedString("Mark Order Complete", comment: "Fulfill Order Action Button")
+        static let addCustomerNote = NSLocalizedString("Add Customer Note",
+                                                       comment: "Title for the button to add the Customer Provided Note in Order Details")
+        static let addShippingAddress = NSLocalizedString("Add Shipping Address",
+                                                          comment: "Title for the button to add the Shipping Address in Order Details")
         static let addNoteText = NSLocalizedString("Add a note",
                                                    comment: "Button text for adding a new order note")
         static let paidByCustomer = NSLocalizedString("Paid",
@@ -1836,6 +1844,12 @@ extension OrderDetailsDataSource {
     }
 
     enum Accessibility {
+        static let updateCustomerNote = NSLocalizedString(
+            "Update Note",
+            comment: "Accessibility Label for the edit button to change the Customer Provided Note in Order Details")
+        static let updateShippingAddress = NSLocalizedString(
+            "Update Address",
+            comment: "Accessibility Label for the edit button to change the Customer Shipping Address in Order Details")
         static let trashOrderLabel = NSLocalizedString(
             "orderDetailsDataSource.trashOrder.accessibilityLabel",
             value: "Trash Order Button",

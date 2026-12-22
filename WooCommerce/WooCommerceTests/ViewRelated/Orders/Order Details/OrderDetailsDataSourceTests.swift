@@ -1184,6 +1184,45 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertTrue(copiedText.contains("2125550199"))
         XCTAssertEqual(copiedText, shippingAddress.fullNameWithCompanyAddressAndPhone + "\n")
     }
+
+    func test_aggregateOrderItemContent_when_product_is_loaded_then_view_model_uses_item_name_and_product_image() throws {
+        // Given
+        let imageURL = try XCTUnwrap(URL(string: "https://example.com/image.png"))
+        let dataSource = OrderDetailsDataSource(order: makeOrder(),
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        dataSource.products = [OrderDetailsProduct(productID: 100,
+                                                   productTypeKey: "simple",
+                                                   sku: nil,
+                                                   price: "1",
+                                                   virtual: false,
+                                                   imageURL: imageURL,
+                                                   addOns: [])]
+
+        // When
+        let content = try XCTUnwrap(dataSource.aggregateOrderItemContent(at: 0))
+
+        // Then
+        XCTAssertEqual(content.viewModel.name, "Order Item Name")
+        XCTAssertEqual(content.viewModel.imageURL, imageURL)
+        XCTAssertFalse(content.viewModel.hasAddOns)
+        XCTAssertTrue(content.addOns.isEmpty)
+    }
+
+    func test_aggregateOrderItemContent_when_row_is_out_of_range_then_returns_nil() {
+        // Given
+        let dataSource = OrderDetailsDataSource(order: makeOrder(),
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+
+        // When
+        let content = dataSource.aggregateOrderItemContent(at: dataSource.aggregateOrderItems.count)
+
+        // Then
+        XCTAssertNil(content)
+    }
 }
 
 // MARK: - Test Data

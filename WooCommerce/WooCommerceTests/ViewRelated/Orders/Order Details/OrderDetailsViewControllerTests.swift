@@ -16,7 +16,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
 
         let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -30,6 +30,92 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_store_renderer_when_disabled_then_keeps_the_table() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
+
+        // When
+        _ = try XCTUnwrap(viewController.view)
+
+        // Then
+        XCTAssertNil(viewController.storeRendererStore)
+        XCTAssertFalse(try Self.mirror(of: viewController).tableView.isHidden)
+    }
+
+    @MainActor
+    func test_store_renderer_when_enabled_then_replaces_the_table_with_the_data_source_sections() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+
+        // When
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        viewModel.reloadSections()
+
+        // Then
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        XCTAssertTrue(try Self.mirror(of: viewController).tableView.isHidden)
+        XCTAssertEqual(store.sections.map(\.id), Array(viewModel.dataSource.sections.indices))
+        XCTAssertTrue(viewModel.dataSource.sections.count > 1)
+    }
+
+    @MainActor
+    func test_store_renderer_when_order_changes_then_shows_the_new_status() throws {
+        // Given
+        let order = MockOrders().makeOrder(status: .processing)
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        viewModel.update(order: order.copy(status: .completed))
+        viewModel.reloadSections()
+
+        // Then
+        let summaryRow = try XCTUnwrap(store.sections.first?.rows.first)
+        switch summaryRow.content {
+        case .summary(let summaryViewModel):
+            XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+        }
+    }
+
+    @MainActor
+    func test_store_renderer_when_billing_row_is_selected_then_pushes_billing_information() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+        let navigationController = UINavigationController(rootViewController: viewController)
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        viewModel.reloadSections()
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        let sections = viewModel.dataSource.sections
+        let sectionIndex = try XCTUnwrap(sections.firstIndex { $0.rows.contains(.billingDetail) })
+        let rowIndex = try XCTUnwrap(sections[sectionIndex].rows.firstIndex(of: .billingDetail))
+
+        // When
+        store.actions.onRowSelected(IndexPath(row: rowIndex, section: sectionIndex))
+
+        // Then
+        XCTAssertTrue(navigationController.topViewController is BillingInformationViewController)
+    }
+
+    @MainActor
     func test_products_cell_is_visible_on_order_with_items() throws {
         // Given
         let storageManager = MockStorageManager()
@@ -37,7 +123,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
 
         let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -60,7 +146,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
 
         let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -89,7 +175,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
                                               stores: storesManager,
                                               storageManager: storageManager,
                                               syncStateController: OrderDetailsSyncStateController(syncState: .synced))
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -116,7 +202,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         let order = MockOrders().sampleOrder().copy(appliedGiftCards: [giftCard])
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
         let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         viewModel.reloadSections()
@@ -143,7 +229,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         let order = MockOrders().sampleOrder().copy(appliedGiftCards: [])
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
         let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         viewModel.reloadSections()
@@ -169,7 +255,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
                                               stores: storesManager,
                                               storageManager: MockStorageManager(),
                                               receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         viewController.loadViewIfNeeded()
         viewController.viewWillAppear(false)
         await until { try Self.mirror(of: viewController).topLoaderView.isHidden }
@@ -242,7 +328,7 @@ private extension OrderDetailsViewControllerTests {
                                               stores: storesManager,
                                               storageManager: MockStorageManager(),
                                               receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         viewController.loadViewIfNeeded()
         viewController.viewWillAppear(false)
         let payments = viewModel.paymentMethodsViewModel

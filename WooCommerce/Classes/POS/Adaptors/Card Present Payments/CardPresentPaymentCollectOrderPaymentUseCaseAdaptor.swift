@@ -36,6 +36,7 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
     }
 
     func collectPaymentTask(for order: Order,
+                            canSkipOrderFetch: @escaping @MainActor () -> Bool = { false },
                             using connectionMethod: CardReaderConnectionMethod,
                             siteID: Int64,
                             preflightController: CardPresentPaymentPreflightControllerProtocol,
@@ -59,6 +60,7 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
                 rootViewController: NullViewControllerPresenting(),
                 configuration: configuration,
                 stores: stores,
+                canSkipOrderFetch: canSkipOrderFetch,
                 paymentOrchestrator: invalidatablePaymentOrchestrator,
                 alertsPresenter: alertsPresenter,
                 tapToPayAlertsProvider: CardPresentPaymentsTransactionAlertsProvider(showsTapToPayCancellationConfirmation: true),

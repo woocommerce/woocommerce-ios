@@ -1,7 +1,7 @@
 import TestKit
 import WooFoundation
 import XCTest
-@testable import Yosemite
+import Yosemite
 
 import YosemiteTestHelpers
 @testable import WooCommerce
@@ -32,20 +32,6 @@ final class OrderDetailsViewModelTests: XCTestCase {
         viewModel = nil
         order = nil
         storesManager = nil
-    }
-
-    func test_prepareForPayment_when_pending_order_was_just_created_then_requires_fetch() {
-        // Given
-        let recentOrders = RecentOrderCreations()
-        let pending = order.copy(status: .pending)
-        let viewModel = OrderDetailsViewModel(order: pending, stores: storesManager, storageManager: storageManager)
-        recentOrders.record(pending)
-
-        // When
-        viewModel.prepareForPayment(recentOrders: recentOrders)
-
-        // Then
-        XCTAssertNil(recentOrders.beginPayment(for: pending))
     }
 
     func test_deleteTracking_fires_orderTrackingDelete_Tracks_event() {

@@ -56,7 +56,6 @@ public enum POSParkedCartServiceError: Error, Equatable {
 public final class POSOrderService: POSOrderServiceProtocol {
     private let siteID: Int64
     private let ordersRemote: POSOrdersRemoteProtocol
-    private let recentOrders: RecentOrderCreations
 
     public convenience init?(siteID: Int64,
                              credentials: Credentials?,
@@ -74,11 +73,9 @@ public final class POSOrderService: POSOrderServiceProtocol {
     }
 
     public init(siteID: Int64,
-                ordersRemote: POSOrdersRemoteProtocol,
-                recentOrders: RecentOrderCreations = .shared) {
+                ordersRemote: POSOrdersRemoteProtocol) {
         self.siteID = siteID
         self.ordersRemote = ordersRemote
-        self.recentOrders = recentOrders
     }
 
     // MARK: - Protocol conformance
@@ -102,7 +99,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
                 order: order,
                 fields: Constants.newOrderFields
             )
-            recentOrders.record(createdOrder)
         } catch {
             // Check if this is a server validation error about missing products
             if let missingItems = extractMissingProductsFromServerError(error, cart: cart) {
@@ -120,7 +116,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
 
     public func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: orderID)
             try await ordersRemote.updatePOSOrderEmail(siteID: siteID, orderID: orderID, emailAddress: recipientEmail)
         } catch {
             throw POSOrderServiceError.updateOrderFailed
@@ -135,7 +130,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
         }
         let updatedOrder = order.copy(status: .pending)
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
@@ -149,7 +143,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
 
     public func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: orderID)
             _ = try await ordersRemote.addPOSOrderNote(siteID: siteID,
                                                        orderID: orderID,
                                                        isCustomerNote: isCustomerNote,
@@ -163,7 +156,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
     public func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
         let updatedOrder = order.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
@@ -239,12 +231,10 @@ public final class POSOrderService: POSOrderServiceProtocol {
     }
 
     public func deleteOrder(orderID: Int64) async throws {
-        recentOrders.invalidate(siteID: siteID, orderID: orderID)
         try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
     }
 
     public func trashOrder(orderID: Int64) async throws {
-        recentOrders.invalidate(siteID: siteID, orderID: orderID)
         try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: false)
     }
 
@@ -259,7 +249,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
                                       paymentMethodID: PaymentGateway.Constants.manualPaymentMethodID,
                                       paymentMethodTitle: Localization.manualPaymentMethodTitle)
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
@@ -282,7 +271,6 @@ public final class POSOrderService: POSOrderServiceProtocol {
                                       paymentMethodID: PaymentGateway.Constants.cashOnDeliveryGatewayID,
                                       paymentMethodTitle: Localization.cashPaymentMethodTitle)
         do {
-            recentOrders.invalidate(siteID: siteID, orderID: order.orderID)
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,

@@ -571,6 +571,104 @@ struct PointOfSaleAggregateModelTests {
             #expect(cardPresentPaymentService.collectPaymentChannel == .pos)
         }
 
+        private func makeCheckoutWithReader() -> PointOfSaleAggregateModel {
+            let sut = makePointOfSaleAggregateModel(cardPresentPaymentService: cardPresentPaymentService,
+                                                    orderController: orderController)
+            let order = Order.fake().copy(siteID: 123, orderID: 456, orderKey: "key", status: .autoDraft,
+                                          currency: "USD", total: "10.00")
+            orderController.orderStateToReturn = makeLoadedOrderState(orderTotal: "$10.00", orderTotalDecimal: 10, order: order)
+            cardPresentPaymentService.connectedReader = .init(name: "Reader", batteryLevel: 0.7)
+            sut.addToCart(makePurchasableItem())
+            return sut
+        }
+
+        @Test func test_checkOut_when_new_order_and_reader_connected_then_first_attempt_can_skip_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            #expect(first.canSkipOrderFetch())
+        }
+
+        @Test func test_checkOut_when_order_changes_during_reader_setup_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            await sut.checkOut()
+            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+
+            // When
+            orderController.orderState.updateOrder(payment.order.copy(currency: "EUR"))
+
+            // Then
+            #expect(!payment.canSkipOrderFetch())
+        }
+
+        @Test func test_checkOut_when_retry_overlaps_reader_setup_then_both_attempts_require_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            try #require(first.canSkipOrderFetch())
+
+            // When
+            await sut.cancelThenCollectPayment()
+
+            // Then
+            #expect(cardPresentPaymentService.cardPaymentOrders.count == 2)
+            #expect(cardPresentPaymentService.cardPaymentOrders.allSatisfy { !$0.canSkipOrderFetch() })
+        }
+
+        @Test func test_checkOut_when_leaving_and_returning_to_checkout_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+
+            // When
+            sut.leaveCheckout()
+            orderController.syncOrderResultToReturn = .success(.orderNotChanged)
+            await sut.checkOut()
+
+            // Then
+            #expect(cardPresentPaymentService.cardPaymentOrders.count == 2)
+            #expect(cardPresentPaymentService.cardPaymentOrders.allSatisfy { !$0.canSkipOrderFetch() })
+        }
+
+        @Test func test_checkOut_when_joining_an_in_flight_creation_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            orderController.orderState = .syncing()
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            #expect(!payment.canSkipOrderFetch())
+        }
+
+        @Test func test_checkOut_when_reader_connects_after_checkout_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.connectedReader = nil
+            await sut.checkOut()
+
+            // When
+            await fireOnce { fire in
+                cardPresentPaymentService.onCollectPaymentCalled = { fire() }
+                cardPresentPaymentService.connectedReader = .init(name: "Reader", batteryLevel: 0.7)
+            }
+
+            // Then
+            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            #expect(!payment.canSkipOrderFetch())
+        }
+
         @Test func leaveCheckout_whileSyncing_prevents_card_collection_when_sync_finishes() async throws {
             // Given
             let cardPresentPaymentService = MockCardPresentPaymentService()

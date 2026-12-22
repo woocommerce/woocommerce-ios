@@ -168,6 +168,7 @@ final class POSPaymentModel {
     /// `startPaymentOnCardReaderConnection` callbacks (which may already
     /// have been enqueued as Tasks) can detect they've been superseded.
     private var startPaymentGeneration: Int = 0
+    private var cardPaymentAttempts = 0
     private var cardPaymentCancelTask: Task<Void, Never>?
     private var lockCancellation: Task<Bool, Never>?
     private var connectCardReaderTask: Task<Void, Never>?
@@ -278,7 +279,7 @@ extension POSPaymentModel {
     /// Tap to Pay path: only pre-connects the built-in reader. Collection is gated
     /// behind an explicit `startCardPayment(with: .tapToPay)` from the hero CTA so
     /// the merchant's selection drives the actual flow — no auto-collect to race.
-    func startPayment() async {
+    func startPayment(newOrder: POSOrderCreation? = nil) async {
         DDLogInfo("🃏 [CardPayment] startPayment called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
 
         subscribeToPaymentSessionEvents()
@@ -296,7 +297,7 @@ extension POSPaymentModel {
                 } else {
                     currentPaymentMethod = nil
                 }
-                await startPaymentFlow(using: .bluetooth)
+                await startPaymentFlow(using: .bluetooth, newOrder: newOrder)
                 return
             }
         }
@@ -330,7 +331,7 @@ extension POSPaymentModel {
         // intended source of state transitions.
         currentPaymentMethod = preferredConnectionMethod
         isAwaitingExplicitPaymentStart = false
-        await startPaymentFlow(using: preferredConnectionMethod)
+        await startPaymentFlow(using: preferredConnectionMethod, newOrder: newOrder)
     }
 
     /// Starts payment with an explicit connection method, used when the merchant
@@ -577,7 +578,7 @@ extension POSPaymentModel {
     /// Cancels any existing payment, then collects immediately if a reader is
     /// already connected — otherwise sets up a one-shot subscription that fires
     /// when one connects.
-    private func startPaymentFlow(using method: CardReaderConnectionMethod) async {
+    private func startPaymentFlow(using method: CardReaderConnectionMethod, newOrder: POSOrderCreation? = nil) async {
         // Invalidate stale `startPaymentOnCardReaderConnection` callbacks
         // so only the latest subscription can reach `collectCardPayment`.
         startPaymentGeneration += 1
@@ -612,13 +613,13 @@ extension POSPaymentModel {
         // Reader is connected — cancel any stale payment, then collect.
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
-        await cancelThenCollectCardPayment(generation: generation, using: method)
+        await cancelThenCollectCardPayment(generation: generation, using: method, newOrder: newOrder)
     }
 
     /// Cancels any stale payment on the reader, then collects via the given method.
     /// The generation check after the cancel guards against a newer
     /// `startPayment()` call that may have started during the await.
-    private func cancelThenCollectCardPayment(generation: Int, using method: CardReaderConnectionMethod) async {
+    private func cancelThenCollectCardPayment(generation: Int, using method: CardReaderConnectionMethod, newOrder: POSOrderCreation? = nil) async {
         do {
             try await cardPresentPaymentService.cancelPayment()
         } catch {
@@ -655,12 +656,13 @@ extension POSPaymentModel {
         DDLogInfo("🃏 [CardPayment] startPayment proceeding to collectCardPayment")
         currentPaymentMethod = method
         isAwaitingExplicitPaymentStart = false
-        await collectCardPayment(using: method)
+        await collectCardPayment(using: method, newOrder: newOrder)
     }
 
-    private func collectCardPayment(using method: CardReaderConnectionMethod) async {
+    private func collectCardPayment(using method: CardReaderConnectionMethod, newOrder: POSOrderCreation? = nil) async {
         DDLogInfo("🃏 [CardPayment] collectCardPayment(\(method)) called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
         let generation = startPaymentGeneration
+        cardPaymentAttempts += 1
         defer {
             // A collect that changed nothing, e.g. for a zero total, has not started a payment.
             if startPaymentGeneration == generation {
@@ -672,17 +674,23 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
-            try await collectPayment(for: paymentOrder.order, using: method)
+            let order = paymentOrder.order
+            let cardOrder = POSCardPaymentOrder(order: order) { [weak self] in
+                // Reader setup can outlive checkout or overlap a retry on the same reader.
+                guard let self, startPaymentGeneration == generation, cardPaymentAttempts == 1 else { return false }
+                return newOrder?.canSkipFetch(for: order) == true
+            }
+            try await collectPayment(for: cardOrder, using: method)
         } catch {
             DDLogError("Error taking payment: \(error)")
         }
     }
 
-    private func collectPayment(for order: Order, using method: CardReaderConnectionMethod) async throws {
-        collectOrderPaymentAnalyticsTracker.prepareForCardPayment(order: POSPaymentAnalyticsOrder(order: order))
-        let result = try await cardPresentPaymentService.collectPayment(for: order, using: method, channel: .pos)
+    private func collectPayment(for payment: POSCardPaymentOrder, using method: CardReaderConnectionMethod) async throws {
+        collectOrderPaymentAnalyticsTracker.prepareForCardPayment(order: POSPaymentAnalyticsOrder(order: payment.order))
+        let result = try await cardPresentPaymentService.collectPayment(for: payment, using: method, channel: .pos)
         if case .success(let transaction) = result, let cardDetails = transaction.cardDetails {
-            cardPaymentDetails = (order.orderID, cardDetails)
+            cardPaymentDetails = (payment.order.orderID, cardDetails)
         }
     }
 
@@ -1207,6 +1215,7 @@ extension POSPaymentModel {
         paymentState = .idle
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
+        cardPaymentAttempts = 0
         scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
         formattedOrderTotalPrice = nil

@@ -7,29 +7,24 @@ import enum Alamofire.AFError
 import struct Networking.AnyDecodable
 
 struct POSOrderServiceTests {
-    let recentOrders = RecentOrderCreations()
     let sut: POSOrderService
     let mockOrdersRemote: MockPOSOrdersRemote
 
     init() {
         let mockOrdersRemote = MockPOSOrdersRemote()
         self.mockOrdersRemote = mockOrdersRemote
-        self.sut = POSOrderService(siteID: 123, ordersRemote: mockOrdersRemote, recentOrders: recentOrders)
+        self.sut = POSOrderService(siteID: 123, ordersRemote: mockOrdersRemote)
     }
 
     @Test
     func syncOrder_creates_a_new_order() async throws {
         // Given
-        let order = Order.fake().copy(siteID: 123, orderID: 456, orderKey: "key", status: .autoDraft, currency: "USD", total: "9.50")
-        mockOrdersRemote.createPOSOrderResult = .success(order)
 
         // When
-        let created = try await sut.syncOrder(cart: .init(), currency: .USD)
+        _ = try await sut.syncOrder(cart: .init(), currency: .USD)
 
         // Then
         #expect(mockOrdersRemote.createPOSOrderCalled == true)
-        let attempt = recentOrders.beginPayment(for: created)
-        #expect(recentOrders.takeOrder(for: created, attempt: attempt) == order)
     }
 
     @Test
@@ -351,7 +346,6 @@ struct POSOrderServiceTests {
         let paidOrder = try await sut.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: nil)
 
         // Then
-        #expect(recentOrders.beginPayment(for: paidOrder) == nil)
         #expect(paidOrder.orderID == 42)
         #expect(paidOrder.paymentMethodTitle == "Pay in Person")
     }
@@ -372,8 +366,7 @@ struct POSOrderServiceTests {
     @Test
     func markOrderAsCompletedWithCashPayment_throws_error_when_update_fails() async throws {
         // Given
-        let order = OrderFactory.newOrder(currency: .USD).copy(siteID: 123, orderID: 456)
-        recentOrders.record(order)
+        let order = OrderFactory.newOrder(currency: .USD)
         mockOrdersRemote.updatePOSOrderResult = .failure(NSError(domain: "", code: 0))
 
         // When/Then
@@ -383,7 +376,6 @@ struct POSOrderServiceTests {
             // The actual error `POSOrderServiceError.updateOrderFailed` is private, thus we cannot check against the exact error.
             return true
         })
-        #expect(recentOrders.beginPayment(for: order) == nil)
     }
 
     @Test
@@ -458,8 +450,6 @@ struct POSOrderServiceTests {
 
     @Test func updatePOSOrder_throws_error_when_remote_call_fails() async throws {
         // Given
-        let order = Order.fake().copy(siteID: 123, orderID: 456)
-        recentOrders.record(order)
         mockOrdersRemote.updatePOSOrderEmailResult = .failure(NSError(domain: "", code: 0))
 
         // When/Then
@@ -469,7 +459,6 @@ struct POSOrderServiceTests {
             // The actual error `POSOrderServiceError.updateOrderFailed` is private, thus we cannot check against the exact error.
             return true
         })
-        #expect(recentOrders.beginPayment(for: order) == nil)
     }
 
     // MARK: - Missing Products Tests
@@ -748,8 +737,6 @@ struct POSOrderServiceTests {
             }
             return false
         })
-        let submitted = try #require(mockOrdersRemote.spyCreatePOSOrder)
-        #expect(recentOrders.beginPayment(for: submitted) == nil)
     }
 
     @Test func syncOrder_throws_missingProducts_with_generic_name_when_variation_not_in_cart() async throws {
@@ -1078,15 +1065,12 @@ struct POSOrderServiceTests {
     @Test
     func test_deleteOrder_calls_remote_with_force_true() async throws {
         // Given
-        let order = Order.fake().copy(siteID: 123, orderID: 77)
-        recentOrders.record(order)
         mockOrdersRemote.deletePOSOrderResult = .success(())
 
         // When
         try await sut.deleteOrder(orderID: 77)
 
         // Then
-        #expect(recentOrders.beginPayment(for: order) == nil)
         #expect(mockOrdersRemote.spySiteID == 123)
         #expect(mockOrdersRemote.spyDeletePOSOrderID == 77)
         #expect(mockOrdersRemote.spyDeletePOSOrderForce == true)
@@ -1095,15 +1079,12 @@ struct POSOrderServiceTests {
     @Test
     func test_trashOrder_calls_remote_with_force_false() async throws {
         // Given
-        let order = Order.fake().copy(siteID: 123, orderID: 78)
-        recentOrders.record(order)
         mockOrdersRemote.deletePOSOrderResult = .success(())
 
         // When
         try await sut.trashOrder(orderID: 78)
 
         // Then
-        #expect(recentOrders.beginPayment(for: order) == nil)
         #expect(mockOrdersRemote.spySiteID == 123)
         #expect(mockOrdersRemote.spyDeletePOSOrderID == 78)
         #expect(mockOrdersRemote.spyDeletePOSOrderForce == false)

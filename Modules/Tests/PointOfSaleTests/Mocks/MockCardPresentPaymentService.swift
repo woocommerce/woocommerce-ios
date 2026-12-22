@@ -74,15 +74,16 @@ final class MockCardPresentPaymentService: CardPresentPaymentFacade {
     var onCollectPaymentCalled: (() -> Void)?
     var collectPaymentWasCalled = false
     var collectPaymentChannel: PaymentChannel?
-    var spyCollectPaymentOrders: [Yosemite.Order] = []
+    var cardPaymentOrders: [POSCardPaymentOrder] = []
+    var spyCollectPaymentOrders: [Yosemite.Order] { cardPaymentOrders.map(\.order) }
     var spyCollectPaymentMethods: [CardReaderConnectionMethod] = []
     var collectPaymentOverride: (@MainActor () async throws -> CardPresentPaymentResult)?
-    func collectPayment(for order: Yosemite.Order,
+    func collectPayment(for order: POSCardPaymentOrder,
                         using connectionMethod: CardReaderConnectionMethod,
                         channel: PaymentChannel) async throws -> CardPresentPaymentResult {
         collectPaymentWasCalled = true
         collectPaymentChannel = channel
-        spyCollectPaymentOrders.append(order)
+        cardPaymentOrders.append(order)
         spyCollectPaymentMethods.append(connectionMethod)
         onCollectPaymentCalled?()
         if let collectPaymentOverride {

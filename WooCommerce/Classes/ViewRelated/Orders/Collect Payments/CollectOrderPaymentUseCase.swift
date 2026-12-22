@@ -64,8 +64,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
     private let formattedAmount: String
 
     private let stores: StoresManager
-    private let recentOrders: RecentOrderCreations
-    private var creationAttempt: UUID?
+    private var canSkipOrderFetch: (@MainActor () -> Bool)?
 
     private let analyticsTracker: CollectOrderPaymentAnalyticsTracking
 
@@ -131,7 +130,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
          rootViewController: ViewControllerPresenting,
          configuration: CardPresentPaymentsConfiguration,
          stores: StoresManager = ServiceLocator.stores,
-         recentOrders: RecentOrderCreations = .shared,
+         canSkipOrderFetch: (@MainActor () -> Bool)? = nil,
          paymentOrchestrator: PaymentCaptureOrchestrating? = nil,
          orderDurationRecorder: OrderDurationRecorderProtocol = OrderDurationRecorder.shared,
          alertsPresenter: any CardPresentPaymentAlertsPresenting<AlertPresenter.AlertDetails>,
@@ -152,7 +151,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
         self.bluetoothAlertsProvider = bluetoothAlertsProvider
         self.configuration = configuration
         self.stores = stores
-        self.recentOrders = recentOrders
+        self.canSkipOrderFetch = canSkipOrderFetch
         self.paymentOrchestrator = paymentOrchestrator ?? PaymentCaptureOrchestrator()
         self.preflightController = preflightController
         self.analyticsTracker = analyticsTracker ?? CollectOrderPaymentAnalytics(siteID: siteID,
@@ -185,7 +184,6 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
                         onCancel: @escaping () -> Void,
                         onPaymentCompletion: @escaping (CardPresentReceiptParameters?) -> Void,
                         onCompleted: @escaping () -> Void) {
-        creationAttempt = recentOrders.beginPayment(for: order)
         setPaymentFlowCanceled(false)
         preflightController.readerConnection.sink { [weak self] connectionResult in
             guard let self else { return }
@@ -223,7 +221,6 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
                     }
                 })
             case .canceled(let cancellationSource, _):
-                self.creationAttempt = nil
                 self.handlePaymentCancellation(from: cancellationSource)
                 onCancel()
             case .none:
@@ -319,8 +316,7 @@ private extension CollectOrderPaymentUseCase {
             case .success(let order):
                 let orderTotal = currencyFormatter.convertToDecimal(order.total)
                 let originalOrderTotal = currencyFormatter.convertToDecimal(self.order.total)
-                guard orderTotal == originalOrderTotal, order.currency == self.order.currency,
-                      order.orderID == self.order.orderID, order.orderKey == self.order.orderKey else {
+                guard orderTotal == originalOrderTotal else {
                     return onCheckCompletion(.failure(CollectOrderPaymentUseCaseError.orderTotalChanged))
                 }
 
@@ -341,11 +337,11 @@ private extension CollectOrderPaymentUseCase {
             onCheckCompletion(.success(()))
         }
 
-        let attempt = creationAttempt
-        creationAttempt = nil
-        if let created = recentOrders.takeOrder(for: order, attempt: attempt), created.siteID == siteID {
-            handleOrder(.success(created))
-            return
+        // A retry must fetch even if the previous charge appeared to fail.
+        let canSkipOrderFetch = self.canSkipOrderFetch
+        self.canSkipOrderFetch = nil
+        if canSkipOrderFetch?() == true {
+            return handleOrder(.success(order))
         }
 
         let action = OrderAction.retrieveOrderRemotely(siteID: order.siteID, orderID: order.orderID) { result in

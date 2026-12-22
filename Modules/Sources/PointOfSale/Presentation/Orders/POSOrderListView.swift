@@ -53,7 +53,6 @@ struct POSOrderListView: View {
                             analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
                             setSearch(true)
                         }
-                        // Keep the header width stable while the first page loads.
                         .opacity(ordersViewState.orders.isEmpty ? 0 : 1)
                         .allowsHitTesting(!ordersViewState.orders.isEmpty)
                         .accessibilityHidden(ordersViewState.orders.isEmpty)

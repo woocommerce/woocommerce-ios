@@ -32,7 +32,6 @@ struct POSPageHeaderItem: Identifiable {
     let title: String
     let subtitle: String?
     let isSelected: Bool
-    /// Omit for static titles. A loading state reserves room for the spinner even when idle.
     let isLoading: Bool?
     let action: (() -> Void)?
 
@@ -46,7 +45,6 @@ struct POSPageHeaderItem: Identifiable {
 }
 
 /// A header view for POS pages.
-/// A single title moves below the controls if it cannot fit inline at 80% size.
 /// Use `subtitle` or `bottomContent` for information below that row; callers need no row-height adjustments.
 /// Design ref: 1qcjzXitBHU7xPnpCOWnNM-fi-450_24951
 struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomContent: View>: View {
@@ -238,7 +236,6 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         titleLabel(title, font: font)
             .multilineTextAlignment(.leading)
             .lineLimit(1)
-            // Long translations can still need scaling with the full row available.
             .minimumScaleFactor(hasSelectableTitles ? 1 : 0.4)
             .allowsTightening(!hasSelectableTitles)
             .fixedSize(horizontal: hasSelectableTitles, vertical: false)

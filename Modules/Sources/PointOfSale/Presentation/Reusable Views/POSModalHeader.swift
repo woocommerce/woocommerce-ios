@@ -316,8 +316,8 @@ private struct POSModalHeaderPadding: ViewModifier {
                 .padding(.bottom, metrics.padding.large)
         } else {
             content
-                .padding(.horizontal, metrics.padding.medium)
-                .padding(.top, topPadding ?? metrics.padding.medium)
+                .padding(.horizontal, metrics.padding.xLarge)
+                .padding(.top, topPadding ?? metrics.padding.xLarge)
                 .padding(.bottom, metrics.padding.medium)
         }
     }

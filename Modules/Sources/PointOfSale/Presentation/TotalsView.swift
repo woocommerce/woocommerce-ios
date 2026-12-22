@@ -202,9 +202,8 @@ struct TotalsView: View {
                 onCardReader: {
                     startCardPayment(with: .bluetoothReader)
                 },
-                isScanToPayAvailable: hasOtherPaymentMethodsAvailable,
+                hasOtherPaymentMethodsAvailable: hasOtherPaymentMethodsAvailable,
                 onScanToPay: handleScanToPaySelected,
-                isMarkOrderAsPaidAvailable: hasOtherPaymentMethodsAvailable,
                 onMarkOrderAsPaid: handleMarkAsPaidSelected
             )
         }

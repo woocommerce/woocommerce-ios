@@ -4,9 +4,10 @@ import Testing
 @testable import Hardware
 
 @Suite(.timeLimit(.minutes(5)))
+@MainActor
 struct StripeCardReaderServiceTests {
-    @MainActor
-    @Test func test_waitForInsertedCardToBeRemoved_when_card_is_removed_then_finishes_on_the_next_main_queue_turn() async {
+    @Test(arguments: [false, true])
+    func test_waitForInsertedCardToBeRemoved_when_card_is_removed_then_finishes_only_if_still_out_on_next_turn(reinsertBeforeDelivery: Bool) async {
         // Given
         let service = StripeCardReaderService()
         service.handleReaderEvent(.cardInserted)
@@ -20,6 +21,14 @@ struct StripeCardReaderServiceTests {
 
         // When
         service.handleReaderEvent(.cardRemoved)
+        if reinsertBeforeDelivery {
+            service.handleReaderEvent(.cardInserted)
+            await nextMainQueueTurn()
+            #expect(events.last == .cardInserted)
+            #expect(completions == 0)
+            service.handleReaderEvent(.cardRemoved)
+        }
+        #expect(completions == 0)
         await nextMainQueueTurn()
 
         // Then
@@ -29,44 +38,20 @@ struct StripeCardReaderServiceTests {
         }
     }
 
-    @MainActor
-    @Test func test_waitForInsertedCardToBeRemoved_when_card_is_reinserted_before_delivery_then_waits_for_removal() async {
-        // Given
-        let service = StripeCardReaderService()
-        service.handleReaderEvent(.cardInserted)
-        var completions = 0
-        let wait = service.waitForInsertedCardToBeRemoved().sink { completions += 1 }
-
-        // When
-        service.handleReaderEvent(.cardRemoved)
-        service.handleReaderEvent(.cardInserted)
-        await nextMainQueueTurn()
-
-        // Then
-        #expect(completions == 0)
-        service.handleReaderEvent(.cardRemoved)
-        await nextMainQueueTurn()
-        withExtendedLifetime(wait) {
-            #expect(completions == 1)
-        }
-    }
-
-    @MainActor
     @Test func test_waitForInsertedCardToBeRemoved_when_no_card_is_inserted_then_finishes_immediately() {
         // Given
         let service = StripeCardReaderService()
+        let subscription = service.readerEvents.sink { _ in Issue.record("Unexpected reader prompt with no card inserted") }
         var completed = false
 
         // When
-        let wait = service.waitForInsertedCardToBeRemoved().sink { completed = true }
+        _ = service.waitForInsertedCardToBeRemoved().sink { completed = true }
 
         // Then
-        withExtendedLifetime(wait) {
-            #expect(completed)
-        }
+        subscription.cancel()
+        #expect(completed)
     }
 
-    @MainActor
     @Test func test_waitForInsertedCardToBeRemoved_when_wait_is_cancelled_then_only_the_next_wait_finishes() async {
         // Given
         let service = StripeCardReaderService()

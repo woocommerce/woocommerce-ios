@@ -307,9 +307,7 @@ extension StripeCardReaderService: CardReaderService {
 
         return isChipCardInserted
             .receive(on: DispatchQueue.main)
-            .first { [isChipCardInserted] inserted in
-                !inserted && !isChipCardInserted.value
-            }
+            .first { [isChipCardInserted] inserted in !inserted && !isChipCardInserted.value }
             .map { _ in () }
             .eraseToAnyPublisher()
     }

@@ -851,10 +851,9 @@ final class CardPresentPaymentStoreTests: XCTestCase {
                 terminalPaymentPreparationEnabled: false,
                 onCardReaderMessage: { [self] event in
                     guard event == .cardRemovedAfterClientSidePaymentCapture else { return }
-                    let secondRemoval = Just(())
+                    mockCardReaderService.whenWaitForInsertedCardToBeRemoved(thenReturn: Just(())
                         .receive(on: DispatchQueue.main)
-                        .handleEvents(receiveOutput: { removedAgain = true })
-                    mockCardReaderService.whenWaitForInsertedCardToBeRemoved(thenReturn: secondRemoval)
+                        .handleEvents(receiveOutput: { removedAgain = true }))
                 },
                 onProcessingCompletion: { _ in },
                 onCompletion: { result in

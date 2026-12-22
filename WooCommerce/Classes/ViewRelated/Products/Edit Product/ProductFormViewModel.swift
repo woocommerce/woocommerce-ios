@@ -68,6 +68,9 @@ final class ProductFormViewModel: ProductFormViewModelProtocol {
 
     private lazy var variationsResultsController = createVariationsResultsController()
 
+    /// Picks up changes saved elsewhere, e.g. a bulk update from the products list.
+    private var storedProductResultsController: ResultsController<StorageProduct>?
+
     private lazy var productPreviewAuthenticationAvailability = ProductPreviewAuthenticationAvailability(sessionManager: stores.sessionManager)
 
     private var isEligibleForBlaze = false
@@ -130,6 +133,7 @@ final class ProductFormViewModel: ProductFormViewModelProtocol {
             // Product changes ID when it is just created.
             if oldValue.productID != product.productID {
                 updateVariationsResultsController()
+                updateStoredProductResultsController()
             }
 
             updateFormTypeIfNeeded(oldProduct: oldValue.product)
@@ -268,6 +272,7 @@ final class ProductFormViewModel: ProductFormViewModelProtocol {
         queryAddOnsFeatureState()
         updateVariationsPriceState()
         configureResultsController()
+        updateStoredProductResultsController()
         updateBlazeEligibility()
     }
 
@@ -818,6 +823,31 @@ private extension ProductFormViewModel {
         }
 
         return controller
+    }
+
+    private func updateStoredProductResultsController() {
+        let predicate = NSPredicate(format: "siteID = %ld AND productID = %ld", product.siteID, product.productID)
+        let descriptor = NSSortDescriptor(keyPath: \StorageProduct.productID, ascending: true)
+        let controller = ResultsController<StorageProduct>(storageManager: storageManager, matching: predicate, sortedBy: [descriptor])
+        controller.onDidChangeContent = { [weak self] in
+            self?.applyStoredProductIfNoUnsavedChanges()
+        }
+        do {
+            try controller.performFetch()
+        } catch {
+            ServiceLocator.crashLogging.logError(error)
+        }
+        storedProductResultsController = controller
+    }
+
+    /// Unsaved edits win, like in `refreshProduct()`.
+    private func applyStoredProductIfNoUnsavedChanges() {
+        guard !hasUnsavedChanges(),
+              let storedProduct = storedProductResultsController?.fetchedObjects.first,
+              storedProduct != originalProduct.product else {
+            return
+        }
+        resetProduct(EditableProductModel(product: storedProduct))
     }
 
     /// Helper to determine if the added/editted product comes as a new template product.

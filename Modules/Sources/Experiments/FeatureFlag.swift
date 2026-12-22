@@ -18,10 +18,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case backgroundProductImageUpload
 
-    /// Legacy Bookings tab flag.
-    ///
-    case ciabBookings
-
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
     case pointOfSaleRoles
@@ -49,10 +45,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables client-side promotional banners for non-Jetpack stores on the dashboard
     ///
     case clientSideDashboardBanner
-
-    /// Legacy booking reschedule entry point flag.
-    ///
-    case ciabBookingReschedule
 
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///

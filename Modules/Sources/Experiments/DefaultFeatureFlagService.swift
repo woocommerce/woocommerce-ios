@@ -13,8 +13,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return buildConfig == .localDeveloper || buildConfig == .alpha
         case .backgroundProductImageUpload:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ciabBookings:
-            return false
         case .pointOfSaleRoles:
             return true
         case .pointOfSaleCustomAmounts:
@@ -29,8 +27,6 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .clientSideDashboardBanner:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ciabBookingReschedule:
-            return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
         case .storeDesignSystem:

@@ -63,6 +63,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
 
         var loadParkedCartWasCalled = false
         var spyLoadParkedCartOrderID: Int64?
+        var onLoadParkedCartCalled: (@MainActor @Sendable () async -> Void)?
         var loadParkedCartResult: Result<POSParkedCart?, Error> = .success(nil)
 
         var deleteOrderWasCalled = false
@@ -234,12 +235,13 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
     }
 
     func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? {
-        let result = state.withLock {
+        let onLoadParkedCartCalled = state.withLock {
             $0.loadParkedCartWasCalled = true
             $0.spyLoadParkedCartOrderID = orderID
-            return $0.loadParkedCartResult
+            return $0.onLoadParkedCartCalled
         }
-        return try result.get()
+        await onLoadParkedCartCalled?()
+        return try self.loadParkedCartResult.get()
     }
 
     func deleteOrder(orderID: Int64) async throws {

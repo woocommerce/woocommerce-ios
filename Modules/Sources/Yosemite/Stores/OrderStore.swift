@@ -52,6 +52,8 @@ private final class OrderStoreRequestHandler: Sendable {
             retrieveOrder(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .retrieveOrderRemotely(let siteID, let orderID, let onCompletion):
             retrieveOrderRemotely(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
+        case .retrieveOrderForEditing(let siteID, let orderID, let onCompletion):
+            retrieveOrderForEditing(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .searchOrders(let siteID, let keyword, let pageNumber, let pageSize, let onCompletion):
             searchOrders(siteID: siteID, keyword: keyword, pageNumber: pageNumber, pageSize: pageSize, onCompletion: onCompletion)
         case let .fetchFilteredOrders(siteID, statuses, after, before, modifiedAfter, customerID, productID, createdVia, writeStrategy, pageSize, onCompletion):
@@ -307,6 +309,12 @@ private extension OrderStoreRequestHandler {
             } else {
                 onCompletion(.failure(OrderStore.RetrieveOrderError.noErrorAndOrderFromRemote))
             }
+        }
+    }
+
+    func retrieveOrderForEditing(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Result<Order, Error>) -> Void) {
+        Task { @MainActor in
+            onCompletion(await Result { try await remote.loadPOSOrder(siteID: siteID, orderID: orderID) })
         }
     }
 

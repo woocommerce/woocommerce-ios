@@ -75,7 +75,7 @@ struct InboxNoteRow: View {
                             .renderedIf(surveyCompleted || (viewModel.isSurvey && viewModel.isActioned))
 
                         if isDismissButtonLoading {
-                            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                            ProgressView()
                         }
                         else {
                             Button(Localization.dismiss) {

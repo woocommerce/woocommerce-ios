@@ -69,7 +69,7 @@ private extension POSManagerOverrideModalSizing {
     }
 
     var horizontalPadding: CGFloat {
-        isCompactWidth ? metrics.padding.none : metrics.padding.xxLarge
+        isCompactWidth ? metrics.padding.none : metrics.padding.xLarge
     }
 
     var verticalPadding: CGFloat {

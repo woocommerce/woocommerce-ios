@@ -3,10 +3,11 @@
 
 26.4
 -----
-- [Internal] Login: Creating an application password now deletes this device's earlier ones, which WordPress 6.7 and later no longer reject as duplicates. [https://github.com/woocommerce/woocommerce-ios/pull/18662]
+- [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
+- [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]
 - [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
@@ -26,8 +27,10 @@
 - [*] Products: Simple subscription and Variable subscription product types now follow the Woo Subscriptions store settings when adding a product or changing a product's type. [https://github.com/woocommerce/woocommerce-ios/pull/18624]
 - [*] Store picker: WordPress.com staging sites no longer show the "Site plan expired" alert, and the alert now names the affected store. [https://github.com/woocommerce/woocommerce-ios/pull/18623]
 - [*] Orders: "View all orders" on My store, Spotlight, the Orders home screen shortcut and order list links now open the order list instead of the last screen viewed in the Orders tab. [https://github.com/woocommerce/woocommerce-ios/pull/18635]
+- [*] Orders: Custom amounts, shipping and cash payments now show a cursor where the next digit goes, and tapping the amount no longer puts digits in the wrong place. [https://github.com/woocommerce/woocommerce-ios/pull/18657]
 - [**] Point of Sale: Save Cart allows serving other customers and resuming the current cart later. [https://github.com/woocommerce/woocommerce-ios/pull/18601]
 - [*] Payments: On Canadian stores with WooPayments, the card reader no longer waits for an extra check of the store before each payment. [https://github.com/woocommerce/woocommerce-ios/pull/18670]
+- [Internal] Login: Creating an application password now deletes this device's earlier ones, which WordPress 6.7 and later no longer reject as duplicates. [https://github.com/woocommerce/woocommerce-ios/pull/18662]
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
 
 

@@ -8,8 +8,6 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
     private struct State {
         var remote: FeatureFlagRemoteProtocol
         var fetched: [String: Bool]
-        /// Bumped on login and logout, so a response for an earlier login state is discarded.
-        var generation = 0
         var inFlight: Task<RemoteConfigFetchFailure?, Never>?
         /// `nil` until a fetch succeeds for the current login state.
         var lastSuccessfulFetch: Date?
@@ -17,27 +15,23 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
 
     /// Builds the remote for a login state: authenticated with a network, anonymous with `nil`.
     private let makeRemote: @Sendable (Network?) -> FeatureFlagRemoteProtocol
-    private let remoteKey: @Sendable (FeatureFlag) -> String?
     private let defaults: FeatureFlagService & Sendable
     private let overrideStore: (FeatureFlagOverrideStore & Sendable)?
-    // Thread-safe but not `Sendable` in the SDK.
     nonisolated(unsafe) private let userDefaults: UserDefaults
     private let currentDate: @Sendable () -> Date
     private let state: Mutex<State>
 
     public init(makeRemote: @escaping @Sendable (Network?) -> FeatureFlagRemoteProtocol,
-                remoteKey: @escaping @Sendable (FeatureFlag) -> String? = { $0.remoteKey },
                 defaults: FeatureFlagService & Sendable,
                 overrideStore: (FeatureFlagOverrideStore & Sendable)?,
                 userDefaults: UserDefaults = .standard,
                 currentDate: @escaping @Sendable () -> Date = { Date() }) {
         self.makeRemote = makeRemote
-        self.remoteKey = remoteKey
         self.defaults = defaults
         self.overrideStore = overrideStore
         self.userDefaults = userDefaults
         self.currentDate = currentDate
-        let saved = userDefaults.dictionary(forKey: Self.savedFlagsKey) as? [String: Bool]
+        let saved = userDefaults.dictionary(forKey: Constants.savedFlagsKey) as? [String: Bool]
         state = Mutex(State(remote: makeRemote(nil), fetched: saved ?? [:]))
     }
 
@@ -45,7 +39,7 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
         if let override = overrideStore?.overrideValue(for: featureFlag) {
             return override
         }
-        if let key = remoteKey(featureFlag), let fetched = state.withLock({ $0.fetched[key] }) {
+        if let fetched = state.withLock({ $0.fetched[featureFlag.rawValue] }) {
             return fetched
         }
         return defaults.isFeatureFlagEnabled(featureFlag)
@@ -85,7 +79,7 @@ public extension FetchedFeatureFlagService {
         FetchedFeatureFlagService(makeRemote: { _ in OfflineFeatureFlagRemote() },
                                   defaults: defaults,
                                   overrideStore: overrideStore,
-                                  userDefaults: UserDefaults(suiteName: "offline-feature-flags") ?? .standard)
+                                  userDefaults: UserDefaults(suiteName: Constants.offlineSuiteName) ?? .standard)
     }
 }
 
@@ -100,19 +94,16 @@ private struct OfflineFeatureFlagRemote: FeatureFlagRemoteProtocol {
 }
 
 private extension FetchedFeatureFlagService {
-    // Not keyed by app version: early reads after an update use the previous version's values.
-    static let savedFlagsKey = "fetched-feature-flags"
-    static let minimumFetchInterval: TimeInterval = 5 * 60
-
     func startLoginState(remote: FeatureFlagRemoteProtocol, clearingSaved: Bool) {
         state.withLock { state in
             state.remote = remote
-            state.generation += 1
+            // A cancelled fetch never saves its flags, so they can't leak into the new login state.
+            state.inFlight?.cancel()
             state.inFlight = nil
             state.lastSuccessfulFetch = nil
             if clearingSaved {
                 state.fetched = [:]
-                userDefaults.removeObject(forKey: Self.savedFlagsKey)
+                userDefaults.removeObject(forKey: Constants.savedFlagsKey)
             }
             _ = startFetchIfNeeded(&state)
         }
@@ -125,17 +116,17 @@ private extension FetchedFeatureFlagService {
         let now = currentDate()
         if let last = state.lastSuccessfulFetch {
             let elapsed = now.timeIntervalSince(last)
-            guard elapsed < 0 || elapsed >= Self.minimumFetchInterval else {
+            guard elapsed < 0 || elapsed >= Constants.minimumFetchInterval else {
                 return nil
             }
         }
-        let (remote, generation) = (state.remote, state.generation)
-        let task = Task { await fetch(remote: remote, generation: generation, startedAt: now) }
+        let remote = state.remote
+        let task = Task { await fetch(remote: remote, startedAt: now) }
         state.inFlight = task
         return task
     }
 
-    func fetch(remote: FeatureFlagRemoteProtocol, generation: Int, startedAt: Date) async -> RemoteConfigFetchFailure? {
+    func fetch(remote: FeatureFlagRemoteProtocol, startedAt: Date) async -> RemoteConfigFetchFailure? {
         let result: Result<[String: Bool], Error>
         do {
             result = .success(try await remote.loadFeatureFlagValues())
@@ -143,7 +134,7 @@ private extension FetchedFeatureFlagService {
             result = .failure(error)
         }
         return state.withLock { state in
-            guard state.generation == generation else {
+            guard !Task.isCancelled else {
                 return nil
             }
             state.inFlight = nil
@@ -151,11 +142,18 @@ private extension FetchedFeatureFlagService {
             case .success(let flags):
                 state.fetched = flags
                 state.lastSuccessfulFetch = startedAt
-                userDefaults.set(flags, forKey: Self.savedFlagsKey)
+                userDefaults.set(flags, forKey: Constants.savedFlagsKey)
                 return nil
             case .failure(let error):
                 return RemoteConfigService.failure(for: error)
             }
         }
     }
+}
+
+fileprivate enum Constants {
+    // Not keyed by app version: early reads after an update use the previous version's values.
+    static let savedFlagsKey = "fetched-feature-flags"
+    static let offlineSuiteName = "offline-feature-flags"
+    static let minimumFetchInterval: TimeInterval = 5 * 60
 }

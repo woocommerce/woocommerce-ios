@@ -1,57 +1,59 @@
 /// FeatureFlag exposes a series of features to be conditionally enabled on different builds.
 ///
-public enum FeatureFlag: Int, CaseIterable {
+/// The raw value is the flag's name on the server, and a value sent under it replaces the compiled default.
+/// New flags use their real name. `not_migrated_` hides older flags from the server: remove it to move one.
+public enum FeatureFlag: String, CaseIterable {
 
     /// Throwaway case, to prevent a compiler error:
     /// `An enum with no cases cannot declare a raw type`
-    case null
+    case null = "not_migrated_null"
 
     /// Enable optimistic updates for orders
     ///
-    case updateOrderOptimistically
+    case updateOrderOptimistically = "not_migrated_woo_update_order_optimistically"
 
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
-    case pointOfSale
+    case pointOfSale = "not_migrated_woo_pos"
 
     /// Supports uploading product images in background
     ///
-    case backgroundProductImageUpload
+    case backgroundProductImageUpload = "not_migrated_woo_background_product_image_upload"
 
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
-    case pointOfSaleRoles
+    case pointOfSaleRoles = "not_migrated_woo_pos_roles"
 
     /// Enables adding custom amounts to the cart in Point of Sale
     ///
-    case pointOfSaleCustomAmounts
+    case pointOfSaleCustomAmounts = "not_migrated_woo_pos_custom_amounts"
 
     /// Enables Scan to Pay as a secondary payment method in Point of Sale.
     /// When enabled, the merchant can have the customer pay by scanning a QR code that
     /// opens the order's gateway-hosted payment page on their phone.
     ///
-    case pointOfSaleScanToPay
+    case pointOfSaleScanToPay = "not_migrated_woo_pos_scan_to_pay"
 
     /// Enables "Mark order as paid" as a secondary payment method in Point of Sale.
     /// Used when the merchant has collected payment out-of-band (external reader, gift card,
     /// account credit, etc.) and just needs the order marked as completed.
     ///
-    case pointOfSaleMarkOrderAsPaid
+    case pointOfSaleMarkOrderAsPaid = "not_migrated_woo_pos_mark_order_as_complete"
 
     /// Enables self driven push token registration
     ///
-    case selfDrivenPushToken
+    case selfDrivenPushToken = "not_migrated_woo_self_driven_push_notifications_m1"
 
     /// Enables client-side promotional banners for non-Jetpack stores on the dashboard
     ///
-    case clientSideDashboardBanner
+    case clientSideDashboardBanner = "not_migrated_woo_client_side_dashboard_banner"
 
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
-    case loggedOutFFPanel
+    case loggedOutFFPanel = "not_migrated_logged_out_ff_panel"
 
     /// Enables Store Design System implementations of migrated app screens.
-    case storeDesignSystem
+    case storeDesignSystem = "not_migrated_woo_store_design_system"
 
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the
@@ -59,24 +61,17 @@ public enum FeatureFlag: Int, CaseIterable {
     /// linked unconditionally; this flag only controls whether the feature is reachable.
     /// Off by default until the stack is ready to enable for internal builds.
     ///
-    case starReceiptPrinterSupport
+    case starReceiptPrinterSupport = "not_migrated_woo_pos_star_receipt_printer_support"
 
     /// Shows the first-visit onboarding guide in Point of Sale on iPhone until the merchant taps Start selling.
     ///
-    case pointOfSaleOnboardingGuide
+    case pointOfSaleOnboardingGuide = "not_migrated_woo_pos_onboarding_guide"
 
     /// Enables editing product images from the image viewer, starting with on-device background removal.
     ///
-    case productImageEditor
+    case productImageEditor = "not_migrated_woo_product_image_editor"
 
     /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
     ///
-    case pointOfSaleParkedCarts
-}
-
-public extension FeatureFlag {
-    /// The `mobile/feature-flags` key that can change this flag, `nil` for local-only flags.
-    var remoteKey: String? {
-        nil
-    }
+    case pointOfSaleParkedCarts = "not_migrated_woo_pos_parked_carts"
 }

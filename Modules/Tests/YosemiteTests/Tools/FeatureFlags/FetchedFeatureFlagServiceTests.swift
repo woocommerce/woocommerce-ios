@@ -41,19 +41,26 @@ struct FetchedFeatureFlagServiceTests {
         #expect(sut.isFeatureFlagEnabled(.null) == false)
     }
 
-    @Test func test_isFeatureFlagEnabled_when_flag_has_no_remote_key_then_ignores_the_server_so_unmigrated_flags_keep_their_value() async {
+    @Test func test_isFeatureFlagEnabled_when_flags_are_not_migrated_then_ignores_their_real_server_keys_so_their_values_do_not_change() async {
         // Given
+        let serverKeys: [FeatureFlag: String] = [
+            .pointOfSale: "woo_pos",
+            .pointOfSaleScanToPay: "woo_pos_scan_to_pay",
+            .selfDrivenPushToken: "woo_self_driven_push_notifications_m1"
+        ]
         let defaults = DefaultFeatureFlagService()
-        let localFlags = FeatureFlag.allCases.filter { $0 != .null }
-        let flippedByName = Dictionary(uniqueKeysWithValues: localFlags.map { (String(describing: $0), !defaults.isFeatureFlagEnabled($0)) })
         let sut = makeSUT()
-        anonymousRemote.whenLoading(thenReturn: .success(flippedByName))
+        let flipped = Dictionary(uniqueKeysWithValues: serverKeys.map { ($0.value, !defaults.isFeatureFlagEnabled($0.key)) })
+        anonymousRemote.whenLoading(thenReturn: .success(flipped))
 
         // When
         await sut.refresh()
 
         // Then
-        #expect(localFlags.map { sut.isFeatureFlagEnabled($0) } == localFlags.map { defaults.isFeatureFlagEnabled($0) })
+        for (flag, key) in serverKeys {
+            #expect(sut.isFeatureFlagEnabled(flag) == defaults.isFeatureFlagEnabled(flag), "If you moved `\(flag)`, remove it from this test.")
+            #expect(RemoteFeatureFlag(rawValue: key) != nil, "The old flag is gone: give `\(flag)` the key `\(key)` and remove it from this test.")
+        }
     }
 
     @Test func test_isFeatureFlagEnabled_when_override_is_set_then_beats_the_fetched_value_so_testers_can_force_either_path() async {
@@ -302,18 +309,14 @@ struct FetchedFeatureFlagServiceTests {
 
 private extension FetchedFeatureFlagServiceTests {
     enum Constants {
-        static let remoteKey = "test_flag"
-        static let flagOff = [remoteKey: false]
+        static let flagOff = [FeatureFlag.null.rawValue: false]
         static let serverError = NetworkError.unacceptableStatusCode(statusCode: 500)
         static let throttle: TimeInterval = 5 * 60
     }
 
-    /// Only `.null`, on by default, is remote, so the tests don't depend on which real flags have a key.
     func makeSUT(makeRemote: (@Sendable (Network?) -> FeatureFlagRemoteProtocol)? = nil,
-                 remoteKey: @escaping @Sendable (FeatureFlag) -> String? = { $0 == .null ? Constants.remoteKey : nil },
                  hasOverrideStore: Bool = true) -> FetchedFeatureFlagService {
         FetchedFeatureFlagService(makeRemote: makeRemote ?? { [anonymousRemote, accountRemote] in $0 == nil ? anonymousRemote : accountRemote },
-                                  remoteKey: remoteKey,
                                   defaults: DefaultFeatureFlagService(),
                                   overrideStore: hasOverrideStore ? overrideStore : nil,
                                   userDefaults: userDefaults,

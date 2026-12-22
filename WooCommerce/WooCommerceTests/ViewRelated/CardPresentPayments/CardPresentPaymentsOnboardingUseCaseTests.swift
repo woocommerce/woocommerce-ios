@@ -55,6 +55,8 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
             case .getSkippedCashOnDeliveryOnboardingStep(_, let completion):
                 completion(self.skippedCodOnboardingStep)
                 break
+            case .getInPersonPaymentsSetupNoticeDismissed(_, let completion):
+                completion(false)
             default:
                 fatalError("Not available")
             }

@@ -119,6 +119,10 @@ fileprivate struct FeatureFlagRow: View {
                     }
                     .disabled(!isOverridden)
                     .font(.caption)
+                } else if effectiveValue != defaultValue {
+                    Text("Set by the server")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
 

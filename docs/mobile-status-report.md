@@ -135,8 +135,11 @@ flags: most flags live in exactly one of the two.
 
 ### Local flags
 
-Compiled into the build and resolved from the build configuration. Every flag is listed, not only the enabled
+Most are compiled into the build and resolved from the build configuration. Every flag is listed, not only the enabled
 ones: an absent key would be ambiguous between disabled, renamed and deleted.
+
+Flags that have moved to `FetchedFeatureFlagService`, like `analyticsCardsRedesign`, are listed here too, and their
+value can come from the server.
 
 | Field | Meaning | Values |
 | --- | --- | --- |
@@ -159,7 +162,8 @@ way it is not.
 
 Read `false` as "no remote values are in force", not as "everything is off". Each feature is then on its own
 compiled-in default. Those defaults are not identical across features and are not listed here; check the relevant
-local flag, where one exists with the same name.
+local flag, where one exists with the same name. This covers only the flags in this section, not the local flags
+that moved to `FetchedFeatureFlagService`.
 
 `not returned by server` means the fetch succeeded but this key was absent from the response — usually a flag that
 has been retired on the backend but not yet removed from the app.

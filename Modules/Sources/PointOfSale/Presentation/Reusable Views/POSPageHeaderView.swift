@@ -87,18 +87,6 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         items.count > 1
     }
 
-    private var keepsSingleWordTitleWhole: Bool {
-        keepsTitleWhole && items.count == 1 && items.allSatisfy { $0.subtitle == nil && $0.title.isSingleWord }
-    }
-
-    private var minimumInlineTitleScale: CGFloat {
-        guard dynamicTypeSize > .large else {
-            return Constants.minimumTitleScale
-        }
-        let category = UIContentSizeCategory(min(dynamicTypeSize, POSHeaderLayoutConstants.maximumDynamicTypeSize))
-        return titleSize / POSFontStyle.posHeadingBold.effectiveFontSize(for: layoutScale, contentSizeCategory: category)
-    }
-
     init(
         title: String,
         subtitle: String? = nil,
@@ -134,7 +122,23 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            navigationRow
+            if keepsTitleWhole && items.count == 1 {
+                ViewThatFits(in: .horizontal) {
+                    navigationRow
+
+                    VStack(alignment: .leading, spacing: metrics.spacing.small) {
+                        HStack(spacing: metrics.spacing.medium) {
+                            leadingContent
+                            backButton
+                            Spacer(minLength: 0)
+                            trailingContent
+                        }
+                        itemsRow(includeBackButton: false)
+                    }
+                }
+            } else {
+                navigationRow
+            }
 
             bottomContent
         }
@@ -145,23 +149,11 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     }
 
     private var navigationRow: some View {
-        POSHeaderRowLayout(
-            alignment: hStackAlignment,
-            spacing: metrics.spacing.medium,
-            rowSpacing: metrics.spacing.small,
-            minimumInlineTitleScale: keepsSingleWordTitleWhole ? minimumInlineTitleScale : nil,
-            titleTrailingInset: metrics.spacing.small + Constants.loadingIndicatorSize
-        ) {
+        HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
             leadingContent
-
-            if keepsTitleWhole && showsBackButton {
-                backButton
-                    .frame(minHeight: navigationRowMinHeight)
-            }
 
             if shouldShowItemsContent {
                 itemsContent
-                    .layoutValue(key: POSHeaderTitleLayoutKey.self, value: true)
             }
 
             if items.isNotEmpty {
@@ -202,10 +194,10 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         return POSFontStyle.posHeadingBold.font(baseSize: size, maximumContentSizeCategory: category)
     }
 
-    private func itemsRow(titleFont: Font? = nil) -> some View {
+    private func itemsRow(titleFont: Font? = nil, includeBackButton: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
             HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
-                if !keepsTitleWhole && showsBackButton {
+                if includeBackButton && showsBackButton {
                     backButton
                         .frame(minHeight: navigationRowMinHeight)
                 }
@@ -222,18 +214,15 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
                                 .accessibilityElement()
                                 .accessibilityAddTraits(items.count == 1 ? .isHeader : [.isHeader, .isButton])
                                 .accessibilityLabel(items[index].title)
-                                .overlay(alignment: .trailing) {
-                                    if keepsTitleWhole && items[index].isLoading {
-                                        loadingIndicator
-                                            .padding(.leading, metrics.spacing.small)
-                                            .fixedSize()
-                                            .frame(width: 0, alignment: .leading)
-                                    }
-                                }
                             }
 
-                            if items[index].isLoading && !keepsTitleWhole {
-                                loadingIndicator
+                            if items[index].isLoading {
+                                ProgressView()
+                                    .progressViewStyle(POSProgressViewStyle(size: 16, lineWidth: 4))
+                                    .transition(.opacity.combined(with: .scale))
+                            } else if keepsTitleWhole {
+                                // Reserve the spinner's space so refreshes don't move the title between rows.
+                                Color.clear.frame(width: 16, height: 16)
                             }
                         }
                         // Keep subtitles below the navigation row instead of moving its title and back button.
@@ -248,30 +237,15 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         }
     }
 
-    private var loadingIndicator: some View {
-        ProgressView()
-            .progressViewStyle(POSProgressViewStyle(size: Constants.loadingIndicatorSize, lineWidth: 4))
-            .transition(.opacity.combined(with: .scale))
-    }
-
     private func titleText(_ title: String, isSelected: Bool, font: Font?) -> some View {
         titleLabel(title, font: font)
             .multilineTextAlignment(.leading)
-            // Single titles can shrink by up to 20% and wrap to two lines, unless they are kept whole;
-            // selectable titles keep their natural width for the horizontal scroll fallback.
-            .lineLimit(hasSelectableTitles || keepsSingleWordTitleWhole ? 1 : 2)
-            .minimumScaleFactor(titleScaleFactor)
+            .lineLimit(hasSelectableTitles || keepsTitleWhole ? 1 : 2)
+            .minimumScaleFactor(keepsTitleWhole ? 0.35 : (hasSelectableTitles ? 1 : 0.8))
             .allowsTightening(!hasSelectableTitles)
             .fixedSize(horizontal: hasSelectableTitles, vertical: false)
             .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
             .foregroundColor(isSelected ? .posOnSurface : .posOnSurfaceVariantLowest)
-    }
-
-    private var titleScaleFactor: CGFloat {
-        if hasSelectableTitles {
-            return 1
-        }
-        return keepsSingleWordTitleWhole ? Constants.minimumSingleWordTitleScale : Constants.minimumTitleScale
     }
 
     @ViewBuilder
@@ -295,7 +269,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     }
 
     private var shouldShowItemsContent: Bool {
-        items.isNotEmpty || (showsBackButton && !keepsTitleWhole)
+        items.isNotEmpty || showsBackButton
     }
 
     @ViewBuilder
@@ -341,91 +315,8 @@ private struct POSHeaderScrollableTitles<Content: View>: View {
     }
 }
 
-private struct POSHeaderTitleLayoutKey: LayoutValueKey {
-    static let defaultValue = false
-}
-
-private struct POSHeaderRowLayout: Layout {
-    let alignment: VerticalAlignment
-    let spacing: CGFloat
-    let rowSpacing: CGFloat
-    let minimumInlineTitleScale: CGFloat?
-    let titleTrailingInset: CGFloat
-
-    static var layoutProperties: LayoutProperties {
-        var properties = LayoutProperties()
-        properties.stackOrientation = .horizontal
-        return properties
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        guard let width = proposal.width, let rows = stackedRows(width: width, subviews: subviews) else {
-            return rowSize(proposal: proposal, subviews: subviews)
-        }
-        let controlsSize = rowSize(proposal: .init(width: width, height: nil), subviews: rows.controls)
-        let titleSize = rows.title.sizeThatFits(titleProposal(width: width))
-        return CGSize(width: max(controlsSize.width, titleSize.width), height: controlsSize.height + rowSpacing + titleSize.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        guard let rows = stackedRows(width: bounds.width, subviews: subviews) else {
-            return placeRow(in: bounds, proposal: proposal, subviews: subviews)
-        }
-        let controlsProposal = ProposedViewSize(width: bounds.width, height: nil)
-        let controlsHeight = rowSize(proposal: controlsProposal, subviews: rows.controls).height
-        placeRow(in: CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: controlsHeight),
-                 proposal: controlsProposal,
-                 subviews: rows.controls)
-        rows.title.place(at: CGPoint(x: bounds.minX, y: bounds.minY + controlsHeight + rowSpacing),
-                         proposal: titleProposal(width: bounds.width))
-    }
-
-    private func titleProposal(width: CGFloat) -> ProposedViewSize {
-        ProposedViewSize(width: max(width - titleTrailingInset, 0), height: nil)
-    }
-
-    private func stackedRows(width: CGFloat, subviews: Subviews) -> (title: LayoutSubview, controls: Subviews)? {
-        guard let minimumInlineTitleScale,
-              let titleIndex = subviews.firstIndex(where: { $0[POSHeaderTitleLayoutKey.self] }) else {
-            return nil
-        }
-        let title = subviews[titleIndex]
-        let controls = subviews[subviews.indices.filter { $0 != titleIndex }]
-        let controlsWidth = controls.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }
-        let inlineWidth = controlsWidth + spacing * CGFloat(subviews.count - 1)
-            + title.sizeThatFits(.unspecified).width * minimumInlineTitleScale
-        return controlsWidth > 0 && inlineWidth > width ? (title, controls) : nil
-    }
-
-    private func rowSize(proposal: ProposedViewSize, subviews: Subviews) -> CGSize {
-        let row = AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
-        var cache = row.makeCache(subviews: subviews)
-        return row.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
-    }
-
-    private func placeRow(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews) {
-        let row = AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
-        var cache = row.makeCache(subviews: subviews)
-        row.placeSubviews(in: bounds, proposal: proposal, subviews: subviews, cache: &cache)
-    }
-}
-
 private enum Constants {
     static let subtitleLineLimit: Int = 2
-    static let loadingIndicatorSize: CGFloat = 16
-    static let minimumTitleScale: CGFloat = 0.8
-    static let minimumSingleWordTitleScale: CGFloat = 0.35
-}
-
-private extension String {
-    var isSingleWord: Bool {
-        var wordCount = 0
-        enumerateSubstrings(in: startIndex..., options: [.byWords, .substringNotRequired]) { _, _, _, stop in
-            wordCount += 1
-            stop = wordCount > 1
-        }
-        return wordCount == 1
-    }
 }
 
 struct POSHeaderBackButtonConfigurationKey: EnvironmentKey {

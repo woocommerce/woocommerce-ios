@@ -33,7 +33,7 @@ private struct StoreOrderDetailsSectionView: View {
                 titleHeader
                 ForEach(section.rows) { row in
                     StoreOrderDetailsRowView(row: row, store: store)
-                    if row.id != section.rows.last?.id {
+                    if row.showsSeparator, row.id != section.rows.last?.id {
                         StoreDivider(variant: .inset)
                     }
                 }
@@ -54,21 +54,58 @@ private struct StoreOrderDetailsSectionView: View {
                 .padding(.horizontal, StorePadding.p7)
                 .padding(.top, StorePadding.p5)
                 .padding(.bottom, StorePadding.p3)
-        case .title, nil:
+        case .title, .titleWithCreateShippingLabelMenu, nil:
             // The first section sits directly under the navigation bar.
             Color.storeSurface.frame(height: section.id == 0 ? StoreSpacing.s0 : StoreSpacing.s5)
         }
     }
 
     @ViewBuilder private var titleHeader: some View {
-        if case .title(let title) = section.header {
-            Text(title)
-                .storeTextStyle(.bodyLarge.strong)
-                .foregroundStyle(Color.storeOnSurface)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+        switch section.header {
+        case .title(let title):
+            sectionTitle(title)
                 .padding(.horizontal, StorePadding.p7)
                 .padding(.top, StorePadding.p5)
+        case .titleWithCreateShippingLabelMenu(let title):
+            HStack(spacing: StoreSpacing.s5) {
+                sectionTitle(title)
+                Menu {
+                    Button(OrderDetailsViewController.SharedLocalization.createShippingLabelAction) {
+                        store.actions.onCellAction(.createShippingLabel(shipmentIndex: nil), nil)
+                    }
+                } label: {
+                    StoreIcon.Ellipsis.regular.image(size: .largeIncreased)
+                        .foregroundStyle(Color.storePrimary)
+                        .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(OrderDetailsViewController.SharedLocalization.productsMoreMenuAccessibilityLabel)
+            }
+            .padding(.leading, StorePadding.p7)
+            .padding(.trailing, StorePadding.p4)
+            .padding(.top, StorePadding.p3)
+        case .caption, nil:
+            EmptyView()
+        }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .storeTextStyle(.bodyLarge.strong)
+            .foregroundStyle(Color.storeOnSurface)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private extension StoreOrderDetailsRow {
+    /// The legacy table hides the separator under its button and shipping line rows.
+    var showsSeparator: Bool {
+        switch content {
+        case .button, .shippingLine:
+            return false
+        default:
+            return true
         }
     }
 }

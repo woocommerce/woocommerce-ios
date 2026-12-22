@@ -157,7 +157,7 @@ final class OrderDetailsDataSource: NSObject {
 
     /// Shipping Lines from an Order
     ///
-    private var shippingLines: [ShippingLine] {
+    var shippingLines: [ShippingLine] {
         return order.shippingLines.sorted(by: { $0.shippingID < $1.shippingID })
     }
 
@@ -236,7 +236,7 @@ final class OrderDetailsDataSource: NSObject {
         order.additionalCheckoutFields(in: [.contact, .order])
     }
 
-    private lazy var currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
+    private(set) lazy var currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
 
     private let imageService: ImageService = ServiceLocator.imageService
 
@@ -515,14 +515,8 @@ private extension OrderDetailsDataSource {
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View Custom Fields",
-            comment: "Accessibility label for the 'View Custom Fields' button"
-        )
-        cell.accessibilityHint = NSLocalizedString(
-            "Show the custom fields for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the order custom fields information."
-        )
+        cell.accessibilityLabel = Accessibility.customFieldsLabel
+        cell.accessibilityHint = Accessibility.customFieldsHint
     }
 
     private func configureCustomerNote(cell: CustomerNoteTableViewCell) {
@@ -826,27 +820,14 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureRefundedProducts(_ cell: WooBasicTableViewCell) {
-        let singular = NSLocalizedString("%@ Item",
-                                         comment: "1 Item")
-        let plural = NSLocalizedString("%@ Items",
-                                       comment: "For example, '5 Items'")
-        let productText = String.pluralize(refundedProductsCount, singular: singular, plural: plural)
-
-        cell.bodyLabel?.text = productText
+        cell.bodyLabel?.text = refundedProductsText
         cell.applyPlainTextStyle()
         cell.accessoryType = .disclosureIndicator
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View refunded order items",
-            comment: "Accessibility label for the '<number> Products' button"
-        )
-
-        cell.accessibilityHint = NSLocalizedString(
-            "Show a list of refunded order items for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
-        )
+        cell.accessibilityLabel = Accessibility.refundedProductsLabel
+        cell.accessibilityHint = Accessibility.refundedProductsHint
     }
 
     private func configureMarkCompleteButton(cell: ButtonTableViewCell,
@@ -879,9 +860,7 @@ private extension OrderDetailsDataSource {
             return
         }
 
-        let negativeAmount = -giftCard.amount
-        let formattedAmount = currencyFormatter.formatAmount(negativeAmount.description)
-        cell.updateUI(title: giftCard.code, value: formattedAmount)
+        cell.updateUI(title: giftCard.code, value: giftCardAmountText(for: giftCard))
         cell.apply(style: .boldValue)
     }
 
@@ -1164,6 +1143,21 @@ extension OrderDetailsDataSource {
                                                         hasAddOns: addOns.isNotEmpty,
                                                         isChildWithParent: isChildWithParent)
         return (itemViewModel, addOns)
+    }
+
+    /// Refunded item count shared by the table cell and the Store Design System renderer.
+    var refundedProductsText: String {
+        let singular = NSLocalizedString("%@ Item",
+                                         comment: "1 Item")
+        let plural = NSLocalizedString("%@ Items",
+                                       comment: "For example, '5 Items'")
+        return String.pluralize(refundedProductsCount, singular: singular, plural: plural)
+    }
+
+    /// Gift cards reduce the order total, so the amount shows as negative.
+    func giftCardAmountText(for giftCard: OrderGiftCard) -> String? {
+        let negativeAmount = -giftCard.amount
+        return currencyFormatter.formatAmount(negativeAmount.description)
     }
 
     func isMultiShippingLinesAvailable(for order: Order) -> Bool {
@@ -1850,6 +1844,22 @@ extension OrderDetailsDataSource {
         static let updateShippingAddress = NSLocalizedString(
             "Update Address",
             comment: "Accessibility Label for the edit button to change the Customer Shipping Address in Order Details")
+        static let customFieldsLabel = NSLocalizedString(
+            "View Custom Fields",
+            comment: "Accessibility label for the 'View Custom Fields' button"
+        )
+        static let customFieldsHint = NSLocalizedString(
+            "Show the custom fields for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the order custom fields information."
+        )
+        static let refundedProductsLabel = NSLocalizedString(
+            "View refunded order items",
+            comment: "Accessibility label for the '<number> Products' button"
+        )
+        static let refundedProductsHint = NSLocalizedString(
+            "Show a list of refunded order items for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
+        )
         static let trashOrderLabel = NSLocalizedString(
             "orderDetailsDataSource.trashOrder.accessibilityLabel",
             value: "Trash Order Button",

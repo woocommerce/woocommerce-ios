@@ -1,5 +1,6 @@
 import StoreDesignSystem
 import SwiftUI
+import Yosemite
 
 struct StoreOrderDetailsRowView: View {
     let row: StoreOrderDetailsRow
@@ -11,7 +12,56 @@ struct StoreOrderDetailsRowView: View {
             StoreOrderDetailsSummaryRow(viewModel: viewModel) {
                 store.actions.onCellAction(.summary, nil)
             }
+        case .product(let viewModel, let addOns):
+            StoreOrderDetailsProductRow(viewModel: viewModel, onSelect: select) {
+                store.actions.onCellAction(.viewAddOns(addOns: addOns), nil)
+            }
+        case .customAmount(let viewModel):
+            StoreOrderDetailsCustomAmountRow(viewModel: viewModel)
+        case .button(let button):
+            StoreButton(button.title,
+                        variant: button.style == .primary ? .filled : .outlined,
+                        size: .medium,
+                        isFullWidth: true) {
+                store.actions.onCellAction(button.action, row.indexPath)
+            }
+            .padding(.horizontal, StorePadding.p7)
+            .padding(.vertical, StorePadding.p4)
+        case .navigation(let navigation):
+            StoreCell(navigation.title, showsDisclosureIndicator: navigation.showsDisclosureIndicator, action: select)
+                .accessibilityLabel(navigation.accessibilityLabel)
+                .accessibilityHint(navigation.accessibilityHint)
+        case .titleValue(let titleValue):
+            StoreCell(titleValue.title, configuration: .init(density: .compact)) {
+                Text(titleValue.value)
+                    .storeTextStyle(titleValue.isValueStrong ? .bodyLarge.strong : .bodyLarge)
+                    .foregroundStyle(titleValue.isValueStrong ? Color.storeOnSurface : Color.storeOnSurfaceVariant)
+                    .multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
+        case .subscription(let viewModel):
+            StoreOrderDetailsSubscriptionRow(viewModel: viewModel)
+        case .shippingLine(let viewModel):
+            StoreOrderDetailsShippingLineRow(viewModel: viewModel, isFirst: row.indexPath.row == 0)
+        case .trash:
+            Button(action: select) {
+                Text(OrderDetailsDataSource.Titles.trashOrder)
+                    .storeTextStyle(.bodyLarge)
+                    .foregroundStyle(Color.storeError)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, StorePadding.p7)
+                    .padding(.vertical, StorePadding.p6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(OrderDetailsDataSource.Accessibility.trashOrderLabel)
+            .accessibilityHint(OrderDetailsDataSource.Accessibility.trashOrderHint)
+            .accessibilityIdentifier("order-details-trash-order-button")
         }
+    }
+
+    private func select() {
+        store.actions.onRowSelected(row.indexPath)
     }
 }
 
@@ -85,5 +135,88 @@ private struct StoreOrderDetailsSummaryRow: View {
             StoreBadge(salesChannel, tone: StoreOrderListBadgePalette.pointOfSaleTone)
                 .accessibilityIdentifier("summary-table-view-cell-sales-channel-label")
         }
+    }
+}
+
+// MARK: - Subscriptions
+
+private struct StoreOrderDetailsSubscriptionRow: View {
+    let viewModel: OrderSubscriptionTableViewCellViewModel
+
+    var body: some View {
+        VStack(spacing: StoreSpacing.s3) {
+            HStack(spacing: StoreSpacing.s5) {
+                VStack(alignment: .leading, spacing: StoreSpacing.s1) {
+                    Text(viewModel.subscriptionDates)
+                        .storeTextStyle(.bodySmall)
+                        .foregroundStyle(Color.storeOnSurfaceVariant)
+                    Text(viewModel.subscriptionTitle)
+                        .storeTextStyle(.bodyLarge)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                StoreBadge(viewModel.statusPresentation.title, tone: viewModel.status.storeBadgeTone)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s5) {
+                Text(viewModel.subscriptionInterval)
+                    .foregroundStyle(Color.storeOnSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(viewModel.subscriptionPrice)
+            }
+            .storeTextStyle(.bodyLarge)
+        }
+        .foregroundStyle(Color.storeOnSurface)
+        .padding(.horizontal, StorePadding.p7)
+        .padding(.vertical, StorePadding.p5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension SubscriptionStatus {
+    var storeBadgeTone: StoreBadgeTone {
+        switch self {
+        case .active:
+            return .success
+        case .onHold:
+            return .warning
+        case .cancelled, .expired:
+            return .error
+        case .pending, .pendingCancel, .custom:
+            return .neutral
+        }
+    }
+}
+
+// MARK: - Shipping lines
+
+private struct StoreOrderDetailsShippingLineRow: View {
+    let viewModel: ShippingLineRowViewModel
+    /// The legacy table leaves no gap between shipping lines, only above the first one.
+    let isFirst: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: StoreSpacing.s5) {
+            VStack(alignment: .leading, spacing: StoreSpacing.s1) {
+                Text(viewModel.shippingTitle)
+                    .storeTextStyle(.bodyLarge)
+                if let shippingMethod = viewModel.shippingMethod {
+                    Text(shippingMethod)
+                        .storeTextStyle(.bodyMedium)
+                        .foregroundStyle(Color.storeOnSurfaceVariant)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(viewModel.shippingAmount)
+                .storeTextStyle(.bodyLarge)
+        }
+        .foregroundStyle(Color.storeOnSurface)
+        .padding(StorePadding.p5)
+        .overlay {
+            RoundedRectangle(cornerRadius: StoreRadius.medium)
+                .strokeBorder(Color.storeOutlineVariant, lineWidth: StoreStrokeWidth.thin)
+        }
+        .padding(.horizontal, StorePadding.p7)
+        .padding(.top, isFirst ? StorePadding.p5 : StorePadding.p0)
+        .padding(.bottom, StorePadding.p5)
+        .accessibilityElement(children: .combine)
     }
 }

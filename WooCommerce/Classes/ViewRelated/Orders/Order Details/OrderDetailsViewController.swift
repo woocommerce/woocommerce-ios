@@ -406,6 +406,10 @@ extension OrderDetailsViewController {
         static let createShippingLabelAction = NSLocalizedString("Create Shipping Label",
                                                                  comment: "Option to create new shipping label from the action " +
                                                                  "sheet on Products section of Order Details screen")
+        static let productsMoreMenuAccessibilityLabel = NSLocalizedString(
+            "orderDetails.products.moreMenu.accessibilityLabel",
+            value: "More options",
+            comment: "Accessibility label for the button that opens the menu on the Products section of the Order Details screen")
     }
 }
 

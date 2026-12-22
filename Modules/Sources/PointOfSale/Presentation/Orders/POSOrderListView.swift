@@ -56,11 +56,8 @@ struct POSOrderListView: View {
                         .opacity(ordersViewState.orders.isEmpty ? 0 : 1)
                         .allowsHitTesting(!ordersViewState.orders.isEmpty)
                         .accessibilityHidden(ordersViewState.orders.isEmpty)
-                        .transition(.asymmetric(
-                            insertion: .scale.combined(with: .opacity)
-                                .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
-                            removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
-                        ))
+                        .scaleEffect(ordersViewState.orders.isEmpty ? 0 : 1)
+                        .animation(.easeInOut(duration: Constants.animationDuration), value: ordersViewState.orders.isEmpty)
                     }
 
                     if isSearching {
@@ -70,12 +67,6 @@ struct POSOrderListView: View {
                             onBack: { setSearch(false) }
                         )
                         .posSearchTextFieldUnfocusedBorderColor(.posOutlineVariant)
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .trailing))
-                                .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration * 0.5)),
-                            removal: .opacity.combined(with: .move(edge: .trailing))
-                                .animation(.easeInOut(duration: Constants.animationDuration))
-                        ))
                         .onChange(of: searchTerm) { _, newValue in
                             if newValue.isEmpty {
                                 orderListModel.ordersController.clearSearchOrders()
@@ -84,7 +75,9 @@ struct POSOrderListView: View {
                     }
                 }
             )
-            .animation(.easeInOut(duration: Constants.animationDuration), value: isSearching)
+            .id(isSearching)
+            .transition(.move(edge: isSearching ? .trailing : .top).combined(with: .opacity))
+            .clipped()
 
             switch (ordersViewState, isSearching) {
             case (.empty, true):
@@ -105,6 +98,7 @@ struct POSOrderListView: View {
                 listView
             }
         }
+        .animation(.easeInOut(duration: Constants.animationDuration).delay(isSearching ? Constants.animationDuration * 0.5 : 0), value: isSearching)
         .animation(.default, value: orderListModel.ordersController.ordersViewState.isEmpty)
         // Reaches under the status bar so that strip slides away with the list on phone.
         .background(Color.posSurfaceBright.ignoresSafeArea())

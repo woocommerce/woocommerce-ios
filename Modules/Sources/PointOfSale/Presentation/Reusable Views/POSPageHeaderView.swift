@@ -45,10 +45,10 @@ struct POSPageHeaderItem: Identifiable {
 }
 
 /// A header view for POS pages.
-/// Use `subtitle` or `bottomContent` for information below that row; callers need no row-height adjustments.
 /// Design ref: 1qcjzXitBHU7xPnpCOWnNM-fi-450_24951
 struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomContent: View>: View {
     private let items: [POSPageHeaderItem]
+    private let titleLineLimit: Int
     private let backButtonConfiguration: POSPageHeaderBackButtonConfiguration?
     private let leadingContent: LeadingContent
     private let trailingContent: TrailingContent
@@ -98,6 +98,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         @ViewBuilder trailingContent: () -> TrailingContent = { EmptyView() },
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
+        self.titleLineLimit = 2
         self.items = [.init(title: title, subtitle: subtitle, isSelected: true, isLoading: isLoading)]
         self.backButtonConfiguration = backButtonConfiguration
         self.leadingContent = leadingContent()
@@ -112,6 +113,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         @ViewBuilder trailingContent: () -> TrailingContent = { EmptyView() },
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
+        self.titleLineLimit = 1
         self.items = items
         self.backButtonConfiguration = backButtonConfiguration
         self.leadingContent = leadingContent()
@@ -121,14 +123,14 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if items.count == 1, items[0].title.isNotEmpty, hasNavigationControls {
+            if titleLineLimit == 1, items.count == 1, hasNavigationControls {
                 ViewThatFits(in: .horizontal) {
                     navigationRow { itemsRow() }
                     navigationRow { itemsRow(titleFont: titleFont(size: titleSize * 0.9)) }
                     navigationRow { itemsRow(titleFont: titleFont(size: titleSize * 0.8)) }
 
                     VStack(alignment: .leading, spacing: metrics.spacing.small) {
-                        navigationRow { backButton }
+                        navigationRow { backButton.frame(minHeight: navigationRowMinHeight) }
                         itemsRow(includeBackButton: false)
                     }
                 }
@@ -235,8 +237,8 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     private func titleText(_ title: String, isSelected: Bool, font: Font?) -> some View {
         titleLabel(title, font: font)
             .multilineTextAlignment(.leading)
-            .lineLimit(1)
-            .minimumScaleFactor(hasSelectableTitles ? 1 : 0.4)
+            .lineLimit(titleLineLimit)
+            .minimumScaleFactor(hasSelectableTitles ? 1 : 0.8)
             .allowsTightening(!hasSelectableTitles)
             .fixedSize(horizontal: hasSelectableTitles, vertical: false)
             .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)

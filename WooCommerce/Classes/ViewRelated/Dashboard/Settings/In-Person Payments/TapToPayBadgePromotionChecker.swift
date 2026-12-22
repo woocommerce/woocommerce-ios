@@ -9,7 +9,12 @@ final class TapToPayBadgePromotionChecker {
     private let plugins: ResultsController<StorageSystemPlugin>
 
     @Published private(set) var shouldShowTapToPayBadges = false
-    @Published private(set) var siteWithoutPaymentPlugins: Int64?
+    @Published private(set) var paymentPlugins: PaymentPlugins?
+
+    enum PaymentPlugins: Equatable {
+        case installed(Int64)
+        case absent(Int64)
+    }
 
     private var cancellables: Set<AnyCancellable> = []
     private var visibilityCheck: Task<Void, Never>?
@@ -19,6 +24,7 @@ final class TapToPayBadgePromotionChecker {
     init(stores: StoresManager = ServiceLocator.stores,
          plugins: ResultsController<StorageSystemPlugin> = .init(storageManager: ServiceLocator.storageManager, sortedBy: []),
          siteSettings: SelectedSiteSettingsProtocol = ServiceLocator.selectedSiteSettings,
+         notificationCenter: NotificationCenter = .default,
          supportDeterminerFactory: (@MainActor (Int64) -> CardReaderSupportDetermining)? = nil) {
         self.stores = stores
         self.plugins = plugins
@@ -27,7 +33,11 @@ final class TapToPayBadgePromotionChecker {
             return CardReaderSupportDeterminer(siteID: siteID, configuration: .init(country: country), stores: stores)
         }
 
-        NotificationCenter.default.addObserver(self, selector: #selector(hideTapToPayBadge), name: .setUpTapToPayViewDidAppear, object: nil)
+        notificationCenter.addObserver(self, selector: #selector(hideTapToPayBadge), name: .setUpTapToPayViewDidAppear, object: nil)
+        notificationCenter.publisher(for: .firstInPersonPaymentsTransactionsWereUpdated)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshBadgeVisibility() }
+            .store(in: &cancellables)
         plugins.onDidChangeContent = { [weak self] in self?.updatePaymentPlugins() }
         plugins.onDidResetContent = plugins.onDidChangeContent
         stores.siteID.removeDuplicates().sink { [weak self] siteID in
@@ -74,15 +84,18 @@ final class TapToPayBadgePromotionChecker {
             let type = Plugin(systemPlugin: plugin)
             return type == .wooPayments || type == .stripe
         }
-        let siteWithoutPlugins = installed.isEmpty || hasPaymentPlugin ? nil : siteID
-        guard siteWithoutPaymentPlugins != siteWithoutPlugins else { return }
-        siteWithoutPaymentPlugins = siteWithoutPlugins
+        let status = installed.first.map { hasPaymentPlugin ? PaymentPlugins.installed($0.siteID) : .absent($0.siteID) }
+        guard paymentPlugins != status else { return }
+        paymentPlugins = status
         updateBadgeVisibility()
     }
 
     private func updateBadgeVisibility() {
-        let suppressed = siteWithoutPaymentPlugins != nil && isSetupNoticeDismissed
-        shouldShowTapToPayBadges = isCampaignEligible && !suppressed
+        if case .absent = paymentPlugins, isSetupNoticeDismissed {
+            shouldShowTapToPayBadges = false
+        } else {
+            shouldShowTapToPayBadges = isCampaignEligible
+        }
     }
 
     func refreshBadgeVisibility() {

@@ -1231,6 +1231,87 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         XCTAssertEqual(state, .completed(plugin: .wcPayOnly))
     }
 
+    func test_menu_when_inactive_plugin_is_removed_and_reinstalled_then_updates_without_reopening() {
+        // Given
+        setupCountry(country: .us)
+        setupNoticeDismissed = true
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, paymentPlugin: .wcPay)
+        whenSynchronizingStoreData(systemInformationResult: .success(.fake()))
+        whenLoadingAccounts(thenReturn: .success(()))
+        let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
+                                                         stores: stores,
+                                                         cardPresentPaymentOnboardingStateCache: onboardingStateCache)
+        let menu = makeMenu(useCase: useCase, badgeChecker: makePluginChecker())
+        waitUntil { menu.selectedPaymentGatewayPlugin == .wcPay }
+        XCTAssertEqual(useCase.state, .pluginNotActivated(plugin: .wcPay))
+
+        // When
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID)
+
+        // Then
+        XCTAssertEqual(useCase.state, .pluginNotInstalled)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+
+        // When
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, paymentPlugin: .wcPay)
+
+        // Then
+        XCTAssertEqual(useCase.state, .pluginNotActivated(plugin: .wcPay))
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_menu_when_active_plugin_installed_after_missing_account_route_then_retries_accounts() {
+        // Given
+        setupCountry(country: .us)
+        setupNoticeDismissed = true
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID)
+        whenSynchronizingStoreData(systemInformationResult: .success(.fake()))
+        whenLoadingAccounts(thenReturn: .failure(NSError(domain: "test.error", code: 404)))
+        let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
+                                                         stores: stores,
+                                                         cardPresentPaymentOnboardingStateCache: onboardingStateCache)
+        let menu = makeMenu(useCase: useCase, badgeChecker: makePluginChecker())
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        XCTAssertEqual(useCase.state, .pluginNotInstalled)
+
+        // When
+        var requests: [[CardPresentPaymentsPlugin]] = []
+        whenLoadingAccounts(thenReturn: .success(())) { requests.append($0) }
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, paymentPlugin: .wcPay, active: true)
+
+        // Then
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        waitUntil { useCase.state != .loading }
+        XCTAssertEqual(requests, [[.wcPay]])
+        XCTAssertEqual(useCase.state, .pluginSetupNotCompleted(plugin: .wcPay))
+    }
+
+    func test_menu_when_plugin_is_removed_after_network_failure_then_preserves_error() {
+        // Given
+        setupCountry(country: .us)
+        setupNoticeDismissed = true
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, paymentPlugin: .wcPay)
+        whenSynchronizingStoreData(systemInformationResult: .failure(URLError(.notConnectedToInternet)))
+        let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
+                                                         stores: stores,
+                                                         cardPresentPaymentOnboardingStateCache: onboardingStateCache)
+        let menu = makeMenu(useCase: useCase, badgeChecker: makePluginChecker())
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice != nil }
+        XCTAssertEqual(useCase.state, .noConnectionError)
+
+        // When
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID)
+
+        // Then
+        XCTAssertEqual(useCase.state, .noConnectionError)
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
     func test_menu_when_last_plugin_removed_then_rechecks_cached_completion_and_opens_setup() {
         // Given
         setupCountry(country: .us)
@@ -1240,10 +1321,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
                                                          stores: stores,
                                                          cardPresentPaymentOnboardingStateCache: onboardingStateCache)
-        let checker = TapToPayBadgePromotionChecker(stores: stores,
-                                                   plugins: .init(storageManager: storageManager, sortedBy: []),
-                                                   supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
-        let menu = makeMenu(useCase: useCase, badgeChecker: checker)
+        let menu = makeMenu(useCase: useCase, badgeChecker: makePluginChecker())
         waitUntil { menu.selectedPaymentGatewayPlugin == .wcPay }
         storageManager.setPaymentTestPlugins(siteID: sampleSiteID, synced: false)
         XCTAssertTrue(useCase.state.isCompleted)
@@ -1782,6 +1860,12 @@ private extension CardPresentPaymentsOnboardingUseCaseTests {
 
 // MARK: - Country helpers
 private extension CardPresentPaymentsOnboardingUseCaseTests {
+    func makePluginChecker() -> TapToPayBadgePromotionChecker {
+        TapToPayBadgePromotionChecker(stores: stores,
+                                      plugins: .init(storageManager: storageManager, sortedBy: []),
+                                      supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+    }
+
     @MainActor
     func makeMenu(useCase: CardPresentPaymentsOnboardingUseCase, badgeChecker: TapToPayBadgePromotionChecker? = nil) -> InPersonPaymentsMenuViewModel {
         InPersonPaymentsMenuViewModel(

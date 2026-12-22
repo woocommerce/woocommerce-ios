@@ -11,6 +11,7 @@ import Fakes
 struct TapToPayBadgePromotionCheckerTests {
     private let siteID: Int64 = 12345
     private let otherSiteID: Int64 = 67890
+    private let notificationCenter = NotificationCenter()
     private let settings = AppSettingsStub()
     private let storage = MockStorageManager()
     private let siteSettings = MockSelectedSiteSettings()
@@ -83,7 +84,7 @@ struct TapToPayBadgePromotionCheckerTests {
         await waitForBadge(sut, toBeShown: false)
 
         // Then
-        #expect(sut.siteWithoutPaymentPlugins == siteID)
+        #expect(sut.paymentPlugins == .absent(siteID))
     }
 
     @Test func test_setup_when_dots_hidden_locally_then_dismisses_campaign_for_other_stores() async {
@@ -105,6 +106,23 @@ struct TapToPayBadgePromotionCheckerTests {
         // Then
         #expect(!sut.shouldShowTapToPayBadges)
         #expect(!settings.dismissedSiteIDs.contains(otherSiteID))
+    }
+
+    @Test func test_badges_when_first_tap_to_pay_transaction_is_recorded_then_hide_without_dismissing_campaign() async {
+        // Given
+        storage.setPaymentTestPlugins(siteID: siteID, paymentPlugin: .wcPay, active: true)
+        let sut = makeSut()
+        await waitForBadge(sut, toBeShown: true)
+
+        // When
+        supportDeterminer.shouldReturnHasPreviousTapToPayUsage = true
+        notificationCenter.post(name: .firstInPersonPaymentsTransactionsWereUpdated, object: nil)
+
+        // Then
+        await waitForBadge(sut, toBeShown: false)
+        #expect(!sut.shouldShowTapToPayBadges)
+        sut.hideTapToPayBadge()
+        #expect(!settings.campaignDismissed)
     }
 
     @Test func test_setup_when_plugin_installed_but_tap_to_pay_already_used_then_keeps_campaign_for_other_stores() async {
@@ -167,9 +185,8 @@ struct TapToPayBadgePromotionCheckerTests {
         updates.send((otherSiteID, siteSettings.siteSettings, .refresh))
 
         // Then
-        let visible = sut.$shouldShowTapToPayBadges.filter { $0 }.timeout(.seconds(2), scheduler: DispatchQueue.main)
-        let result = await visible.values.first(where: { $0 })
-        #expect(result == true)
+        await waitForBadge(sut, toBeShown: true)
+        #expect(sut.shouldShowTapToPayBadges)
     }
 
     @Test func test_badges_when_country_changes_during_check_then_rechecks_support_on_same_checker() async {
@@ -385,13 +402,16 @@ private extension TapToPayBadgePromotionCheckerTests {
         return TapToPayBadgePromotionChecker(stores: stores,
                                               plugins: .init(storageManager: storage, sortedBy: []),
                                               siteSettings: siteSettings,
+                                              notificationCenter: notificationCenter,
                                               supportDeterminerFactory: { [supportDeterminer] _ in supportDeterminer })
     }
 
     func waitForBadge(_ sut: TapToPayBadgePromotionChecker, toBeShown isShown: Bool) async {
-        for await value in sut.$shouldShowTapToPayBadges.values where value == isShown {
-            break
+        let changes = sut.$shouldShowTapToPayBadges.filter { $0 == isShown }.timeout(.seconds(2), scheduler: DispatchQueue.main)
+        for await _ in changes.values {
+            return
         }
+        Issue.record("Timed out waiting for badge visibility to become \(isShown)")
     }
 }
 
@@ -405,7 +425,8 @@ extension MockStorageManager {
             }
             if let paymentPlugin {
                 let path = paymentPlugin.fileNameWithPathExtension + ".php"
-                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: .fake().copy(siteID: siteID, plugin: path, active: active))
+                let plugin = SystemPlugin.fake().copy(siteID: siteID, plugin: path, version: "10.0.0", active: active)
+                storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: plugin)
             }
         }, completion: {}, on: .main)
     }

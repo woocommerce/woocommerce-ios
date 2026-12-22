@@ -135,14 +135,19 @@ struct SupportChatHandoff {
     let chatID: Int64
     private let key: SymmetricKey?
     private let proofFieldID: Int64
+    private let now: () -> Date
 
-    init?(chatID: Int64?, sessionID: String?, proofFieldID: Int64 = ZendeskCustomFieldIDs.handoffProof) {
+    init?(chatID: Int64?,
+          sessionID: String?,
+          proofFieldID: Int64 = ZendeskCustomFieldIDs.handoffProof,
+          now: @escaping () -> Date = Date.init) {
         guard let chatID, chatID > 0 else { return nil }
         self.chatID = chatID
         self.proofFieldID = proofFieldID
+        self.now = now
 
-        // Validate the UUID without normalizing the server's original bytes.
-        if let sessionID, UUID(uuidString: sessionID) != nil {
+        // Validate UUIDv4 and its RFC variant without normalizing the server's original bytes.
+        if let sessionID, let uuid = UUID(uuidString: sessionID), uuid.uuid.6 >> 4 == 4, uuid.uuid.8 >> 6 == 2 {
             key = SymmetricKey(data: Data(sessionID.utf8))
         } else {
             key = nil
@@ -152,7 +157,7 @@ struct SupportChatHandoff {
     // Sign at submission so time spent editing the support form doesn't shorten the proof's lifetime.
     func addFields(to fields: inout [Int64: String]) {
         fields[ZendeskCustomFieldIDs.aiChatID] = String(chatID)
-        guard proofFieldID > 0, fields[proofFieldID] == nil, let proof = proof(at: Int64(Date().timeIntervalSince1970)) else { return }
+        guard proofFieldID > 0, fields[proofFieldID] == nil, let proof = proof(at: Int64(now().timeIntervalSince1970)) else { return }
         fields[proofFieldID] = proof
     }
 

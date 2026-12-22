@@ -62,7 +62,7 @@ struct SupportEscalationCoordinatorTests {
         }
     }
 
-    @Test func test_createTicketDirectly_when_fails_then_both_requests_include_chat_id_and_proof() async throws {
+    @Test func test_createTicketDirectly_when_form_retries_later_then_signs_the_same_chat_again() async throws {
         // Given
         let zendesk = MockZendeskManager()
         zendesk.mockIdentity(name: "Test", email: "test@example.com", haveUserIdentity: true)
@@ -70,7 +70,8 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
-        let handoff = SupportChatHandoff(chatID: 789, sessionID: "12345678-1234-4567-89ab-123456789abc", proofFieldID: 42)
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        let handoff = SupportChatHandoff(chatID: 789, sessionID: "12345678-1234-4567-89ab-123456789abc", proofFieldID: 42, now: { now })
 
         // When
         coordinator.handleEscalation(handoff: handoff,
@@ -79,6 +80,7 @@ struct SupportEscalationCoordinatorTests {
                                      entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
         let directRequest = try #require(zendesk.latestSupportRequest)
+        now.addTimeInterval(20 * 60)
         let viewModel = try #require(supportFormViewModel(from: navigationController))
         zendesk.whenCreateSupportRequest(thenReturn: .success(()))
         viewModel.description = "Additional details"
@@ -86,14 +88,20 @@ struct SupportEscalationCoordinatorTests {
 
         // Then
         let request = try #require(zendesk.latestSupportRequest)
-        #expect(directRequest.customFields[42]?.hasPrefix("v1.") == true)
-        #expect(request.customFields[42]?.hasPrefix("v1.") == true)
+        #expect(directRequest.customFields[ZendeskCustomFieldIDs.aiChatID] == "789")
+        #expect(directRequest.customFields[42] == "v1.1800000000.8d673e11c08c71d6a88004e052a3205af185e594b66b1b9c9c3001769e99f757")
         #expect(request.customFields[ZendeskCustomFieldIDs.aiChatID] == "789")
+        #expect(request.customFields[42] == "v1.1800001200.a3d08b847ddb03159e353b17c2c86e8398bd6da97ceba6d445592af03093c4e8")
         #expect(viewModel.shouldShowSuccessAlert)
     }
 
-    @Test(arguments: [nil, "", "invalid"])
-    func test_addFields_when_session_is_unavailable_then_preserves_only_chat_id(sessionID: String?) {
+    @Test(arguments: [
+        nil, "", "invalid",
+        "00000000-0000-0000-0000-000000000000",
+        "12345678-1234-1567-89ab-123456789abc",
+        "12345678-1234-4567-c9ab-123456789abc"
+    ])
+    func test_addFields_when_session_is_missing_or_invalid_then_preserves_only_chat_id(sessionID: String?) {
         // Given
         let handoff = SupportChatHandoff(chatID: 12345, sessionID: sessionID, proofFieldID: 42)
         var fields: [Int64: String] = [:]

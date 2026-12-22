@@ -26,9 +26,9 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case pointOfSaleCustomAmounts
 
-    /// Enables adaptive POS checkout, including Scan to Pay and Mark as paid.
+    /// Enables Scan to Pay and Mark as paid in POS checkout.
     ///
-    case pointOfSaleAdaptiveCheckout
+    case pointOfSaleOtherPaymentMethods
 
     /// Enables self driven push token registration
     ///

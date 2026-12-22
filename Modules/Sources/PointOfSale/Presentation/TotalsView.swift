@@ -202,9 +202,9 @@ struct TotalsView: View {
                 onCardReader: {
                     startCardPayment(with: .bluetoothReader)
                 },
-                isScanToPayAvailable: isAdaptiveCheckoutEnabled,
+                isScanToPayAvailable: hasOtherPaymentMethodsAvailable,
                 onScanToPay: handleScanToPaySelected,
-                isMarkOrderAsPaidAvailable: isAdaptiveCheckoutEnabled,
+                isMarkOrderAsPaidAvailable: hasOtherPaymentMethodsAvailable,
                 onMarkOrderAsPaid: handleMarkAsPaidSelected
             )
         }
@@ -833,14 +833,14 @@ private extension TotalsView {
             paymentState: displayPaymentState,
             cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
             tapToPayAvailabilityState: posModel.tapToPayAvailabilityController?.state,
-            hasOtherPaymentMethodsAvailable: isAdaptiveCheckoutEnabled,
+            hasOtherPaymentMethodsAvailable: hasOtherPaymentMethodsAvailable,
             isTapToPayHeroVisible: useTapToPayHeroLayout,
             isBluetoothReaderSelected: paymentModel.isBluetoothReaderSelected
         )
     }
 
-    var isAdaptiveCheckoutEnabled: Bool {
-        featureFlags.isFeatureFlagEnabled(.pointOfSaleAdaptiveCheckout)
+    var hasOtherPaymentMethodsAvailable: Bool {
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
     }
 
     var isTapToPayRowAvailableInOtherMethodsSheet: Bool {

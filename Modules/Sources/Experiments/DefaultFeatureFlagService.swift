@@ -17,7 +17,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .pointOfSaleCustomAmounts:
             return true
-        case .pointOfSaleAdaptiveCheckout:
+        case .pointOfSaleOtherPaymentMethods:
             return buildConfig == .localDeveloper
         case .pointOfSaleParkedCarts:
             return true

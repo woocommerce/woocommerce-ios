@@ -74,15 +74,6 @@
       "verifyElements": [],
       "description": "Payments screen accessible via Hub Menu"
     },
-    "bookings": {
-      "pathPatterns": [
-        "WooCommerce/Classes/ViewRelated/Bookings/"
-      ],
-      "tab": "tab-bar-menu-item",
-      "interactions": [{"action": "tap", "element": "menu-bookings"}],
-      "verifyElements": [],
-      "description": "Bookings screen accessible via Hub Menu"
-    },
     "customers": {
       "pathPatterns": [
         "WooCommerce/Classes/ViewRelated/Customers/"

@@ -32,6 +32,7 @@ final class OrderDetailsViewController: UIViewController {
 
     private var activeTopLoaderRequests = 0
     private var hasStartedInitialSync = false
+    private var loadForEditingTask: Task<Void, Never>?
 
     /// Pull To Refresh Support.
     ///
@@ -392,7 +393,11 @@ private extension OrderDetailsViewController {
     @objc private func editButtonTapped() {
         switch viewModel.editButtonBehaviour {
         case .enabled:
-            editOrder()
+            let hasMultipleShippingLines = viewModel.order.shippingLines.count > 1
+            let hasMultipleFeeLines = viewModel.order.fees.count > 1
+            ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTapped(hasMultipleShippingLines: hasMultipleShippingLines,
+                                                                                                 hasMultipleFeeLines: hasMultipleFeeLines))
+            loadOrderForEditing()
         case .showNoticeForCurrencyConflict:
             viewModel.showNoticeForEditingWithCurrencyConflict(in: self)
             ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTappedWhileDisabledForCurrencyConflict())
@@ -401,20 +406,35 @@ private extension OrderDetailsViewController {
         }
     }
 
+    private func loadOrderForEditing() {
+        showTopLoader()
+        loadForEditingTask?.cancel()
+        loadForEditingTask = Task { @MainActor [weak self, viewModel] in
+            let result = await Result { try await viewModel.loadOrderForEditing() }
+            guard let self else { return }
+            hideTopLoader()
+            guard !Task.isCancelled, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+            do {
+                let order = try result.get()
+                // A status update may still be in flight, so the status on screen wins unless the store's copy is newer.
+                let isNewer = order.dateModified > viewModel.order.dateModified
+                editOrder(isNewer ? order : order.copy(status: viewModel.order.status))
+            } catch {
+                DDLogError("⛔️ Error loading order for editing: \(error)")
+                OrderDetailsNotices.shared.displayLoadOrderForEditingErrorNotice()
+            }
+        }
+    }
+
     /// Presents the order edit form
     ///
-    private func editOrder() {
-        let viewModel = EditableOrderViewModel(siteID: viewModel.order.siteID,
-                                               flow: .editing(initialOrder: viewModel.order),
+    private func editOrder(_ order: Order) {
+        let viewModel = EditableOrderViewModel(siteID: order.siteID,
+                                               flow: .editing(initialOrder: order),
                                                requestCurrency: viewModel.editOrderRequestCurrency)
         let viewController = OrderFormHostingController(viewModel: viewModel)
         viewController.modalPresentationStyle = .fullScreen
         present(viewController, animated: true)
-
-        let hasMultipleShippingLines = self.viewModel.order.shippingLines.count > 1
-        let hasMultipleFeeLines = self.viewModel.order.fees.count > 1
-        ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTapped(hasMultipleShippingLines: hasMultipleShippingLines,
-                                                                                             hasMultipleFeeLines: hasMultipleFeeLines))
     }
 }
 

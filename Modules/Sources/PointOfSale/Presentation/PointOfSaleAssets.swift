@@ -32,6 +32,7 @@ enum PointOfSaleAssets: CaseIterable {
     case checkCircle
     case store
     case tshirtsSync
+    case cashRegister
 
     var image: Image {
         Image(imageName, bundle: .module)
@@ -103,6 +104,8 @@ enum PointOfSaleAssets: CaseIterable {
             "pos-store"
         case .tshirtsSync:
             "pos-tshirts-sync"
+        case .cashRegister:
+            "pos-cash-register"
         }
     }
 }

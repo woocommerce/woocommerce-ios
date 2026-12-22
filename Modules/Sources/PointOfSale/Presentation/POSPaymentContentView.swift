@@ -294,7 +294,8 @@ struct POSCardPaymentContentView: View {
                                                     paymentState: paymentState) {
             if let readerDisconnectedInstruction {
                 PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(viewModel: .init(instruction: readerDisconnectedInstruction),
-                                                                           animation: paymentMessageAnimation)
+                                                                           animation: paymentMessageAnimation,
+                                                                           isCondensed: true)
             } else {
                 PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
             }

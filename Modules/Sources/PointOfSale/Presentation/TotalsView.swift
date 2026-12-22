@@ -925,7 +925,7 @@ private extension TotalsView {
         guard let paymentOptions else { return nil }
         return paymentOptions.directMethods.isEmpty
             ? POSCheckoutMessage.Localization.connectReader
-            : POSCheckoutMessage.Localization.connectReaderOrOtherMethod
+            : POSCheckoutMessage.Localization.chooseDifferentMethod
     }
 
     var checkoutImpression: POSCheckoutImpression? {

@@ -29,35 +29,32 @@ struct POSPaymentChoicesButtons: View {
                 if options.showsConnectReaderButton {
                     button(TotalsView.SharedLocalization.connectCardReader, .connectReader, isPrimary: true, identifier: "pos-card-reader-button")
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: metrics.spacing.medium) {
-                        methodButtons(options, lineLimit: 1)
-                    }
-                    VStack(spacing: metrics.spacing.medium) {
-                        methodButtons(options, lineLimit: nil)
-                    }
+                if options.cardPrompt == .readerDisconnected, options.directMethods.isNotEmpty {
+                    Text(Localization.payWith)
+                        .font(.posBodyMediumRegular())
+                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                        .padding(.bottom, metrics.padding.small)
                 }
+                methodButtons(options)
             }
         }
         .disabled(isDisabled)
     }
 
     @ViewBuilder
-    private func methodButtons(_ options: POSPaymentOptions, lineLimit: Int?) -> some View {
+    private func methodButtons(_ options: POSPaymentOptions) -> some View {
         // The card prompt is the main action while card payments are on.
         let hasPrimaryMethod = options.cardPrompt == nil
         ForEach(Array(options.directMethods.enumerated()), id: \.element) { index, method in
             button(title(for: method, in: options),
                    .pay(method, source: index == 0 ? .firstButton : .secondButton),
                    isPrimary: hasPrimaryMethod && index == 0,
-                   lineLimit: lineLimit,
                    identifier: method.buttonAccessibilityIdentifier)
         }
         if options.otherMethods.isNotEmpty {
             button(TotalsView.SharedLocalization.otherPaymentMethods,
                    .showOtherMethods,
                    isPrimary: false,
-                   lineLimit: lineLimit,
                    identifier: "pos-other-payment-methods-button")
         }
     }
@@ -67,14 +64,12 @@ struct POSPaymentChoicesButtons: View {
         return method == .markAsPaid && isOnlyMethod ? Localization.markAsPaid : method.title
     }
 
-    private func button(_ title: String, _ action: Action, isPrimary: Bool, lineLimit: Int? = nil, identifier: String) -> some View {
+    private func button(_ title: String, _ action: Action, isPrimary: Bool, identifier: String) -> some View {
         Button {
             onAction(action)
         } label: {
             Text(title)
-                .font(.posBodyMediumBold)
-                .lineLimit(lineLimit)
-                .fixedSize(horizontal: lineLimit != nil, vertical: false)
+                .font(.posBodyLargeBold)
         }
         .if(isPrimary) {
             $0.buttonStyle(POSFilledButtonStyle(size: .normal, isLoading: isCompletingFreeOrder))
@@ -99,6 +94,11 @@ private extension POSNonCardPaymentMethod {
 
 private extension POSPaymentChoicesButtons {
     enum Localization {
+        static let payWith = NSLocalizedString(
+            "pos.checkoutButtons.payWith",
+            value: "Pay with:",
+            comment: "Label above the payment method buttons on the Point of Sale checkout when no card reader is connected."
+        )
         static let markAsPaid = NSLocalizedString(
             "pos.checkoutButtons.markAsPaid",
             value: "Mark as paid",

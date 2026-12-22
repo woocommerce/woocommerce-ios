@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What checkout asks the cashier to do when no card prompt fills the payment area.
 struct POSCheckoutMessage: Equatable {
-    let systemImage: String
+    let illustration: PointOfSaleAssets
     let title: String
     let message: String?
 
@@ -10,16 +10,16 @@ struct POSCheckoutMessage: Equatable {
     init?(choices: POSPaymentChoices) {
         switch choices {
         case .completeFreeOrder:
-            systemImage = "checkmark.circle"
+            illustration = .checkCircle
             title = Localization.freeOrderTitle
             message = Localization.freeOrderMessage
         case .noMethodsAvailable:
-            systemImage = "creditcard.trianglebadge.exclamationmark"
+            illustration = .exclamationMark
             title = Localization.noMethodsTitle
             message = Localization.noMethodsMessage
         case .methods(let options):
             guard options.cardPrompt == nil, let firstMethod = options.directMethods.first else { return nil }
-            systemImage = firstMethod.systemImage
+            illustration = .cashRegister
             if options.directMethods.count > 1 || options.otherMethods.isNotEmpty {
                 title = Localization.chooseMethodTitle
                 message = Localization.chooseMethodMessage
@@ -43,15 +43,13 @@ struct POSCheckoutMessageView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.large) {
-            Image(systemName: message.systemImage)
+            message.illustration.decorativeImage
                 .resizable()
                 .scaledToFit()
                 .frame(width: Constants.imageSize, height: Constants.imageSize)
-                .foregroundStyle(Color.posPrimary)
-                .accessibilityHidden(true)
                 .renderedIf(!dynamicTypeSize.isAccessibilitySize)
 
-            VStack(spacing: metrics.spacing.small) {
+            VStack(spacing: metrics.spacing.xSmall) {
                 Text(message.title)
                     .font(.posHeadingBold)
                     .foregroundStyle(Color.posOnSurface)
@@ -61,13 +59,13 @@ struct POSCheckoutMessageView: View {
 
                 if let text = message.message {
                     Text(text)
-                        .font(.posBodyLargeRegular())
+                        .font(.posBodyMediumRegular())
                         .foregroundStyle(Color.posOnSurface)
                 }
 
                 if showsFreeOrderError {
                     Text(POSCheckoutMessage.Localization.freeOrderError)
-                        .font(.posBodyLargeRegular())
+                        .font(.posBodyMediumRegular())
                         .foregroundStyle(Color.posError)
                 }
             }
@@ -80,7 +78,7 @@ struct POSCheckoutMessageView: View {
     }
 
     private enum Constants {
-        static let imageSize: CGFloat = 96
+        static let imageSize: CGFloat = 88
     }
 }
 
@@ -132,9 +130,9 @@ extension POSCheckoutMessage {
             comment: "Error on the Point of Sale checkout when an order with a zero total can't be completed."
         )
         /// Shown under "Reader not connected".
-        static let connectReaderOrOtherMethod = NSLocalizedString(
-            "pos.checkoutMessage.readerDisconnected.otherMethods",
-            value: "Connect a reader or choose another method.",
+        static let chooseDifferentMethod = NSLocalizedString(
+            "pos.checkoutMessage.readerDisconnected.chooseDifferentMethod",
+            value: "Choose a different payment method.",
             comment: "Message on the Point of Sale checkout when no card reader is connected and other payment methods are available."
         )
         static let connectReader = NSLocalizedString(

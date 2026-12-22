@@ -8,6 +8,8 @@ Availability: `Repo` ships with the checkout (build and runtime prerequisites st
 
 Repository skills live in [`.agents/skills/`](../.agents/skills/). Each `SKILL.md` defines its purpose and trigger. `woo-ai-smoke` is manual-only, so agents do not start it on their own. Run `/woo-ai-smoke` (Claude Code) or `$woo-ai-smoke` (Codex).
 
+The [Swift 6 migration skill](../.agents/skills/woo-ios-swift-6-migration/SKILL.md) uses the [warning counter](../Scripts/StrictConcurrency/count-warnings.sh), which removes its temporary DerivedData on exit and keeps caller-supplied directories.
+
 ## Agents
 
 Subagent definitions live in `.agents/agents/`. Clients without native subagent support can read the definition and pass it to a delegated task.
@@ -55,4 +57,4 @@ Subagent definitions live in `.agents/agents/`. Clients without native subagent 
 | [Module test guide](../Modules/Tests/AGENTS.md) | Shared test conventions and async patterns | Writing or updating module tests | Read before editing module tests | Woo Mobile | Repo |
 | [`AGENTS.md`](../AGENTS.md) | Shared repository instructions, including Design System migration localization and dual-path UI test rules | Changing repository agent guidance | Edit the shared instructions | Woo Mobile | Repo |
 | [`.claude/settings.json`](../.claude/settings.json) | Team Claude Code command permissions | Changing permitted local commands | Update `permissions.allow` or `permissions.deny` | Woo Mobile | Repo. Claude Code |
-| [`.agents/rules/`](../.agents/rules/) | Topic rules: Swift style, testing, localization, analytics, Core Data, [POS](../.agents/rules/pos.md), [POS Security and PINs](pos-roles.md), verification output, ContextA8C | Looking up detailed repository conventions | Read the rule relevant to the task | Woo Mobile | Repo. Claude Code loads them automatically (path-scoped rules on matching files); `AGENTS.md` lists them for other clients |
+| [`.agents/rules/`](../.agents/rules/) | Topic rules: Swift style, testing, localization, analytics, Core Data, [POS](../.agents/rules/pos.md), [POS Security and PINs](pos-roles.md), [verification output and cleanup](../.agents/rules/verification.md), ContextA8C | Looking up detailed repository conventions | Read the rule relevant to the task | Woo Mobile | Repo. Claude Code loads them automatically (path-scoped rules on matching files); `AGENTS.md` lists them for other clients |

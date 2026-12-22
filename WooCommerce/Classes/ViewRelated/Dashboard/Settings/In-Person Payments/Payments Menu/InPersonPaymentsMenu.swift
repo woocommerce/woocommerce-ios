@@ -182,8 +182,7 @@ struct InPersonPaymentsMenu: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if viewModel.backgroundOnboardingInProgress {
-                    ActivityIndicator(isAnimating: $viewModel.backgroundOnboardingInProgress,
-                                      style: .medium)
+                    ProgressView()
                 }
             }
         }

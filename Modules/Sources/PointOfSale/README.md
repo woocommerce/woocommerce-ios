@@ -84,6 +84,7 @@ This approach improves development speed and test isolation, while keeping the c
 The `PointOfSale` module depends on shared internal modules (e.g. `WooFoundation`, `Yosemite`) and on adaptor protocols that are injected from the main app.
 
 * **`PointOfSaleEntryPointView`** — The main POS entry point, exposed publicly to the main app target.
+* [POS Security and PINs](../../../docs/pos-roles.md) covers access checks, app windows and relaunch.
 * **`POSDependencyProviding`** — The protocol defining all dependencies injected from the main app (e.g. analytics, feature flags, navigation).
 * **`POSTabCoordinator`** — Acts as a factory of PointOfSaleEntryPointView and injects the main app target dependencies.
 * **Adaptors Layer** — Implementations of the dependency protocols, located in the Woo app target, bridging POS to main app functionality.

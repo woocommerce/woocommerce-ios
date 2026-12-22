@@ -52,7 +52,7 @@ struct POSQuestionDialogView: View {
                 cancelButton
             }
         }
-        .posModalCardPadding(metrics.padding.medium)
+        .posModalCardPadding()
         .posModalStepTitle(dialog.title)
         .posModalDismissButton()
     }

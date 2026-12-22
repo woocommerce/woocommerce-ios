@@ -338,6 +338,25 @@ final class EditableOrderViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.navigationTrailingItem, .create)
     }
 
+    func test_onCollectPaymentTapped_when_order_is_saved_then_first_card_payment_can_skip_fetch() async {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            guard case let .createOrder(_, _, _, onCompletion) = action else { return }
+            onCompletion(.success(.fake().copy(orderID: 12, status: .pending)))
+        }
+
+        // When
+        let (order, paymentMethodsViewModel): (Order, PaymentMethodsViewModel) = await waitForAsync { promise in
+            viewModel.onFinishAndCollectPayment = { promise(($0, $1)) }
+            viewModel.onCollectPaymentTapped()
+        }
+        paymentMethodsViewModel.collectPayment(using: .bluetoothScan, on: nil, onSuccess: {}, onFailure: {})
+
+        // Then
+        XCTAssertTrue(paymentMethodsViewModel.cardPaymentOrder(for: order).canSkipFetch())
+    }
+
     func test_view_model_fires_error_notice_when_order_creation_fails() async {
         // Given
         let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)

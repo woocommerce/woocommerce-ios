@@ -55,7 +55,9 @@ struct POSLocalCatalogEligibilityServiceTests {
             Issue.record("Expected only the second session to fail its version check")
             return
         }
-        #expect(first?.loadPluginCallCount == 1)
+        withExtendedLifetime(firstSession) {
+            #expect(first?.loadPluginCallCount == 1)
+        }
         #expect(second.loadPluginCallCount == 1)
     }
 

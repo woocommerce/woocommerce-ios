@@ -172,11 +172,7 @@ struct ProductsViewControllerTests {
                                                  usesStoreDesignSystem: true)
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
-        let bulkEditItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
-            $0.action == NSSelectorFromString("startBulkEditing")
-        })
-        let startBulkEditing = try #require(bulkEditItem.action)
-        UIApplication.shared.sendAction(startBulkEditing, to: bulkEditItem.target, from: bulkEditItem, for: nil)
+        try startSelectMode(controller)
         let firstRow = IndexPath(row: 0, section: 0)
         let isChecked = { controller.tableView(table, cellForRowAt: firstRow).accessibilityTraits.contains(.selected) }
 
@@ -199,6 +195,42 @@ struct ProductsViewControllerTests {
         #expect(controller.viewModel.selectedProductsCount == 0)
         #expect(!controller.viewModel.bulkEditActionIsEnabled)
         #expect(!isChecked())
+    }
+
+    @Test(arguments: [false, true])
+    func test_productWasDeleted_when_product_is_ticked_then_select_mode_stops_counting_it(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = makeProducts(["Shirt", "Hat"], firstID: 1)
+        try await insert(products, into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        try startSelectMode(controller)
+        controller.viewModel.selectProducts(products)
+        let bulkUpdateButton = try #require(controller.navigationItem.rightBarButtonItems?.first)
+
+        // When
+        controller.productWasDeleted(products[0])
+
+        // Then: the other ticked product can still be bulk updated
+        #expect(controller.navigationItem.title == "1 selected")
+        #expect(bulkUpdateButton.isEnabled)
+
+        // When
+        controller.productWasDeleted(products[1])
+
+        // Then: Bulk update would fail with nothing left to update
+        #expect(controller.viewModel.selectedProductsCount == 0)
+        #expect(controller.navigationItem.title == "Select items")
+        #expect(!bulkUpdateButton.isEnabled)
     }
 
     @Test
@@ -279,11 +311,7 @@ struct ProductsViewControllerTests {
                                                  usesStoreDesignSystem: usesStoreDesignSystem)
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
-        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
-            $0.action == NSSelectorFromString("startBulkEditing")
-        })
-        let startBulkEditing = try #require(bulkSelectItem.action)
-        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+        try startSelectMode(controller)
         let hasAddButton = {
             controller.navigationItem.rightBarButtonItems?.contains { $0.action == NSSelectorFromString("addProduct:") } == true
         }
@@ -741,6 +769,14 @@ private final class CollapsibleSplitViewController: UISplitViewController {
 }
 
 private extension ProductsViewControllerTests {
+    func startSelectMode(_ controller: ProductsViewController) throws {
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+        let startBulkEditing = try #require(bulkSelectItem.action)
+        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+    }
+
     func attachedRefreshControl(in table: UITableView) throws -> UIRefreshControl {
         // Before iOS 26 the control is added as a subview rather than assigned to table.refreshControl.
         try #require(table.subviews.compactMap { $0 as? UIRefreshControl }.first)

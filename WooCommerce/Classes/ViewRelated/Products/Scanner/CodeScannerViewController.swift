@@ -46,13 +46,12 @@ final class CodeScannerViewController: UIViewController {
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var cancellables = Set<AnyCancellable>()
 
-    nonisolated private let sampler = ScannerFrameSampler()
-    private var detection: UUID?
-    private var isVisible = false
+    private let frameQueue = DispatchQueue(label: "codescanner.frames")
+    nonisolated private let throttler: Throttler
+    private var isDetecting = false
 
-    private var canDeliverResult: Bool {
-        guard let detection, isVisible, sampler.isCurrent(detection) else { return false }
-        return session.withLockIfAvailableUnchecked { $0.isRunning } == true
+    private var isSessionRunning: Bool {
+        session.withLockIfAvailableUnchecked { $0.isRunning } == true
     }
 
     private let instructionText: String
@@ -63,6 +62,7 @@ final class CodeScannerViewController: UIViewController {
     ///   cancel button is hidden — for callers that embed the scanner and draw
     ///   their own dismissal control (e.g. the QR-login scanner).
     init(instructionText: String, format: ScannedCodeFormat, showsBuiltInCancelButton: Bool = true) {
+        throttler = Throttler(seconds: 0.1, queue: frameQueue)
         self.instructionText = instructionText
         self.format = format
         self.showsBuiltInCancelButton = showsBuiltInCancelButton
@@ -104,21 +104,7 @@ final class CodeScannerViewController: UIViewController {
         swapCameraButton.addTarget(self, action: #selector(swapCamera), for: .touchUpInside)
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        sampler.reset()
-        isVisible = true
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        isVisible = false
-        sampler.reset(paused: true)
-    }
-
     @objc func cancelButtonTapped() {
-        isVisible = false
-        sampler.reset(paused: true)
         dismiss(animated: true)
     }
 
@@ -170,21 +156,21 @@ extension CodeScannerViewController: AVCaptureVideoDataOutputSampleBufferDelegat
         let image = CIImage(cvPixelBuffer: buffer)
         let cameraData = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix, attachmentModeOut: nil) as? Data
 
-        sampler.sample { [weak self] generation in
+        throttler.throttle { [weak self] in
             // Access of view frame is required on the main thread.
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.isVisible, self.detection == nil, self.sampler.isCurrent(generation) else { return }
+                guard let self, !self.isDetecting else { return }
 
                 let orientation = self.imageOrientationFromDeviceOrientation()
                 let ciImage = self.imageForBarcodeDetection(from: image, orientation: orientation)
 
                 // Drop sampled frames until the current request finishes instead of retaining a backlog.
-                self.detection = generation
+                self.isDetecting = true
                 self.detectionQueue.async { [weak self] in
                     guard let self else { return }
                     defer {
                         DispatchQueue.main.async { [weak self] in
-                            self?.detection = nil
+                            self?.isDetecting = false
                         }
                     }
 
@@ -197,7 +183,7 @@ extension CodeScannerViewController: AVCaptureVideoDataOutputSampleBufferDelegat
                     } catch {
                         DDLogError("Error performing barcode detection request: \(error)")
                         DispatchQueue.main.async { [weak self] in
-                            guard let self, self.canDeliverResult else { return }
+                            guard let self, self.isSessionRunning else { return }
                             if case let .barcode(completion) = self.format {
                                 // Already on main; the helper schedules another hop, so deliver directly here.
                                 completion(.failure(error))
@@ -249,7 +235,7 @@ private extension CodeScannerViewController {
         let deviceOutput = AVCaptureVideoDataOutput()
         deviceOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)]
         // Sets the quality of the video.
-        deviceOutput.setSampleBufferDelegate(self, queue: sampler.queue)
+        deviceOutput.setSampleBufferDelegate(self, queue: frameQueue)
         // What the camera is seeing.
         session.addInput(deviceInput)
         // What we will display on the screen.
@@ -321,7 +307,7 @@ private extension CodeScannerViewController {
 
     nonisolated func deliverBarcodeDetectionResult(_ result: Result<[ScannedBarcode], Error>) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.canDeliverResult else { return }
+            guard let self, self.isSessionRunning else { return }
             guard case let .barcode(completion) = self.format else { return }
             // Empty frames and errors must reach consumers to interrupt consecutive detection streaks.
             completion(result)
@@ -339,7 +325,7 @@ private extension CodeScannerViewController {
         }.uniqued()
 
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.canDeliverResult, recognizedStrings.isNotEmpty else { return }
+            guard let self, self.isSessionRunning, recognizedStrings.isNotEmpty else { return }
             guard case let .text(_, completion) = self.format else { return }
             completion(.success(recognizedStrings))
         }
@@ -454,12 +440,9 @@ private extension CodeScannerViewController {
 
 private extension CodeScannerViewController {
     @objc func swapCamera() {
-        guard sampler.isActive else { return }
-        sampler.reset(paused: true)
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.session.withLockUnchecked { self.switchInput(in: $0) }
-            self.sampler.queue.async { [weak self] in self?.sampler.reset() }
         }
     }
 
@@ -517,49 +500,5 @@ private extension CodeScannerViewController {
         }
 
         return nil
-    }
-}
-
-// Capture and delayed work use the same serial queue. A reset also invalidates frames already sent to Vision.
-final class ScannerFrameSampler: Sendable {
-    private struct State {
-        var generation: UUID? = UUID()
-        var lastRun = Date.distantPast
-        var pending: DispatchWorkItem?
-    }
-
-    let queue = DispatchQueue(label: "codescanner.frames")
-    private let state = Mutex(State())
-
-    var isActive: Bool { state.withLock { $0.generation != nil } }
-
-    func isCurrent(_ generation: UUID) -> Bool {
-        state.withLock { $0.generation == generation }
-    }
-
-    func reset(paused: Bool = false) {
-        state.withLock { state in
-            state.pending?.cancel()
-            state = State(generation: paused ? nil : UUID())
-        }
-    }
-
-    func sample(_ process: @escaping @Sendable (UUID) -> Void) {
-        state.withLock { state in
-            guard let generation = state.generation else { return }
-            state.pending?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, self.state.withLock({ state in
-                    guard state.generation == generation else { return false }
-                    state.lastRun = Date()
-                    state.pending = nil
-                    return true
-                }) else { return }
-                process(generation)
-            }
-            state.pending = work
-            let delay = Date().timeIntervalSince(state.lastRun) > 0.1 ? 0.0 : 0.1
-            queue.asyncAfter(deadline: .now() + delay, execute: work)
-        }
     }
 }

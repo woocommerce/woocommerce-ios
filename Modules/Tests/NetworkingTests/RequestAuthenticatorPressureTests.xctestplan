@@ -363,9 +363,6 @@
             "name" : "ProductEncoderTests"
           },
           {
-            "name" : "ProductIDMapperTests"
-          },
-          {
             "name" : "ProductImageAssetTypeCodableTests"
           },
           {

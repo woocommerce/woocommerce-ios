@@ -118,7 +118,7 @@ struct POSDialogView: View {
 
             POSFlowButtonsView(configuration: .init(primaryButton: dialog.primaryAction, secondaryButton: dialog.dismissal.secondaryAction))
         }
-        .padding(metrics.padding.medium)
+        .posModalCardPadding()
         .dynamicTypeSize(...dialog.maximumDynamicTypeSize)
     }
 

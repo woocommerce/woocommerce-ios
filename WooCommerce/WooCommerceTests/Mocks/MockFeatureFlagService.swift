@@ -33,10 +33,6 @@ final class MockFeatureFlagService: FeatureFlagService, POSFeatureFlagProviding 
             return isPointOfSaleEnabled
         case .backgroundProductImageUpload:
             return backgroundProductImageUpload
-        case .ciabBookings:
-            return false
-        case .ciabBookingReschedule:
-            return false
         case .selfDrivenPushToken:
             return selfDrivenPushToken
         default:

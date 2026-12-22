@@ -3,6 +3,7 @@ import Foundation
 /// Protocol for `FeatureFlagsRemote` mainly used for mocking.
 ///
 public protocol FeatureFlagRemoteProtocol: Sendable {
+    /// Only for `FeatureFlagStore`. Delete it once every flag has moved to `FetchedFeatureFlagService`.
     func loadAllFeatureFlags() async throws -> [RemoteFeatureFlag: Bool]
     func loadFeatureFlagValues() async throws -> [String: Bool]
 }

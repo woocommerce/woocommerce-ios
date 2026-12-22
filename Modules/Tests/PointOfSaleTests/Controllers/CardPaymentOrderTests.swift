@@ -11,11 +11,11 @@ struct CardPaymentOrderTests {
     @Test(arguments: [(-1, false), (0, true), (9_999, true), (10_000, true), (10_001, false)])
     func test_canSkipFetch_when_time_passes_then_allows_only_first_ten_seconds(milliseconds: Int, expected: Bool) {
         // Given
-        let requestedAt = ContinuousClock.now
-        let sut = CardPaymentOrder(order: order, createRequestedAt: requestedAt) { true }
+        let createdAt = ContinuousClock.now
+        let sut = CardPaymentOrder(order: order, createdAt: createdAt) { true }
 
         // When
-        let now = requestedAt.advanced(by: .milliseconds(milliseconds))
+        let now = createdAt.advanced(by: .milliseconds(milliseconds))
 
         // Then
         #expect(sut.canSkipFetch(at: now) == expected)
@@ -23,7 +23,7 @@ struct CardPaymentOrderTests {
 
     @Test func test_canSkipFetch_when_checkout_did_not_create_the_order_then_requires_fetch() {
         // Given
-        let sut = CardPaymentOrder(order: order, createRequestedAt: nil) { true }
+        let sut = CardPaymentOrder(order: order, createdAt: nil) { true }
 
         // Then
         #expect(!sut.canSkipFetch())
@@ -32,7 +32,7 @@ struct CardPaymentOrderTests {
     @Test func test_canSkipFetch_when_another_attempt_starts_then_requires_fetch() {
         // Given
         var isFirstAttempt = true
-        let sut = CardPaymentOrder(order: order, createRequestedAt: .now) { isFirstAttempt }
+        let sut = CardPaymentOrder(order: order, createdAt: .now) { isFirstAttempt }
         #expect(sut.canSkipFetch())
 
         // When
@@ -49,7 +49,7 @@ struct CardPaymentOrderTests {
 
         for order in orders {
             // When
-            let sut = CardPaymentOrder(order: order, createRequestedAt: .now) { true }
+            let sut = CardPaymentOrder(order: order, createdAt: .now) { true }
 
             // Then
             #expect(!sut.canSkipFetch())

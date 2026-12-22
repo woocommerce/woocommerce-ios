@@ -371,7 +371,7 @@ struct POSPaymentModelTests {
         let recorder = FetchRecorder()
         let sut = makeTapToPayController(service: service, recorder: recorder, selectionMode: selectionMode)
         await connectTapToPay(sut, service: service)
-        await sut.startPayment(orderCreateRequestedAt: .now)
+        await sut.startPayment(orderCreatedAt: .now)
 
         // When
         await sut.startCardPayment(with: .tapToPay)
@@ -389,7 +389,7 @@ struct POSPaymentModelTests {
         let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
         service.connectReaderOverride = { .connected(reader) }
         let sut = makeTapToPayController(service: service, recorder: recorder)
-        await sut.startPayment(orderCreateRequestedAt: .now)
+        await sut.startPayment(orderCreatedAt: .now)
 
         // When
         await sut.startCardPayment(with: .tapToPay)
@@ -410,7 +410,7 @@ struct POSPaymentModelTests {
         let recorder = FetchRecorder()
         let sut = makeTapToPayController(service: service, recorder: recorder)
         await connectTapToPay(sut, service: service)
-        await sut.startPayment(orderCreateRequestedAt: .now)
+        await sut.startPayment(orderCreatedAt: .now)
         sut.startCashPayment()
         await sut.cancelCashPayment()
 

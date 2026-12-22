@@ -651,10 +651,10 @@ extension PointOfSaleAggregateModel {
 
         collectOrderPaymentAnalyticsTracker.trackCheckoutTapped()
         orderStage = .finalizing
-        let createRequestedAt = orderController.orderState.isSyncing ? nil : ContinuousClock.now
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
+        let orderCreatedAt = ContinuousClock.now
 
         guard checkoutGeneration == currentCheckoutGeneration else {
             return
@@ -669,7 +669,7 @@ extension PointOfSaleAggregateModel {
 
         triggerIncrementalSyncIfPriceChanged()
         if case .success(.newOrder) = syncOrderResult {
-            await paymentModel.startPayment(orderCreateRequestedAt: createRequestedAt)
+            await paymentModel.startPayment(orderCreatedAt: orderCreatedAt)
         } else {
             await paymentModel.startPayment()
         }

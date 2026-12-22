@@ -11,18 +11,18 @@ public struct CardPaymentOrder {
     private static let skipFetchWindow: Duration = .seconds(10)
 
     public let order: Order
-    private let createRequestedAt: ContinuousClock.Instant?
+    private let createdAt: ContinuousClock.Instant?
     private let isFirstAttempt: () -> Bool
 
-    init(order: Order, createRequestedAt: ContinuousClock.Instant?, isFirstAttempt: @escaping () -> Bool) {
+    init(order: Order, createdAt: ContinuousClock.Instant?, isFirstAttempt: @escaping () -> Bool) {
         self.order = order
-        self.createRequestedAt = createRequestedAt
+        self.createdAt = createdAt
         self.isFirstAttempt = isFirstAttempt
     }
 
     public func canSkipFetch(at now: ContinuousClock.Instant = .now) -> Bool {
-        guard let createRequestedAt, isFirstAttempt() else { return false }
-        return (.zero ... Self.skipFetchWindow).contains(createRequestedAt.duration(to: now)) && isUnpaidDraft
+        guard let createdAt, isFirstAttempt() else { return false }
+        return (.zero ... Self.skipFetchWindow).contains(createdAt.duration(to: now)) && isUnpaidDraft
     }
 
     private var isUnpaidDraft: Bool {

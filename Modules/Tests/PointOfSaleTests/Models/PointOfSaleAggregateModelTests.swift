@@ -671,17 +671,21 @@ struct PointOfSaleAggregateModelTests {
             #expect(cardPresentPaymentService.spyCardPaymentOrders[1].canSkipFetch())
         }
 
-        @Test func test_checkOut_when_joining_an_in_flight_creation_then_requires_fetch() async throws {
+        @Test func test_checkOut_when_order_creation_is_slow_then_skip_window_starts_at_the_response() async throws {
             // Given
             let sut = makeCheckoutWithReader()
-            orderController.orderState = .syncing()
+            var respondedAt = ContinuousClock.now
+            orderController.onSyncOrderCalled = {
+                try? await Task.sleep(for: .milliseconds(20))
+                respondedAt = .now
+            }
 
             // When
             await sut.checkOut()
 
             // Then
             let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
-            #expect(!payment.canSkipFetch())
+            #expect(payment.canSkipFetch(at: respondedAt.advanced(by: .seconds(10))))
         }
 
         @Test func test_checkOut_when_reader_connects_after_checkout_then_requires_fetch() async throws {

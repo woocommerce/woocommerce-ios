@@ -36,35 +36,8 @@ struct POSOrderListView: View {
     var body: some View {
         VStack(spacing: 0) {
             POSPageHeaderView(
-                items: isSearching ? [] : [.init(
-                    title: Localization.ordersTitle,
-                    subtitle: nil,
-                    isSelected: true,
-                    isLoading: isSearching ? false : {
-                        if case .loading(let orders) = ordersViewState {
-                            return !orders.isEmpty
-                        }
-                        return false
-                    }()
-                )],
-                backButtonConfiguration: isSearching ? nil : .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
-                keepsTitleWhole: true,
+                items: [],
                 trailingContent: {
-                    if !isSearching && ordersViewState.orders.isEmpty {
-                        searchButton
-                            .hidden()
-                            .accessibilityHidden(true)
-                    }
-
-                    if !isSearching && !ordersViewState.orders.isEmpty {
-                        searchButton
-                            .transition(.asymmetric(
-                                insertion: .scale.combined(with: .opacity)
-                                    .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
-                                removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
-                            ))
-                    }
-
                     if isSearching {
                         POSSearchField(
                             searchTerm: $searchTerm,
@@ -83,6 +56,8 @@ struct POSOrderListView: View {
                                 orderListModel.ordersController.clearSearchOrders()
                             }
                         }
+                    } else {
+                        ordersHeader
                     }
                 }
             )
@@ -116,6 +91,58 @@ struct POSOrderListView: View {
             await orderListModel.ordersController.refreshOrders()
         }
         .posEdgeSwipeBackAction(isEnabled: isSearching, onBack: { setSearch(false) })
+    }
+
+    private var ordersHeader: some View {
+        let close = POSPageHeaderBackButton(configuration: .init(state: .enabled, action: onClose, buttonIcon: "xmark"))
+        let search = searchButton
+            .opacity(ordersViewState.orders.isEmpty ? 0 : 1)
+            .allowsHitTesting(!ordersViewState.orders.isEmpty)
+            .accessibilityHidden(ordersViewState.orders.isEmpty)
+            .transition(.asymmetric(
+                insertion: .scale.combined(with: .opacity)
+                    .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
+                removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
+            ))
+
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: metrics.spacing.medium) {
+                close
+                ordersTitle
+                Spacer(minLength: 0)
+                search
+            }
+
+            VStack(alignment: .leading, spacing: metrics.spacing.small) {
+                HStack(spacing: metrics.spacing.medium) {
+                    close
+                    Spacer(minLength: 0)
+                    search
+                }
+                ordersTitle
+            }
+        }
+    }
+
+    private var ordersTitle: some View {
+        HStack(spacing: metrics.spacing.small) {
+            Text(Localization.ordersTitle)
+                .font(.posHeadingBold)
+                .foregroundColor(.posOnSurface)
+                .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
+                .lineLimit(1)
+                .minimumScaleFactor(0.35)
+                .accessibilityAddTraits(.isHeader)
+
+            // Reserve the spinner's space so loading cannot move the title between rows.
+            Color.clear.frame(width: 16, height: 16)
+                .overlay {
+                    if case .loading(let orders) = ordersViewState, !orders.isEmpty {
+                        ProgressView()
+                            .progressViewStyle(POSProgressViewStyle(size: 16, lineWidth: 4))
+                    }
+                }
+        }
     }
 
     private var searchButton: some View {

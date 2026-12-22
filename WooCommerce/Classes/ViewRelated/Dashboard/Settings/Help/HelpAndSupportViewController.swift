@@ -499,9 +499,9 @@ private extension HelpAndSupportViewController {
         let viewModel = SupportChatViewModel(
             entryPoint: entryPoint,
             initialContext: initialContext,
-            onContactHumanSupport: { [weak self] chatID, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
+            onContactHumanSupport: { [weak self] handoff, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
                 guard let self else { return }
-                handleContactHumanSupport(chatID: chatID,
+                handleContactHumanSupport(handoff: handoff,
                                           transcript: transcript,
                                           supportAreaInfo: supportAreaInfo,
                                           entryPoint: entryPoint,
@@ -517,7 +517,7 @@ private extension HelpAndSupportViewController {
         navigationController?.pushViewController(controller, animated: true)
     }
 
-    private func handleContactHumanSupport(chatID: Int64?,
+    private func handleContactHumanSupport(handoff: SupportChatHandoff?,
                                            transcript: String,
                                            supportAreaInfo: SupportAreaInfo?,
                                            entryPoint: SupportChatViewModel.EntryPoint,
@@ -528,7 +528,7 @@ private extension HelpAndSupportViewController {
                                                                     mobileStatusReportProvider: MobileStatusReportProvider(),
                                                                     onTicketCreated: onTicketCreated,
                                                                     originTag: sourceTag)
-        supportEscalationCoordinator?.handleEscalation(chatID: chatID,
+        supportEscalationCoordinator?.handleEscalation(handoff: handoff,
                                                        transcript: transcript,
                                                        supportAreaInfo: supportAreaInfo,
                                                        entryPoint: entryPoint,
@@ -561,9 +561,9 @@ private extension HelpAndSupportViewController {
             sessionID: summary.sessionID,
             hasCreatedTicket: summary.hasCreatedTicket,
             isChatResolved: summary.isResolved,
-            onContactHumanSupport: { [weak self] chatID, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
+            onContactHumanSupport: { [weak self] handoff, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
                 guard let self else { return }
-                handleContactHumanSupport(chatID: chatID,
+                handleContactHumanSupport(handoff: handoff,
                                           transcript: transcript,
                                           supportAreaInfo: supportAreaInfo,
                                           entryPoint: entryPoint,

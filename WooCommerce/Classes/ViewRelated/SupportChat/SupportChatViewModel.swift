@@ -298,7 +298,7 @@ final class SupportChatViewModel {
     var inputText: String = ""
 
     typealias ContactHumanSupportCallback = (
-        _ chatID: Int64?,
+        _ handoff: SupportChatHandoff?,
         _ transcript: String,
         _ supportAreaInfo: SupportAreaInfo?,
         _ entryPoint: EntryPoint,
@@ -907,7 +907,8 @@ final class SupportChatViewModel {
             supportAreaInfo = nil
         }
 
-        onContactHumanSupport(chatID, transcript, supportAreaInfo, entryPoint, hasRemoteBotResponse)
+        let handoff = SupportChatHandoff(chatID: chatID, sessionID: sessionID)
+        onContactHumanSupport(handoff, transcript, supportAreaInfo, entryPoint, hasRemoteBotResponse)
     }
 
     private func generateTranscript() -> String {

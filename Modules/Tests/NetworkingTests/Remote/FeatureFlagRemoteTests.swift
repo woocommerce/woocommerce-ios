@@ -51,7 +51,8 @@ final class FeatureFlagRemoteTests: XCTestCase {
 
     func test_loadFeatureFlagValues_when_response_has_unknown_keys_then_returns_them_so_new_flags_need_no_client_list() async throws {
         // Given
-        let remote = FeatureFlagRemote(network: network)
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: "FeatureFlagRemoteTests.\(UUID().uuidString)"))
+        let remote = FeatureFlagRemote(network: network, userDefaults: userDefaults)
         network.simulateResponse(requestUrlSuffix: "mobile/feature-flags", filename: "feature-flags-load-all-with-missing-values")
 
         // When

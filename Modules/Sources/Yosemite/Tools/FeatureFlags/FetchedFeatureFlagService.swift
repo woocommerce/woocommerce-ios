@@ -8,7 +8,7 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
     private struct State {
         var remote: FeatureFlagRemoteProtocol
         var fetched: [String: Bool]
-        var inFlight: Task<RemoteConfigFetchFailure?, Never>?
+        var inFlight: Task<Void, Never>?
         /// `nil` until a fetch succeeds for the current login state.
         var lastSuccessfulFetch: Date?
     }
@@ -19,18 +19,21 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
     private let overrideStore: (FeatureFlagOverrideStore & Sendable)?
     nonisolated(unsafe) private let userDefaults: UserDefaults
     private let currentDate: @Sendable () -> Date
+    private let onFetchFailed: @Sendable (RemoteConfigFetchFailure) -> Void
     private let state: Mutex<State>
 
     public init(makeRemote: @escaping @Sendable (Network?) -> FeatureFlagRemoteProtocol,
                 defaults: FeatureFlagService & Sendable,
                 overrideStore: (FeatureFlagOverrideStore & Sendable)?,
                 userDefaults: UserDefaults = .standard,
-                currentDate: @escaping @Sendable () -> Date = { Date() }) {
+                currentDate: @escaping @Sendable () -> Date = { Date() },
+                onFetchFailed: @escaping @Sendable (RemoteConfigFetchFailure) -> Void = { _ in }) {
         self.makeRemote = makeRemote
         self.defaults = defaults
         self.overrideStore = overrideStore
         self.userDefaults = userDefaults
         self.currentDate = currentDate
+        self.onFetchFailed = onFetchFailed
         let saved = userDefaults.dictionary(forKey: Constants.savedFlagsKey) as? [String: Bool]
         state = Mutex(State(remote: makeRemote(nil), fetched: saved ?? [:]))
     }
@@ -46,13 +49,8 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
     }
 
     /// Fetches unless the last success is under 5 minutes old, or joins the fetch already running.
-    /// - Returns: the failure, or `nil` on success or a throttled skip.
-    @discardableResult
-    public func refresh() async -> RemoteConfigFetchFailure? {
-        guard let task = state.withLock({ startFetchIfNeeded(&$0) }) else {
-            return nil
-        }
-        return await task.value
+    public func refresh() async {
+        await state.withLock({ startFetchIfNeeded(&$0) })?.value
     }
 
     /// Keeps the saved flags until the account's own fetch lands.
@@ -68,10 +66,12 @@ public final class FetchedFeatureFlagService: FeatureFlagService, Sendable {
 
 public extension FetchedFeatureFlagService {
     /// Anonymous until the first login state starts.
-    convenience init(defaults: FeatureFlagService & Sendable, overrideStore: (FeatureFlagOverrideStore & Sendable)?) {
+    convenience init(defaults: FeatureFlagService & Sendable,
+                     overrideStore: (FeatureFlagOverrideStore & Sendable)?,
+                     onFetchFailed: @escaping @Sendable (RemoteConfigFetchFailure) -> Void) {
         self.init(makeRemote: { network in
             FeatureFlagRemote(network: network ?? AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil))
-        }, defaults: defaults, overrideStore: overrideStore)
+        }, defaults: defaults, overrideStore: overrideStore, onFetchFailed: onFetchFailed)
     }
 
     /// Never fetches and saves to a throwaway store, so the unit-test host doesn't depend on the server.
@@ -109,7 +109,7 @@ private extension FetchedFeatureFlagService {
         }
     }
 
-    private func startFetchIfNeeded(_ state: inout State) -> Task<RemoteConfigFetchFailure?, Never>? {
+    private func startFetchIfNeeded(_ state: inout State) -> Task<Void, Never>? {
         if let inFlight = state.inFlight {
             return inFlight
         }
@@ -126,14 +126,14 @@ private extension FetchedFeatureFlagService {
         return task
     }
 
-    func fetch(remote: FeatureFlagRemoteProtocol, startedAt: Date) async -> RemoteConfigFetchFailure? {
+    func fetch(remote: FeatureFlagRemoteProtocol, startedAt: Date) async {
         let result: Result<[String: Bool], Error>
         do {
             result = .success(try await remote.loadFeatureFlagValues())
         } catch {
             result = .failure(error)
         }
-        return state.withLock { state in
+        let failure: RemoteConfigFetchFailure? = state.withLock { state in
             guard !Task.isCancelled else {
                 return nil
             }
@@ -147,6 +147,9 @@ private extension FetchedFeatureFlagService {
             case .failure(let error):
                 return RemoteConfigService.failure(for: error)
             }
+        }
+        if let failure {
+            onFetchFailed(failure)
         }
     }
 }

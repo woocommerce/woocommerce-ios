@@ -454,7 +454,7 @@ final class StoresManagerTests: XCTestCase {
     }
 
     @MainActor
-    func test_deauthenticate_when_account_feature_flags_are_saved_then_drops_them_so_the_next_account_does_not_inherit_them() throws {
+    func test_deauthenticate_when_account_feature_flags_are_saved_then_drops_them_before_the_login_screen_reads_them() throws {
         // Given
         let suiteName = "StoresManagerTests.featureFlags.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -464,14 +464,19 @@ final class StoresManagerTests: XCTestCase {
                                                            defaults: DefaultFeatureFlagService(),
                                                            overrideStore: nil,
                                                            userDefaults: defaults)
-        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), featureFlagService: featureFlagService)
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: defaults, featureFlagService: featureFlagService)
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
         XCTAssertFalse(featureFlagService.isFeatureFlagEnabled(.null))
+        var valueWhenLoginScreenIsBuilt: Bool?
+        cancellable = manager.isLoggedInPublisher.filter { !$0 }.sink { _ in
+            valueWhenLoginScreenIsBuilt = featureFlagService.isFeatureFlagEnabled(.null)
+        }
 
         // When
         manager.deauthenticate()
 
         // Then
-        XCTAssertTrue(featureFlagService.isFeatureFlagEnabled(.null))
+        XCTAssertEqual(valueWhenLoginScreenIsBuilt, true)
     }
 
     @MainActor

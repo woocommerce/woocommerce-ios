@@ -48,7 +48,15 @@ final class ServiceLocator {
         if isRunningTests() {
             return .offline(defaults: DefaultFeatureFlagService(), overrideStore: overrideStore)
         }
-        return FetchedFeatureFlagService(defaults: DefaultFeatureFlagService(), overrideStore: overrideStore)
+        return FetchedFeatureFlagService(defaults: DefaultFeatureFlagService(), overrideStore: overrideStore) { failure in
+            DDLogInfo("Feature flags fetch failed: \(failure)")
+            Task { @MainActor in
+                guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure, statName: .featureFlagsFetchFailed) else {
+                    return
+                }
+                analytics.track(event: event)
+            }
+        }
     }()
 
     private static let _remoteConfig = RemoteConfigService(identifier: Bundle.main.bundleIdentifier ?? "",

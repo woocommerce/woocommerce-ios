@@ -10,6 +10,7 @@ struct FetchedFeatureFlagServiceTests {
     private let anonymousRemote = MockFeatureFlagValuesRemote()
     private let accountRemote = MockFeatureFlagValuesRemote()
     private let clock = TestClock()
+    private let failures = AsyncStream.makeStream(of: RemoteConfigFetchFailure.self)
     private let userDefaults: UserDefaults
     private let overrideStore: UserDefaultsFeatureFlagOverrideStore
 
@@ -221,7 +222,7 @@ struct FetchedFeatureFlagServiceTests {
         (WordPressApiError.unknown(code: "rest_no_route", message: "No route."), .apiError(code: "rest_no_route")),
         (URLError(.notConnectedToInternet), .other)
     ])
-    func test_refresh_when_fetch_fails_then_returns_config_failure_reason_so_only_server_errors_are_tracked(
+    func test_refresh_when_fetch_fails_then_reports_config_failure_reason_so_only_server_errors_are_tracked(
         error: Error,
         expectedFailure: RemoteConfigFetchFailure
     ) async {
@@ -230,10 +231,22 @@ struct FetchedFeatureFlagServiceTests {
         anonymousRemote.whenLoading(thenReturn: .failure(error))
 
         // When
-        let failure = await sut.refresh()
+        await sut.refresh()
 
         // Then
-        #expect(failure == expectedFailure)
+        #expect(await reportedFailures() == [expectedFailure])
+    }
+
+    @Test func test_startLoggedInState_when_its_fetch_fails_then_reports_it_without_a_refresh_so_login_failures_are_tracked() async {
+        // Given
+        let sut = makeSUT()
+        accountRemote.whenLoading(thenReturn: .failure(Constants.serverError))
+
+        // When
+        sut.startLoggedInState(network: MockNetwork())
+
+        // Then
+        #expect(await failures.stream.first { _ in true } == .httpStatus(500))
     }
 
     @Test func test_refresh_when_one_server_value_is_not_a_bool_then_reports_decoding_so_a_broken_payload_is_tracked() async {
@@ -244,10 +257,10 @@ struct FetchedFeatureFlagServiceTests {
         let sut = makeSUT(makeRemote: { _ in remote })
 
         // When
-        let failure = await sut.refresh()
+        await sut.refresh()
 
         // Then
-        #expect(failure == .decoding)
+        #expect(await reportedFailures() == [.decoding])
     }
 
     // MARK: - Login state
@@ -334,7 +347,14 @@ private extension FetchedFeatureFlagServiceTests {
                                   defaults: DefaultFeatureFlagService(),
                                   overrideStore: hasOverrideStore ? overrideStore : nil,
                                   userDefaults: userDefaults,
-                                  currentDate: { [clock] in clock.now })
+                                  currentDate: { [clock] in clock.now },
+                                  onFetchFailed: { [failures] in failures.continuation.yield($0) })
+    }
+
+    /// Call after `refresh()`, which returns once the failure is reported.
+    func reportedFailures() async -> [RemoteConfigFetchFailure] {
+        failures.continuation.finish()
+        return await failures.stream.reduce(into: []) { $0.append($1) }
     }
 }
 

@@ -537,9 +537,10 @@ class DefaultStoresManager: StoresManager {
         POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)
 
         sessionManager.deleteApplicationPassword(locally: true)
+        // Before the session and `state` change, because both can build screens that read flags.
+        featureFlagService.startLoggedOutState()
         sessionManager.reset()
         state = DeauthenticatedState()
-        featureFlagService.startLoggedOutState()
 
         ServiceLocator.analytics.refreshUserData()
         ZendeskProvider.shared.reset()

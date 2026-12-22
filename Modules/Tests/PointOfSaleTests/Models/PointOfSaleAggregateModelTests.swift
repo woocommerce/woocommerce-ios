@@ -590,8 +590,8 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // Then
-            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
-            #expect(first.canSkipOrderFetch())
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            #expect(canSkipOrderFetch())
         }
 
         @Test func test_checkOut_when_payment_auto_resumes_before_order_is_created_then_first_attempt_can_skip_fetch() async throws {
@@ -603,22 +603,24 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // Then
-            #expect(cardPresentPaymentService.cardPaymentOrders.count == 1)
-            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
-            #expect(first.canSkipOrderFetch())
+            #expect(cardPresentPaymentService.spyCanSkipOrderFetch.count == 1)
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            #expect(canSkipOrderFetch())
         }
 
-        @Test func test_checkOut_when_order_changes_during_reader_setup_then_requires_fetch() async throws {
+        @Test func test_checkOut_when_switching_to_scan_to_pay_during_reader_setup_then_requires_fetch() async throws {
             // Given
             let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
             await sut.checkOut()
-            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            try #require(canSkipOrderFetch())
 
             // When
-            orderController.orderState.updateOrder(payment.order.copy(currency: "EUR"))
+            await sut.paymentModel.startScanToPayPayment()
 
             // Then
-            #expect(!payment.canSkipOrderFetch())
+            #expect(!canSkipOrderFetch())
         }
 
         @Test func test_checkOut_when_retry_overlaps_reader_setup_then_both_attempts_require_fetch() async throws {
@@ -626,15 +628,15 @@ struct PointOfSaleAggregateModelTests {
             let sut = makeCheckoutWithReader()
             cardPresentPaymentService.collectPaymentOverride = { .cancellation }
             await sut.checkOut()
-            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
-            try #require(first.canSkipOrderFetch())
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            try #require(canSkipOrderFetch())
 
             // When
             await sut.cancelThenCollectPayment()
 
             // Then
-            #expect(cardPresentPaymentService.cardPaymentOrders.count == 2)
-            #expect(cardPresentPaymentService.cardPaymentOrders.allSatisfy { !$0.canSkipOrderFetch() })
+            #expect(cardPresentPaymentService.spyCanSkipOrderFetch.count == 2)
+            #expect(cardPresentPaymentService.spyCanSkipOrderFetch.allSatisfy { !$0() })
         }
 
         @Test func test_checkOut_when_leaving_and_returning_to_checkout_then_requires_fetch() async throws {
@@ -649,8 +651,8 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // Then
-            #expect(cardPresentPaymentService.cardPaymentOrders.count == 2)
-            #expect(cardPresentPaymentService.cardPaymentOrders.allSatisfy { !$0.canSkipOrderFetch() })
+            #expect(cardPresentPaymentService.spyCanSkipOrderFetch.count == 2)
+            #expect(cardPresentPaymentService.spyCanSkipOrderFetch.allSatisfy { !$0() })
         }
 
         @Test func test_checkOut_when_joining_an_in_flight_creation_then_requires_fetch() async throws {
@@ -662,8 +664,8 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // Then
-            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
-            #expect(!payment.canSkipOrderFetch())
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            #expect(!canSkipOrderFetch())
         }
 
         @Test func test_checkOut_when_reader_connects_after_checkout_then_requires_fetch() async throws {
@@ -679,8 +681,8 @@ struct PointOfSaleAggregateModelTests {
             }
 
             // Then
-            let payment = try #require(cardPresentPaymentService.cardPaymentOrders.first)
-            #expect(!payment.canSkipOrderFetch())
+            let canSkipOrderFetch = try #require(cardPresentPaymentService.spyCanSkipOrderFetch.first)
+            #expect(!canSkipOrderFetch())
         }
 
         @Test func leaveCheckout_whileSyncing_prevents_card_collection_when_sync_finishes() async throws {

@@ -1,5 +1,6 @@
 import Foundation
 import enum Yosemite.PaymentChannel
+import struct Yosemite.Order
 import enum Yosemite.CardReaderSoftwareUpdateState
 import Combine
 
@@ -45,9 +46,10 @@ public protocol CardPresentPaymentFacade: Sendable {
     /// - Returns: `CardPresentPaymentResult` for a success, or cancellation.
     /// - Throws: `CardPresentPaymentError` for any failures.
     /// - Output: publishes intermediate events on the `paymentEventPublisher` as required.
-    @MainActor func collectPayment(for order: POSCardPaymentOrder,
+    @MainActor func collectPayment(for order: Order,
                                    using connectionMethod: CardReaderConnectionMethod,
-                                   channel: PaymentChannel) async throws -> CardPresentPaymentResult
+                                   channel: PaymentChannel,
+                                   canSkipOrderFetch: @escaping @MainActor () -> Bool) async throws -> CardPresentPaymentResult
 
     /// Cancels any in-progress payment.
     @MainActor func cancelPayment()

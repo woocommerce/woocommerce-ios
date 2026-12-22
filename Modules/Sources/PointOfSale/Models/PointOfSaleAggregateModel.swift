@@ -651,9 +651,8 @@ extension PointOfSaleAggregateModel {
 
         collectOrderPaymentAnalyticsTracker.trackCheckoutTapped()
         orderStage = .finalizing
-        // A second checkout can join an in-flight sync and also receive .newOrder.
-        // Start the clock before the request so neither a slow sync nor a joined sync extends the window.
-        let creationStartedAt = orderController.orderState.isSyncing ? nil : ContinuousClock.now
+        // Joining a sync that's already in flight also returns .newOrder, but its request time is unknown.
+        let requestedAt = orderController.orderState.isSyncing ? nil : ContinuousClock.now
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
@@ -670,16 +669,14 @@ extension PointOfSaleAggregateModel {
         }
 
         triggerIncrementalSyncIfPriceChanged()
-        guard case .success(.newOrder) = syncOrderResult, let creationStartedAt,
-              case .loaded(_, let order, _) = orderController.orderState, order.siteID == siteID else {
-            return await paymentModel.startPayment()
-        }
-        let creation = POSOrderCreation(order: order, startedAt: creationStartedAt) { [weak self] in
-            guard let self, checkoutGeneration == currentCheckoutGeneration,
-                  case .loaded(_, let currentOrder, _) = orderController.orderState else { return nil }
-            return currentOrder
-        }
-        await paymentModel.startPayment(newOrder: creation)
+        await paymentModel.startPayment(newOrder: newlyCreatedOrder(from: syncOrderResult, requestedAt: requestedAt))
+    }
+
+    private func newlyCreatedOrder(from syncOrderResult: Result<SyncOrderState, Error>,
+                                   requestedAt: ContinuousClock.Instant?) -> NewlyCreatedOrder? {
+        guard case .success(.newOrder) = syncOrderResult, let requestedAt,
+              case .loaded(_, let order, _) = orderController.orderState else { return nil }
+        return NewlyCreatedOrder(order: order, requestedAt: requestedAt)
     }
 
     /// Triggers an incremental catalog sync if the order response indicates product prices have changed.

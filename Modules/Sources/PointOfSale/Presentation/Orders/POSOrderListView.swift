@@ -35,49 +35,7 @@ struct POSOrderListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            POSPageHeaderView(
-                items: isSearching ? [] : [.init(
-                    title: Localization.ordersTitle,
-                    isSelected: true,
-                    isLoading: ordersViewState.isLoading && !ordersViewState.orders.isEmpty
-                )],
-                backButtonConfiguration: isSearching ? nil : .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
-                trailingContent: {
-                    if !isSearching {
-                        POSPageHeaderActionButton(
-                            systemName: "magnifyingglass",
-                            title: Localization.searchButtonAccessibilityLabel,
-                            backgroundColor: .posSurface,
-                            imageColor: .posOnSurface
-                        ) {
-                            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
-                            setSearch(true)
-                        }
-                        .opacity(ordersViewState.orders.isEmpty ? 0 : 1)
-                        .allowsHitTesting(!ordersViewState.orders.isEmpty)
-                        .accessibilityHidden(ordersViewState.orders.isEmpty)
-                        .scaleEffect(ordersViewState.orders.isEmpty ? 0 : 1)
-                        .animation(.easeInOut(duration: Constants.animationDuration), value: ordersViewState.orders.isEmpty)
-                    }
-
-                    if isSearching {
-                        POSSearchField(
-                            searchTerm: $searchTerm,
-                            searchable: POSOrderSearchable(ordersController: orderListModel.ordersController),
-                            onBack: { setSearch(false) }
-                        )
-                        .posSearchTextFieldUnfocusedBorderColor(.posOutlineVariant)
-                        .onChange(of: searchTerm) { _, newValue in
-                            if newValue.isEmpty {
-                                orderListModel.ordersController.clearSearchOrders()
-                            }
-                        }
-                    }
-                }
-            )
-            .id(isSearching)
-            .transition(.move(edge: isSearching ? .trailing : .top).combined(with: .opacity))
-            .clipped()
+            header
 
             switch (ordersViewState, isSearching) {
             case (.empty, true):
@@ -98,7 +56,7 @@ struct POSOrderListView: View {
                 listView
             }
         }
-        .animation(.easeInOut(duration: Constants.animationDuration).delay(isSearching ? Constants.animationDuration * 0.5 : 0), value: isSearching)
+        .animation(.easeInOut(duration: Constants.animationDuration), value: isSearching)
         .animation(.default, value: orderListModel.ordersController.ordersViewState.isEmpty)
         // Reaches under the status bar so that strip slides away with the list on phone.
         .background(Color.posSurfaceBright.ignoresSafeArea())
@@ -108,6 +66,56 @@ struct POSOrderListView: View {
             await orderListModel.ordersController.refreshOrders()
         }
         .posEdgeSwipeBackAction(isEnabled: isSearching, onBack: { setSearch(false) })
+    }
+
+    private var header: some View {
+        ZStack(alignment: .top) {
+            if !isSearching {
+                POSPageHeaderView(
+                    items: [.init(title: Localization.ordersTitle,
+                                  isSelected: true,
+                                  isLoading: ordersViewState.isLoading && !ordersViewState.orders.isEmpty)],
+                    backButtonConfiguration: .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
+                    trailingContent: { searchButton.hidden() }
+                )
+            }
+
+            POSPageHeaderView(items: [], trailingContent: {
+                ZStack(alignment: .trailing) {
+                    if isSearching {
+                        POSSearchField(
+                            searchTerm: $searchTerm,
+                            searchable: POSOrderSearchable(ordersController: orderListModel.ordersController),
+                            onBack: { setSearch(false) }
+                        )
+                        .posSearchTextFieldUnfocusedBorderColor(.posOutlineVariant)
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .onChange(of: searchTerm) { _, newValue in
+                            if newValue.isEmpty {
+                                orderListModel.ordersController.clearSearchOrders()
+                            }
+                        }
+                    } else if !ordersViewState.orders.isEmpty {
+                        searchButton
+                            .transition(.opacity.combined(with: .scale))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            })
+        }
+        .clipped()
+    }
+
+    private var searchButton: some View {
+        POSPageHeaderActionButton(
+            systemName: "magnifyingglass",
+            title: Localization.searchButtonAccessibilityLabel,
+            backgroundColor: .posSurface,
+            imageColor: .posOnSurface
+        ) {
+            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
+            setSearch(true)
+        }
     }
 
     @ViewBuilder

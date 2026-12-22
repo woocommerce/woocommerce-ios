@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The visual tone of a ``StoreCheckbox``.
 ///
-/// - Note: A closed type holding the enabled accent and its `on`-color (the mark tint); the disabled
+/// - Note: Holds the enabled accent and its `on`-color (the mark tint); the disabled
 ///   presentation is derived uniformly by ``StoreCheckboxStyle`` from the state-layer rule, so it
 ///   isn't duplicated per tone.
 public struct StoreCheckboxVariant: Sendable {
@@ -20,9 +20,8 @@ public struct StoreCheckboxVariant: Sendable {
     /// Error — for a checkbox in a validation-failure state.
     public static let error = StoreCheckboxVariant(accent: .storeError, onColor: .storeOnError)
 
-    /// Chart series 1 — for a checkbox that toggles the first chart series.
-    public static let chartSeries1 = StoreCheckboxVariant(accent: .storeChartSeries1, onColor: .storePaletteWhite)
-
-    /// Chart series 2 — for a checkbox that toggles the second chart series.
-    public static let chartSeries2 = StoreCheckboxVariant(accent: .storeChartSeries2, onColor: .storePaletteWhite)
+    /// Custom — for a one-off accent, such as a chart series color. Pass design system colors.
+    public static func custom(accent: Color, onColor: Color) -> StoreCheckboxVariant {
+        StoreCheckboxVariant(accent: accent, onColor: onColor)
+    }
 }

@@ -21,7 +21,7 @@ struct BlazeCampaignObjectivePickerView: View {
                 if viewModel.fetchedData.isNotEmpty {
                     optionList
                 } else if viewModel.isSyncingData {
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 } else if viewModel.syncError != nil {
                     ErrorStateView(title: Localization.errorMessage,
                                    image: .errorImage,

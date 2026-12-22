@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
 - [*] Products: When the store rejects a product's details, such as a SKU already in use, the "Product was not saved" alert no longer offers Retry, which only showed the same error again. [https://github.com/woocommerce/woocommerce-ios/pull/18644]
 - [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
 - [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]

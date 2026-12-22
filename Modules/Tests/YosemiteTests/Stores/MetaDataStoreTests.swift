@@ -153,6 +153,8 @@ final class MetaDataStoreTests: XCTestCase {
 
     func test_updateProductMetaData_is_successful_when_updating_successfully() async throws {
         // Given
+        let product = Yosemite.Product.fake().copy(siteID: sampleSiteID, productID: sampleProductID, customFields: [])
+        storageManager.insertSampleProduct(readOnlyProduct: product)
         remote.whenUpdatingMetaData(thenReturn: .success(returnMetaDataArray))
         let store = MetaDataStore(dispatcher: Dispatcher(),
                                   storageManager: storageManager,
@@ -162,16 +164,19 @@ final class MetaDataStoreTests: XCTestCase {
         // When
         let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
-                                                         parentItemID: self.sampleOrderID,
-                                                         metaDataType: .order,
+                                                         parentItemID: self.sampleProductID,
+                                                         metaDataType: .product,
                                                          metadata: self.newMetadataArray,
                                                          onCompletion: { result in
+                                                             XCTAssertTrue(Thread.isMainThread)
                                                              promise(result)
                                                          }))
         }
 
         // Then
         let updatedMetaData = try result.get()
+        let storedProduct = viewStorage.loadProduct(siteID: sampleSiteID, productID: sampleProductID)
+        XCTAssertEqual(storedProduct?.toReadOnly().customFields, updatedMetaData)
         XCTAssertEqual(updatedMetaData.count, 1)
         XCTAssertEqual(updatedMetaData.first?.key, "key")
         XCTAssertEqual(updatedMetaData.first?.value.stringValue, "newValue")
@@ -189,10 +194,11 @@ final class MetaDataStoreTests: XCTestCase {
         // When
         let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
-                                                         parentItemID: self.sampleOrderID,
-                                                         metaDataType: .order,
+                                                         parentItemID: self.sampleProductID,
+                                                         metaDataType: .product,
                                                          metadata: metadata,
                                                          onCompletion: { result in
+                                                             XCTAssertTrue(Thread.isMainThread)
                                                              promise(result)
                                                          }))
         }

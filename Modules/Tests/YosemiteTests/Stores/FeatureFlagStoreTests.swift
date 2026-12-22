@@ -91,15 +91,13 @@ final class FeatureFlagStoreTests: XCTestCase {
         remote.whenLoadingAllFeatureFlags(thenReturn: .success([.qrCodeLogin: false]))
 
         // When
-        let isEnabled = try await waitForCompletion { promise in
-            self.store.onAction(FeatureFlagAction
-                .isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
-                    promise(result)
-                })
-        }
+        var cachedValue: Bool?
+        dispatcher.dispatch(FeatureFlagAction.isRemoteFeatureFlagEnabled(.qrCodeLogin, defaultValue: false, useCache: true) { result in
+            cachedValue = result
+        })
 
-        // Then - should return cached value (true), not the new remote value (false)
-        XCTAssertTrue(isEnabled)
+        // Then
+        XCTAssertEqual(cachedValue, true, "A cache hit must complete before dispatch returns")
         XCTAssertEqual(remote.loadAllFeatureFlagsCallCount, 1)
     }
 

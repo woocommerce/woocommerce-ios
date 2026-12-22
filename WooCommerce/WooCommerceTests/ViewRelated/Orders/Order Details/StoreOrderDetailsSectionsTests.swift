@@ -46,9 +46,9 @@ struct StoreOrderDetailsSectionsTests {
     @Test
     func test_storeSections_when_section_has_primary_header_then_maps_it_to_title() throws {
         // Given
-        var order = MockOrders().sampleOrderWithItems()
-        let shippingLabel = ShippingLabel.fake().copy(siteID: order.siteID, orderID: order.orderID, shipmentID: "0")
-        order = order.copy(shippingLabels: [shippingLabel])
+        let orderWithoutLabels = MockOrders().sampleOrderWithItems()
+        let shippingLabel = ShippingLabel.fake().copy(siteID: orderWithoutLabels.siteID, orderID: orderWithoutLabels.orderID, shipmentID: "0")
+        let order = orderWithoutLabels.copy(shippingLabels: [shippingLabel])
         storageManager.performAndSave({ storage in
             let storageOrder = storage.insertNewObject(ofType: StorageOrder.self)
             storageOrder.update(with: order)

@@ -459,9 +459,8 @@ final class StoresManagerTests: XCTestCase {
         let suiteName = "StoresManagerTests.featureFlags.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-        defaults.set(["test_flag": false], forKey: "fetched-feature-flags")
+        defaults.set([FeatureFlag.null.rawValue: false], forKey: "fetched-feature-flags")
         let featureFlagService = FetchedFeatureFlagService(makeRemote: { _ in FailingFeatureFlagRemote() },
-                                                           remoteKey: { $0 == .null ? "test_flag" : nil },
                                                            defaults: DefaultFeatureFlagService(),
                                                            overrideStore: nil,
                                                            userDefaults: defaults)

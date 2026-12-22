@@ -19,7 +19,6 @@ public protocol FeatureFlagOverrideStore {
 }
 
 public final class UserDefaultsFeatureFlagOverrideStore: FeatureFlagOverrideStore, Sendable {
-    // Thread-safe but not `Sendable` in the SDK.
     nonisolated(unsafe) private let userDefaults: UserDefaults
     private let keyPrefix: String
     private let queue = DispatchQueue(label: "com.woocommerce.featureflag.override-store")

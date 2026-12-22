@@ -189,7 +189,7 @@ private extension StorePerformanceDashboardCard {
                     .storeTextStyle(.titleLarge.emphasized)
                     .foregroundStyle(statsValueColor)
             } else {
-                redactedStat(withIcon: redactMode == .withIcon)
+                StorePerformanceRedactedStat(iconMode: redactMode == .withIcon ? viewModel.siteVisitStatMode : nil)
             }
             Text(title)
                 .storeTextStyle(.bodySmall)
@@ -203,32 +203,6 @@ private extension StorePerformanceDashboardCard {
                   viewModel.siteVisitStatMode == .redactedDueToCustomRange else { return }
             viewModel.trackInteraction()
             onCustomRangeRedactedViewTap()
-        }
-    }
-
-    func redactedStat(withIcon: Bool) -> some View {
-        VStack(alignment: .trailing, spacing: StoreSpacing.s0) {
-            if withIcon {
-                switch viewModel.siteVisitStatMode {
-                case .redactedDueToJetpack:
-                    Image(uiImage: .jetpackLogoImage)
-                        .renderingMode(.template)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: StoreSpacing.s5, height: StoreSpacing.s5)
-                        .foregroundStyle(Color(.jetpackGreen))
-                        .offset(x: StoreSpacing.s5)
-                case .redactedDueToCustomRange:
-                    StoreIcon.CircleInfo.regular.image(size: .extraSmall)
-                        .foregroundStyle(.storePrimary)
-                        .offset(x: StoreSpacing.s5)
-                case .default, .hidden:
-                    EmptyView()
-                }
-            }
-            Color.storeStateLayerOnSurfaceOpacity16
-                .frame(width: StoreSpacing.s8, height: StoreSpacing.s4)
-                .clipShape(.rect(cornerRadius: StoreRadius.extraSmall))
         }
     }
 
@@ -324,6 +298,35 @@ private extension StorePerformanceDashboardCard {
     enum Constants {
         static let chartHeight: CGFloat = 176
         static let chartContainerHeight = chartHeight + StorePadding.p4 * 2
+    }
+}
+
+/// Placeholder for a visitor stat that can't be shown, with an icon for the reason when `iconMode` has one.
+struct StorePerformanceRedactedStat: View {
+    let iconMode: SiteVisitStatsMode?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: StoreSpacing.s0) {
+            switch iconMode {
+            case .redactedDueToJetpack:
+                Image(uiImage: .jetpackLogoImage)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: StoreSpacing.s5, height: StoreSpacing.s5)
+                    .foregroundStyle(Color(.jetpackGreen))
+                    .offset(x: StoreSpacing.s5)
+            case .redactedDueToCustomRange:
+                StoreIcon.CircleInfo.regular.image(size: .extraSmall)
+                    .foregroundStyle(.storePrimary)
+                    .offset(x: StoreSpacing.s5)
+            case .default, .hidden, nil:
+                EmptyView()
+            }
+            Color.storeStateLayerOnSurfaceOpacity16
+                .frame(width: StoreSpacing.s8, height: StoreSpacing.s4)
+                .clipShape(.rect(cornerRadius: StoreRadius.extraSmall))
+        }
     }
 }
 

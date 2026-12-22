@@ -5,6 +5,8 @@ import enum Yosemite.AnalyticsOrderDateType
 
 /// Settings chip for the redesigned dashboard cards; reports picks and leaves saving to the caller.
 struct StoreAnalyticsSettingsMenu: View {
+    /// The design shows the gear alone on Performance and with its title on Top Performers.
+    let isIconOnly: Bool
     let showsOrderDateType: Bool
     let updateMode: AnalyticsImportUpdateMode?
     let orderDateType: AnalyticsOrderDateType
@@ -16,7 +18,7 @@ struct StoreAnalyticsSettingsMenu: View {
     var body: some View {
         // Like the legacy cards, Updates is hidden while its value is unknown.
         if updateMode != nil || showsOrderDateType {
-            StoreFilterChipMenu(Localization.settings, icon: StoreIcon.Gear.regular, isSelected: false) {
+            StoreFilterChipMenu(Localization.settings, icon: StoreIcon.Gear.regular, isSelected: false, isIconOnly: isIconOnly) {
                 if updateMode != nil {
                     Menu {
                         ForEach(AnalyticsImportUpdateMode.allCases, id: \.self) { mode in
@@ -134,7 +136,8 @@ private extension StoreAnalyticsSettingsMenu {
 #if DEBUG
 extension StoreAnalyticsSettingsMenu {
     static func preview(showsOrderDateType: Bool) -> StoreAnalyticsSettingsMenu {
-        StoreAnalyticsSettingsMenu(showsOrderDateType: showsOrderDateType,
+        StoreAnalyticsSettingsMenu(isIconOnly: showsOrderDateType,
+                                   showsOrderDateType: showsOrderDateType,
                                    updateMode: .scheduled,
                                    orderDateType: .paid,
                                    isSaving: false,

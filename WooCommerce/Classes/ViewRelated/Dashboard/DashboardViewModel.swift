@@ -138,10 +138,11 @@ final class DashboardViewModel: ObservableObject {
         didSet {
             guard showsRedesignedAnalyticsCards, analyticsTimeRange != oldValue else { return }
             analyticsSettings.saveAnalyticsTimeRange(analyticsTimeRange)
+            storePerformanceViewModel.didChangeSharedTimeRange(analyticsTimeRange)
             topPerformersViewModel.didChangeSharedTimeRange(analyticsTimeRange)
-            let visibleTopPerformers = showOnDashboardCards.filter { $0.type == .topPerformers }
+            let visibleAnalyticsCards = showOnDashboardCards.filter { [.performance, .topPerformers].contains($0.type) }
             Task { [weak self] in
-                await self?.reloadCardsIfNeeded(visibleTopPerformers)
+                await self?.reloadCardsIfNeeded(visibleAnalyticsCards)
             }
         }
     }
@@ -230,7 +231,8 @@ final class DashboardViewModel: ObservableObject {
         self.storePerformanceViewModel = .init(siteID: siteID,
                                                stores: stores,
                                                storageManager: storageManager,
-                                               usageTracksEventEmitter: usageTracksEventEmitter)
+                                               usageTracksEventEmitter: usageTracksEventEmitter,
+                                               sharedTimeRange: showsRedesignedAnalyticsCards ? analyticsTimeRange : nil)
         self.topPerformersViewModel = .init(siteID: siteID,
                                             stores: stores,
                                             usageTracksEventEmitter: usageTracksEventEmitter,

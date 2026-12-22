@@ -49,17 +49,21 @@ public struct StoreFilterChipMenu<Content: View>: View {
     private let icon: StoreIconImage?
     private let isSelected: Bool
     private let trailingIcon: StoreIconImage?
+    private let isIconOnly: Bool
     private let content: Content
 
+    /// - Parameter isIconOnly: Shows only `icon`; `title` stays as the VoiceOver label.
     public init(_ title: String,
                 icon: StoreIconImage? = nil,
                 isSelected: Bool,
                 trailingIcon: StoreIconImage? = StoreIcon.AngleDown.regular,
+                isIconOnly: Bool = false,
                 @ViewBuilder content: () -> Content) {
         self.title = title
         self.icon = icon
         self.isSelected = isSelected
         self.trailingIcon = trailingIcon
+        self.isIconOnly = isIconOnly
         self.content = content()
     }
 
@@ -67,7 +71,7 @@ public struct StoreFilterChipMenu<Content: View>: View {
         Menu {
             content
         } label: {
-            StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon)
+            StoreFilterChipLabel(title, icon: icon, isSelected: isSelected, trailingIcon: trailingIcon, isIconOnly: isIconOnly)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -82,30 +86,38 @@ struct StoreFilterChipLabel: View {
     private let icon: StoreIconImage?
     private let isSelected: Bool
     private let trailingIcon: StoreIconImage?
+    private let isIconOnly: Bool
 
     init(_ title: String,
          icon: StoreIconImage? = nil,
          isSelected: Bool,
-         trailingIcon: StoreIconImage? = nil) {
+         trailingIcon: StoreIconImage? = nil,
+         isIconOnly: Bool = false) {
         self.title = title
         self.icon = icon
         self.isSelected = isSelected
         self.trailingIcon = trailingIcon
+        self.isIconOnly = isIconOnly
     }
 
     var body: some View {
         HStack(spacing: StoreSpacing.s3) {
-            icon?.image(size: Constants.iconSize)
-                .accessibilityHidden(true)
-            Text(title)
-                .storeTextStyle(Constants.textStyle)
-                .lineLimit(1)
-            trailingIcon?.image(size: Constants.iconSize)
-                .accessibilityHidden(true)
+            if isIconOnly {
+                icon?.image(size: Constants.iconSize)
+                    .accessibilityLabel(title)
+            } else {
+                icon?.image(size: Constants.iconSize)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .storeTextStyle(Constants.textStyle)
+                    .lineLimit(1)
+                trailingIcon?.image(size: Constants.iconSize)
+                    .accessibilityHidden(true)
+            }
         }
         .foregroundStyle(appearance.foreground)
-        .padding(.horizontal, StorePadding.p4)
-        .frame(minHeight: StoreSize.filterChipHeight)
+        .padding(.horizontal, isIconOnly ? StorePadding.p3 : StorePadding.p4)
+        .frame(minWidth: StoreSize.filterChipHeight, minHeight: StoreSize.filterChipHeight)
         .background(appearance.background)
         .clipShape(RoundedRectangle(cornerRadius: StoreRadius.large))
         .overlay {
@@ -169,6 +181,9 @@ private struct FilterChipPreview: View {
                 ForEach(["All", "Processing", "Completed"], id: \.self) { option in
                     Button(option) { menuOption = option }
                 }
+            }
+            StoreFilterChipMenu("Settings", icon: StoreIcon.Gear.regular, isSelected: false, isIconOnly: true) {
+                Button("Option") {}
             }
         }
         .padding(StorePadding.p5)

@@ -125,6 +125,8 @@ final class TopPerformersDashboardViewModel: ObservableObject {
     func didChangeSharedTimeRange(_ newTimeRange: StatsTimeRangeV4) {
         guard timeRange != newTimeRange else { return }
         timeRange = newTimeRange
+        // A range set from the other card must clear this state, since it hides this card's range picker.
+        analyticsEnabled = true
         updateResultsController()
     }
 

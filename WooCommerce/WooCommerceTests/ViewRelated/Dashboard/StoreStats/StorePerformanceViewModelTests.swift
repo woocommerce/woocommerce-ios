@@ -1,6 +1,7 @@
 import XCTest
 import Yosemite
 import enum Storage.StatsVersion
+import protocol WooFoundation.Analytics
 import protocol Storage.StorageManagerType
 import protocol Storage.StorageType
 import enum Networking.DotcomError
@@ -1190,11 +1191,150 @@ final class StorePerformanceViewModelTests: XCTestCase {
 
         ranges.forEach { DashboardTimestampStore.removeTimestamp(for: .performance, at: $0) }
     }
+
+    @MainActor
+    func test_didChangeSharedTimeRange_when_shared_range_is_given_then_card_never_reads_or_saves_its_own_range() {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        mockSyncAllStats(with: stores)
+
+        // When
+        let viewModel = makeSharedRangeViewModel(stores: stores, timeRange: .lastMonth)
+        let startingRange = viewModel.timeRange
+        viewModel.didChangeSharedTimeRange(.lastWeek)
+
+        // Then — turning the flag off must bring back the range the merchant last picked on this card.
+        XCTAssertEqual(startingRange, .lastMonth)
+        XCTAssertEqual(viewModel.timeRange, .lastWeek)
+        XCTAssertFalse(stores.receivedActions.contains { action in
+            switch action as? AppSettingsAction {
+            case .loadLastSelectedPerformanceTimeRange, .setLastSelectedPerformanceTimeRange: true
+            default: false
+            }
+        })
+    }
+
+    @MainActor
+    func test_reloadDataIfNeeded_when_older_range_fails_after_newer_one_loads_then_card_keeps_newer_state_and_both_loads_report() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let analyticsProvider = MockAnalyticsProvider()
+        let viewModel = makeSharedRangeViewModel(stores: stores, timeRange: .lastMonth, analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        let failOlderLoad = holdOrderStatsRequest(with: stores)
+        let olderLoad = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
+        await waitForRequest(failOlderLoad)
+
+        // When
+        mockSyncAllStats(with: stores)
+        viewModel.didChangeSharedTimeRange(.lastWeek)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        failOlderLoad.completion?(.failure(NetworkError.notFound()))
+        await olderLoad.value
+
+        // Then — the failure belongs to a range the merchant already left.
+        XCTAssertNil(viewModel.loadingError)
+        XCTAssertTrue(viewModel.analyticsEnabled)
+        XCTAssertFalse(viewModel.syncingData)
+        let bothReported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            analyticsProvider.receivedEvents.filter { $0.hasPrefix("dynamic_dashboard_card_data_loading_") }.count == 4
+        }, object: nil)
+        await fulfillment(of: [bothReported], timeout: 5)
+        XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "dynamic_dashboard_card_data_loading_failed" }.count, 1)
+
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .lastWeek)
+    }
+
+    @MainActor
+    func test_reloadDataIfNeeded_when_new_range_is_fresh_during_a_load_then_card_stops_loading() async {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = makeSharedRangeViewModel(stores: stores, timeRange: .lastMonth)
+        let endOlderLoad = holdOrderStatsRequest(with: stores)
+        let olderLoad = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
+        await waitForRequest(endOlderLoad)
+        DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: .lastWeek)
+
+        // When
+        viewModel.didChangeSharedTimeRange(.lastWeek)
+        await viewModel.reloadDataIfNeeded()
+
+        // Then — nothing else ends the loading state, so the card would shimmer until the next reload.
+        XCTAssertFalse(viewModel.syncingData)
+
+        endOlderLoad.completion?(.success(()))
+        await olderLoad.value
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .lastWeek)
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .lastMonth)
+    }
+
+    @MainActor
+    func test_didChangeSharedTimeRange_when_analytics_was_unavailable_and_new_range_is_fresh_then_card_shows_it() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        let viewModel = makeSharedRangeViewModel(stores: stores, timeRange: .lastMonth)
+        let failLoad = holdOrderStatsRequest(with: stores)
+        let load = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
+        await waitForRequest(failLoad)
+        failLoad.completion?(.failure(NetworkError.notFound()))
+        await load.value
+        XCTAssertFalse(viewModel.analyticsEnabled)
+        DashboardTimestampStore.saveTimestamp(.now, for: .performance, at: .lastWeek)
+
+        // When
+        viewModel.didChangeSharedTimeRange(.lastWeek)
+        await viewModel.reloadDataIfNeeded()
+
+        // Then — the unavailable state has no range picker, so the card can't recover on its own.
+        XCTAssertTrue(viewModel.analyticsEnabled)
+
+        DashboardTimestampStore.removeTimestamp(for: .performance, at: .lastWeek)
+    }
 }
 
 // MARK: - Private helpers
 //
 private extension StorePerformanceViewModelTests {
+    final class HeldRequest {
+        var completion: ((Result<Void, Error>) -> Void)?
+    }
+
+    @MainActor
+    func makeSharedRangeViewModel(stores: MockStoresManager,
+                                  timeRange: StatsTimeRangeV4,
+                                  analytics: Analytics = WooAnalytics(analyticsProvider: MockAnalyticsProvider())) -> StorePerformanceViewModel {
+        StorePerformanceViewModel(siteID: 123,
+                                  stores: stores,
+                                  storageManager: storageManager,
+                                  usageTracksEventEmitter: .init(),
+                                  analytics: analytics,
+                                  sharedTimeRange: timeRange)
+    }
+
+    @MainActor
+    func waitForRequest(_ request: HeldRequest) async {
+        while request.completion == nil {
+            await Task.yield()
+        }
+    }
+
+    /// Keeps the order stats request open so a test decides when the load ends.
+    func holdOrderStatsRequest(with stores: MockStoresManager) -> HeldRequest {
+        let request = HeldRequest()
+        stores.whenReceivingAction(ofType: StatsActionV4.self) { action in
+            switch action {
+            case let .retrieveStats(_, _, _, _, _, _, _, onCompletion):
+                request.completion = onCompletion
+            case let .retrieveSiteVisitStats(_, _, _, _, onCompletion):
+                onCompletion(.success(()))
+            case let .retrieveSiteSummaryStats(_, _, _, _, _, _, onCompletion):
+                onCompletion(.success(.fake()))
+            default:
+                break
+            }
+        }
+        return request
+    }
+
     func mockOrderTypeSettings(with stores: MockStoresManager,
                                retrieved: AnalyticsOrderDateType = .paid,
                                updateError: Error? = nil,

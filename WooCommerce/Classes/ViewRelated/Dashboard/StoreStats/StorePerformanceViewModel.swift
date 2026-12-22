@@ -92,8 +92,9 @@ final class StorePerformanceViewModel: ObservableObject {
     private var currentDate = Date()
     private let chartValueSelectedEventsSubject = PassthroughSubject<Int?, Never>()
 
-    private var waitingTracker: WaitingTimeTracker?
-    private let syncingDidFinishPublisher = PassthroughSubject<Error?, Never>()
+    private let syncingDidFinishPublisher = PassthroughSubject<(error: Error?,
+                                                                timeRange: StatsTimeRangeV4,
+                                                                waitingTracker: WaitingTimeTracker), Never>()
 
     /// Fires whenever the chart should drop any selected point (revenue switch, PTR, order type save).
     /// Drives `StoreStatsChart.onReceive` so its local `@State` stays in sync with the header.
@@ -140,7 +141,8 @@ final class StorePerformanceViewModel: ObservableObject {
          currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings),
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
-         analytics: Analytics = ServiceLocator.analytics) {
+         analytics: Analytics = ServiceLocator.analytics,
+         sharedTimeRange: StatsTimeRangeV4? = nil) {
         self.siteID = siteID
         self.stores = stores
         self.siteTimezone = siteTimezone
@@ -159,12 +161,18 @@ final class StorePerformanceViewModel: ObservableObject {
             self.orderType = cached
         }
 
+        if let sharedTimeRange {
+            self.timeRange = sharedTimeRange
+        }
+
         observeSyncingCompletion()
         observeData()
         observeChartValueSelectedEvents()
 
-        Task { @MainActor in
-            self.timeRange = await loadLastTimeRange() ?? .today
+        if sharedTimeRange == nil {
+            Task { @MainActor in
+                self.timeRange = await loadLastTimeRange() ?? .today
+            }
         }
 
         Task { @MainActor in
@@ -188,6 +196,14 @@ final class StorePerformanceViewModel: ObservableObject {
 
         shouldHighlightStats = false
         analytics.track(event: .Dashboard.dashboardMainStatsDate(timeRange: timeRange))
+    }
+
+    /// Follows My store's range without saving or loading it; My store reloads the card when it shows.
+    func didChangeSharedTimeRange(_ newTimeRange: StatsTimeRangeV4) {
+        guard timeRange != newTimeRange else { return }
+        timeRange = newTimeRange
+        // A range set from the other card must clear this state, since it hides this card's range picker.
+        analyticsEnabled = true
     }
 
     func didSelectStatsInterval(at index: Int?) {
@@ -218,6 +234,7 @@ final class StorePerformanceViewModel: ObservableObject {
     /// Set `forceRefresh` to `true` to always sync data, useful for pull to refresh scenarios.
     @MainActor
     func reloadDataIfNeeded(forceRefresh: Bool = false) async {
+        let timeRange = self.timeRange
 
         // Preemptively show any cached content
         periodViewModel?.loadCachedContent()
@@ -225,6 +242,8 @@ final class StorePerformanceViewModel: ObservableObject {
         // Stop if data is relatively new (unless forceRefresh)
         if !forceRefresh && DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange) {
 
+            // A load still running for a previous range no longer owns the state, so end its loading here.
+            syncingData = false
             // We can show the cached data since we know it's available from the timestamp.
             // Clear any error left by a previous range so switching ranges recovers from it.
             loadingError = nil
@@ -240,35 +259,42 @@ final class StorePerformanceViewModel: ObservableObject {
 
         syncingData = true
         loadingError = nil
-        waitingTracker = WaitingTimeTracker(trackScenario: .dashboardMainStats)
+        let waitingTracker = WaitingTimeTracker(trackScenario: .dashboardMainStats)
         analytics.track(event: .DynamicDashboard.cardLoadingStarted(type: .performance))
+        var syncError: Error?
         do {
             currentDate = .now // Legacy code from when code was outside of `PerformanceCardDataSyncUseCase`
             let syncUseCase = PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: siteTimezone, timeRange: timeRange, stores: stores)
             try await syncUseCase.sync()
-
-            trackDashboardStatsSyncComplete()
-            analyticsEnabled = true
-            updateSiteVisitStatMode()
 
             // Reload the Store Info Widget after syncing the today's stats.
             if case .today = timeRange {
                 WidgetCenter.shared.reloadTimelines(ofKind: WooConstants.storeInfoWidgetKind)
                 WidgetCenter.shared.reloadTimelines(ofKind: WooConstants.storeTrendsWidgetKind)
             }
-
-            syncingDidFinishPublisher.send(nil)
         } catch {
-            switch error {
-            case DotcomError.noRestRoute, NetworkError.notFound:
-                analyticsEnabled = false
-            default:
-                analyticsEnabled = true
-                handleSyncError(error: error)
-            }
+            syncError = error
             DDLogError("⛔️ Error loading store stats: \(error)")
-            syncingDidFinishPublisher.send(error)
         }
+
+        // The range changed during the load, so this result isn't for the card's range; only report that it ended.
+        guard timeRange == self.timeRange else {
+            return syncingDidFinishPublisher.send((error: syncError, timeRange: timeRange, waitingTracker: waitingTracker))
+        }
+        // Clears an error left by an overlapping load of the same range.
+        loadingError = nil
+        switch syncError {
+        case nil:
+            trackDashboardStatsSyncComplete()
+            analyticsEnabled = true
+            updateSiteVisitStatMode()
+        case DotcomError.noRestRoute?, NetworkError.notFound?:
+            analyticsEnabled = false
+        case let error?:
+            analyticsEnabled = true
+            handleSyncError(error: error)
+        }
+        syncingDidFinishPublisher.send((error: syncError, timeRange: timeRange, waitingTracker: waitingTracker))
         syncingData = false
     }
 
@@ -434,13 +460,11 @@ private extension StorePerformanceViewModel {
     func observeSyncingCompletion() {
         syncingDidFinishPublisher
             .receive(on: DispatchQueue.global(qos: .background))
-            .sink { [weak self] error in
+            .sink { [weak self] result in
                 guard let self else { return }
-                if let event = waitingTracker?.end() {
-                    analytics.track(event: event)
-                }
-                analytics.track(event: .Dashboard.dashboardMainStatsLoaded(timeRange: timeRange))
-                if let error {
+                analytics.track(event: result.waitingTracker.end())
+                analytics.track(event: .Dashboard.dashboardMainStatsLoaded(timeRange: result.timeRange))
+                if let error = result.error {
                     analytics.track(event: .DynamicDashboard.cardLoadingFailed(type: .performance, error: error))
                 } else {
                     analytics.track(event: .DynamicDashboard.cardLoadingCompleted(type: .performance))

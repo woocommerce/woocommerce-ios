@@ -69,6 +69,24 @@ struct TopPerformersDashboardViewModelSharedRangeTests {
         #expect(topEarnerLoads.pending.count == 1)
     }
 
+    @Test func test_didChangeSharedTimeRange_when_analytics_was_unavailable_and_new_range_is_fresh_then_card_shows_it() async throws {
+        // Given
+        let viewModel = makeViewModel(sharedTimeRange: .today)
+        let load = Task { await viewModel.reloadDataIfNeeded(forceRefresh: true) }
+        try await eventually { topEarnerLoads.pending.count == 1 }
+        topEarnerLoads.pending[0].complete(.failure(DotcomError.noRestRoute()))
+        await load.value
+        try #require(viewModel.analyticsEnabled == false)
+        DashboardTimestampStore.saveTimestamp(Date(), for: .topPerformers, at: StatsTimeRangeV4.thisMonth.timestampRange, store: timestampStore)
+
+        // When
+        changeSharedTimeRange(of: viewModel, to: .thisMonth)
+
+        // Then
+        // The unavailable state has no range picker, so the card can't recover on its own.
+        try await eventually { viewModel.analyticsEnabled }
+    }
+
     @Test func test_init_when_no_shared_range_then_keeps_its_own_saved_range() async throws {
         // Given
         topEarnerLoads.savedTimeRange = .thisWeek

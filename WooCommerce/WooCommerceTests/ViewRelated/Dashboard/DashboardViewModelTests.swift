@@ -404,23 +404,24 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_topPerformersViewModel_when_redesign_is_on_then_follows_shared_range_at_creation_and_on_change() {
+    func test_analytics_cards_when_redesign_is_on_then_follow_shared_range_at_creation_and_on_change() {
         // Given
         storedAnalyticsTimeRange = .lastQuarter
         let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
-        let rangeAtCreation = viewModel.topPerformersViewModel.timeRange
+        let rangesAtCreation = [viewModel.storePerformanceViewModel.timeRange, viewModel.topPerformersViewModel.timeRange]
 
         // When
         viewModel.analyticsTimeRange = .lastWeek
 
         // Then
-        // Both analytics cards show one range, so Top Performers must never load a range of its own.
-        XCTAssertEqual(rangeAtCreation, .lastQuarter)
+        // Both analytics cards show one range, so neither may load a range of its own.
+        XCTAssertEqual(rangesAtCreation, [.lastQuarter, .lastQuarter])
+        XCTAssertEqual(viewModel.storePerformanceViewModel.timeRange, .lastWeek)
         XCTAssertEqual(viewModel.topPerformersViewModel.timeRange, .lastWeek)
     }
 
     @MainActor
-    func test_analyticsTimeRange_when_top_performers_card_is_not_shown_then_does_not_load_its_stats() async throws {
+    func test_analyticsTimeRange_when_analytics_cards_are_not_shown_then_does_not_load_their_stats() async throws {
         // Given
         let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
 
@@ -433,7 +434,7 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_analyticsTimeRange_when_top_performers_card_is_shown_then_loads_the_new_range() async throws {
+    func test_analyticsTimeRange_when_analytics_cards_are_shown_then_loads_the_new_range_for_both() async throws {
         // Given
         storedAnalyticsTimeRange = .lastQuarter
         insertSampleOrder(readOnlyOrder: Order.fake().copy(siteID: sampleSiteID))
@@ -445,7 +446,7 @@ final class DashboardViewModelTests: XCTestCase {
 
         // Then
         // My store is the only place that loads a shown card for the range picked on the other card.
-        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastWeek) }
+        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastWeek) && requestedOrderStatsRanges.contains(.lastWeek) }
     }
 
     @MainActor
@@ -846,6 +847,13 @@ final class DashboardViewModelTests: XCTestCase {
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
                            remoteConfig: remoteConfig,
                            application: application)
+    }
+
+    private var requestedOrderStatsRanges: [StatsTimeRangeV4] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveStats(_, timeRange, _, _, _, _, _, _) = action as? StatsActionV4 else { return nil }
+            return timeRange
+        }
     }
 
     private var requestedTopEarnerStatsRanges: [StatsTimeRangeV4] {

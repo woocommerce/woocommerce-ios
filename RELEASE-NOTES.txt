@@ -31,6 +31,7 @@
 - [*] Orders: Custom amounts, shipping and cash payments now show a cursor where the next digit goes, and tapping the amount no longer puts digits in the wrong place. [https://github.com/woocommerce/woocommerce-ios/pull/18657]
 - [**] Point of Sale: Save Cart allows serving other customers and resuming the current cart later. [https://github.com/woocommerce/woocommerce-ios/pull/18601]
 - [*] Payments: On Canadian stores with WooPayments, the card reader no longer waits for an extra check of the store before each payment. [https://github.com/woocommerce/woocommerce-ios/pull/18670]
+- [*] Products: On iPhone, a product's row no longer stays highlighted for a moment after you return to the list from its details. [https://github.com/woocommerce/woocommerce-ios/pull/18674]
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
 
 

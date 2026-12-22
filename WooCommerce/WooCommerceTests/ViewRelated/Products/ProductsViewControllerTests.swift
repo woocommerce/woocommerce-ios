@@ -628,6 +628,98 @@ struct ProductsViewControllerTests {
         // Then
         #expect(pushNotesManager.resetBadgeCountKinds == [.storeStock])
     }
+
+    @Test
+    func test_selectedProduct_when_split_view_is_collapsed_then_does_not_highlight_its_row() async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting(authenticated: true)))
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = makeProducts(["Product 1", "Product 2", "Product 3"], firstID: 1)
+        try await insert(products, into: storage)
+        let selectedProduct = CurrentValueSubject<Product?, Never>(nil)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: selectedProduct.eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in })
+        let splitViewController = CollapsibleSplitViewController()
+        // UIKit attaches a split view's columns only once its view loads, which would start real layout transitions.
+        splitViewController.addChild(UINavigationController(rootViewController: controller))
+        try #require(controller.splitViewController === splitViewController)
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        let selectedIndexPath = IndexPath(row: 1, section: 0)
+
+        // When: the product is shown next to the list
+        selectedProduct.send(products[1])
+
+        // Then
+        try #require(table.indexPathForSelectedRow == selectedIndexPath)
+
+        // When: the split view collapses and the selection is published again
+        splitViewController.stubbedIsCollapsed = true
+        selectedProduct.send(products[1])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+
+        // When: another product is opened on top of the list
+        selectedProduct.send(products[2])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+
+        // When: the split view expands and the selection is published again
+        splitViewController.stubbedIsCollapsed = false
+        selectedProduct.send(products[2])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == IndexPath(row: 2, section: 0))
+    }
+
+    @Test
+    func test_selectedProduct_when_split_view_is_collapsed_and_its_row_is_offscreen_then_scrolls_to_it_without_highlight() async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting(authenticated: true)))
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = (1...30).map { index in
+            Product.fake().copy(siteID: 123, productID: Int64(index), name: String(format: "Product %02d", index))
+        }
+        try await insert(products, into: storage)
+        let selectedProduct = CurrentValueSubject<Product?, Never>(nil)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: selectedProduct.eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in })
+        let splitViewController = CollapsibleSplitViewController()
+        // UIKit attaches a split view's columns only once its view loads, which would start real layout transitions.
+        splitViewController.addChild(UINavigationController(rootViewController: controller))
+        try #require(controller.splitViewController === splitViewController)
+        splitViewController.stubbedIsCollapsed = true
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        controller.view.layoutIfNeeded()
+        let table = try #require(controller.tableView)
+        table.layoutIfNeeded()
+        let selectedIndexPath = IndexPath(row: products.count - 1, section: 0)
+        try #require(!table.bounds.intersects(table.rectForRow(at: selectedIndexPath)))
+
+        // When
+        selectedProduct.send(products.last)
+        table.layoutIfNeeded()
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+        #expect(table.bounds.intersects(table.rectForRow(at: selectedIndexPath)))
+    }
+}
+
+private final class CollapsibleSplitViewController: UISplitViewController {
+    var stubbedIsCollapsed = false
+    override var isCollapsed: Bool { stubbedIsCollapsed }
 }
 
 private extension ProductsViewControllerTests {

@@ -1263,16 +1263,8 @@ private extension ProductsViewController {
                         presentedSelection = selectedProduct
                     }
                     let currentSelectedIndexPath = self.tableView.indexPathForSelectedRow
-                    let selectedIndexPath = self.presentedProducts.firstIndex { $0.productID == selectedProduct?.productID }
-                        .map { IndexPath(row: $0, section: 0) }
+                    let selectedIndexPath = self.indexPath(of: selectedProduct)
                     if let selectedIndexPath {
-                        guard currentSelectedIndexPath != selectedIndexPath else {
-                            return
-                        }
-                        if let currentSelectedIndexPath {
-                            self.tableView.deselectRow(at: currentSelectedIndexPath, animated: false)
-                        }
-
                         let scrollPosition: UITableView.ScrollPosition = {
                             let hasSelectedProductChanged = (selectedProduct != presentedSelection)
                             guard hasSelectedProductChanged else {
@@ -1282,6 +1274,24 @@ private extension ProductsViewController {
                             return isSelectedIndexPathVisible ? .none : .middle
                         }()
 
+                        // A collapsed split view covers the list with the product, so its row would only show as
+                        // selected while navigating back. Keep the scroll position and skip the highlight.
+                        guard self.splitViewController?.isCollapsed != true else {
+                            if let currentSelectedIndexPath {
+                                self.tableView.deselectRow(at: currentSelectedIndexPath, animated: false)
+                            }
+                            if scrollPosition != .none {
+                                self.tableView.scrollToRow(at: selectedIndexPath, at: scrollPosition, animated: false)
+                            }
+                            return
+                        }
+                        guard currentSelectedIndexPath != selectedIndexPath else {
+                            return
+                        }
+                        if let currentSelectedIndexPath {
+                            self.tableView.deselectRow(at: currentSelectedIndexPath, animated: false)
+                        }
+
                         self.tableView.selectRow(at: selectedIndexPath, animated: false, scrollPosition: scrollPosition)
                     } else if let currentSelectedIndexPath {
                         self.tableView.deselectRow(at: currentSelectedIndexPath, animated: false)
@@ -1289,6 +1299,14 @@ private extension ProductsViewController {
                 }
             }
             .store(in: &subscriptions)
+    }
+
+    func indexPath(of product: Product?) -> IndexPath? {
+        guard let product else {
+            return nil
+        }
+        return presentedProducts.firstIndex { $0.productID == product.productID }
+            .map { IndexPath(row: $0, section: 0) }
     }
 
     func observeSelectedProductToAutoScrollWhenProductChanges() {
@@ -1324,8 +1342,10 @@ private extension ProductsViewController {
     func listenToSelectedProductToAutoScrollWhenProductChanges(product: Product) {
         selectedProductListener = .init(storageManager: ServiceLocator.storageManager, readOnlyEntity: product)
         selectedProductListener?.onUpsert = { [weak self] _ in
+            // The product's row is not selected in a collapsed split view, so find it by ID.
             guard let self,
-                  let selectedIndexPath = tableView.indexPathForSelectedRow,
+                  !isShowingLoadingRows,
+                  let selectedIndexPath = indexPath(of: product),
                   !isIndexPathVisible(selectedIndexPath) else {
                 return
             }

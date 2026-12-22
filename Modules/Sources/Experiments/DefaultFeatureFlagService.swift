@@ -1,11 +1,17 @@
 import enum WooFoundationCore.BuildConfiguration
 
 public struct DefaultFeatureFlagService: FeatureFlagService {
-    public init() {}
+    private let buildConfig: BuildConfiguration
+
+    public init() {
+        self.init(buildConfig: .current)
+    }
+
+    init(buildConfig: BuildConfiguration) {
+        self.buildConfig = buildConfig
+    }
 
     public func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool {
-        let buildConfig = BuildConfiguration.current
-
         switch featureFlag {
         case .updateOrderOptimistically:
             return buildConfig == .localDeveloper || buildConfig == .alpha
@@ -17,9 +23,7 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .pointOfSaleCustomAmounts:
             return true
-        case .pointOfSaleScanToPay:
-            return buildConfig == .localDeveloper
-        case .pointOfSaleMarkOrderAsPaid:
+        case .pointOfSaleAdaptiveCheckout:
             return buildConfig == .localDeveloper
         case .pointOfSaleParkedCarts:
             return true

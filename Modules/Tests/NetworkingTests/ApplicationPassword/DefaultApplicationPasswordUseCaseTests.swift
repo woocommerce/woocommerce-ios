@@ -305,7 +305,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
             network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
                                      filename: "get-application-passwords-with-replaced-passwords")
             simulateDeletions(of: ReplacedPasswords.staleUUIDs, firstFails: firstDeletionFails, on: network)
-            let sut = makeUseCase(network: network, storage: storage)
+            let sut = Self.makeUseCase(network: network, storage: storage)
 
             // When
             let password = try await sut.generateNewPassword()
@@ -326,7 +326,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         // Only the creation has a response, so listing the passwords afterwards fails.
         network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
                                  filename: "generate-application-password-using-wporg-creds-success")
-        let sut = makeUseCase(network: network, storage: storage)
+        let sut = Self.makeUseCase(network: network, storage: storage)
 
         // When
         let password = try await sut.generateNewPassword()
@@ -346,7 +346,7 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
             network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
                                      filename: "get-application-passwords-with-replaced-passwords")
             simulateDeletions(of: namedUUIDs, firstFails: firstDeletionFails, on: network)
-            let sut = makeUseCase(network: network)
+            let sut = Self.makeUseCase(network: network)
 
             // When
             var failure: Error?
@@ -427,7 +427,8 @@ private extension DefaultApplicationPasswordUseCaseTests {
     }
 
     /// A use case for a WordPress.com store that names this device's passwords `test-name`.
-    func makeUseCase(network: MockNetwork,
+    /// Static, so the use case isn't tied to the main-actor test case and its async methods can be called.
+    static func makeUseCase(network: MockNetwork,
                      storage: MockApplicationPasswordStorage = MockApplicationPasswordStorage()) -> DefaultApplicationPasswordUseCase {
         DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
                                           network: network,

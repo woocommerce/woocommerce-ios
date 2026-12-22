@@ -6,6 +6,7 @@
 - [Internal] Removed the unused Bookings feature, including its stored data (Core Data model 141). Bookable products in the product list and order creation are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18675]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
+- [*] Payments: Stores with neither WooPayments nor Stripe installed can now dismiss the "In-Person Payments setup is incomplete" notice. [https://github.com/woocommerce/woocommerce-ios/pull/18687]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]

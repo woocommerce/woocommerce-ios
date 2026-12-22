@@ -206,8 +206,6 @@ private final class ProductStoreRequestHandler: Sendable {
             validateProductSKU(sku, siteID: siteID, onCompletion: onMain(onCompletion))
         case let .replaceProductLocally(product, onCompletion):
             replaceProductLocally(product: product, onCompletion: onMain(onCompletion))
-        case let .checkIfStoreHasProducts(siteID, status, productType, onCompletion):
-            checkIfStoreHasProducts(siteID: siteID, status: status, productType: productType, onCompletion: onMain(onCompletion))
         case let .identifyLanguage(siteID, string, feature, completion):
             identifyLanguage(siteID: siteID,
                              string: string, feature: feature,
@@ -877,30 +875,6 @@ private extension ProductStoreRequestHandler {
     ///
     func replaceProductLocally(product: Product, onCompletion: @escaping @Sendable () -> Void) {
         upsertStoredProductsInBackground(readOnlyProducts: [product], siteID: product.siteID, onCompletion: onCompletion)
-    }
-
-    /// Checks if the store already has any products with the given status.
-    /// Returns `false` if the store has no products.
-    ///
-    func checkIfStoreHasProducts(siteID: Int64,
-                                 status: ProductStatus?,
-                                 productType: ProductType?,
-                                 onCompletion: @escaping @Sendable (Result<Bool, Error>) -> Void) {
-        // Check for locally stored products first.
-        let storage = storageManager.viewStorage
-        if storage.hasProducts(siteID: siteID, status: status?.rawValue, type: productType?.rawValue) {
-            return onCompletion(.success(true))
-        }
-
-        // If there are no locally stored products, then check remote.
-        remote.loadProductIDs(for: siteID, pageNumber: 1, pageSize: 1, productStatus: status, productType: productType) { result in
-            switch result {
-            case .success(let ids):
-                onCompletion(.success(ids.isEmpty == false))
-            case .failure(let error):
-                onCompletion(.failure(error))
-            }
-        }
     }
 
     func identifyLanguage(siteID: Int64,

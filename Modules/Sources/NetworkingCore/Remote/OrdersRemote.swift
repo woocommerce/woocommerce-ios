@@ -1,17 +1,8 @@
 import Foundation
 
-/// Order fetching for the Bookings feature. `meta_data` in responses from this protocol is limited to
-/// `_payment_status` — the only metadata key Bookings consumes (via `BookingOrderInfo`).
-public protocol BookingOrdersRemoteProtocol: Sendable {
-    func loadBookingOrders(
-        for siteID: Int64,
-        orderIDs: [Int64]
-    ) async throws -> [Order]
-}
-
 /// Order: Remote Endpoints
 ///
-public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Sendable {
+public class OrdersRemote: Remote, @unchecked Sendable {
     /// The source of the order creation.
     public enum OrderCreationSource {
         case storeManagement
@@ -118,48 +109,6 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
         let mapper = OrderMapper(siteID: siteID)
 
         enqueue(request, mapper: mapper, completion: completion)
-    }
-
-    /// Retrieves specific `Order`s for the Bookings feature.
-    ///
-    /// `meta_data` in the response is limited to `_payment_status` — the only metadata key Bookings
-    /// consumes (via `BookingOrderInfo`). If another feature needs to fetch orders by IDs with other
-    /// metadata-derived `Order` properties (custom fields, attribution, charge ID, subscription renewal),
-    /// add a separate method with the appropriate `include_meta` value instead of reusing this one.
-    ///
-    /// - Parameters:
-    ///     - siteID: Site for which we'll fetch remote orders.
-    ///     - orderIDs: The IDs of the orders to fetch.
-    /// - Returns: Array of orders.
-    /// - Throws: Network or parsing errors.
-    ///
-    public func loadBookingOrders(
-        for siteID: Int64,
-        orderIDs: [Int64]
-    ) async throws -> [Order] {
-        guard !orderIDs.isEmpty else {
-            return []
-        }
-
-        let parameters: RequestParameterConvertibleDictionary = [
-            ParameterKeys.include: Set(orderIDs).map(String.init).joined(separator: ","),
-            ParameterKeys.perPage: String(orderIDs.count),
-            ParameterKeys.fields: ParameterValues.fieldValues,
-            ParameterKeys.includeMeta: ParameterValues.paymentStatusIncludedMetaKeys
-        ]
-
-        let path = Constants.ordersPath
-        let request = JetpackRequest(
-            wooApiVersion: .mark3,
-            method: .get,
-            siteID: siteID,
-            path: path,
-            parameters: parameters,
-            availableAsRESTRequest: true
-        )
-        let mapper = OrderListMapper(siteID: siteID)
-
-        return try await enqueue(request, mapper: mapper)
     }
 
     /// Retrieves the notes for a specific `Order`
@@ -703,9 +652,6 @@ public extension OrdersRemote {
         static let dateModifiedField = "date_modified_gmt"
         static let posFilter = "pos-rest-api"
         static let checkoutDraftStatus = "checkout-draft"
-        /// Order fetches whose consumers only need `_payment_status` from order metadata (e.g. `BookingOrderInfo`)
-        /// limit `meta_data` to that key to keep responses small on stores with heavy metadata.
-        static let paymentStatusIncludedMetaKeys = "_payment_status"
         /// Parked cart lists read only the POS parking meta keys.
         static let parkedCartIncludedMetaKeys = POSParkedCartMetaKey.all.joined(separator: ",")
         /// POS order lists don't consume any order metadata (see `POSOrderMapper`), so `meta_data` is

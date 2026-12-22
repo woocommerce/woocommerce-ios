@@ -167,8 +167,7 @@ class AuthenticatedState: StoresManagerState {
             StoreOnboardingTasksStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             GoogleAdsStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             MetaDataStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
-            WooShippingStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
-            BookingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+            WooShippingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         ]
 
 
@@ -303,13 +302,11 @@ private extension AuthenticatedState {
         let resetOrdersSettings = AppSettingsAction.resetOrdersSettings
         let resetProductsSettings = AppSettingsAction.resetProductsSettings
         let resetGeneralStoreSettings = AppSettingsAction.resetGeneralStoreSettings
-        let resetBookingFilters = AppSettingsAction.resetBookingFilters
         let resetHasPOSBeenOpened = AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce
         ServiceLocator.stores.dispatch([resetStoredProviders,
                                         resetOrdersSettings,
                                         resetProductsSettings,
                                         resetGeneralStoreSettings,
-                                        resetBookingFilters,
                                         resetHasPOSBeenOpened])
     }
 }

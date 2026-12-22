@@ -662,7 +662,6 @@ extension POSPaymentModel {
     private func collectCardPayment(using method: CardReaderConnectionMethod, newOrder: POSOrderCreation? = nil) async {
         DDLogInfo("🃏 [CardPayment] collectCardPayment(\(method)) called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
         let generation = startPaymentGeneration
-        cardPaymentAttempts += 1
         defer {
             // A collect that changed nothing, e.g. for a zero total, has not started a payment.
             if startPaymentGeneration == generation {
@@ -674,6 +673,8 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
+            // A connected reader can start collection before the order exists. That isn't a payment attempt.
+            cardPaymentAttempts += 1
             let order = paymentOrder.order
             let cardOrder = POSCardPaymentOrder(order: order) { [weak self] in
                 // Reader setup can outlive checkout or overlap a retry on the same reader.

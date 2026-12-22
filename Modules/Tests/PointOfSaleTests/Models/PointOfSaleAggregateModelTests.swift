@@ -594,6 +594,20 @@ struct PointOfSaleAggregateModelTests {
             #expect(first.canSkipOrderFetch())
         }
 
+        @Test func test_checkOut_when_payment_auto_resumes_before_order_is_created_then_first_attempt_can_skip_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            orderController.onSyncOrderCalled = { await sut.paymentModel.startPayment() }
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            #expect(cardPresentPaymentService.cardPaymentOrders.count == 1)
+            let first = try #require(cardPresentPaymentService.cardPaymentOrders.first)
+            #expect(first.canSkipOrderFetch())
+        }
+
         @Test func test_checkOut_when_order_changes_during_reader_setup_then_requires_fetch() async throws {
             // Given
             let sut = makeCheckoutWithReader()

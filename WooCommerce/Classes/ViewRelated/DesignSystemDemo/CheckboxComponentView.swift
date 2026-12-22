@@ -14,7 +14,7 @@ struct CheckboxComponentView: View {
             switch self {
             case .default: .default
             case .error: .error
-            case .custom: .custom(accent: .storeChartSeries1, onColor: .storePaletteWhite)
+            case .custom: .custom(accent: .storeChartSeries1, onColor: .storeOnPrimary)
             }
         }
     }

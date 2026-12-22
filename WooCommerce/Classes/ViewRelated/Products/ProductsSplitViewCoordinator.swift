@@ -73,6 +73,8 @@ final class ProductsSplitViewCoordinator: NSObject {
     func didCollapse() {
         navigationStack.didCollapse()
         refreshSwipeBackVetoRelationships()
+        // The product list highlights the open product's row only in the expanded layout.
+        refreshSelectedProductRow()
     }
 
     /// Called when the split view transitions from collapsed to expanded mode.

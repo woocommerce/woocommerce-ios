@@ -722,6 +722,12 @@ extension OrderDetailsViewModel {
         stores.dispatch(action)
     }
 
+    func loadOrderForEditing() async throws -> Order {
+        try await withCheckedThrowingContinuation { continuation in
+            stores.dispatch(OrderAction.retrieveOrderForEditing(siteID: order.siteID, orderID: order.orderID) { continuation.resume(with: $0) })
+        }
+    }
+
     func syncNotes(onCompletion: ((Error?) -> ())? = nil) {
         let action = OrderNoteAction.retrieveOrderNotes(siteID: order.siteID, orderID: order.orderID) { [weak self] orderNotes, error in
             guard let orderNotes else {

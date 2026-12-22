@@ -48,22 +48,21 @@ struct POSOrderListView: View {
                     }()
                 )],
                 backButtonConfiguration: isSearching ? nil : .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
+                keepsTitleWhole: true,
                 trailingContent: {
+                    if !isSearching && ordersViewState.orders.isEmpty {
+                        searchButton
+                            .hidden()
+                            .accessibilityHidden(true)
+                    }
+
                     if !isSearching && !ordersViewState.orders.isEmpty {
-                        POSPageHeaderActionButton(
-                            systemName: "magnifyingglass",
-                            title: Localization.searchButtonAccessibilityLabel,
-                            backgroundColor: .posSurface,
-                            imageColor: .posOnSurface
-                        ) {
-                            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
-                            setSearch(true)
-                        }
-                        .transition(.asymmetric(
-                            insertion: .scale.combined(with: .opacity)
-                                .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
-                            removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
-                        ))
+                        searchButton
+                            .transition(.asymmetric(
+                                insertion: .scale.combined(with: .opacity)
+                                    .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
+                                removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
+                            ))
                     }
 
                     if isSearching {
@@ -117,6 +116,18 @@ struct POSOrderListView: View {
             await orderListModel.ordersController.refreshOrders()
         }
         .posEdgeSwipeBackAction(isEnabled: isSearching, onBack: { setSearch(false) })
+    }
+
+    private var searchButton: some View {
+        POSPageHeaderActionButton(
+            systemName: "magnifyingglass",
+            title: Localization.searchButtonAccessibilityLabel,
+            backgroundColor: .posSurface,
+            imageColor: .posOnSurface
+        ) {
+            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
+            setSearch(true)
+        }
     }
 
     @ViewBuilder

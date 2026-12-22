@@ -65,7 +65,7 @@ struct StoreNameSetupView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if viewModel.isSavingInProgress {
-                        ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                        ProgressView()
                     } else {
                         Button(Localization.save) {
                             Task { @MainActor in

@@ -235,6 +235,15 @@ custom_rules:
     included: Modules/Sources/PointOfSale/.*\.swift
     severity: error
 
+  pos_authenticated_store_page:
+    name: "POS authenticated store page"
+    regex: '\bWCAuthenticatedWebView\b'
+    match_kinds: [identifier, typeidentifier]
+    included: '(Modules/Sources/PointOfSale|WooCommerce/Classes/POS)/.*\.swift$'
+    excluded: 'WooCommerce/Classes/POS/Adaptors/POSServiceLocatorAdaptor\.swift$'
+    message: "Use posExternalViews.createAuthenticatedWebView so POS checks access when the page opens and when it returns."
+    severity: warning
+
   pos_modal_presentation:
     name: "POS Modal Presentation"
     # `.alert(` counts only as a modifier at the start of a line; enum cases such as `.alert(.foundReader(...))` are not presentations.

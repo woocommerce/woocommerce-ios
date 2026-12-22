@@ -46,18 +46,18 @@ private extension JustInTimeMessageStore {
     func loadMessage(for siteID: Int64,
                      screen: String,
                      hook: JustInTimeMessageHook,
-                     completion: @escaping (Result<[JustInTimeMessage], Error>) -> ()) {
-        Task {
+                     completion: @escaping @MainActor @Sendable (Result<[JustInTimeMessage], Error>) -> ()) {
+        Task { [remote] in
             let result = await Result {
                 let messages = try await remote.loadAllJustInTimeMessages(
                         for: siteID,
                         messagePath: .init(app: .wooMobile,
                                            screen: screen,
                                            hook: hook),
-                        query: justInTimeMessageQuery(),
-                        locale: localeLanguageRegionIdentifier())
+                        query: await Self.justInTimeMessageQuery(),
+                        locale: Locale.current.languageRegionIdentifier)
 
-                return displayMessages(messages)
+                return messages.map(JustInTimeMessage.init(message:))
             }
 
             await MainActor.run {
@@ -66,7 +66,8 @@ private extension JustInTimeMessageStore {
         }
     }
 
-    func justInTimeMessageQuery() -> [String: String] {
+    @MainActor
+    static func justInTimeMessageQuery() -> [String: String] {
         var queryItems = [
             "platform": "ios",
             "version": Bundle.main.marketingVersion
@@ -83,7 +84,8 @@ private extension JustInTimeMessageStore {
         return queryItems
     }
 
-    func deviceIdiomName() -> String? {
+    @MainActor
+    static func deviceIdiomName() -> String? {
         switch UIDevice.current.userInterfaceIdiom {
         case .phone:
             return "phone"
@@ -94,7 +96,7 @@ private extension JustInTimeMessageStore {
         }
     }
 
-    func buildType() -> String? {
+    static func buildType() -> String? {
         switch BuildConfiguration.current {
         case .localDeveloper, .alpha:
             return "developer"
@@ -103,18 +105,10 @@ private extension JustInTimeMessageStore {
         }
     }
 
-    func localeLanguageRegionIdentifier() -> String? {
-        Locale.current.languageRegionIdentifier
-    }
-
-    func displayMessages(_ messages: [Networking.JustInTimeMessage]) -> [JustInTimeMessage] {
-        return messages.map { JustInTimeMessage(message: $0) }
-    }
-
     func dismissMessage(_ message: JustInTimeMessage,
                         for siteID: Int64,
-                        completion: @escaping (Result<Bool, Error>) -> ()) {
-        Task {
+                        completion: @escaping @Sendable (Result<Bool, Error>) -> ()) {
+        Task { [remote] in
             let result = await Result {
                 try await remote.dismissJustInTimeMessage(for: siteID,
                                                                    messageID: message.messageID,

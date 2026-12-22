@@ -17,7 +17,7 @@ public enum SupportChatAction: Action {
                      chatID: Int64?,
                      sessionID: String?,
                      context: RequestParameterDictionary?,
-                     completion: (Result<SupportChatResponse, Error>) -> Void)
+                     completion: @MainActor @Sendable (Result<SupportChatResponse, Error>) -> Void)
 
     /// Fetches the full transcript of an existing chat so the UI can rehydrate a resumed session.
     ///
@@ -29,7 +29,7 @@ public enum SupportChatAction: Action {
     case fetchChat(botSlug: String,
                    chatID: Int64,
                    sessionID: String?,
-                   completion: (Result<SupportChatResponse, Error>) -> Void)
+                   completion: @MainActor @Sendable (Result<SupportChatResponse, Error>) -> Void)
 
     /// Persists a new chat bookmark so the merchant can revisit it later.
     ///
@@ -50,7 +50,7 @@ public enum SupportChatAction: Action {
                       botSlug: String,
                       sessionID: String?,
                       firstUserMessage: String,
-                      onCompletion: () -> Void)
+                      onCompletion: @Sendable () -> Void)
 
     /// Bumps the `updatedAt` timestamp for an existing chat so it surfaces at the top of history.
     ///
@@ -62,7 +62,7 @@ public enum SupportChatAction: Action {
     ///   - onCompletion: Delivered on the main thread once the bump is persisted.
     case touchChat(chatID: Int64,
                    sessionID: String?,
-                   onCompletion: () -> Void)
+                   onCompletion: @Sendable () -> Void)
 
     /// Loads all locally-persisted chat bookmarks for a site, sorted newest first.
     ///
@@ -78,7 +78,7 @@ public enum SupportChatAction: Action {
     ///   - chatID: Identifier of the chat to delete.
     ///   - onCompletion: Delivered on the main thread once the row is removed.
     case deleteChat(chatID: Int64,
-                    onCompletion: () -> Void)
+                    onCompletion: @Sendable () -> Void)
 
     /// Marks an existing chat as having created a support ticket.
     ///
@@ -88,7 +88,7 @@ public enum SupportChatAction: Action {
     ///   - chatID: Identifier of the chat to update.
     ///   - onCompletion: Delivered on the main thread once the update is persisted.
     case markTicketCreated(chatID: Int64,
-                           onCompletion: () -> Void)
+                           onCompletion: @Sendable () -> Void)
 
     /// Marks an existing chat as resolved.
     ///
@@ -98,7 +98,7 @@ public enum SupportChatAction: Action {
     ///   - chatID: Identifier of the chat to update.
     ///   - onCompletion: Delivered on the main thread once the update is persisted.
     case markResolved(chatID: Int64,
-                      onCompletion: () -> Void)
+                      onCompletion: @Sendable () -> Void)
 
     /// Submits feedback for a specific bot message.
     ///
@@ -114,5 +114,5 @@ public enum SupportChatAction: Action {
                         messageID: Int64,
                         sessionID: String,
                         upvoted: Bool,
-                        onCompletion: (Result<Void, Error>) -> Void)
+                        onCompletion: @MainActor @Sendable (Result<Void, Error>) -> Void)
 }

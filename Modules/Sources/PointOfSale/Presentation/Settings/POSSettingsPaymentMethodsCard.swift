@@ -24,8 +24,10 @@ struct POSSettingsPaymentMethodsCard: View {
                     .font(.posBodyLargeBold)
                     .accessibilityAddTraits(.isHeader)
 
-                toggleRow(.card, title: Localization.cardTitle, subtitle: Localization.cardSubtitle, showSeparator: true)
+                toggleRow(.card, title: Localization.cardTitle, subtitle: Localization.cardSubtitle)
                     .padding(.leading, Constants.handleWidth + metrics.spacing.small)
+
+                POSDivider()
 
                 ForEach(order, id: \.self) { method in
                     row(for: method)
@@ -48,7 +50,7 @@ private extension POSSettingsPaymentMethodsCard {
     func row(for method: POSNonCardPaymentMethod) -> some View {
         HStack(spacing: metrics.spacing.small) {
             handle(for: method)
-            toggleRow(.nonCard(method), title: method.title, subtitle: method.subtitle, showSeparator: method != order.last)
+            toggleRow(.nonCard(method), title: method.title, subtitle: method.subtitle)
         }
         .background(Color.posSurfaceContainerLowest)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { rowHeights[method] = $0 }
@@ -57,11 +59,11 @@ private extension POSSettingsPaymentMethodsCard {
         .animation(drag?.method == method ? nil : .default, value: offset(for: method))
     }
 
-    func toggleRow(_ method: POSPaymentMethodSetting, title: String, subtitle: String, showSeparator: Bool) -> some View {
+    func toggleRow(_ method: POSPaymentMethodSetting, title: String, subtitle: String) -> some View {
         POSInformationCardFieldRowWithToggle(
             label: title,
             value: subtitle,
-            showSeparator: showSeparator,
+            showSeparator: false,
             isOn: Binding(
                 get: { viewModel.methods.isEnabled(method) },
                 set: { viewModel.setMethod(method, isEnabled: $0, approvalHandler: approvalHandler) }

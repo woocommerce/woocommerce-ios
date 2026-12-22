@@ -115,9 +115,9 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
         countryRecovery.$configuration.dropFirst().sink { [weak self] configuration in
             guard let self else { return }
             cardPresentPaymentsConfiguration = configuration
-            onboardingUseCase.revalidateAfterCountryChange()
+            onboardingUseCase.revalidateCachedState()
             // Apply the new state immediately, before the debounced observation.
-            refreshAfterNewOnboardingState(onboardingUseCase.state)
+            refreshOnboarding(siteWithoutPaymentPlugins: dependencies.tapToPayBadgePromotionChecker.siteWithoutPaymentPlugins)
             runCardPresentPaymentsOnboardingIfPossible()
             updateCardReadersSection()
             Task { @MainActor in await self.updateTapToPaySection() }
@@ -193,7 +193,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
     func manageCardReadersTapped() {
         if isOnboardingCompleted {
             presentManageCardReaders = true
-        } else {
+        } else if !shouldDisableManageCardReaders {
             shouldShowOnboarding = true
         }
         analytics.track(.paymentsMenuManageCardReadersTapped)
@@ -243,12 +243,11 @@ private extension InPersonPaymentsMenuViewModel {
     func observeOnboardingChanges() {
         onboardingUseCase.statePublisher
             .removeDuplicates()
-            .combineLatest(dependencies.tapToPayBadgePromotionChecker.$siteWithoutPaymentPlugins)
             .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
-            .map { state, _ in state }
-            .sink(receiveValue: { [weak self] state in
-                self?.refreshAfterNewOnboardingState(state)
-        }).store(in: &cancellables)
+            .combineLatest(dependencies.tapToPayBadgePromotionChecker.$siteWithoutPaymentPlugins)
+            .sink { [weak self] _, siteWithoutPaymentPlugins in
+                self?.refreshOnboarding(siteWithoutPaymentPlugins: siteWithoutPaymentPlugins)
+            }.store(in: &cancellables)
     }
 
     func runCardPresentPaymentsOnboardingIfPossible() {
@@ -264,9 +263,21 @@ private extension InPersonPaymentsMenuViewModel {
         onboardingUseCase.refreshIfNecessary()
     }
 
-    func refreshAfterNewOnboardingState(_ state: CardPresentPaymentOnboardingState) {
+    func refreshOnboarding(siteWithoutPaymentPlugins: Int64?) {
         guard cardPresentPaymentsConfiguration.isSupportedCountry else { return }
+        let noPaymentPlugins = siteWithoutPaymentPlugins == siteID
+        // Plugin changes arrive immediately, while the last debounced onboarding state can be stale.
+        if noPaymentPlugins, onboardingUseCase.state.isCompleted {
+            onboardingUseCase.revalidateCachedState()
+        }
+        let state = onboardingUseCase.state
         guard state != .loading else {
+            if !noPaymentPlugins, !isOnboardingCompleted {
+                shouldDisableManageCardReaders = true
+                if cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
+                    cardPresentPaymentsOnboardingNotice = onboardingNotice
+                }
+            }
             backgroundOnboardingInProgress = true
             return
         }
@@ -294,7 +305,7 @@ private extension InPersonPaymentsMenuViewModel {
                 .countryNotSupportedStripe(plugin: let plugin, countryCode: _):
             updateForIncompleteOnboarding(selectedPlugin: plugin)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
-        case .pluginNotInstalled where dependencies.tapToPayBadgePromotionChecker.siteWithoutPaymentPlugins == siteID:
+        case .pluginNotInstalled where noPaymentPlugins:
             updateForIncompleteOnboarding(selectedPlugin: nil)
             if isSetupNoticeDismissed {
                 hideDismissedSetupNotice()
@@ -358,6 +369,8 @@ private extension InPersonPaymentsMenuViewModel {
     }
 
     func dismissSetupNotice() {
+        guard dependencies.tapToPayBadgePromotionChecker.siteWithoutPaymentPlugins == siteID,
+              cardPresentPaymentsOnboardingNotice?.dismissHandler != nil else { return }
         let action = AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { [weak self] result in
             guard let self, case .success = result else {
                 return

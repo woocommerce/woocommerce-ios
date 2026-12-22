@@ -32,6 +32,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
     private var preferredInPersonPaymentGatewayBySite = [Int64: String]()
 
     private var skippedCodOnboardingStep = true
+    private var setupNoticeDismissed = false
 
     override func setUp() async throws {
         try await super.setUp()
@@ -39,8 +40,9 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         analytics = WooAnalytics(analyticsProvider: analyticsProvider)
         onboardingStateCache = CardPresentPaymentOnboardingStateCache()
         storageManager = MockStorageManager()
-        stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
-        stores.sessionManager.setStoreId(sampleSiteID)
+        let session = SessionManager.makeForTesting(authenticated: true)
+        session.defaultStoreID = sampleSiteID
+        stores = MockStoresManager(sessionManager: session)
         ServiceLocator.setSelectedSiteSettings(SelectedSiteSettings(stores: stores, storageManager: storageManager))
         stores.whenReceivingAction(ofType: AppSettingsAction.self) { action in
             switch action {
@@ -56,7 +58,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
                 completion(self.skippedCodOnboardingStep)
                 break
             case .getInPersonPaymentsSetupNoticeDismissed(_, let completion):
-                completion(false)
+                completion(self.setupNoticeDismissed)
             default:
                 fatalError("Not available")
             }
@@ -1229,6 +1231,36 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         XCTAssertEqual(state, .completed(plugin: .wcPayOnly))
     }
 
+    func test_menu_when_last_plugin_removed_then_rechecks_cached_completion_and_opens_setup() {
+        // Given
+        setupCountry(country: .us)
+        setupNoticeDismissed = true
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, paymentPlugin: .wcPay, active: true)
+        onboardingStateCache.update(.completed(plugin: .wcPayOnly))
+        let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
+                                                         stores: stores,
+                                                         cardPresentPaymentOnboardingStateCache: onboardingStateCache)
+        let checker = TapToPayBadgePromotionChecker(stores: stores,
+                                                   plugins: .init(storageManager: storageManager, sortedBy: []),
+                                                   supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+        let menu = makeMenu(useCase: useCase, badgeChecker: checker)
+        waitUntil { menu.selectedPaymentGatewayPlugin == .wcPay }
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID, synced: false)
+        XCTAssertTrue(useCase.state.isCompleted)
+
+        // When
+        storageManager.setPaymentTestPlugins(siteID: sampleSiteID)
+        menu.manageCardReadersTapped()
+
+        // Then
+        XCTAssertEqual(useCase.state, .pluginNotInstalled)
+        XCTAssertNil(onboardingStateCache.value)
+        XCTAssertTrue(menu.shouldShowOnboarding)
+        XCTAssertFalse(menu.presentManageCardReaders)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+    }
+
     @MainActor
     func test_menu_country_change_when_cached_stripe_becomes_unsupported_then_disables_card_readers() throws {
         // Given
@@ -1285,7 +1317,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         XCTAssertFalse(useCase.state.isCompleted)
     }
 
-    func test_revalidateAfterCountryChange_when_country_support_returns_then_restores_valid_onboarding() throws {
+    func test_revalidateCachedState_when_country_support_returns_then_restores_valid_onboarding() throws {
         // Given
         setupCountry(country: .gb)
         setupStripePlugin(status: .active, version: .minimumSupportedVersion)
@@ -1297,7 +1329,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
 
         // When
         try changeCountry(to: "LT")
-        useCase.revalidateAfterCountryChange()
+        useCase.revalidateCachedState()
 
         // Then
         XCTAssertEqual(useCase.state, .countryNotSupported(countryCode: .LT))
@@ -1305,13 +1337,13 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
 
         // When
         try changeCountry(to: "GB")
-        useCase.revalidateAfterCountryChange()
+        useCase.revalidateCachedState()
 
         // Then
         XCTAssertEqual(useCase.state, .completed(plugin: .stripeOnly))
     }
 
-    func test_revalidateAfterCountryChange_when_no_completed_cache_then_still_synchronizes_settings() throws {
+    func test_revalidateCachedState_when_no_completed_cache_then_still_synchronizes_settings() throws {
         // Given
         setupCountry(country: .gb)
         setupStripePlugin(status: .active, version: .minimumSupportedVersion)
@@ -1328,7 +1360,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
 
         // When
         try changeCountry(to: "US")
-        useCase.revalidateAfterCountryChange()
+        useCase.revalidateCachedState()
         useCase.refreshIfNecessary()
 
         // Then
@@ -1336,7 +1368,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         XCTAssertNil(onboardingStateCache.value)
     }
 
-    func test_revalidateAfterCountryChange_when_cached_provider_remains_supported_then_does_not_synchronize_settings() throws {
+    func test_revalidateCachedState_when_cached_provider_remains_supported_then_does_not_synchronize_settings() throws {
         // Given
         setupCountry(country: .gb)
         setupStripePlugin(status: .active, version: .minimumSupportedVersion)
@@ -1354,7 +1386,7 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
 
         // When
         try changeCountry(to: "US")
-        useCase.revalidateAfterCountryChange()
+        useCase.revalidateCachedState()
         useCase.refreshIfNecessary()
 
         // Then
@@ -1751,12 +1783,13 @@ private extension CardPresentPaymentsOnboardingUseCaseTests {
 // MARK: - Country helpers
 private extension CardPresentPaymentsOnboardingUseCaseTests {
     @MainActor
-    func makeMenu(useCase: CardPresentPaymentsOnboardingUseCase) -> InPersonPaymentsMenuViewModel {
+    func makeMenu(useCase: CardPresentPaymentsOnboardingUseCase, badgeChecker: TapToPayBadgePromotionChecker? = nil) -> InPersonPaymentsMenuViewModel {
         InPersonPaymentsMenuViewModel(
             siteID: sampleSiteID,
             dependencies: .init(cardPresentPaymentsConfiguration: CardPresentConfigurationLoader().configuration,
                                 onboardingUseCase: useCase,
                                 cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
+                                tapToPayBadgePromotionChecker: badgeChecker,
                                 wooPaymentsPayoutService: nil,
                                 systemStatusService: MockSystemStatusService(),
                                 stores: stores,

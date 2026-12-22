@@ -35,6 +35,8 @@ struct TapToPayBadgePromotionCheckerTests {
                 settings.respond(isHeld: settings.holdsVisibilityResponses) {
                     onCompletion(.success(visible))
                 }
+            case .loadFirstInPersonPaymentsTransactionDate(_, _, let onCompletion):
+                onCompletion(nil)
             case .setFeatureAnnouncementDismissed(.tapToPayHubMenuBadge, _, _):
                 settings.campaignDismissed = true
             default:
@@ -141,6 +143,35 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(recorder.values.allSatisfy { !$0 })
     }
 
+    @Test func test_badges_when_previous_store_rows_arrive_under_new_site_id_then_accepts_same_country_refresh() async {
+        // Given
+        let updates = PassthroughSubject<MockSelectedSiteSettings.SettingsUpdate, Never>()
+        siteSettings.mockSettingsStream = updates.eraseToAnyPublisher()
+        let country = SiteSetting.fake().copy(siteID: siteID, settingID: "woocommerce_default_country", value: "US")
+        siteSettings.siteSettings = [country]
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            if case .checkDeviceSupport(_, _, _, _, let onCompletion) = action {
+                onCompletion(true)
+            }
+        }
+        let sut = TapToPayBadgePromotionChecker(stores: stores, plugins: .init(storageManager: storage, sortedBy: []), siteSettings: siteSettings)
+        await waitForBadge(sut, toBeShown: true)
+
+        // When
+        sessionManager.defaultStoreID = otherSiteID
+        updates.send((otherSiteID, [country], .storageChange))
+        let recorder = BadgeRecorder(sut)
+        await recorder.waitForValues(count: 2)
+        #expect(!sut.shouldShowTapToPayBadges)
+        siteSettings.siteSettings = [country.copy(siteID: otherSiteID)]
+        updates.send((otherSiteID, siteSettings.siteSettings, .refresh))
+
+        // Then
+        let visible = sut.$shouldShowTapToPayBadges.filter { $0 }.timeout(.seconds(2), scheduler: DispatchQueue.main)
+        let result = await visible.values.first(where: { $0 })
+        #expect(result == true)
+    }
+
     @Test func test_badges_when_country_changes_during_check_then_rechecks_support_on_same_checker() async {
         // Given
         let updates = PassthroughSubject<MockSelectedSiteSettings.SettingsUpdate, Never>()
@@ -168,7 +199,7 @@ struct TapToPayBadgePromotionCheckerTests {
         await waitForBadge(sut, toBeShown: true)
     }
 
-    @Test func shouldShowTapToPayBadges_when_setup_notice_is_not_dismissed_then_is_true() async {
+    @Test func test_shouldShowTapToPayBadges_when_setup_notice_is_not_dismissed_then_is_true() async {
         // Given
         let sut = makeSut()
 
@@ -179,7 +210,7 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(sut.shouldShowTapToPayBadges)
     }
 
-    @Test func shouldShowTapToPayBadges_when_setup_notice_is_dismissed_for_the_store_then_is_false() async {
+    @Test func test_shouldShowTapToPayBadges_when_setup_notice_is_dismissed_for_the_store_then_is_false() async {
         // Given
         let sut = makeSut()
         await waitForBadge(sut, toBeShown: true)
@@ -193,7 +224,7 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(sut.shouldShowTapToPayBadges == false)
     }
 
-    @Test func shouldShowTapToPayBadges_when_setup_notice_is_dismissed_for_another_store_then_is_true() async {
+    @Test func test_shouldShowTapToPayBadges_when_setup_notice_is_dismissed_for_another_store_then_is_true() async {
         // Given
         settings.dismissedSiteIDs.insert(otherSiteID)
         let sut = makeSut()
@@ -205,7 +236,7 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(sut.shouldShowTapToPayBadges)
     }
 
-    @Test func shouldShowTapToPayBadges_when_switching_from_a_dismissed_store_then_is_true_for_the_other_store() async {
+    @Test func test_shouldShowTapToPayBadges_when_switching_from_a_dismissed_store_then_is_true_for_the_other_store() async {
         // Given
         settings.dismissedSiteIDs.insert(siteID)
         let sut = makeSut()
@@ -221,7 +252,7 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(sut.shouldShowTapToPayBadges)
     }
 
-    @Test func shouldShowTapToPayBadges_when_switching_back_to_a_dismissed_store_then_ignores_the_result_of_the_previous_store() async {
+    @Test func test_shouldShowTapToPayBadges_when_switching_back_to_a_dismissed_store_then_ignores_the_result_of_the_previous_store() async {
         // Given
         settings.dismissedSiteIDs.insert(siteID)
         let sut = makeSut()
@@ -255,7 +286,7 @@ struct TapToPayBadgePromotionCheckerTests {
         #expect(sut.shouldShowTapToPayBadges == false)
     }
 
-    @Test func shouldShowTapToPayBadges_when_setup_notice_is_dismissed_during_a_check_then_ignores_the_result_of_that_check() async {
+    @Test func test_shouldShowTapToPayBadges_when_setup_notice_is_dismissed_during_a_check_then_ignores_the_result_of_that_check() async {
         // Given
         let sut = makeSut()
         let recorder = BadgeRecorder(sut)

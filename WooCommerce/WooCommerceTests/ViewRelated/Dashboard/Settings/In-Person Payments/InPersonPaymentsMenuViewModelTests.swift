@@ -297,6 +297,62 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
         XCTAssertFalse(menu.presentManageCardReaders)
     }
 
+    func test_notice_when_plugin_list_is_empty_then_waits_for_confirmed_absence_before_applying_dismissal() {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, isNoticeDismissed: true, storage: storage, synced: false)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice != nil }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+
+        // Then
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+    }
+
+    func test_notice_when_plugin_installs_during_loading_then_revokes_dismissal_immediately() throws {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, storage: storage)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice?.dismissHandler != nil }
+        let dismiss = try XCTUnwrap(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        onboarding.state = .loading
+        waitUntil { menu.backgroundOnboardingInProgress }
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .stripe)
+        dismiss()
+
+        // Then
+        XCTAssertTrue(siteIDsWithDismissedSetupNotice.isEmpty)
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_reader_when_plugin_installs_during_loading_then_revokes_dismissed_notice_shortcut_immediately() throws {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, isNoticeDismissed: true, storage: storage)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        onboarding.state = .loading
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .wcPay)
+
+        // Then
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        menu.manageCardReadersTapped()
+        XCTAssertFalse(menu.shouldShowOnboarding)
+        waitUntil { menu.backgroundOnboardingInProgress }
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
     func test_manageCardReadersTapped_when_plugins_change_then_follows_current_onboarding_on_same_menu() throws {
         // Given
         let storage = MockStorageManager()
@@ -411,11 +467,12 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
 
     private func makeMenuForSetupNotice(state: CardPresentPaymentOnboardingState,
                                         isNoticeDismissed: Bool = false,
+                                        storage: MockStorageManager = MockStorageManager(),
+                                        synced: Bool = true,
                                         stores: MockStoresManager? = nil,
                                         badgeChecker: TapToPayBadgePromotionChecker? = nil) -> InPersonPaymentsMenuViewModel {
         let stores = stores ?? makeStoresForSetupNotice(isNoticeDismissed: isNoticeDismissed)
-        let storage = MockStorageManager()
-        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, synced: synced)
         let checker = badgeChecker ?? TapToPayBadgePromotionChecker(stores: stores,
                                                                     plugins: .init(storageManager: storage, sortedBy: []),
                                                                     siteSettings: MockSelectedSiteSettings(),

@@ -43,7 +43,7 @@ final class TapToPayBadgePromotionChecker {
             .map { siteID in
                 siteSettings.settingsStream
                     .filter { $0.siteID == siteID }
-                    .map { SiteAddress(siteSettings: $0.settings).countryCode }
+                    .map { SiteAddress(siteSettings: $0.settings.filter { $0.siteID == siteID }).countryCode }
                     .removeDuplicates()
             }
             .switchToLatest()

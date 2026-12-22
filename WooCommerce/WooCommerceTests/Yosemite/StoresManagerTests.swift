@@ -1,5 +1,6 @@
 import Codegen
 import Combine
+import Experiments
 import XCTest
 import Networking
 import Storage
@@ -290,6 +291,26 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(capturedEndpoints, endpoints)
     }
 
+    func test_AuthenticatedState_when_created_then_fetches_feature_flags_with_the_account_network() throws {
+        // Given
+        let accountNetwork = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil)
+        let usesAccountNetwork = Mutex<[Bool]>([])
+        let featureFlagService = FetchedFeatureFlagService(makeRemote: { network in
+            usesAccountNetwork.withLock { $0.append((network as? AlamofireNetwork) === accountNetwork) }
+            return FailingFeatureFlagRemote()
+        }, defaults: DefaultFeatureFlagService(), overrideStore: nil, userDefaults: try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString)))
+
+        // When
+        _ = AuthenticatedState(credentials: .wpcom(username: "merchant", authToken: "token", siteAddress: "https://example.com"),
+                               sessionManager: MockSessionManager(),
+                               networkFactory: { _, _, _, _ in accountNetwork },
+                               featureFlagService: featureFlagService)
+
+        // Then
+        // The service starts logged out, so the first remote is the anonymous one.
+        XCTAssertEqual(usesAccountNetwork.withLock { $0 }, [false, true])
+    }
+
     func test_authenticated_state_in_session_reauthentication_restores_custom_endpoints_when_transient_value_is_missing() throws {
         // Given
         let sessionManager = SessionManager(
@@ -430,6 +451,32 @@ final class StoresManagerTests: XCTestCase {
         // Then
         XCTAssertNil(defaults.object(forKey: POSCustomAmountTaxPersistence.key(for: 123)))
         XCTAssertNil(defaults.object(forKey: POSCustomAmountTaxPersistence.key(for: 456)))
+    }
+
+    @MainActor
+    func test_deauthenticate_when_account_feature_flags_are_saved_then_drops_them_before_the_login_screen_reads_them() throws {
+        // Given
+        let suiteName = "StoresManagerTests.featureFlags.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set([FeatureFlag.null.rawValue: false], forKey: "fetched-feature-flags")
+        let featureFlagService = FetchedFeatureFlagService(makeRemote: { _ in FailingFeatureFlagRemote() },
+                                                           defaults: DefaultFeatureFlagService(),
+                                                           overrideStore: nil,
+                                                           userDefaults: defaults)
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: defaults, featureFlagService: featureFlagService)
+        manager.authenticate(credentials: SessionSettings.wpcomCredentials)
+        XCTAssertFalse(featureFlagService.isFeatureFlagEnabled(.null))
+        var valueWhenLoginScreenIsBuilt: Bool?
+        cancellable = manager.isLoggedInPublisher.filter { !$0 }.sink { _ in
+            valueWhenLoginScreenIsBuilt = featureFlagService.isFeatureFlagEnabled(.null)
+        }
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertEqual(valueWhenLoginScreenIsBuilt, true)
     }
 
     @MainActor
@@ -2076,5 +2123,15 @@ private final class MockAuthenticatedStoresManagerState: AuthenticatedState {
 
     override func onAction(_ action: Action) {
         receivedActions.append(action)
+    }
+}
+
+private struct FailingFeatureFlagRemote: FeatureFlagRemoteProtocol {
+    func loadAllFeatureFlags() async throws -> [Networking.RemoteFeatureFlag: Bool] {
+        throw URLError(.notConnectedToInternet)
+    }
+
+    func loadFeatureFlagValues() async throws -> [String: Bool] {
+        throw URLError(.notConnectedToInternet)
     }
 }

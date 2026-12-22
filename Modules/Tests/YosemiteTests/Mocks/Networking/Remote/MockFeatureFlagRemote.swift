@@ -3,7 +3,7 @@ import XCTest
 
 /// Mock for `FeatureFlagRemote`.
 ///
-final class MockFeatureFlagRemote {
+final class MockFeatureFlagRemote: @unchecked Sendable {
     /// The results to return in `loadAllFeatureFlags`.
     private var loadAllFeatureFlagsResult: Result<[RemoteFeatureFlag: Bool], Error>?
 
@@ -24,5 +24,10 @@ extension MockFeatureFlagRemote: FeatureFlagRemoteProtocol {
             throw NetworkError.notFound()
         }
         return try result.get()
+    }
+
+    func loadFeatureFlagValues() async throws -> [String: Bool] {
+        XCTFail("FeatureFlagStore should only load known flags.")
+        return [:]
     }
 }

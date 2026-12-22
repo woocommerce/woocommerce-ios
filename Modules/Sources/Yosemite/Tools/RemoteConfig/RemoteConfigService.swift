@@ -149,7 +149,10 @@ public extension RemoteConfigService {
 private extension RemoteConfigService {
     // A constant, not a remote key, so a bad server value can never stop fetches.
     static let minimumFetchInterval: TimeInterval = 5 * 60
-    static let unknownIdentifierCode = "unknown_identifier"
+}
+
+extension RemoteConfigService {
+    private static let unknownIdentifierCode = "unknown_identifier"
 
     static func failure(for error: Error) -> RemoteConfigFetchFailure {
         switch error {
@@ -159,7 +162,7 @@ private extension RemoteConfigService {
             return .apiError(code: code)
         case let networkError as NetworkError:
             return networkError.responseCode.map { .httpStatus($0) } ?? .other
-        case is MobileConfigRemoteError:
+        case is MobileConfigRemoteError, is DecodingError:
             return .decoding
         default:
             return .other

@@ -1,6 +1,6 @@
 import enum WooFoundationCore.BuildConfiguration
 
-public struct DefaultFeatureFlagService: FeatureFlagService {
+public struct DefaultFeatureFlagService: FeatureFlagService, Sendable {
     public init() {}
 
     public func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool {

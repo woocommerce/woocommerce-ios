@@ -29,7 +29,7 @@ final class ServiceLocator {
     ///
     private static var _authenticationManager: Authentication = AuthenticationManager()
 
-    private static var _featureFlagOverrideStore: FeatureFlagOverrideStore = UserDefaultsFeatureFlagOverrideStore()
+    private static let _featureFlagOverrideStore = UserDefaultsFeatureFlagOverrideStore()
 
     private static var _remoteFeatureFlagOverrideStore: RemoteFeatureFlagOverrideStore? = {
         if BuildConfiguration.current == .appStore {
@@ -41,14 +41,21 @@ final class ServiceLocator {
 
     /// FeatureFlagService
     ///
-    private static var _featureFlagService: FeatureFlagService = {
-        if BuildConfiguration.current == .appStore {
-            return DefaultFeatureFlagService()
-        } else {
-            return OverridableFeatureFlagService(
-                base: DefaultFeatureFlagService(),
-                overrides: _featureFlagOverrideStore
-            )
+    private static var _featureFlagService: FeatureFlagService = _fetchedFeatureFlagService
+
+    private static let _fetchedFeatureFlagService: FetchedFeatureFlagService = {
+        let overrideStore = BuildConfiguration.current == .appStore ? nil : _featureFlagOverrideStore
+        if isRunningTests() {
+            return .offline(defaults: DefaultFeatureFlagService(), overrideStore: overrideStore)
+        }
+        return FetchedFeatureFlagService(defaults: DefaultFeatureFlagService(), overrideStore: overrideStore) { failure in
+            DDLogInfo("Feature flags fetch failed: \(failure)")
+            Task { @MainActor in
+                guard let event = WooAnalyticsEvent.RemoteConfig.fetchFailed(failure, statName: .featureFlagsFetchFailed) else {
+                    return
+                }
+                analytics.track(event: event)
+            }
         }
     }()
 
@@ -196,9 +203,13 @@ final class ServiceLocator {
     }
 
     /// Provides the access point to the feature flag service.
-    /// - Returns: An implementation of the FeatureFlagService protocol. It defaults to OverridableFeatureFlagService
+    /// - Returns: An implementation of the FeatureFlagService protocol. It defaults to FetchedFeatureFlagService
     static var featureFlagService: FeatureFlagService {
         return _featureFlagService
+    }
+
+    static var fetchedFeatureFlagService: FetchedFeatureFlagService {
+        _fetchedFeatureFlagService
     }
 
     static var remoteConfig: RemoteConfigProviding {

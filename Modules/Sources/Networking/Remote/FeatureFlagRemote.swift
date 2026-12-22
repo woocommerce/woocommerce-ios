@@ -2,8 +2,10 @@ import Foundation
 
 /// Protocol for `FeatureFlagsRemote` mainly used for mocking.
 ///
-public protocol FeatureFlagRemoteProtocol {
+public protocol FeatureFlagRemoteProtocol: Sendable {
+    /// Only for `FeatureFlagStore`. Delete it once every flag has moved to `FetchedFeatureFlagService`.
     func loadAllFeatureFlags() async throws -> [RemoteFeatureFlag: Bool]
+    func loadFeatureFlagValues() async throws -> [String: Bool]
 }
 
 /// Feature Flags: Remote Endpoints
@@ -17,6 +19,17 @@ public class FeatureFlagRemote: Remote, FeatureFlagRemoteProtocol, @unchecked Se
     }
 
     public func loadAllFeatureFlags() async throws -> [RemoteFeatureFlag: Bool] {
+        let valuesByFeatureFlagString = try await loadFeatureFlagValues()
+        return Dictionary(uniqueKeysWithValues: valuesByFeatureFlagString.compactMap { key, value in
+            guard let featureFlag = RemoteFeatureFlag(rawValue: key) else {
+                return nil
+            }
+            return (featureFlag, value)
+        })
+    }
+
+    /// Every flag the server sends, keyed by its server name.
+    public func loadFeatureFlagValues() async throws -> [String: Bool] {
         let parameters: [String: String] = [
             ParameterKeys.platform: "ios",
             ParameterKeys.marketingVersion: Bundle.main.marketingVersion,
@@ -24,13 +37,7 @@ public class FeatureFlagRemote: Remote, FeatureFlagRemoteProtocol, @unchecked Se
         ]
 
         let request = DotcomRequest(wordpressApiVersion: .wpcomMark2, method: .get, path: Paths.lookup, parameters: parameters)
-        let valuesByFeatureFlagString: [String: Bool] = try await enqueue(request)
-        return Dictionary(uniqueKeysWithValues: valuesByFeatureFlagString.compactMap { key, value in
-            guard let featureFlag = RemoteFeatureFlag(rawValue: key) else {
-                return nil
-            }
-            return (featureFlag, value)
-        })
+        return try await enqueue(request)
     }
 
     /// Stable per-install identifier sent as `device_id` for rollout bucketing.

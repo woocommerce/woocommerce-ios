@@ -98,6 +98,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Task { @MainActor in
             await refreshRemoteConfig()
         }
+        Task { @MainActor in
+            await ServiceLocator.fetchedFeatureFlagService.refresh()
+        }
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {

@@ -1,7 +1,7 @@
 import Fakes
 import Foundation
 import Testing
-import struct Yosemite.Order
+import struct NetworkingCore.Order
 @testable import PointOfSale
 
 @MainActor

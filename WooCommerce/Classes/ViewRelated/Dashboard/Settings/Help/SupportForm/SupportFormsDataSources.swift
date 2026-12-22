@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Provides Mobile App Zendesk metadata.
@@ -112,12 +113,10 @@ struct OtherPluginsSupportDataSource: SupportFormMetaDataSource {
 extension SupportFormMetaDataSource {
     /// Adds site address and optional AI chat context to the datasource metadata.
     ///
-    @MainActor func customFields(siteAddress: String, aiChatID: Int64? = nil) -> [Int64: String] {
+    @MainActor func customFields(siteAddress: String, handoff: SupportChatHandoff? = nil) -> [Int64: String] {
         var fields = customFields
         fields[ZendeskForms.IDs.siteAddress] = siteAddress
-        if let aiChatID {
-            fields[ZendeskForms.IDs.aiChatID] = String(aiChatID)
-        }
+        handoff?.addFields(to: &fields)
         return fields
     }
 }
@@ -128,6 +127,42 @@ enum ZendeskCustomFieldIDs {
     // Must be included at ticket creation for the transcript-linking webhook to run.
     // Zendesk's Support SDK requires this field to be visible and editable by end users.
     static let aiChatID: Int64 = 33538949515668
+    // Keep disabled until the shared Zendesk text field is available on both ticket forms.
+    static let handoffProof: Int64 = 0
+}
+
+struct SupportChatHandoff {
+    let chatID: Int64
+    private let key: SymmetricKey?
+    private let proofFieldID: Int64
+
+    init?(chatID: Int64?, sessionID: String?, proofFieldID: Int64 = ZendeskCustomFieldIDs.handoffProof) {
+        guard let chatID, chatID > 0 else { return nil }
+        self.chatID = chatID
+        self.proofFieldID = proofFieldID
+
+        // Validate the UUID without normalizing the server's original bytes.
+        if let sessionID, UUID(uuidString: sessionID) != nil {
+            key = SymmetricKey(data: Data(sessionID.utf8))
+        } else {
+            key = nil
+        }
+    }
+
+    // Sign at submission so time spent editing the support form doesn't shorten the proof's lifetime.
+    func addFields(to fields: inout [Int64: String]) {
+        fields[ZendeskCustomFieldIDs.aiChatID] = String(chatID)
+        guard proofFieldID > 0, fields[proofFieldID] == nil, let proof = proof(at: Int64(Date().timeIntervalSince1970)) else { return }
+        fields[proofFieldID] = proof
+    }
+
+    func proof(at timestamp: Int64) -> String? {
+        guard let key else { return nil }
+        let message = "woo-handoff:v1:\(chatID):\(timestamp)"
+        let mac = HMAC<SHA256>.authenticationCode(for: Data(message.utf8), using: key)
+        let hex = mac.map { String(format: "%02x", $0) }.joined()
+        return "v1.\(timestamp).\(hex)"
+    }
 }
 
 /// Zendesk Constant Values
@@ -141,7 +176,6 @@ private enum ZendeskForms {
         static let category: Int64 = 25176003
         static let subCategory: Int64 = 25176023
         static let siteAddress: Int64 = 22054927
-        static let aiChatID = ZendeskCustomFieldIDs.aiChatID
     }
 
     /// Custom Field Values

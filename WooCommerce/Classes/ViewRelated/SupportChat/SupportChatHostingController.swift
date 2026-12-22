@@ -113,14 +113,14 @@ extension SupportChatHostingController {
             initialMessage: initialMessage,
             supportSiteAddress: siteAddress,
             excludeStoreResponseExcerptsFromLogs: excludeStoreResponseExcerptsFromLogs,
-            onContactHumanSupport: { chatID, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
+            onContactHumanSupport: { handoff, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
                 escalationCoordinator = SupportEscalationCoordinator(
                     navigationController: hostingController?.navigationController,
                     mobileStatusReportProvider: MobileStatusReportProvider(),
                     onTicketCreated: { [weak viewModel] in viewModel?.markChatTicketCreated() }
                 )
                 escalationCoordinator?.handleEscalation(
-                    chatID: chatID,
+                    handoff: handoff,
                     transcript: transcript,
                     supportAreaInfo: supportAreaInfo,
                     entryPoint: entryPoint,

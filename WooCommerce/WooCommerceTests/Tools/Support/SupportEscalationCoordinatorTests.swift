@@ -17,7 +17,8 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: chatID,
+        let handoff = SupportChatHandoff(chatID: chatID, sessionID: nil)
+        coordinator.handleEscalation(handoff: handoff,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -40,7 +41,8 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: chatID,
+        let handoff = SupportChatHandoff(chatID: chatID, sessionID: nil)
+        coordinator.handleEscalation(handoff: handoff,
                                      transcript: "Test transcript",
                                      supportAreaInfo: nil,
                                      entryPoint: .helpAndSupport)
@@ -60,7 +62,7 @@ struct SupportEscalationCoordinatorTests {
         }
     }
 
-    @Test func test_createTicketDirectly_when_fails_then_fallback_form_retains_ai_chat_id() async throws {
+    @Test func test_createTicketDirectly_when_fails_then_both_requests_include_chat_id_and_proof() async throws {
         // Given
         let zendesk = MockZendeskManager()
         zendesk.mockIdentity(name: "Test", email: "test@example.com", haveUserIdentity: true)
@@ -68,12 +70,15 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
+        let handoff = SupportChatHandoff(chatID: 789, sessionID: "12345678-1234-4567-89ab-123456789abc", proofFieldID: 42)
+
         // When
-        coordinator.handleEscalation(chatID: 789,
+        coordinator.handleEscalation(handoff: handoff,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
+        let directRequest = try #require(zendesk.latestSupportRequest)
         let viewModel = try #require(supportFormViewModel(from: navigationController))
         zendesk.whenCreateSupportRequest(thenReturn: .success(()))
         viewModel.description = "Additional details"
@@ -81,8 +86,36 @@ struct SupportEscalationCoordinatorTests {
 
         // Then
         let request = try #require(zendesk.latestSupportRequest)
+        #expect(directRequest.customFields[42]?.hasPrefix("v1.") == true)
+        #expect(request.customFields[42]?.hasPrefix("v1.") == true)
         #expect(request.customFields[ZendeskCustomFieldIDs.aiChatID] == "789")
         #expect(viewModel.shouldShowSuccessAlert)
+    }
+
+    @Test(arguments: [nil, "", "invalid"])
+    func test_addFields_when_session_is_unavailable_then_preserves_only_chat_id(sessionID: String?) {
+        // Given
+        let handoff = SupportChatHandoff(chatID: 12345, sessionID: sessionID, proofFieldID: 42)
+        var fields: [Int64: String] = [:]
+
+        // When
+        handoff?.addFields(to: &fields)
+
+        // Then
+        #expect(fields == [ZendeskCustomFieldIDs.aiChatID: "12345"])
+    }
+
+    @Test(arguments: [0, ZendeskCustomFieldIDs.aiChatID])
+    func test_addFields_when_field_is_disabled_or_conflicts_then_preserves_only_chat_id(proofFieldID: Int64) {
+        // Given
+        let handoff = SupportChatHandoff(chatID: 12345, sessionID: "12345678-1234-4567-89ab-123456789abc", proofFieldID: proofFieldID)
+        var fields: [Int64: String] = [:]
+
+        // When
+        handoff?.addFields(to: &fields)
+
+        // Then
+        #expect(fields == [ZendeskCustomFieldIDs.aiChatID: "12345"])
     }
 
     // MARK: - Routing Tests
@@ -96,7 +129,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: nil, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: nil, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -113,7 +146,7 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: nil,
                                      entryPoint: .helpAndSupport,
@@ -137,7 +170,7 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, originTag: "origin:age-restriction")
 
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: nil,
                                      entryPoint: .preLogin,
@@ -165,7 +198,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, originTag: "origin:age-restriction")
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -184,7 +217,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: nil,
                                      entryPoint: .preLogin,
@@ -207,7 +240,7 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeHighConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -236,7 +269,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -263,7 +296,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -298,7 +331,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -319,7 +352,7 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeHighConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -342,7 +375,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .preLogin,
@@ -371,7 +404,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .preLogin)
@@ -398,7 +431,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .preLogin,
@@ -420,7 +453,7 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeMediumConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -439,7 +472,7 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeLowConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -456,7 +489,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: " \n ",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -496,7 +529,7 @@ struct SupportEscalationCoordinatorTests {
         )
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -537,7 +570,8 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeHighConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: 123, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        let handoff = SupportChatHandoff(chatID: 123, sessionID: nil)
+        coordinator.handleEscalation(handoff: handoff, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -569,7 +603,7 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeHighConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        coordinator.handleEscalation(handoff: nil, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -601,7 +635,8 @@ struct SupportEscalationCoordinatorTests {
         let areaInfo = makeHighConfidenceSupportAreaInfo()
 
         // When
-        coordinator.handleEscalation(chatID: 123, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
+        let handoff = SupportChatHandoff(chatID: 123, sessionID: nil)
+        coordinator.handleEscalation(handoff: handoff, transcript: "Test transcript", supportAreaInfo: areaInfo, entryPoint: .helpAndSupport)
         await coordinator.directTicketCreationTask?.value
 
         // Then
@@ -617,7 +652,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -639,7 +674,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, analyticsProvider: analyticsProvider)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -668,7 +703,7 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, analyticsProvider: analyticsProvider)
 
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeMediumConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -702,7 +737,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, analyticsProvider: analyticsProvider)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -730,7 +765,7 @@ struct SupportEscalationCoordinatorTests {
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, analyticsProvider: analyticsProvider)
 
         // When
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeHighConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)
@@ -757,7 +792,7 @@ struct SupportEscalationCoordinatorTests {
         let navigationController = UINavigationController(rootViewController: UIViewController())
         let coordinator = makeCoordinator(navigationController: navigationController, zendesk: zendesk, analyticsProvider: analyticsProvider)
 
-        coordinator.handleEscalation(chatID: nil,
+        coordinator.handleEscalation(handoff: nil,
                                      transcript: "Test transcript",
                                      supportAreaInfo: makeMediumConfidenceSupportAreaInfo(),
                                      entryPoint: .helpAndSupport)

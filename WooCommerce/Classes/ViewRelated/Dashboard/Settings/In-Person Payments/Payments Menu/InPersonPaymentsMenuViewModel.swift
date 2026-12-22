@@ -94,6 +94,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 
     private var isSetupNoticeDismissed = false
     private var isOnboardingCompleted = false
+    private var lastKnownPaymentPlugins: TapToPayBadgePromotionChecker.PaymentPlugins?
 
     init(siteID: Int64,
          dependencies: Dependencies,
@@ -266,22 +267,20 @@ private extension InPersonPaymentsMenuViewModel {
     func refreshOnboarding(paymentPlugins: TapToPayBadgePromotionChecker.PaymentPlugins?) {
         guard cardPresentPaymentsConfiguration.isSupportedCountry else { return }
         let noPaymentPlugins = paymentPlugins == .absent(siteID)
-        // Plugin changes arrive immediately, while the last debounced onboarding state can be stale.
-        let needsRevalidation = switch onboardingUseCase.state {
-        case .loading, .genericError, .noConnectionError, .countryNotSupported:
-            false
-        case .pluginNotInstalled:
-            paymentPlugins == .installed(siteID)
+        // A reinstalled plugin can still have an account from its previous installation in storage.
+        switch onboardingUseCase.state {
+        case .pluginNotInstalled where paymentPlugins == .installed(siteID):
+            onboardingUseCase.refresh()
+        case .loading, .noConnectionError, .countryNotSupported, .pluginNotInstalled:
+            break
+        case .genericError where lastKnownPaymentPlugins != .installed(siteID):
+            break
         default:
-            noPaymentPlugins
-        }
-        if needsRevalidation {
-            onboardingUseCase.revalidateCachedState()
-            // Account requests that failed before installation may now have a valid route.
-            if paymentPlugins == .installed(siteID), onboardingUseCase.state == .genericError {
-                onboardingUseCase.refresh()
+            if noPaymentPlugins {
+                onboardingUseCase.revalidateCachedState()
             }
         }
+        lastKnownPaymentPlugins = paymentPlugins ?? lastKnownPaymentPlugins
         let state = onboardingUseCase.state
         guard state != .loading else {
             if !noPaymentPlugins, !isOnboardingCompleted {

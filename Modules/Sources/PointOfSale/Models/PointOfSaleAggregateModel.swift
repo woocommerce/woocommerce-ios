@@ -651,8 +651,7 @@ extension PointOfSaleAggregateModel {
 
         collectOrderPaymentAnalyticsTracker.trackCheckoutTapped()
         orderStage = .finalizing
-        // Joining a sync that's already in flight also returns .newOrder, but its request time is unknown.
-        let requestedAt = orderController.orderState.isSyncing ? nil : ContinuousClock.now
+        let createRequestedAt = orderController.orderState.isSyncing ? nil : ContinuousClock.now
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
@@ -669,14 +668,11 @@ extension PointOfSaleAggregateModel {
         }
 
         triggerIncrementalSyncIfPriceChanged()
-        await paymentModel.startPayment(newOrder: newlyCreatedOrder(from: syncOrderResult, requestedAt: requestedAt))
-    }
-
-    private func newlyCreatedOrder(from syncOrderResult: Result<SyncOrderState, Error>,
-                                   requestedAt: ContinuousClock.Instant?) -> NewlyCreatedOrder? {
-        guard case .success(.newOrder) = syncOrderResult, let requestedAt,
-              case .loaded(_, let order, _) = orderController.orderState else { return nil }
-        return NewlyCreatedOrder(order: order, requestedAt: requestedAt)
+        if case .success(.newOrder) = syncOrderResult {
+            await paymentModel.startPayment(orderCreateRequestedAt: createRequestedAt)
+        } else {
+            await paymentModel.startPayment()
+        }
     }
 
     /// Triggers an incremental catalog sync if the order response indicates product prices have changed.

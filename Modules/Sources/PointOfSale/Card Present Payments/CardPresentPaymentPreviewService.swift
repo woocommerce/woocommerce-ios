@@ -1,7 +1,6 @@
 import Foundation
 import Combine
 import enum Yosemite.PaymentChannel
-import struct Yosemite.Order
 import enum Yosemite.CardReaderSoftwareUpdateState
 
 #if DEBUG
@@ -32,10 +31,9 @@ final class CardPresentPaymentPreviewService: CardPresentPaymentFacade {
         // no-op
     }
 
-    func collectPayment(for order: Yosemite.Order,
+    func collectPayment(for order: CardPaymentOrder,
                         using connectionMethod: CardReaderConnectionMethod,
-                        channel: PaymentChannel,
-                        canSkipOrderFetch: @escaping @MainActor () -> Bool) async throws -> CardPresentPaymentResult {
+                        channel: PaymentChannel) async throws -> CardPresentPaymentResult {
         .success(CardPresentPaymentTransaction())
     }
 

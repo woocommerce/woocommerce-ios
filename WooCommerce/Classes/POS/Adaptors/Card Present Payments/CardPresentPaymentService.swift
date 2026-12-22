@@ -1,7 +1,6 @@
 import Combine
 import PointOfSale
 import Foundation
-import struct Yosemite.Order
 import struct Yosemite.CardPresentPaymentsConfiguration
 import struct Yosemite.CardReader
 import enum Yosemite.CardPresentPaymentAction
@@ -174,10 +173,9 @@ final class CardPresentPaymentService: CardPresentPaymentFacade {
     }
 
     @MainActor
-    func collectPayment(for order: Order,
+    func collectPayment(for order: CardPaymentOrder,
                         using connectionMethod: CardReaderConnectionMethod,
-                        channel: PaymentChannel,
-                        canSkipOrderFetch: @escaping @MainActor () -> Bool) async throws -> CardPresentPaymentResult {
+                        channel: PaymentChannel) async throws -> CardPresentPaymentResult {
         paymentTask?.cancel()
         collectOrderPaymentAnalyticsTracker.clearPaymentConfirmation()
 
@@ -191,8 +189,8 @@ final class CardPresentPaymentService: CardPresentPaymentFacade {
         let paymentTask = CardPresentPaymentCollectOrderPaymentUseCaseAdaptor(paymentEventPublisher: paymentEventPublisher,
                                                                               collectOrderPaymentAnalyticsTracker: collectOrderPaymentAnalyticsTracker
         ).collectPaymentTask(
-            for: order,
-            canSkipOrderFetch: canSkipOrderFetch,
+            for: order.order,
+            canSkipOrderFetch: { order.canSkipFetch() },
             using: connectionMethod,
             siteID: siteID,
             preflightController: preflightController,

@@ -337,7 +337,6 @@ private extension CollectOrderPaymentUseCase {
             onCheckCompletion(.success(()))
         }
 
-        // A retry must fetch even if the previous charge appeared to fail.
         let canSkipOrderFetch = self.canSkipOrderFetch
         self.canSkipOrderFetch = nil
         if canSkipOrderFetch?() == true {

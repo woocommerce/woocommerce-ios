@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import YosemiteTestHelpers
 @testable import WooCommerce
@@ -14,6 +15,10 @@ final class CouponListViewModelTests: XCTestCase {
     private var mockStoresManager: MockStoresManager!
     private var mockSyncingCoordinator: MockSyncingCoordinator!
     private var sut: CouponListViewModel!
+    private var searchRequests: [SearchRequest] = []
+    private var receivedNotices: [Notice] = []
+    private var cancellables = Set<AnyCancellable>()
+    private var stateWhenNoticeArrived: CouponListState?
 
     private var mockStorage: StorageType {
         mockStorageManager.viewStorage
@@ -22,7 +27,7 @@ final class CouponListViewModelTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         createMocks()
-        sut = CouponListViewModel(siteID: 123)
+        sut = CouponListViewModel(siteID: 123, storageManager: mockStorageManager)
     }
 
     private func createMocks() {
@@ -46,6 +51,11 @@ final class CouponListViewModelTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        cancellables.removeAll()
+        searchRequests.forEach { $0.complete(.success([])) }
+        searchRequests.removeAll()
+        receivedNotices.removeAll()
+        stateWhenNoticeArrived = nil
         mockStorageManager = nil
         mockSyncingCoordinator = nil
         mockStoresManager = nil
@@ -403,5 +413,354 @@ final class CouponListViewModelTests: XCTestCase {
         // Then
         XCTAssertTrue(sut.couponViewModels.isEmpty)
         XCTAssertEqual(sut.state, .empty)
+    }
+
+    // MARK: - Search and pagination
+
+    func test_updateSearchQuery_when_typing_then_debounces_trims_and_ignores_unchanged_or_whitespace_queries() {
+        // Given
+        sut = makeSUT(stores: makeStores(), searchDebounceNanoseconds: 50_000_000)
+
+        // When: whitespace-only when not searching
+        sut.updateSearchQuery("   ")
+
+        // Then
+        XCTAssertEqual(sut.state, .empty)
+        XCTAssertTrue(searchRequests.isEmpty)
+
+        // When: rapid typing
+        sut.updateSearchQuery("sh")
+        sut.updateSearchQuery(" shirt ")
+
+        // Then: enters loading immediately, fetches only final trimmed query without persisting
+        XCTAssertEqual(sut.state, .loading)
+        XCTAssertTrue(sut.couponViewModels.isEmpty)
+        XCTAssertTrue(searchRequests.isEmpty)
+        waitUntil { self.searchRequests.count == 1 }
+        XCTAssertEqual(searchRequests.first?.keyword, "shirt")
+        XCTAssertEqual(searchRequests.first?.shouldPersistResults, false)
+
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When: trailing space leaves trimmed query unchanged
+        sut.updateSearchQuery("shirt ")
+
+        // Then
+        XCTAssertEqual(searchRequests.count, 1)
+        XCTAssertEqual(sut.couponViewModels.count, 1)
+    }
+
+    func test_updateSearchQuery_when_cleared_then_restores_cached_coupons_without_resync() {
+        // Given
+        mockStorageManager.insertSampleCoupon(readOnlyCoupon: makeCoupon(id: 1, code: "all"))
+        sut = makeSUT(stores: makeStores(), syncingCoordinator: mockSyncingCoordinator)
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success([]))
+        waitUntil { self.sut.state == .emptySearchResults(query: "shirt") }
+
+        // When
+        sut.updateSearchQuery("")
+
+        // Then
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(sut.couponViewModels.count, 1)
+        XCTAssertFalse(mockSyncingCoordinator.spyDidCallResynchronize)
+    }
+
+    func test_updateSearchQuery_when_cleared_with_empty_cache_then_clears_rows_and_resynchronizes() {
+        // Given
+        sut = makeSUT(stores: makeStores(), syncingCoordinator: mockSyncingCoordinator)
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When
+        sut.updateSearchQuery("")
+
+        // Then
+        XCTAssertTrue(mockSyncingCoordinator.spyDidCallResynchronize)
+        XCTAssertTrue(sut.couponViewModels.isEmpty)
+        XCTAssertNil(sut.coupon(at: IndexPath(row: 0, section: 0)))
+    }
+
+    func test_submitSearch_when_debounce_pending_or_failed_then_searches_immediately_and_sets_empty_state_before_notice() {
+        // Given
+        sut = makeSUT(stores: makeStores(), searchDebounceNanoseconds: 10_000_000_000)
+        sut.updateSearchQuery("shirt")
+
+        // When: submit bypasses debounce and fails
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .failure(NSError(domain: "Test", code: 503)))
+
+        // Then: state transitions before notice so overlays cannot occlude the toast
+        waitUntil { self.receivedNotices.count == 1 }
+        XCTAssertEqual(stateWhenNoticeArrived, .emptySearchResults(query: "shirt"))
+        XCTAssertEqual(receivedNotices.first?.title, "Searching coupons failed")
+
+        // When: submitting again retries the same query
+        sut.submitSearch("shirt")
+
+        // Then
+        waitUntil { self.searchRequests.count == 2 }
+        XCTAssertEqual(searchRequests.map(\.keyword), ["shirt", "shirt"])
+        completeLastSearch(with: .success([]))
+        waitUntil { self.sut.state == .emptySearchResults(query: "shirt") }
+    }
+
+    func test_search_when_superseded_then_ignores_late_failure_and_keeps_latest_results() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        sut.submitSearch("hat")
+        waitUntil { self.searchRequests.count == 2 }
+
+        // When
+        searchRequests[0].complete(.failure(NSError(domain: "Test", code: 503)))
+        searchRequests[1].complete(.success([makeCoupon(id: 2, code: "hat")]))
+
+        // Then
+        waitUntil { self.sut.state == .coupons }
+        settleMainActor()
+        XCTAssertEqual(sut.couponViewModels.count, 1)
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "hat")
+        XCTAssertTrue(receivedNotices.isEmpty)
+    }
+
+    func test_refreshCoupons_when_paginated_search_then_replaces_results_resets_paging_and_keeps_results_on_failure() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success(makeCoupons(ids: 1...25)))
+        waitUntil { self.sut.couponViewModels.count == 25 }
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        waitUntil { self.searchRequests.count == 2 }
+        completeLastSearch(with: .success(makeCoupons(ids: 26...26)))
+        waitUntil { self.sut.couponViewModels.count == 26 }
+
+        // When: pull-to-refresh succeeds with a full page
+        sut.refreshCoupons()
+        XCTAssertEqual(sut.state, .refreshing)
+        waitUntil { self.searchRequests.count == 3 }
+        XCTAssertEqual(searchRequests[2].pageNumber, 1)
+        completeLastSearch(with: .success(makeCoupons(ids: 100...124)))
+
+        // Then: results are replaced and pagination resets to page 2
+        waitUntil { self.sut.couponViewModels.count == 25 }
+        XCTAssertEqual(sut.state, .coupons)
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        waitUntil { self.searchRequests.count == 4 }
+        XCTAssertEqual(searchRequests[3].pageNumber, 2)
+        completeLastSearch(with: .success([]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When: refresh fails
+        sut.refreshCoupons()
+        waitUntil { self.searchRequests.count == 5 }
+        completeLastSearch(with: .failure(NSError(domain: "Test", code: 503)))
+
+        // Then: keeps existing results and shows search error notice
+        waitUntil { self.receivedNotices.count == 1 }
+        XCTAssertEqual(sut.couponViewModels.count, 25)
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(receivedNotices.first?.title, "Searching coupons failed")
+    }
+
+    func test_tableWillDisplayCell_when_searching_then_paginates_handles_failure_and_stops_on_short_page() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success(makeCoupons(ids: 1...25)))
+        waitUntil { self.sut.couponViewModels.count == 25 }
+
+        // When: duplicate scroll triggers only one page-2 request, which fails
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        waitUntil { self.searchRequests.count == 2 }
+        XCTAssertEqual(sut.state, .loadingNextPage)
+        completeLastSearch(with: .failure(NSError(domain: "Test", code: 503)))
+
+        // Then: keeps page-1 results and notifies
+        waitUntil { self.receivedNotices.count == 1 }
+        XCTAssertEqual(sut.couponViewModels.count, 25)
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(receivedNotices.first?.title, "Searching coupons failed")
+
+        // When: retry loads a short page
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        waitUntil { self.searchRequests.count == 3 }
+        completeLastSearch(with: .success(makeCoupons(ids: 26...26)))
+
+        // Then: appends and stops paginating after short page
+        waitUntil { self.sut.couponViewModels.count == 26 }
+        sut.tableWillDisplayCell(at: IndexPath(row: 25, section: 0))
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(searchRequests.count, 3)
+    }
+
+    func test_submitSearch_when_next_page_in_flight_then_ignores_late_page() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success(makeCoupons(ids: 1...25)))
+        waitUntil { self.sut.couponViewModels.count == 25 }
+        sut.tableWillDisplayCell(at: IndexPath(row: 24, section: 0))
+        waitUntil { self.searchRequests.count == 2 }
+
+        // When
+        sut.submitSearch("hat")
+        waitUntil { self.searchRequests.count == 3 }
+        searchRequests[1].complete(.success(makeCoupons(ids: 26...30)))
+        searchRequests[2].complete(.success(makeCoupons(ids: 40...40)))
+
+        // Then
+        waitUntil { self.sut.couponViewModels.count == 1 }
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.couponID, 40)
+    }
+
+    func test_sync_when_unfiltered_updates_occur_during_search_then_keeps_search_results_unless_disabled() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When: unfiltered storage update and sync failure arrive during active search
+        mockStorageManager.insertSampleCoupon(readOnlyCoupon: makeCoupon(id: 7, code: "stored"))
+        sut.handleCouponSyncResult(result: .failure(NSError(domain: "Test", code: 503)), pageNumber: 1)
+        settleMainActor()
+
+        // Then: search results stay intact, and clearing reveals newly stored coupon
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "shirt")
+        sut.updateSearchQuery("")
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "stored")
+
+        // When: coupons are disabled during a search
+        sut = makeSUT(stores: makeStores(couponSettingEnabled: false))
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 2 }
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+        sut.handleCouponSyncResult(result: .failure(NSError(domain: "Test", code: 503)), pageNumber: 1)
+
+        // Then
+        waitUntil { self.sut.state == .couponsDisabled }
+        XCTAssertTrue(sut.couponViewModels.isEmpty)
+    }
+
+    func test_coupon_at_indexPath_when_invalid_and_duplicate_coupons_are_filtered_out_then_returns_displayed_coupon() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+
+        // When
+        completeLastSearch(with: .success([
+            makeCoupon(id: 0, code: "zero-id"),
+            makeCoupon(id: 2, code: "first"),
+            makeCoupon(id: 2, code: "duplicate"),
+            makeCoupon(id: 3, code: ""),
+            makeCoupon(id: 4, code: "selected")
+        ]))
+
+        // Then
+        waitUntil { self.sut.couponViewModels.count == 2 }
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "first")
+        XCTAssertEqual(sut.coupon(at: IndexPath(row: 1, section: 0))?.code, "selected")
+        XCTAssertNil(sut.coupon(at: IndexPath(row: 2, section: 0)))
+    }
+
+    // MARK: - Search test helpers
+
+    /// A search dispatched to the store. Completing it twice is a no-op, so a continuation resumes only once.
+    ///
+    private final class SearchRequest {
+        let keyword: String
+        let pageNumber: Int
+        let shouldPersistResults: Bool
+        private let onCompletion: (Result<[Coupon], Error>) -> Void
+        private var isCompleted = false
+
+        init(keyword: String, pageNumber: Int, shouldPersistResults: Bool, onCompletion: @escaping (Result<[Coupon], Error>) -> Void) {
+            self.keyword = keyword
+            self.pageNumber = pageNumber
+            self.shouldPersistResults = shouldPersistResults
+            self.onCompletion = onCompletion
+        }
+
+        func complete(_ result: Result<[Coupon], Error>) {
+            guard !isCompleted else { return }
+            isCompleted = true
+            onCompletion(result)
+        }
+    }
+
+    private func settleMainActor() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
+
+    private func makeCoupon(id: Int64, code: String) -> Coupon {
+        Coupon.fake().copy(siteID: 123, couponID: id, code: code)
+    }
+
+    private func makeCoupons(ids: ClosedRange<Int64>) -> [Coupon] {
+        ids.map { makeCoupon(id: $0, code: "code\($0)") }
+    }
+
+    private func makeStores(couponSettingEnabled: Bool = true) -> MockStoresManager {
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        stores.whenReceivingAction(ofType: SettingAction.self) { action in
+            switch action {
+            case let .retrieveCouponSetting(_, onCompletion):
+                onCompletion(.success(couponSettingEnabled))
+            case let .enableCouponSetting(_, onCompletion):
+                onCompletion(.success(()))
+            default:
+                break
+            }
+        }
+        stores.whenReceivingAction(ofType: CouponAction.self) { [weak self] action in
+            if case let .searchCoupons(_, keyword, pageNumber, _, shouldPersistResults, onCompletion) = action {
+                self?.searchRequests.append(SearchRequest(keyword: keyword,
+                                                          pageNumber: pageNumber,
+                                                          shouldPersistResults: shouldPersistResults,
+                                                          onCompletion: onCompletion))
+            }
+        }
+        return stores
+    }
+
+    private func makeSUT(stores: MockStoresManager,
+                         syncingCoordinator: SyncingCoordinatorProtocol? = nil,
+                         searchDebounceNanoseconds: UInt64 = 0) -> CouponListViewModel {
+        let viewModel = CouponListViewModel(siteID: 123,
+                                            syncingCoordinator: syncingCoordinator,
+                                            storesManager: stores,
+                                            storageManager: mockStorageManager,
+                                            searchDebounceNanoseconds: searchDebounceNanoseconds)
+        viewModel.notice
+            .sink { [weak self, weak viewModel] notice in
+                guard let self else { return }
+                self.receivedNotices.append(notice)
+                self.stateWhenNoticeArrived = viewModel?.state
+            }
+            .store(in: &cancellables)
+        return viewModel
+    }
+
+    private func completeLastSearch(with result: Result<[Coupon], Error>, file: StaticString = #filePath, line: UInt = #line) {
+        guard let request = searchRequests.last else {
+            return XCTFail("Expected a search request", file: file, line: line)
+        }
+        request.complete(result)
     }
 }

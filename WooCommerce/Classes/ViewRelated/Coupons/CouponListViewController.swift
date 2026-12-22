@@ -4,9 +4,12 @@ import WordPressUI
 import Yosemite
 
 final class CouponListViewController: UIViewController, GhostableViewController {
+    @IBOutlet private weak var contentStackView: UIStackView!
+    @IBOutlet private weak var searchBar: UISearchBar!
     @IBOutlet private weak var tableView: UITableView!
     private let viewModel: CouponListViewModel
     private let siteID: Int64
+    private let isSearchEnabled: Bool
 
     /// Set when an empty state view controller is displayed.
     ///
@@ -33,6 +36,10 @@ final class CouponListViewController: UIViewController, GhostableViewController 
     ///
     private lazy var footerEmptyView = UIView(frame: .zero)
 
+    /// Shows the notices emitted by the view model, such as failed fetches or searches.
+    ///
+    private let noticePresenter = DefaultNoticePresenter()
+
     private var subscriptions: Set<AnyCancellable> = []
 
     private lazy var dataSource: UITableViewDiffableDataSource<Section, CouponListViewModel.CellViewModel> = makeDataSource()
@@ -46,13 +53,15 @@ final class CouponListViewController: UIViewController, GhostableViewController 
          emptyStateActionTitle: String,
          onDataLoaded: ((Bool) -> Void)? = nil,
          emptyStateAction: @escaping (() -> Void),
-         onCouponSelected: @escaping ((Coupon) -> Void)) {
+         onCouponSelected: @escaping ((Coupon) -> Void),
+         isSearchEnabled: Bool = false) {
         self.siteID = siteID
         self.viewModel = CouponListViewModel(siteID: siteID)
         self.onDataLoaded = onDataLoaded
         self.emptyStateAction = emptyStateAction
         self.emptyStateActionTitle = emptyStateActionTitle
         self.onCouponSelected = onCouponSelected
+        self.isSearchEnabled = isSearchEnabled
         super.init(nibName: type(of: self).nibName, bundle: nil)
     }
 
@@ -62,8 +71,17 @@ final class CouponListViewController: UIViewController, GhostableViewController 
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        noticePresenter.presentingViewController = self
+        configureSearchBar()
         configureTableView()
         configureViewModel()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if isSearchEnabled {
+            searchBar.searchTextField.textColor = .text
+        }
     }
 
     /// Triggers a refresh for the coupon list
@@ -78,9 +96,12 @@ final class CouponListViewController: UIViewController, GhostableViewController 
             .sink { [weak self] state in
                 guard let self else { return }
                 self.resetViews()
+                self.updateSearchBarVisibility(for: state)
                 switch state {
                 case .empty:
                     self.displayNoResultsOverlay()
+                case .emptySearchResults(let query):
+                    self.displaySearchEmptyStateOverlay(query: query)
                 case .couponsDisabled:
                     self.displayCouponsDisabledOverlay()
                 case .loading:
@@ -118,6 +139,12 @@ final class CouponListViewController: UIViewController, GhostableViewController 
 
                 // minimally reloads the list without computing diff or animation
                 self.dataSource.applySnapshotUsingReloadData(snapshot)
+            }
+            .store(in: &subscriptions)
+
+        viewModel.notice
+            .sink { [weak self] notice in
+                self?.noticePresenter.enqueue(notice: notice)
             }
             .store(in: &subscriptions)
 
@@ -169,6 +196,19 @@ private extension CouponListViewController {
     }
 }
 
+// MARK: - Search bar
+//
+extension CouponListViewController: UISearchBarDelegate {
+    func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+        viewModel.updateSearchQuery(searchText)
+    }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
+        viewModel.submitSearch(searchBar.text ?? "")
+    }
+}
+
 // MARK: - TableView Delegate
 //
 extension CouponListViewController: UITableViewDelegate {
@@ -189,6 +229,24 @@ extension CouponListViewController: UITableViewDelegate {
 // MARK: - View Configuration
 //
 private extension CouponListViewController {
+    func configureSearchBar() {
+        searchBar.isHidden = !isSearchEnabled
+        guard isSearchEnabled else { return }
+        searchBar.placeholder = Localization.searchPlaceholder
+        searchBar.autocorrectionType = .no
+        searchBar.autocapitalizationType = .none
+        searchBar.returnKeyType = .search
+        searchBar.accessibilityIdentifier = "coupon-picker-search-field"
+        searchBar.delegate = self
+    }
+
+    func updateSearchBarVisibility(for state: CouponListState) {
+        let isHidden = !isSearchEnabled || state == .couponsDisabled
+        if isHidden { searchBar.resignFirstResponder() }
+        if state == .couponsDisabled { searchBar.text = nil }
+        searchBar.isHidden = isHidden
+    }
+
     func configureTableView() {
         registerTableViewCells()
         tableView.dataSource = dataSource
@@ -196,6 +254,9 @@ private extension CouponListViewController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.addSubview(refreshControl)
         tableView.delegate = self
+        if isSearchEnabled {
+            tableView.keyboardDismissMode = .onDrag
+        }
     }
 
     func registerTableViewCells() {
@@ -224,7 +285,7 @@ extension CouponListViewController {
     /// Renders the Placeholder Coupons
     ///
     func displayPlaceholderCoupons() {
-        displayGhostContent()
+        isSearchEnabled ? displayGhostContent(over: tableView) : displayGhostContent()
     }
 
     /// Removes the Placeholder Coupons
@@ -242,7 +303,7 @@ private extension CouponListViewController {
     ///
     func displayNoResultsOverlay() {
         let emptyStateViewController = EmptyStateViewController(style: .list)
-        displayEmptyStateViewController(emptyStateViewController)
+        displayEmptyStateViewController(emptyStateViewController, isBelowSearchBar: isSearchEnabled)
 
         let configuration = EmptyStateViewController.Config.withButton(
             message: .init(string: Localization.couponCreationSuggestionMessage),
@@ -256,6 +317,22 @@ private extension CouponListViewController {
         emptyStateViewController.configure(configuration)
     }
 
+    /// Displays the overlay when a search has no matching coupons. Pulling to refresh reloads the search.
+    ///
+    func displaySearchEmptyStateOverlay(query: String) {
+        let emptyStateViewController = EmptyStateViewController(style: .list)
+        displayEmptyStateViewController(emptyStateViewController, isBelowSearchBar: isSearchEnabled)
+
+        let boldQuery = NSAttributedString(string: query,
+                                           attributes: [.font: EmptyStateViewController.Config.messageFont.bold])
+        let message = NSMutableAttributedString(string: CouponSearchUICommand.Localization.emptyResultMessage)
+        message.replaceFirstOccurrence(of: "%@", with: boldQuery)
+
+        emptyStateViewController.configure(.simple(message: message, image: .magnifyingGlassNotFound, onPullToRefresh: { [weak self] refreshControl in
+            refreshControl.endRefreshing()
+            self?.refreshCouponList()
+        }))
+    }
 
     /// Displays the overlay when coupons are disabled for the store.
     ///
@@ -269,19 +346,22 @@ private extension CouponListViewController {
                 await self?.viewModel.enableCoupons()
             }
         }
-        displayEmptyStateViewController(emptyStateViewController)
+        displayEmptyStateViewController(emptyStateViewController, isBelowSearchBar: false)
         emptyStateViewController.configure(config)
     }
 
     /// Shows the EmptyStateViewController as a child view controller.
+    /// When `isBelowSearchBar` is true, it covers only the table so the search bar stays usable.
+    /// It's inserted above the content stack, so an active notice stays on top of it.
     ///
-    func displayEmptyStateViewController(_ emptyStateViewController: UIViewController) {
+    func displayEmptyStateViewController(_ emptyStateViewController: EmptyStateViewController, isBelowSearchBar: Bool) {
         self.emptyStateViewController = emptyStateViewController
         addChild(emptyStateViewController)
 
         emptyStateViewController.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(emptyStateViewController.view)
-        view.pinSubviewToAllEdges(emptyStateViewController.view)
+        view.insertSubview(emptyStateViewController.view, aboveSubview: contentStackView)
+        if isSearchEnabled { emptyStateViewController.scrollable.keyboardDismissMode = .onDrag }
+        (isBelowSearchBar ? tableView : view).pinSubviewToAllEdges(emptyStateViewController.view)
 
         emptyStateViewController.didMove(toParent: self)
     }
@@ -349,5 +429,10 @@ private extension CouponListViewController {
         static let emptyStateDetails = NSLocalizedString(
             "Boost your business by sending customers special offers and discounts.",
             comment: "The details text on the placeholder overlay when there are no coupons on the coupon list screen.")
+
+        static let searchPlaceholder = NSLocalizedString(
+            "couponList.search.placeholder",
+            value: "Search coupons",
+            comment: "Placeholder of the search field on the coupon list screen, which filters coupons by code")
     }
 }

@@ -46,20 +46,6 @@ final class MainTabBarControllerTests: XCTestCase {
         super.tearDown()
     }
 
-    func test_bookings_store_design_system_icons_use_regular_and_solid_calendar_variants() throws {
-        // Given
-        let tab = WooTab.bookings
-
-        // When
-        let icons = try XCTUnwrap(tab.storeDesignSystemIcons)
-
-        // Then
-        XCTAssertEqual(icons.normal.name, StoreIcon.Calendar.regular.name)
-        XCTAssertEqual(icons.normal.style, StoreIcon.Calendar.regular.style)
-        XCTAssertEqual(icons.selected.name, StoreIcon.Calendar.solid.name)
-        XCTAssertEqual(icons.selected.style, StoreIcon.Calendar.solid.style)
-    }
-
     func test_selected_tab_is_dashboard_after_navigating_to_products_tab_then_updating_to_a_different_site() throws {
         // Arrange
         ServiceLocator.setFeatureFlagService(MockFeatureFlagService())
@@ -1012,8 +998,7 @@ final class MainTabBarControllerTests: XCTestCase {
         guard let tabBarController = UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController(creator: { coder in
             return MainTabBarController(coder: coder,
                                         stores: stores,
-                                        posEligibilityService: mockPOSEligibilityService,
-                                        isPad: false)
+                                        posEligibilityService: mockPOSEligibilityService)
         }) else {
             XCTFail("Failed to instantiate MainTabBarController")
             return
@@ -1025,7 +1010,7 @@ final class MainTabBarControllerTests: XCTestCase {
 
         // Then
         let expectedTabs: [WooTab] = [.myStore, .orders, .products, .pointOfSale, .hubMenu]
-        let visibleTabs = WooTab.visibleTabs(isPOSTabVisible: true, isBookingsTabVisible: false)
+        let visibleTabs = WooTab.visibleTabs(isPOSTabVisible: true)
         XCTAssertEqual(tabBarController.viewControllers?.count, expectedTabs.count)
         XCTAssertEqual(visibleTabs, expectedTabs)
     }
@@ -1041,8 +1026,6 @@ final class MainTabBarControllerTests: XCTestCase {
         mockPOSEligibilityService.cachedTabVisibility[siteB_ID] = false
 
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
-        let mockBookingsEligibilityChecker = MockAsyncBookingsEligibilityChecker()
-
         let tabBarController = try XCTUnwrap(UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController(creator: { coder in
             MainTabBarController(coder: coder,
                                  stores: stores,
@@ -1050,8 +1033,7 @@ final class MainTabBarControllerTests: XCTestCase {
                                      POSTabVisibilityChecker(site: site,
                                                              eligibilityService: mockPOSEligibilityService)
                                  },
-                                 posEligibilityService: mockPOSEligibilityService,
-                                 bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker })
+                                 posEligibilityService: mockPOSEligibilityService)
         }))
 
         // Trigger viewDidLoad
@@ -1061,10 +1043,8 @@ final class MainTabBarControllerTests: XCTestCase {
         stores.updateDefaultStore(storeID: siteA_ID)
         stores.updateDefaultStore(.fake().copy(siteID: siteA_ID))
 
-        // Assert 1: Site A should have POS, but not Bookings.
+        // Assert 1: Site A should have POS.
         XCTAssertEqual(tabBarController.viewControllers?.count, 5, "There should be 5 tabs for Site A")
-        XCTAssertFalse(tabBarController.tabRootViewControllers.contains(where: { $0 is BookingsTabViewHostingController }),
-                       "Bookings tab should not be visible for Site A")
         XCTAssertTrue(tabBarController.tabRootViewControllers.contains(where: { $0 is POSTabViewController }),
                        "POS tab should be visible for Site A")
 
@@ -1073,57 +1053,10 @@ final class MainTabBarControllerTests: XCTestCase {
         stores.updateDefaultStore(storeID: siteB_ID)
         stores.updateDefaultStore(.fake().copy(siteID: siteB_ID))
 
-        // Assert 2: Site B should not have cached POS or Bookings visibility.
+        // Assert 2: Site B should not have cached POS visibility.
         XCTAssertEqual(tabBarController.viewControllers?.count, 4, "There should be 4 tabs for Site B")
-        XCTAssertFalse(tabBarController.tabRootViewControllers.contains(where: { $0 is BookingsTabViewHostingController }),
-                       "Bookings tab should not be visible for Site B before eligibility check completes")
         XCTAssertFalse(tabBarController.tabRootViewControllers.contains(where: { $0 is POSTabViewController }),
                        "POS tab should not be visible for Site B")
-    }
-
-    @MainActor
-    func test_bookings_tab_becomes_visible_after_eligibility_check_succeeds() throws {
-        // Given
-        let mockBookingsEligibilityChecker = MockAsyncBookingsEligibilityChecker()
-
-        let mockFeatureFlagService = MockFeatureFlagService()
-        ServiceLocator.setFeatureFlagService(mockFeatureFlagService)
-
-        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
-
-        guard let tabBarController = UIStoryboard(name: "Main", bundle: nil).instantiateInitialViewController(creator: { coder in
-            return MainTabBarController(coder: coder,
-                                        stores: stores,
-                                        bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker })
-        }) else {
-            return
-        }
-
-        window.rootViewController = tabBarController
-
-        // Trigger `viewDidLoad`
-        XCTAssertNotNil(tabBarController.view)
-
-        // When bookings tab initial visibility is set to true
-        let siteID: Int64 = 1126
-        stores.updateDefaultStore(storeID: siteID)
-        stores.updateDefaultStore(.fake().copy(siteID: siteID))
-
-        // Then bookings tab is hidden before eligibility check is returned
-        XCTAssertEqual(tabBarController.tabRootViewControllers.count, 4)
-
-        // When bookings tab becomes visible
-        mockBookingsEligibilityChecker.setVisibilityResult(true)
-
-        // Then bookings tab is visible
-        waitUntil {
-            tabBarController.tabRootViewControllers.count == 5
-        }
-        assertThat(tabBarController.tabRootViewController(
-            tab: .bookings,
-            isPOSTabVisible: false,
-            isBookingsTabVisible: true
-        ), isAnInstanceOf: BookingsTabViewHostingController.self)
     }
 
     // MARK: - Tab re-selection
@@ -1288,20 +1221,16 @@ extension MainTabBarController {
         return rootViewControllers
     }
 
-    func tabRootViewController(tab: WooTab, isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) -> UIViewController? {
-        // swiftlint:disable:next empty_enum_arguments
-        guard let viewController = tabRootViewControllers[safe: tab.visibleIndex(
-            isPOSTabVisible: isPOSTabVisible,
-            isBookingsTabVisible: isBookingsTabVisible
-        )] else {
+    func tabRootViewController(tab: WooTab, isPOSTabVisible: Bool) -> UIViewController? {
+        guard let viewController = tabRootViewControllers[safe: tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)] else {
             XCTFail("Unexpected access to root controller at tab: \(tab)")
             return nil
         }
         return viewController
     }
 
-    func tabContainerController(tab: WooTab, isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) -> UIViewController? {
-        guard let viewController = viewControllers?[tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)] else {
+    func tabContainerController(tab: WooTab, isPOSTabVisible: Bool) -> UIViewController? {
+        guard let viewController = viewControllers?[tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)] else {
             XCTFail("Unexpected access to container controller at tab: \(tab)")
             return nil
         }
@@ -1325,29 +1254,6 @@ private final class MockAsyncPOSEligibilityChecker: POSTabVisibilityCheckerProto
 
     func checkInitialVisibility() -> Bool {
         initialVisibility
-    }
-
-    func checkVisibility() async -> Bool {
-        if let visibilityResult {
-            return visibilityResult
-        }
-        return await withCheckedContinuation { continuation in
-            visibilityContinuation = continuation
-        }
-    }
-}
-
-@MainActor
-private final class MockAsyncBookingsEligibilityChecker: BookingsTabEligibilityCheckerProtocol {
-    private var visibilityResult: Bool?
-    private var visibilityContinuation: CheckedContinuation<Bool, Never>?
-
-    func setVisibilityResult(_ result: Bool) {
-        visibilityResult = result
-        if let continuation = visibilityContinuation {
-            visibilityContinuation = nil
-            continuation.resume(returning: result)
-        }
     }
 
     func checkVisibility() async -> Bool {

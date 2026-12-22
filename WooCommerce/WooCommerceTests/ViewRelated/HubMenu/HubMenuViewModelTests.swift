@@ -499,74 +499,6 @@ final class HubMenuViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_menuElements_include_bookings_on_ipad_when_eligible() {
-        // Given
-        let stores = MockStoresManager(sessionManager: .makeForTesting())
-        stores.updateDefaultStore(storeID: sampleSiteID)
-        stores.updateDefaultStore(.fake().copy(siteID: sampleSiteID))
-
-        let mockBookingsEligibilityChecker = MockBookingsEligibilityChecker(isEligible: true)
-        let posEligibilityService = MockPOSEligibilityService()
-        posEligibilityService.cachedTabVisibility[sampleSiteID] = true
-
-        // When
-        let viewModel = HubMenuViewModel(
-            siteID: sampleSiteID,
-            tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
-            stores: stores,
-            posEligibilityService: posEligibilityService,
-            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker },
-            isPad: true
-        )
-        viewModel.setupMenuElements()
-
-        waitUntil {
-            viewModel.generalElements.contains(where: { item in
-                item.id == HubMenuViewModel.Bookings.id
-            })
-        }
-
-        // Then
-        XCTAssertNotNil(viewModel.generalElements.firstIndex(where: { item in
-            item.id == HubMenuViewModel.Bookings.id
-        }))
-    }
-
-    @MainActor
-    func test_menuElements_exclude_bookings_on_ipad_when_pos_not_available() {
-        // Given
-        let stores = MockStoresManager(sessionManager: .makeForTesting())
-        stores.updateDefaultStore(storeID: sampleSiteID)
-        stores.updateDefaultStore(.fake().copy(siteID: sampleSiteID))
-
-        let mockBookingsEligibilityChecker = MockBookingsEligibilityChecker(isEligible: true)
-        let posEligibilityService = MockPOSEligibilityService()
-        posEligibilityService.cachedTabVisibility[sampleSiteID] = false
-
-        // When
-        let viewModel = HubMenuViewModel(
-            siteID: sampleSiteID,
-            tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker(),
-            stores: stores,
-            posEligibilityService: posEligibilityService,
-            bookingsEligibilityCheckerFactory: { _ in mockBookingsEligibilityChecker },
-            isPad: true
-        )
-        viewModel.setupMenuElements()
-
-        waitUntil {
-            !viewModel.generalElements.contains(where: { item in
-                item.id == HubMenuViewModel.Bookings.id
-            })
-        }
-
-        // Then
-        XCTAssertNil(viewModel.generalElements.firstIndex(where: { item in
-            item.id == HubMenuViewModel.Bookings.id
-        }))
-    }
-
-    @MainActor
     func test_showPayments_replaces_navigationPath_with_payments() {
         // Given
         var navigationPath = NavigationPath(["testPath1", "testPath2"])
@@ -790,8 +722,7 @@ final class HubMenuViewModelTests: XCTestCase {
             HubMenuViewModel.Coupons(),
             HubMenuViewModel.Reviews(),
             HubMenuViewModel.Inbox(),
-            HubMenuViewModel.Customers(),
-            HubMenuViewModel.Bookings()
+            HubMenuViewModel.Customers()
         ]
 
         otherMenuItems.forEach { menuItem in
@@ -824,17 +755,5 @@ private extension HubMenuViewModelTests {
                 break
             }
         }
-    }
-}
-
-private final class MockBookingsEligibilityChecker: BookingsTabEligibilityCheckerProtocol {
-    private let isEligible: Bool
-
-    init(isEligible: Bool) {
-        self.isEligible = isEligible
-    }
-
-    func checkVisibility() async -> Bool {
-        isEligible
     }
 }

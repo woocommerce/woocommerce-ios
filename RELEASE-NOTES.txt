@@ -3,16 +3,19 @@
 
 26.4
 -----
-- [*] Point of Sale: On iPad in portrait, the Orders title no longer breaks across two lines or moves while orders load. [https://github.com/woocommerce/woocommerce-ios/pull/18685]
+- [Internal] Removed the unused Bookings feature, including its stored data (Core Data model 141). Bookable products in the product list and order creation are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18675]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]
 - [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]
+- [*] Point of Sale: On iPad in portrait, the Orders title no longer breaks across two lines or moves while orders load. [https://github.com/woocommerce/woocommerce-ios/pull/18685]
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
+- [*] Products: On iPad, a bulk price or status update now shows in the product open next to the list, so saving that product no longer brings back the old price. [https://github.com/woocommerce/woocommerce-ios/pull/18652]
 - [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
+- [*] Products: On iPad, deleting a selected product from the detail column now removes it from the selection, so Bulk update no longer fails with "Cannot update products". [https://github.com/woocommerce/woocommerce-ios/pull/18653]
 - [*] Design system colours now match the design: lighter section headers in the Orders list, and updated borders and error buttons in dark mode. [https://github.com/woocommerce/woocommerce-ios/pull/18647]
 - [*] Products: When the store rejects a product's details, such as a SKU already in use, the "Product was not saved" alert no longer offers Retry, which only showed the same error again. [https://github.com/woocommerce/woocommerce-ios/pull/18644]
 - [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
@@ -31,7 +34,10 @@
 - [*] Orders: Custom amounts, shipping and cash payments now show a cursor where the next digit goes, and tapping the amount no longer puts digits in the wrong place. [https://github.com/woocommerce/woocommerce-ios/pull/18657]
 - [**] Point of Sale: Save Cart allows serving other customers and resuming the current cart later. [https://github.com/woocommerce/woocommerce-ios/pull/18601]
 - [*] Payments: On Canadian stores with WooPayments, the card reader no longer waits for an extra check of the store before each payment. [https://github.com/woocommerce/woocommerce-ios/pull/18670]
+- [Internal] Login: Creating an application password now deletes this device's earlier ones, which WordPress 6.7 and later no longer reject as duplicates. [https://github.com/woocommerce/woocommerce-ios/pull/18662]
+- [*] Products: On iPhone, a product's row no longer stays highlighted for a moment after you return to the list from its details. [https://github.com/woocommerce/woocommerce-ios/pull/18674]
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
+- [*] Orders: Fixed a rounding issue that could change an order's total by a penny or two when editing it on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
 
 
 26.3

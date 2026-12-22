@@ -1,17 +1,11 @@
 import enum WooFoundationCore.BuildConfiguration
 
 public struct DefaultFeatureFlagService: FeatureFlagService {
-    private let buildConfig: BuildConfiguration
-
-    public init() {
-        self.init(buildConfig: .current)
-    }
-
-    init(buildConfig: BuildConfiguration) {
-        self.buildConfig = buildConfig
-    }
+    public init() {}
 
     public func isFeatureFlagEnabled(_ featureFlag: FeatureFlag) -> Bool {
+        let buildConfig = BuildConfiguration.current
+
         switch featureFlag {
         case .updateOrderOptimistically:
             return buildConfig == .localDeveloper || buildConfig == .alpha

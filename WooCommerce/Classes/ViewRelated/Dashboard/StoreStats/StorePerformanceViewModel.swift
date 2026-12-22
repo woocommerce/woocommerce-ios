@@ -181,6 +181,7 @@ final class StorePerformanceViewModel: ObservableObject {
 
         Task { @MainActor in
             self.revenueType = await loadLastRevenueType() ?? .total
+            self.periodViewModel?.revenueType = self.revenueType
         }
     }
 

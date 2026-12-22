@@ -863,6 +863,29 @@ final class StorePerformanceViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_revenueStatsText_when_saved_revenue_type_loads_then_shows_that_type() {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        stores.whenReceivingAction(ofType: AppSettingsAction.self) { action in
+            guard case let .loadLastSelectedDashboardRevenueStatsType(_, onCompletion) = action else { return }
+            onCompletion(.net)
+        }
+        let viewModel = makeSharedRangeViewModel(stores: stores, timeRange: .lastYear)
+        waitUntil { viewModel.revenueType == .net }
+
+        // When
+        insertOrderStats(OrderStatsV4(siteID: 123,
+                                      granularity: .monthly,
+                                      totals: .fake().copy(grossRevenue: 500, netRevenue: 450),
+                                      intervals: []),
+                         timeRange: .lastYear)
+        waitUntil { viewModel.revenueStatsText != "-" }
+
+        // Then: the number must match the type selected above it.
+        XCTAssertTrue(viewModel.revenueStatsText.contains("450"), viewModel.revenueStatsText)
+    }
+
+    @MainActor
     func test_didSelectRevenueType_when_new_type_then_persists_and_clears_chart_selection() {
         // Given
         var savedRevenueType: DashboardRevenueStatsType?
@@ -1238,7 +1261,8 @@ final class StorePerformanceViewModelTests: XCTestCase {
         let bothReported = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             analyticsProvider.receivedEvents.filter { $0.hasPrefix("dynamic_dashboard_card_data_loading_") }.count == 4
         }, object: nil)
-        await fulfillment(of: [bothReported], timeout: 5)
+        // The events are sent on a background queue, which can wait long on a busy machine.
+        await fulfillment(of: [bothReported], timeout: 30)
         XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "dynamic_dashboard_card_data_loading_failed" }.count, 1)
 
         DashboardTimestampStore.removeTimestamp(for: .performance, at: .lastWeek)

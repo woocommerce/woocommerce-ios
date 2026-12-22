@@ -169,6 +169,7 @@ final class POSPaymentModel {
     /// have been enqueued as Tasks) can detect they've been superseded.
     private var startPaymentGeneration: Int = 0
     private var cardPaymentAttempts = 0
+    private var orderCreateRequestedAt: ContinuousClock.Instant?
     private var cardPaymentCancelTask: Task<Void, Never>?
     private var lockCancellation: Task<Bool, Never>?
     private var connectCardReaderTask: Task<Void, Never>?
@@ -282,6 +283,7 @@ extension POSPaymentModel {
     func startPayment(orderCreateRequestedAt: ContinuousClock.Instant? = nil) async {
         DDLogInfo("🃏 [CardPayment] startPayment called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
 
+        self.orderCreateRequestedAt = orderCreateRequestedAt
         subscribeToPaymentSessionEvents()
 
         if isCompactCardPaymentSelectionEnabled {
@@ -297,7 +299,7 @@ extension POSPaymentModel {
                 } else {
                     currentPaymentMethod = nil
                 }
-                await startPaymentFlow(using: .bluetooth, orderCreateRequestedAt: orderCreateRequestedAt)
+                await startPaymentFlow(using: .bluetooth)
                 return
             }
         }
@@ -331,7 +333,7 @@ extension POSPaymentModel {
         // intended source of state transitions.
         currentPaymentMethod = preferredConnectionMethod
         isAwaitingExplicitPaymentStart = false
-        await startPaymentFlow(using: preferredConnectionMethod, orderCreateRequestedAt: orderCreateRequestedAt)
+        await startPaymentFlow(using: preferredConnectionMethod)
     }
 
     /// Starts payment with an explicit connection method, used when the merchant
@@ -578,7 +580,7 @@ extension POSPaymentModel {
     /// Cancels any existing payment, then collects immediately if a reader is
     /// already connected — otherwise sets up a one-shot subscription that fires
     /// when one connects.
-    private func startPaymentFlow(using method: CardReaderConnectionMethod, orderCreateRequestedAt: ContinuousClock.Instant? = nil) async {
+    private func startPaymentFlow(using method: CardReaderConnectionMethod) async {
         // Invalidate stale `startPaymentOnCardReaderConnection` callbacks
         // so only the latest subscription can reach `collectCardPayment`.
         startPaymentGeneration += 1
@@ -589,6 +591,7 @@ extension POSPaymentModel {
         // can't race into different branches.
         guard case .connected = cardReaderConnectionStatus else {
             DDLogInfo("🃏 [CardPayment] reader not connected, waiting for connection")
+            orderCreateRequestedAt = nil
             startPaymentOnCardReaderConnection?.cancel()
             startPaymentOnCardReaderConnection = cardPresentPaymentService.readerConnectionStatusPublisher
                 .filter { status in
@@ -613,15 +616,13 @@ extension POSPaymentModel {
         // Reader is connected — cancel any stale payment, then collect.
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
-        await cancelThenCollectCardPayment(generation: generation, using: method, orderCreateRequestedAt: orderCreateRequestedAt)
+        await cancelThenCollectCardPayment(generation: generation, using: method)
     }
 
     /// Cancels any stale payment on the reader, then collects via the given method.
     /// The generation check after the cancel guards against a newer
     /// `startPayment()` call that may have started during the await.
-    private func cancelThenCollectCardPayment(generation: Int,
-                                              using method: CardReaderConnectionMethod,
-                                              orderCreateRequestedAt: ContinuousClock.Instant? = nil) async {
+    private func cancelThenCollectCardPayment(generation: Int, using method: CardReaderConnectionMethod) async {
         do {
             try await cardPresentPaymentService.cancelPayment()
         } catch {
@@ -658,10 +659,10 @@ extension POSPaymentModel {
         DDLogInfo("🃏 [CardPayment] startPayment proceeding to collectCardPayment")
         currentPaymentMethod = method
         isAwaitingExplicitPaymentStart = false
-        await collectCardPayment(using: method, orderCreateRequestedAt: orderCreateRequestedAt)
+        await collectCardPayment(using: method)
     }
 
-    private func collectCardPayment(using method: CardReaderConnectionMethod, orderCreateRequestedAt: ContinuousClock.Instant? = nil) async {
+    private func collectCardPayment(using method: CardReaderConnectionMethod) async {
         DDLogInfo("🃏 [CardPayment] collectCardPayment(\(method)) called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
         let generation = startPaymentGeneration
         defer {
@@ -1215,6 +1216,7 @@ extension POSPaymentModel {
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
         cardPaymentAttempts = 0
+        orderCreateRequestedAt = nil
         scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
         formattedOrderTotalPrice = nil

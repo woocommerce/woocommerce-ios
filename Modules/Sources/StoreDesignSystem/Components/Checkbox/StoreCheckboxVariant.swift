@@ -19,4 +19,10 @@ public struct StoreCheckboxVariant: Sendable {
 
     /// Error — for a checkbox in a validation-failure state.
     public static let error = StoreCheckboxVariant(accent: .storeError, onColor: .storeOnError)
+
+    /// Chart series 1 — for a checkbox that toggles the first chart series.
+    public static let chartSeries1 = StoreCheckboxVariant(accent: .storeChartSeries1, onColor: .storePaletteWhite)
+
+    /// Chart series 2 — for a checkbox that toggles the second chart series.
+    public static let chartSeries2 = StoreCheckboxVariant(accent: .storeChartSeries2, onColor: .storePaletteWhite)
 }

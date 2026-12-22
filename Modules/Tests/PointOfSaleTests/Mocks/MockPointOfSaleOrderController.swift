@@ -60,6 +60,8 @@ final class MockPointOfSaleOrderController: PointOfSaleOrderControllerProtocol {
         return orderState.order ?? .fake()
     }
 
+    func completeFreeOrder() async throws -> Order { orderState.order ?? .fake() }
+
     var confirmScanToPayPaymentWasCalled = false
     var confirmScanToPayPaymentErrorToThrow: Error?
     func confirmScanToPayPayment() async throws -> Order? {

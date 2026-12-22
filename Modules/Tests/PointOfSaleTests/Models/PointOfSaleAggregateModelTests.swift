@@ -2266,6 +2266,27 @@ struct PointOfSaleAggregateModelParkedCartsTests {
         #expect(sut.cart.isEmpty)
     }
 
+    @Test func test_card_payment_when_cards_turn_off_in_settings_during_checkout_then_stops_waiting_for_card() async throws {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Test", batteryLevel: 0.5)
+        let preferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: MockPOSPaymentSettingsService())
+        let sut = makePointOfSaleAggregateModel(cardPresentPaymentService: service,
+                                                isCardPaymentEnabled: { preferences.preferences.isCardEnabled })
+        await sut.paymentModel.startPayment()
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap], cancelPayment: {}))
+        try #require(sut.paymentState.card == .acceptingCard)
+
+        // When
+        try preferences.save(POSPaymentMethodPreferences(isCardEnabled: false))
+        for _ in 0..<100 where sut.paymentState.card != .idle {
+            await Task.yield()
+        }
+
+        // Then
+        #expect(sut.paymentState.card == .idle)
+    }
+
     private func makeParkedCart() -> POSParkedCart {
         POSParkedCart(id: 1,
                       name: nil,
@@ -2301,6 +2322,7 @@ private func makePointOfSaleAggregateModel(
     isLocalCatalogEligible: Bool = false,
     receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
     customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = MockPOSCustomAmountTaxPreferences(),
+    isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true },
     parkedCartsController: POSParkedCartsControllerProtocol? = nil
 ) -> PointOfSaleAggregateModel {
     let cardPresentPaymentService = cardPresentPaymentService ?? MockCardPresentPaymentService()
@@ -2327,6 +2349,7 @@ private func makePointOfSaleAggregateModel(
         isLocalCatalogEligible: isLocalCatalogEligible,
         receiptPrinter: receiptPrinter,
         customAmountTaxPreferences: customAmountTaxPreferences,
+        isCardPaymentEnabled: isCardPaymentEnabled,
         parkedCartsController: parkedCartsController
     )
 }

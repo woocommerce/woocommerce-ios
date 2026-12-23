@@ -3,6 +3,7 @@ import Foundation
 
 /// Mock for `SupportChatRemoteProtocol`.
 ///
+@MainActor
 final class MockSupportChatRemote: SupportChatRemoteProtocol {
     private var sendMessageResult: Result<SupportChatResponse, Error>?
     private var fetchChatResult: Result<SupportChatResponse, Error>?

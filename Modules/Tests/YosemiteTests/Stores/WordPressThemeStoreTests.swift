@@ -1,9 +1,11 @@
 import XCTest
+import TestKit
 import YosemiteTestHelpers
 @testable import Networking
 @testable import Yosemite
 @testable import Storage
 
+@MainActor
 final class WordPressThemeStoreTests: XCTestCase {
 
     private var dispatcher: Dispatcher!
@@ -14,25 +16,25 @@ final class WordPressThemeStoreTests: XCTestCase {
 
     private var storageManager: MockStorageManager!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         network = MockNetwork()
         dispatcher = Dispatcher()
         remote = MockWordPressThemeRemote()
         storageManager = MockStorageManager()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         network = nil
         dispatcher = nil
         remote = nil
         storageManager = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - loadSuggestedThemes tests
 
-    func test_loadSuggestedThemes_returns_themes_on_success() throws {
+    func test_loadSuggestedThemes_returns_themes_on_success() async throws {
         // Given
         remote.whenLoadingSuggestedTheme(thenReturn: .success([.fake().copy(id: "tsubaki")]))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -41,7 +43,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.loadSuggestedThemes(onCompletion: { result in
                 promise(result)
             }))
@@ -54,7 +56,7 @@ final class WordPressThemeStoreTests: XCTestCase {
         XCTAssertEqual(themes.first?.id, "tsubaki")
     }
 
-    func test_loadSuggestedThemes_returns_error_on_failure() throws {
+    func test_loadSuggestedThemes_returns_error_on_failure() async throws {
         // Given
         remote.whenLoadingSuggestedTheme(thenReturn: .failure(NetworkError.timeout()))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -63,7 +65,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.loadSuggestedThemes(onCompletion: { result in
                 promise(result)
             }))
@@ -76,7 +78,7 @@ final class WordPressThemeStoreTests: XCTestCase {
 
     // MARK: - loadCurrentTheme tests
 
-    func test_loadCurrentTheme_returns_theme_on_success() throws {
+    func test_loadCurrentTheme_returns_theme_on_success() async throws {
         // Given
         remote.whenLoadingCurrentTheme(thenReturn: .success(.fake().copy(name: "Tsubaki")))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -85,7 +87,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.loadCurrentTheme(siteID: 123, onCompletion: { result in
                 promise(result)
             }))
@@ -97,7 +99,7 @@ final class WordPressThemeStoreTests: XCTestCase {
         XCTAssertEqual(theme.name, "Tsubaki")
     }
 
-    func test_loadCurrentTheme_returns_error_on_failure() throws {
+    func test_loadCurrentTheme_returns_error_on_failure() async throws {
         // Given
         remote.whenLoadingCurrentTheme(thenReturn: .failure(NetworkError.timeout()))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -106,7 +108,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.loadCurrentTheme(siteID: 123, onCompletion: { result in
                 promise(result)
             }))
@@ -119,7 +121,7 @@ final class WordPressThemeStoreTests: XCTestCase {
 
     // MARK: - installTheme tests
 
-    func test_installTheme_returns_installed_theme_on_success() throws {
+    func test_installTheme_returns_installed_theme_on_success() async throws {
         // Given
         let sampleTheme = WordPressTheme.fake().copy(name: "Tsubaki")
         remote.whenInstallingTheme(thenReturn: .success(sampleTheme))
@@ -129,7 +131,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.installTheme(themeID: sampleTheme.id, siteID: 123, onCompletion: { result in
                 promise(result)
             }))
@@ -141,7 +143,7 @@ final class WordPressThemeStoreTests: XCTestCase {
         XCTAssertEqual(theme.name, "Tsubaki")
     }
 
-    func test_installTheme_returns_error_on_failure() throws {
+    func test_installTheme_returns_error_on_failure() async throws {
         // Given
         remote.whenInstallingTheme(thenReturn: .failure(NetworkError.timeout()))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -150,7 +152,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.installTheme(themeID: "123", siteID: 123, onCompletion: { result in
                 promise(result)
             }))
@@ -163,7 +165,7 @@ final class WordPressThemeStoreTests: XCTestCase {
 
     // MARK: - activateTheme tests
 
-    func test_activateTheme_returns_activated_theme_on_success() throws {
+    func test_activateTheme_returns_activated_theme_on_success() async throws {
         // Given
         let sampleTheme = WordPressTheme.fake().copy(name: "Tsubaki")
         remote.whenActivatingTheme(thenReturn: .success(sampleTheme))
@@ -173,7 +175,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.activateTheme(themeID: sampleTheme.id, siteID: 123, onCompletion: { result in
                 promise(result)
             }))
@@ -185,7 +187,7 @@ final class WordPressThemeStoreTests: XCTestCase {
         XCTAssertEqual(theme.name, "Tsubaki")
     }
 
-    func test_activateTheme_returns_error_on_failure() throws {
+    func test_activateTheme_returns_error_on_failure() async throws {
         // Given
         remote.whenActivatingTheme(thenReturn: .failure(NetworkError.timeout()))
         let store = WordPressThemeStore(dispatcher: dispatcher,
@@ -194,7 +196,7 @@ final class WordPressThemeStoreTests: XCTestCase {
                                         remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(WordPressThemeAction.activateTheme(themeID: "123", siteID: 123, onCompletion: { result in
                 promise(result)
             }))

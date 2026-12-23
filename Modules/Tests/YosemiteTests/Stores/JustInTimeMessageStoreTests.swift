@@ -5,6 +5,7 @@ import YosemiteTestHelpers
 @testable import Yosemite
 @testable import Networking
 
+@MainActor
 final class JustInTimeMessageStoreTests: XCTestCase {
 
     /// Mock Network: Allows us to inject predefined responses!
@@ -21,18 +22,18 @@ final class JustInTimeMessageStoreTests: XCTestCase {
 
     var sut: JustInTimeMessageStore!
 
-    override func setUp() {
+    override func setUp() async throws {
         network = MockNetwork(useResponseQueue: true)
         storageManager = MockStorageManager()
         sut = JustInTimeMessageStore(dispatcher: Dispatcher(), storageManager: storageManager, network: network)
     }
 
-    func test_loadMessage_then_it_returns_empty_array_upon_successful_empty_response() throws {
+    func test_loadMessage_then_it_returns_empty_array_upon_successful_empty_response() async throws {
         // Given
         network.simulateResponse(requestUrlSuffix: "jetpack/v4/jitm", filename: "empty-data-array")
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             let action = JustInTimeMessageAction.loadMessage(
                 siteID: self.sampleSiteID,
                 screen: "my_store",
@@ -47,12 +48,12 @@ final class JustInTimeMessageStoreTests: XCTestCase {
         XCTAssert(try result.get().isEmpty)
     }
 
-    func test_loadMessage_then_it_returns_the_Just_In_Time_Message_upon_successful_response() throws {
+    func test_loadMessage_then_it_returns_the_Just_In_Time_Message_upon_successful_response() async throws {
         // Given
         network.simulateResponse(requestUrlSuffix: "jetpack/v4/jitm", filename: "just-in-time-message-list")
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             let action = JustInTimeMessageAction.loadMessage(
                 siteID: self.sampleSiteID,
                 screen: "my_store",
@@ -83,12 +84,12 @@ final class JustInTimeMessageStoreTests: XCTestCase {
         assertEqual(expectedJustInTimeMessage, recievedMessage)
     }
 
-    func test_loadMessage_then_it_returns_error_upon_response_error() {
+    func test_loadMessage_then_it_returns_error_upon_response_error() async throws {
         // Given a stubbed generic-error network response
         network.simulateError(requestUrlSuffix: "jetpack/v4/jitm", error: DotcomError.noRestRoute())
 
         // When dispatching a `loadAllInboxNotes` action
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             let action = JustInTimeMessageAction.loadMessage(
                 siteID: self.sampleSiteID,
                 screen: "my_store",

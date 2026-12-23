@@ -41,15 +41,7 @@ public enum POSLocalCatalogIneligibleReason: Equatable, Sendable {
 ///
 /// NOTE: This service checks catalog-related eligibility (WooCommerce version), the remote feature flag,
 /// and the user-facing beta toggle.
-/// It evaluates catalog eligibility when a caller requests or refreshes it, after the session-specific
-/// system status service is configured.
 public protocol POSLocalCatalogEligibilityServiceProtocol: Sendable {
-    /// Attaches the session-specific system status service before catalog eligibility is evaluated.
-    /// The service is created by the main-actor POS coordinator so it retains the authenticated
-    /// session that owns this catalog eligibility service.
-    @discardableResult
-    func configure(systemStatusService: POSSystemStatusServiceProtocol) async -> Bool
-
     /// Get catalog eligibility for a specific site
     /// - Parameter siteID: The site ID to check eligibility for
     /// - Returns: Cached eligibility state, or eligible if not yet checked
@@ -77,10 +69,4 @@ public protocol POSLocalCatalogEligibilityServiceProtocol: Sendable {
     /// (local and cached remote feature flags plus the beta toggle), without any network checks.
     /// Used to gate POS entry from cached state when remote eligibility cannot be checked.
     func isLocalCatalogFeatureEnabled() async -> Bool
-}
-
-public extension POSLocalCatalogEligibilityServiceProtocol {
-    /// Test and preview implementations do not need a system status service.
-    @discardableResult
-    func configure(systemStatusService: POSSystemStatusServiceProtocol) async -> Bool { false }
 }

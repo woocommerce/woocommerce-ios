@@ -102,21 +102,19 @@ final class JustInTimeMessageViewModel {
         trackDismissTapped()
         let action = JustInTimeMessageAction.dismissMessage(justInTimeMessage,
                                                             siteID: siteID,
-                                                            completion: { result in
-            // We deliberately strongly capture self here: the owning reference to the VM may have been
-            // set to nil by now, in order to stop displaying the Just In Time Message.
-            // [weak self] will result in these two analytics never being logged.
+                                                            completion: { [analytics, screenName, messageID, featureClass] result in
+            // The card can disappear before the request finishes. Keep the analytics inputs alive.
             switch result {
             case .success:
-                self.analytics.track(event: .JustInTimeMessage.dismissSuccess(
-                    source: self.screenName,
-                    messageID: self.messageID,
-                    featureClass: self.featureClass))
+                analytics.track(event: .JustInTimeMessage.dismissSuccess(
+                    source: screenName,
+                    messageID: messageID,
+                    featureClass: featureClass))
             case .failure(let error):
-                self.analytics.track(event: .JustInTimeMessage.dismissFailure(
-                    source: self.screenName,
-                    messageID: self.messageID,
-                    featureClass: self.featureClass,
+                analytics.track(event: .JustInTimeMessage.dismissFailure(
+                    source: screenName,
+                    messageID: messageID,
+                    featureClass: featureClass,
                     error: error))
             }
         })

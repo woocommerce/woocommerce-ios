@@ -1,10 +1,8 @@
 import Foundation
 import protocol Networking.POSCatalogSyncRemoteProtocol
-import class Networking.AlamofireNetwork
+import protocol Networking.Network
 import class Networking.POSCatalogSyncRemote
 import protocol Storage.GRDBManagerProtocol
-import struct NetworkingCore.JetpackSite
-import struct Combine.AnyPublisher
 
 // TODO - remove the periphery ignore comment when the service is integrated with POS.
 // periphery:ignore
@@ -28,18 +26,7 @@ public final class POSCatalogIncrementalSyncService: POSCatalogIncrementalSyncSe
     private let persistenceService: POSCatalogPersistenceServiceProtocol
     private let batchedLoader: BatchedRequestLoader
 
-    public convenience init?(credentials: Credentials?,
-                             selectedSite: AnyPublisher<JetpackSite?, Never>,
-                             appPasswordSupportState: AnyPublisher<Bool, Never>,
-                             batchSize: Int = 1,
-                             grdbManager: GRDBManagerProtocol) {
-        guard let credentials else {
-            DDLogError("⛔️ Could not create POSCatalogIncrementalSyncService due missing credentials")
-            return nil
-        }
-        let network = AlamofireNetwork(credentials: credentials,
-                                       selectedSite: selectedSite,
-                                       appPasswordSupportState: appPasswordSupportState)
+    public convenience init(network: Network, batchSize: Int = 1, grdbManager: GRDBManagerProtocol) {
         let syncRemote = POSCatalogSyncRemote(network: network)
         let persistenceService = POSCatalogPersistenceService(grdbManager: grdbManager)
         self.init(syncRemote: syncRemote, batchSize: batchSize, persistenceService: persistenceService)

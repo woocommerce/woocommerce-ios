@@ -1,9 +1,7 @@
 import Foundation
 import Testing
-import Combine
 @testable import Networking
 @testable import Yosemite
-@testable import Storage
 
 struct POSCatalogFullSyncServiceTests {
     private let sut: POSCatalogFullSyncService
@@ -136,39 +134,6 @@ struct POSCatalogFullSyncServiceTests {
     }
 
     // MARK: - Initialization Tests
-
-    @Test func init_with_valid_credentials_creates_service() throws {
-        // Given
-        let credentials = Credentials.wpcom(username: "test", authToken: "token", siteAddress: "site.com")
-        let grdbManager = try GRDBManager()
-
-        // When
-        let service = POSCatalogFullSyncService(
-            credentials: credentials,
-            selectedSite: Just(Site.fake()).map { $0.toJetpackSite() }.eraseToAnyPublisher(),
-            appPasswordSupportState: Just(false).eraseToAnyPublisher(),
-            grdbManager: grdbManager
-        )
-
-        // Then
-        #expect(service != nil)
-    }
-
-    @Test func init_with_nil_credentials_returns_nil() throws {
-        // Given
-        let grdbManager = try GRDBManager()
-
-        // When
-        let service = POSCatalogFullSyncService(
-            credentials: nil,
-            selectedSite: Just(Site.fake()).map { $0.toJetpackSite() }.eraseToAnyPublisher(),
-            appPasswordSupportState: Just(false).eraseToAnyPublisher(),
-            grdbManager: grdbManager
-        )
-
-        // Then
-        #expect(service == nil)
-    }
 
     @Test func init_with_custom_batch_size_uses_specified_size() async throws {
         // Given

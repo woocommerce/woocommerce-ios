@@ -376,8 +376,6 @@ final class DefaultRequestAuthenticatorTests: XCTestCase {
     }
 }
 
-/// MOCK: application password use case
-///
 private extension DefaultRequestAuthenticatorTests {
     func wpcomAuthenticator(selectedSiteAddress: String) -> DefaultRequestAuthenticator {
         let credentials: Credentials = .wpcom(username: "username", authToken: "secret", siteAddress: "https://wordpress.com")

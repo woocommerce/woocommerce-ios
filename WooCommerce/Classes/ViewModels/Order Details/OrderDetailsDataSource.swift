@@ -483,20 +483,8 @@ private extension OrderDetailsDataSource {
             configureGiftCards(cell: cell, at: indexPath)
         case let cell as TitleAndValueTableViewCell where row == .additionalCheckoutField:
             configureAdditionalCheckoutField(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionOrigin:
-            configureAttributionOrigin(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSourceType:
-            configureAttributionSourceType(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionCampaign:
-            configureAttributionCampaign(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSource:
-            configureAttributionSource(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionMedium:
-            configureAttributionMedium(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionDeviceType:
-            configureAttributionDeviceType(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSessionPageViews:
-            configureAttributionSessionPageViews(cell: cell, at: indexPath)
+        case let cell as TitleAndValueTableViewCell where attributionTitleAndValue(for: row) != nil:
+            configureAttribution(cell: cell, row: row)
         case let cell as WooBasicTableViewCell where row == .trashOrder:
             configureTrashOrder(cell: cell, at: indexPath)
         case let cell as HostingConfigurationTableViewCell<ShippingLineRowView> where row == .shippingLine:
@@ -1045,52 +1033,36 @@ private extension OrderDetailsDataSource {
 }
 
 // MARK: - Attribution section
-private extension OrderDetailsDataSource {
-    func configureAttributionOrigin(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        let origin: String = {
-            guard let orderAttributionInfo = order.attributionInfo else {
-                return Localization.AttributionInfo.unknown
-            }
-            return orderAttributionInfo.origin
-        }()
-
-        cell.updateUI(title: Localization.AttributionInfo.origin, value: origin)
-        cell.apply(style: .regular)
+extension OrderDetailsDataSource {
+    /// Attribution row content shared by the table cell and the Store Design System renderer.
+    func attributionTitleAndValue(for row: Row) -> (title: String, value: String)? {
+        let attribution = order.attributionInfo
+        typealias Strings = Localization.AttributionInfo
+        switch row {
+        case .attributionOrigin:
+            return (Strings.origin, attribution?.origin ?? Strings.unknown)
+        case .attributionSourceType:
+            return (Strings.sourceType, attribution?.sourceType ?? "")
+        case .attributionCampaign:
+            return (Strings.campaign, attribution?.campaign ?? "")
+        case .attributionSource:
+            return (Strings.source, attribution?.source ?? "")
+        case .attributionMedium:
+            return (Strings.medium, attribution?.medium ?? "")
+        case .attributionDeviceType:
+            return (Strings.deviceType, attribution?.deviceType ?? "")
+        case .attributionSessionPageViews:
+            return (Strings.sessionPageViews, attribution?.sessionPageViews ?? "")
+        default:
+            return nil
+        }
     }
 
-    func configureAttributionSourceType(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.sourceType,
-                      value: order.attributionInfo?.sourceType ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionCampaign(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.campaign,
-                      value: order.attributionInfo?.campaign ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionSource(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.source,
-                      value: order.attributionInfo?.source ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionMedium(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.medium,
-                      value: order.attributionInfo?.medium ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionDeviceType(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.deviceType,
-                      value: order.attributionInfo?.deviceType ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionSessionPageViews(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.sessionPageViews,
-                      value: order.attributionInfo?.sessionPageViews ?? "")
+    private func configureAttribution(cell: TitleAndValueTableViewCell, row: Row) {
+        guard let attribution = attributionTitleAndValue(for: row) else {
+            return
+        }
+        cell.updateUI(title: attribution.title, value: attribution.value)
         cell.apply(style: .regular)
     }
 }

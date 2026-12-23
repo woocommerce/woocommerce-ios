@@ -137,30 +137,7 @@ private extension OrderDetailsDataSource {
         case .trashOrder:
             return .trash
         default:
-            return attributionContent(for: row).map { .titleValue($0) }
-        }
-    }
-
-    func attributionContent(for row: Row) -> StoreOrderDetailsRowContent.TitleValue? {
-        let attribution = order.attributionInfo
-        typealias Strings = Localization.AttributionInfo
-        switch row {
-        case .attributionOrigin:
-            return .init(title: Strings.origin, value: attribution?.origin ?? Strings.unknown)
-        case .attributionSourceType:
-            return .init(title: Strings.sourceType, value: attribution?.sourceType ?? "")
-        case .attributionCampaign:
-            return .init(title: Strings.campaign, value: attribution?.campaign ?? "")
-        case .attributionSource:
-            return .init(title: Strings.source, value: attribution?.source ?? "")
-        case .attributionMedium:
-            return .init(title: Strings.medium, value: attribution?.medium ?? "")
-        case .attributionDeviceType:
-            return .init(title: Strings.deviceType, value: attribution?.deviceType ?? "")
-        case .attributionSessionPageViews:
-            return .init(title: Strings.sessionPageViews, value: attribution?.sessionPageViews ?? "")
-        default:
-            return nil
+            return attributionTitleAndValue(for: row).map { .titleValue(.init(title: $0.title, value: $0.value)) }
         }
     }
 }

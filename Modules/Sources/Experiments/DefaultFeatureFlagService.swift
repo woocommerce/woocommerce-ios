@@ -31,6 +31,10 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return !buildConfig.isProduction
         case .storeDesignSystem:
             return true
+        case .storeDesignSystemOrderDetails:
+            // Off in every build until the whole screen is migrated, so debug builds and UI tests keep
+            // the complete legacy screen. Override it in the debug panel to see the new one.
+            return false
         case .starReceiptPrinterSupport:
             return true
         case .productImageEditor:

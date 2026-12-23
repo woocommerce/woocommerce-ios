@@ -51,7 +51,7 @@ struct MockCardPresentPaymentActionHandler: MockActionHandler {
         }
     }
 
-    private func loadAccounts(siteID: Int64, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+    func loadAccounts(siteID: Int64, onCompletion: @escaping (Result<Void, Error>) -> Void) {
         let accounts = objectGraph.paymentGatewayAccounts(for: siteID)
 
         save(mocks: accounts, as: StoragePaymentGatewayAccount.self) { error in

@@ -16,8 +16,6 @@ public extension PaymentCaptureCelebrationProtocol {
 
 /// Plays a sound and provides haptic feedback when a payment capture has been completed successfully
 public final class PaymentCaptureCelebration: NSObject, PaymentCaptureCelebrationProtocol {
-    private var soundID: SystemSoundID = 0
-
     override public init() {
         super.init()
     }
@@ -26,7 +24,11 @@ public final class PaymentCaptureCelebration: NSObject, PaymentCaptureCelebratio
         if playsSound {
             playSound()
         }
-        shakeDevice()
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { Self.shakeDevice() }
+        } else {
+            Task { @MainActor in Self.shakeDevice() }
+        }
     }
 }
 
@@ -36,6 +38,7 @@ private extension PaymentCaptureCelebration {
             return
         }
 
+        var soundID: SystemSoundID = 0
         let url = URL(fileURLWithPath: path)
         AudioServicesCreateSystemSoundID(url as CFURL, &soundID)
         AudioServicesAddSystemSoundCompletion(soundID, nil, nil, { soundId, _ -> Void in
@@ -45,7 +48,8 @@ private extension PaymentCaptureCelebration {
         AudioServicesPlaySystemSound(soundID)
     }
 
-    func shakeDevice() {
+    @MainActor
+    static func shakeDevice() {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
     }

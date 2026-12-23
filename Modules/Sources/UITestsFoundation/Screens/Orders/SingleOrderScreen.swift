@@ -8,21 +8,26 @@ public final class SingleOrderScreen: ScreenObject {
         $0.buttons["order-details-edit-button"]
     }
 
+    // The legacy table and the Store Design System screen use the same identifiers on different element types.
     private let summaryCellTitleGetter: (XCUIApplication) -> XCUIElement = {
-        $0.staticTexts["summary-table-view-cell-title-label"]
+        $0.descendants(matching: .any).matching(identifier: "summary-table-view-cell-title-label").firstMatch
     }
 
     private let summaryCellPaymentStatusGetter: (XCUIApplication) -> XCUIElement = {
-        $0.staticTexts["summary-table-view-cell-payment-status-label"]
+        $0.descendants(matching: .any).matching(identifier: "summary-table-view-cell-payment-status-label").firstMatch
     }
 
     private let collectPaymentButtonGetter: (XCUIApplication) -> XCUIElement = {
-        $0.cells["order-details-collect-payment-button"]
+        $0.descendants(matching: .any).matching(identifier: "order-details-collect-payment-button").firstMatch
     }
 
     private var editOrderButton: XCUIElement { editOrderButtonGetter(app) }
 
     private var collectPaymentButton: XCUIElement { collectPaymentButtonGetter(app) }
+
+    private var orderDetailsList: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "order-details-table-view").firstMatch
+    }
 
     public init(app: XCUIApplication = XCUIApplication()) throws {
         try super.init(
@@ -46,24 +51,25 @@ public final class SingleOrderScreen: ScreenObject {
         XCTAssertTrue(app.navigationBars.matching(orderNumberPredicate).firstMatch.exists, "No navigation bar found for order \(order.number)")
 
         // Check order status and total
-        let orderDetailTableView = app.tables["order-details-table-view"]
+        let orderDetailTableView = orderDetailsList
         XCTAssertTrue(orderDetailTableView.buttons["order-status-\(order.status)"].exists)
         XCTAssertTrue(app.otherElements.containing(orderTotalPredicate).element.exists)
 
         // Check name on order summary
-        orderDetailTableView.assertStaticText(withLabel: "\(order.billing.first_name) \(order.billing.last_name)",
-                                              existsOnCellWithIdentifier: "summary-table-view-cell")
+        let customerName = "\(order.billing.first_name) \(order.billing.last_name)"
+        XCTAssertEqual(summaryCellTitleGetter(app).label.lowercased(), customerName.lowercased())
 
         // Check product(s) on order
         for product in order.line_items {
-            XCTAssertTrue(orderDetailTableView.staticTexts[product.name].isFullyVisibleOnScreen(), "'\(product.name)' is missing!")
+            let productName = orderDetailTableView.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", product.name)).firstMatch
+            XCTAssertTrue(productName.isFullyVisibleOnScreen(), "'\(product.name)' is missing!")
         }
 
         return self
     }
 
     public func tapCollectPaymentButton() throws -> PaymentMethodsScreen {
-        let orderDetailTableView = app.tables["order-details-table-view"]
+        let orderDetailTableView = orderDetailsList
 
         while !collectPaymentButton.isFullyVisibleOnScreen() {
             // Manually do a shorter swipe up here instead of using `.swipeUp` because on smaller screen,
@@ -80,7 +86,7 @@ public final class SingleOrderScreen: ScreenObject {
 
     @discardableResult
     public func goBackToOrdersScreen() throws -> OrdersScreen {
-        let orderDetailTableView = app.tables["order-details-table-view"]
+        let orderDetailTableView = orderDetailsList
 
         guard orderDetailTableView.horizontalSizeClass == .compact else {
             return try OrdersScreen()

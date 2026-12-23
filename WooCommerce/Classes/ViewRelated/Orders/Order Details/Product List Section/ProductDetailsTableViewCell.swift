@@ -229,7 +229,7 @@ extension ProductDetailsTableViewCell {
 }
 
 // MARK: Localization
-private extension ProductDetailsTableViewCell {
+extension ProductDetailsTableViewCell {
     enum Localization {
         static let viewAddOns = NSLocalizedString("View Add-Ons", comment: "Title of the button on the order detail item to navigate to add-ons")
         static let customAmount = NSLocalizedString("orderDetails.customAmountsRow.subtitle",

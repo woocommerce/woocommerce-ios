@@ -3,6 +3,7 @@ import Networking
 
 /// Mock for `MetaDataRemote`.
 ///
+@MainActor
 final class MockMetaDataRemote {
     private var updatingMetaDataResult: Result<[MetaData], Error>?
 

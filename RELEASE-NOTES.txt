@@ -24,6 +24,7 @@
 - [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]
 - [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
 - [*] Point of Sale shows the card prompt again when you reconnect a reader during checkout. [https://github.com/woocommerce/woocommerce-ios/pull/18656]
+- [*] Card payments can finish sooner after you remove a chip card from the reader. [https://github.com/woocommerce/woocommerce-ios/pull/18684]
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
 - [*] Login: After scanning a store's sign-in QR code, the password screen now has a navigation bar, so you can go back. [https://github.com/woocommerce/woocommerce-ios/pull/18604]
 - [*] Login: When a store gives an unexpected response while loading its login page or right after accepting your site credentials, you can now sign in with your browser instead. [https://github.com/woocommerce/woocommerce-ios/pull/18606]
@@ -41,6 +42,7 @@
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
 - [Internal] Point of Sale: Pagination state for coupons, products and orders now changes only on the main actor, which removes a data race that could crash the app while coupons load. [https://github.com/woocommerce/woocommerce-ios/pull/18688]
 - [*] Orders: Fixed a rounding issue that could change an order's total by a penny or two when editing it on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
+- [*] Point of Sale: The onboarding guide now shows the video of a sale on its first step. [https://github.com/woocommerce/woocommerce-ios/pull/18724]
 
 
 26.3

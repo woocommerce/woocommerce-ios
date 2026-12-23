@@ -56,7 +56,8 @@ public final class SingleOrderScreen: ScreenObject {
 
         // Check product(s) on order
         for product in order.line_items {
-            XCTAssertTrue(orderDetailTableView.staticTexts[product.name].isFullyVisibleOnScreen(), "'\(product.name)' is missing!")
+            let productName = orderDetailTableView.staticTexts[product.name]
+            XCTAssertTrue(productName.waitForIsHittable(timeout: 10) && productName.isFullyVisibleOnScreen(), "'\(product.name)' is missing!")
         }
 
         return self

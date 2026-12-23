@@ -11,7 +11,8 @@ extension WooAnalyticsEvent {
         }
 
         /// Returns `nil` for `.other`: connectivity failures are not worth tracking.
-        static func fetchFailed(_ failure: RemoteConfigFetchFailure) -> WooAnalyticsEvent? {
+        static func fetchFailed(_ failure: RemoteConfigFetchFailure,
+                                statName: WooAnalyticsStat = .remoteConfigFetchFailed) -> WooAnalyticsEvent? {
             let properties: [String: WooAnalyticsEventPropertyType]
             switch failure {
             case .httpStatus(let statusCode):
@@ -25,7 +26,7 @@ extension WooAnalyticsEvent {
             case .other:
                 return nil
             }
-            return WooAnalyticsEvent(statName: .remoteConfigFetchFailed, properties: properties)
+            return WooAnalyticsEvent(statName: statName, properties: properties)
         }
     }
 }

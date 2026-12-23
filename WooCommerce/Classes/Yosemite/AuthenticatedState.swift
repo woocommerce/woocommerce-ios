@@ -69,7 +69,8 @@ class AuthenticatedState: StoresManagerState {
     init(credentials: Credentials,
          sessionManager: SessionManagerProtocol,
          cookieNonceAuthenticationEndpoints: CookieNonceAuthenticationEndpoints? = nil,
-         networkFactory: NetworkFactory = AuthenticatedState.makeNetwork) {
+         networkFactory: NetworkFactory = AuthenticatedState.makeNetwork,
+         featureFlagService: FetchedFeatureFlagService = ServiceLocator.fetchedFeatureFlagService) {
         let storageManager = ServiceLocator.storageManager
 
         let site = sessionManager.defaultSitePublisher
@@ -239,6 +240,7 @@ class AuthenticatedState: StoresManagerState {
         trackEventRequestNotificationHandler = TrackEventRequestNotificationHandler()
         startListeningToNotifications()
         observeAppPasswordSupportState()
+        featureFlagService.startLoggedInState(network: network)
     }
 
     /// Convenience Initializer

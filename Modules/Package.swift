@@ -271,6 +271,7 @@ let package = Package(
             name: "Yosemite",
             dependencies: [
                 "Codegen",
+                "Experiments",
                 "Hardware",
                 "Networking",
                 "Storage",

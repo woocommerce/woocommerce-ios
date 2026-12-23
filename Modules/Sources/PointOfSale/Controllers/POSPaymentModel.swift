@@ -1025,8 +1025,8 @@ extension POSPaymentModel {
         celebration.celebrate()
     }
 
-    /// Polls the backend for the current order. When the gateway webhook flips it to a paid
-    /// status, the success path runs automatically — no merchant tap required. Polling stops
+    /// Polls the backend for the current order. When the order gets a paid
+    /// date, the success path runs automatically — no merchant tap required. Polling stops
     /// when the merchant cancels, the view goes away, or success fires.
     private func startScanToPayPolling() {
         guard scanToPayPollingTask == nil else { return }
@@ -1111,11 +1111,9 @@ extension POSPaymentModel {
 
     /// Checks whether the customer paid through a link that they opened before the merchant left Scan to Pay.
     /// If so, finishes the sale as Scan to Pay and returns true, so that the caller does not collect again.
-    ///
-    /// Only a paid date counts. An offline choice such as cash on delivery also changes the order status, without a payment.
     private func finishEarlierScanToPayPayment(for order: Order) async throws -> Bool {
         guard order.orderID == scanToPayOrderID, let scanToPayVerifier else { return false }
-        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus(), paidOrder.datePaid != nil else {
+        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus() else {
             return false
         }
         // Checkout moved to another order during the request.

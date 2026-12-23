@@ -68,7 +68,7 @@ protocol PointOfSaleOrderControllerProtocol {
     @discardableResult
     func recordScanToPayPaymentMethod() async -> Order?
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
-    /// when the gateway webhook has flipped the order to `.processing`/`.completed`.
+    /// when the customer has paid.
     func reloadCurrentOrder() async throws -> Order
     /// Promotes the cached `autoDraft` order to `.pending`. The returned order has
     /// `paymentURL` populated by the WC backend. Idempotent.

@@ -1,6 +1,6 @@
 import Foundation
 
-public protocol JustInTimeMessagesRemoteProtocol {
+public protocol JustInTimeMessagesRemoteProtocol: Sendable {
     func loadAllJustInTimeMessages(for siteID: Int64,
                                    messagePath: JustInTimeMessagesRemote.MessagePath,
                                    query: [String: String?]?,
@@ -138,7 +138,7 @@ public extension JustInTimeMessagesRemote {
             case wooMobile = "woomobile"
         }
 
-        public enum Hook: String {
+        public enum Hook: String, Sendable {
             case adminNotices = "admin_notices"
         }
 

@@ -349,6 +349,13 @@ final class ProductsViewController: UIViewController {
         reloadProducts()
         viewModel.resync()
     }
+
+    func productWasDeleted(_ product: Product) {
+        viewModel.deselectProduct(product)
+        if isSelectingProducts {
+            updatedSelectedItems()
+        }
+    }
 }
 
 // MARK: - Navigation Bar Actions

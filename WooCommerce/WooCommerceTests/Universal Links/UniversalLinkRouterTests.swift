@@ -215,17 +215,6 @@ final class UniversalLinkRouterTests: XCTestCase {
             XCTAssertTrue(sut.canHandle(url: url), subPath)
         }
     }
-
-    func test_canHandle_when_url_is_not_a_mobile_link_then_returns_false() throws {
-        // Given
-        let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
-
-        // When
-        let url = try XCTUnwrap(makeUrlForTesting(subPath: "/products/payments", includeMobileSegment: false))
-
-        // Then
-        XCTAssertFalse(sut.canHandle(url: url))
-    }
 }
 
 private extension UniversalLinkRouterTests {

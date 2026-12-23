@@ -14,7 +14,9 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
 
     let uploadStreamProvider = UploadStreamProvider()
 
+    #if DEBUG
     private weak var owner: Alamofire.Session?
+    #endif
 
     static func makeSession(configuration: URLSessionConfiguration, interceptor: RequestInterceptor?) -> Alamofire.Session {
         let delegate = StreamableUploadSessionDelegate()
@@ -24,7 +26,9 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
             interceptor: interceptor,
             eventMonitors: [delegate.uploadStreamProvider]
         )
+        #if DEBUG
         delegate.owner = session
+        #endif
         return session
     }
 
@@ -45,6 +49,7 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
         }
     }
 
+    #if DEBUG
     override func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
@@ -68,4 +73,5 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
             super.urlSession(session, dataTask: dataTask, didReceive: data)
         }
     }
+    #endif
 }

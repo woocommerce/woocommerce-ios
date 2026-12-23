@@ -69,8 +69,8 @@ private extension SupportChatStore {
                      chatID: Int64?,
                      sessionID: String?,
                      context: RequestParameterDictionary?,
-                     completion: @escaping (Result<SupportChatResponse, Error>) -> Void) {
-        Task {
+                     completion: @escaping @MainActor @Sendable (Result<SupportChatResponse, Error>) -> Void) {
+        Task { [remote] in
             let result = await Result {
                 try await remote.sendMessage(botSlug: botSlug,
                                              message: message,
@@ -88,8 +88,8 @@ private extension SupportChatStore {
     func fetchChat(botSlug: String,
                    chatID: Int64,
                    sessionID: String?,
-                   completion: @escaping (Result<SupportChatResponse, Error>) -> Void) {
-        Task {
+                   completion: @escaping @MainActor @Sendable (Result<SupportChatResponse, Error>) -> Void) {
+        Task { [remote] in
             let result = await Result {
                 try await remote.fetchChat(botSlug: botSlug, chatID: chatID, sessionID: sessionID)
             }
@@ -105,8 +105,8 @@ private extension SupportChatStore {
                         messageID: Int64,
                         sessionID: String,
                         upvoted: Bool,
-                        onCompletion: @escaping (Result<Void, Error>) -> Void) {
-        Task {
+                        onCompletion: @escaping @MainActor @Sendable (Result<Void, Error>) -> Void) {
+        Task { [remote] in
             let result: Result<Void, Error> = await {
                 do {
                     try await remote.submitFeedback(botSlug: botSlug,
@@ -137,7 +137,7 @@ private extension SupportChatStore {
                       botSlug: String,
                       sessionID: String?,
                       firstUserMessage: String,
-                      onCompletion: @escaping () -> Void) {
+                      onCompletion: @escaping @Sendable () -> Void) {
         let title = Self.deriveTitle(from: firstUserMessage)
         let now = Date()
 
@@ -155,12 +155,10 @@ private extension SupportChatStore {
             chat.title = title
             chat.createdAt = now
             chat.updatedAt = now
-        }, completion: {
-            onCompletion()
-        }, on: .main)
+        }, completion: onCompletion, on: .main)
     }
 
-    func touchChat(chatID: Int64, sessionID: String?, onCompletion: @escaping () -> Void) {
+    func touchChat(chatID: Int64, sessionID: String?, onCompletion: @escaping @Sendable () -> Void) {
         let now = Date()
         storageManager.performAndSave({ storage in
             guard let chat = storage.loadSupportChat(chatID: chatID) else {
@@ -171,9 +169,7 @@ private extension SupportChatStore {
                 chat.sessionID = sessionID
             }
             chat.updatedAt = now
-        }, completion: {
-            onCompletion()
-        }, on: .main)
+        }, completion: onCompletion, on: .main)
     }
 
     func loadChatHistory(siteID: Int64,
@@ -184,34 +180,28 @@ private extension SupportChatStore {
         onCompletion(summaries)
     }
 
-    func deleteChat(chatID: Int64, onCompletion: @escaping () -> Void) {
+    func deleteChat(chatID: Int64, onCompletion: @escaping @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             storage.deleteSupportChat(chatID: chatID)
-        }, completion: {
-            onCompletion()
-        }, on: .main)
+        }, completion: onCompletion, on: .main)
     }
 
-    func markTicketCreated(chatID: Int64, onCompletion: @escaping () -> Void) {
+    func markTicketCreated(chatID: Int64, onCompletion: @escaping @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             guard let chat = storage.loadSupportChat(chatID: chatID) else {
                 return
             }
             chat.hasCreatedTicket = true
-        }, completion: {
-            onCompletion()
-        }, on: .main)
+        }, completion: onCompletion, on: .main)
     }
 
-    func markResolved(chatID: Int64, onCompletion: @escaping () -> Void) {
+    func markResolved(chatID: Int64, onCompletion: @escaping @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             guard let chat = storage.loadSupportChat(chatID: chatID) else {
                 return
             }
             chat.isResolved = true
-        }, completion: {
-            onCompletion()
-        }, on: .main)
+        }, completion: onCompletion, on: .main)
     }
 }
 

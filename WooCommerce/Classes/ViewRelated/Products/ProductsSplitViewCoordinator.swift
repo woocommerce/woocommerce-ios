@@ -42,7 +42,7 @@ final class ProductsSplitViewCoordinator: NSObject {
                                                                 secondaryNavigationController: secondaryNavigationController)
     private lazy var productsViewController = ProductsViewController(siteID: siteID,
                                                                      selectedProduct: selectedProduct,
-                                                                     navigateToContent: showFromProductList,
+                                                                     navigateToContent: { self.showFromProductList(content: $0) },
                                                                      usesStoreDesignSystem: featureFlagService.usesStoreDesignSystem)
     private let secondaryStackRestorationPolicy = ProductsSecondaryStackRestorationPolicy()
     private let featureFlagService: FeatureFlagService

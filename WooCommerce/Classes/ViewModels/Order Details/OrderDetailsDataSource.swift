@@ -157,7 +157,7 @@ final class OrderDetailsDataSource: NSObject {
 
     /// Shipping Lines from an Order
     ///
-    private var shippingLines: [ShippingLine] {
+    var shippingLines: [ShippingLine] {
         return order.shippingLines.sorted(by: { $0.shippingID < $1.shippingID })
     }
 
@@ -236,7 +236,7 @@ final class OrderDetailsDataSource: NSObject {
         order.additionalCheckoutFields(in: [.contact, .order])
     }
 
-    private lazy var currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
+    private(set) lazy var currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
 
     private let imageService: ImageService = ServiceLocator.imageService
 
@@ -483,20 +483,8 @@ private extension OrderDetailsDataSource {
             configureGiftCards(cell: cell, at: indexPath)
         case let cell as TitleAndValueTableViewCell where row == .additionalCheckoutField:
             configureAdditionalCheckoutField(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionOrigin:
-            configureAttributionOrigin(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSourceType:
-            configureAttributionSourceType(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionCampaign:
-            configureAttributionCampaign(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSource:
-            configureAttributionSource(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionMedium:
-            configureAttributionMedium(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionDeviceType:
-            configureAttributionDeviceType(cell: cell, at: indexPath)
-        case let cell as TitleAndValueTableViewCell where row == .attributionSessionPageViews:
-            configureAttributionSessionPageViews(cell: cell, at: indexPath)
+        case let cell as TitleAndValueTableViewCell where attributionTitleAndValue(for: row) != nil:
+            configureAttribution(cell: cell, row: row)
         case let cell as WooBasicTableViewCell where row == .trashOrder:
             configureTrashOrder(cell: cell, at: indexPath)
         case let cell as HostingConfigurationTableViewCell<ShippingLineRowView> where row == .shippingLine:
@@ -515,14 +503,8 @@ private extension OrderDetailsDataSource {
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View Custom Fields",
-            comment: "Accessibility label for the 'View Custom Fields' button"
-        )
-        cell.accessibilityHint = NSLocalizedString(
-            "Show the custom fields for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the order custom fields information."
-        )
+        cell.accessibilityLabel = Accessibility.customFieldsLabel
+        cell.accessibilityHint = Accessibility.customFieldsHint
     }
 
     private func configureCustomerNote(cell: CustomerNoteTableViewCell) {
@@ -826,27 +808,14 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureRefundedProducts(_ cell: WooBasicTableViewCell) {
-        let singular = NSLocalizedString("%@ Item",
-                                         comment: "1 Item")
-        let plural = NSLocalizedString("%@ Items",
-                                       comment: "For example, '5 Items'")
-        let productText = String.pluralize(refundedProductsCount, singular: singular, plural: plural)
-
-        cell.bodyLabel?.text = productText
+        cell.bodyLabel?.text = refundedProductsText
         cell.applyPlainTextStyle()
         cell.accessoryType = .disclosureIndicator
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View refunded order items",
-            comment: "Accessibility label for the '<number> Products' button"
-        )
-
-        cell.accessibilityHint = NSLocalizedString(
-            "Show a list of refunded order items for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
-        )
+        cell.accessibilityLabel = Accessibility.refundedProductsLabel
+        cell.accessibilityHint = Accessibility.refundedProductsHint
     }
 
     private func configureMarkCompleteButton(cell: ButtonTableViewCell,
@@ -879,9 +848,7 @@ private extension OrderDetailsDataSource {
             return
         }
 
-        let negativeAmount = -giftCard.amount
-        let formattedAmount = currencyFormatter.formatAmount(negativeAmount.description)
-        cell.updateUI(title: giftCard.code, value: formattedAmount)
+        cell.updateUI(title: giftCard.code, value: giftCardAmountText(for: giftCard))
         cell.apply(style: .boldValue)
     }
 
@@ -1066,52 +1033,36 @@ private extension OrderDetailsDataSource {
 }
 
 // MARK: - Attribution section
-private extension OrderDetailsDataSource {
-    func configureAttributionOrigin(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        let origin: String = {
-            guard let orderAttributionInfo = order.attributionInfo else {
-                return Localization.AttributionInfo.unknown
-            }
-            return orderAttributionInfo.origin
-        }()
-
-        cell.updateUI(title: Localization.AttributionInfo.origin, value: origin)
-        cell.apply(style: .regular)
+extension OrderDetailsDataSource {
+    /// Attribution row content shared by the table cell and the Store Design System renderer.
+    func attributionTitleAndValue(for row: Row) -> (title: String, value: String)? {
+        let attribution = order.attributionInfo
+        typealias Strings = Localization.AttributionInfo
+        switch row {
+        case .attributionOrigin:
+            return (Strings.origin, attribution?.origin ?? Strings.unknown)
+        case .attributionSourceType:
+            return (Strings.sourceType, attribution?.sourceType ?? "")
+        case .attributionCampaign:
+            return (Strings.campaign, attribution?.campaign ?? "")
+        case .attributionSource:
+            return (Strings.source, attribution?.source ?? "")
+        case .attributionMedium:
+            return (Strings.medium, attribution?.medium ?? "")
+        case .attributionDeviceType:
+            return (Strings.deviceType, attribution?.deviceType ?? "")
+        case .attributionSessionPageViews:
+            return (Strings.sessionPageViews, attribution?.sessionPageViews ?? "")
+        default:
+            return nil
+        }
     }
 
-    func configureAttributionSourceType(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.sourceType,
-                      value: order.attributionInfo?.sourceType ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionCampaign(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.campaign,
-                      value: order.attributionInfo?.campaign ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionSource(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.source,
-                      value: order.attributionInfo?.source ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionMedium(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.medium,
-                      value: order.attributionInfo?.medium ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionDeviceType(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.deviceType,
-                      value: order.attributionInfo?.deviceType ?? "")
-        cell.apply(style: .regular)
-    }
-
-    func configureAttributionSessionPageViews(cell: TitleAndValueTableViewCell, at indexPath: IndexPath) {
-        cell.updateUI(title: Localization.AttributionInfo.sessionPageViews,
-                      value: order.attributionInfo?.sessionPageViews ?? "")
+    private func configureAttribution(cell: TitleAndValueTableViewCell, row: Row) {
+        guard let attribution = attributionTitleAndValue(for: row) else {
+            return
+        }
+        cell.updateUI(title: attribution.title, value: attribution.value)
         cell.apply(style: .regular)
     }
 }
@@ -1164,6 +1115,21 @@ extension OrderDetailsDataSource {
                                                         hasAddOns: addOns.isNotEmpty,
                                                         isChildWithParent: isChildWithParent)
         return (itemViewModel, addOns)
+    }
+
+    /// Refunded item count shared by the table cell and the Store Design System renderer.
+    var refundedProductsText: String {
+        let singular = NSLocalizedString("%@ Item",
+                                         comment: "1 Item")
+        let plural = NSLocalizedString("%@ Items",
+                                       comment: "For example, '5 Items'")
+        return String.pluralize(refundedProductsCount, singular: singular, plural: plural)
+    }
+
+    /// Gift cards reduce the order total, so the amount shows as negative.
+    func giftCardAmountText(for giftCard: OrderGiftCard) -> String? {
+        let negativeAmount = -giftCard.amount
+        return currencyFormatter.formatAmount(negativeAmount.description)
     }
 
     func isMultiShippingLinesAvailable(for order: Order) -> Bool {
@@ -1850,6 +1816,22 @@ extension OrderDetailsDataSource {
         static let updateShippingAddress = NSLocalizedString(
             "Update Address",
             comment: "Accessibility Label for the edit button to change the Customer Shipping Address in Order Details")
+        static let customFieldsLabel = NSLocalizedString(
+            "View Custom Fields",
+            comment: "Accessibility label for the 'View Custom Fields' button"
+        )
+        static let customFieldsHint = NSLocalizedString(
+            "Show the custom fields for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the order custom fields information."
+        )
+        static let refundedProductsLabel = NSLocalizedString(
+            "View refunded order items",
+            comment: "Accessibility label for the '<number> Products' button"
+        )
+        static let refundedProductsHint = NSLocalizedString(
+            "Show a list of refunded order items for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
+        )
         static let trashOrderLabel = NSLocalizedString(
             "orderDetailsDataSource.trashOrder.accessibilityLabel",
             value: "Trash Order Button",

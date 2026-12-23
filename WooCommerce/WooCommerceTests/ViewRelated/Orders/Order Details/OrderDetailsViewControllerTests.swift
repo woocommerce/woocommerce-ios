@@ -71,11 +71,32 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         viewModel.reloadSections()
 
         // Then
-        let summaryRow = try XCTUnwrap(store.sections.first?.rows.first)
-        switch summaryRow.content {
-        case .summary(let summaryViewModel):
-            XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+        guard case .summary(let summaryViewModel) = store.sections.first?.rows.first?.content else {
+            return XCTFail("Expected a summary row")
         }
+        XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+    }
+
+    @MainActor
+    func test_store_renderer_when_custom_fields_row_is_selected_then_pushes_custom_fields_list() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+        let navigationController = UINavigationController(rootViewController: viewController)
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        viewModel.reloadSections()
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        let customFieldsRow = try XCTUnwrap(store.sections.flatMap(\.rows).first { viewModel.dataSource.rowAtIndexPath($0.indexPath) == .customFields })
+
+        // When
+        store.actions.onRowSelected(customFieldsRow.indexPath)
+
+        // Then
+        XCTAssertTrue(navigationController.topViewController is CustomFieldsListHostingController)
     }
 
     @MainActor

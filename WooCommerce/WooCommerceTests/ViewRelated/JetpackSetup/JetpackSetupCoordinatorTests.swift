@@ -442,7 +442,9 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false))
         let testSite = Site.fake().copy(siteID: WooConstants.placeholderStoreID)
-        let pendingAuthFlowStorage = makePendingAuthFlowStorage(requestedAccount: "requested@example.com")
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let pendingAuthFlowStorage = makePendingAuthFlowStorage(requestedAccount: "requested@example.com", userDefaults: userDefaults)
+        let savedRequest: Data? = userDefaults[.pendingMagicLinkFlow]
         let coordinator = JetpackSetupCoordinator(site: testSite,
                                                   rootViewController: navigationController,
                                                   stores: stores,
@@ -473,7 +475,9 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         let alert = try XCTUnwrap(navigationController.presentedViewController as? UIAlertController)
         XCTAssertEqual(alert.title, "This login link is for a different WordPress.com account and wasn't used.")
         XCTAssertFalse(didCheckJetpackConnection)
+        XCTAssertFalse(coordinator.isCheckingMagicLink)
         XCTAssertEqual(pendingAuthFlowStorage.current, .jetpackSetup(requestedAccount: "requested@example.com"))
+        XCTAssertEqual(userDefaults[.pendingMagicLinkFlow], savedRequest, "Saving the request again would restart its expiry")
     }
 
     @MainActor
@@ -509,6 +513,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         waitUntil {
             (self.navigationController.presentedViewController as? UINavigationController)?.topViewController is JetpackSetupHostingController
         }
+        XCTAssertFalse(coordinator.isCheckingMagicLink)
         XCTAssertNil(pendingAuthFlowStorage.current)
     }
 
@@ -517,7 +522,9 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false))
         let testSite = Site.fake().copy(siteID: WooConstants.placeholderStoreID)
-        let pendingAuthFlowStorage = makePendingAuthFlowStorage()
+        let userDefaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let pendingAuthFlowStorage = makePendingAuthFlowStorage(userDefaults: userDefaults)
+        let savedRequest: Data? = userDefaults[.pendingMagicLinkFlow]
         let coordinator = JetpackSetupCoordinator(site: testSite,
                                                   rootViewController: navigationController,
                                                   stores: stores,
@@ -544,31 +551,34 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
             (navigationController.presentedViewController as? UIAlertController)?.title,
             "Unable to fetch the logged in WordPress.com account. Please try again."
         )
+        XCTAssertFalse(coordinator.isCheckingMagicLink)
         XCTAssertEqual(pendingAuthFlowStorage.current, .jetpackSetup(requestedAccount: "test@example.com"))
+        XCTAssertEqual(userDefaults[.pendingMagicLinkFlow], savedRequest, "Saving the request again would restart its expiry")
     }
 
     @MainActor
-    func test_handleAuthenticationUrl_when_an_earlier_link_is_still_being_checked_then_returns_false() throws {
+    func test_handleAuthenticationUrlForJetpackSetup_when_an_earlier_link_is_still_being_checked_then_returns_false_and_keeps_request_pending() throws {
         // Given
-        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false))
+        let originalStores = ServiceLocator.stores
+        let pendingAuthFlowStorage = PendingAuthFlowStorage()
+        defer {
+            ServiceLocator.setStores(originalStores)
+            pendingAuthFlowStorage.clear()
+        }
+        // These stores never answer the account lookup.
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false)))
+        pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: "test@example.com"))
+        let appDelegate = AppDelegate()
         let testSite = Site.fake().copy(siteID: WooConstants.placeholderStoreID)
-        let pendingAuthFlowStorage = makePendingAuthFlowStorage()
-        let earlierCoordinator = JetpackSetupCoordinator(site: testSite,
-                                                         rootViewController: navigationController,
-                                                         stores: stores,
-                                                         pendingAuthFlowStorage: pendingAuthFlowStorage)
-        let coordinator = JetpackSetupCoordinator(site: testSite,
-                                                  rootViewController: navigationController,
-                                                  stores: stores,
-                                                  pendingAuthFlowStorage: pendingAuthFlowStorage)
-        let url = try XCTUnwrap(URL(string: "\(dotcomAuthScheme)://magic-login?token=test"))
-        XCTAssertTrue(earlierCoordinator.handleAuthenticationUrl(url, dotcomAuthScheme: dotcomAuthScheme))
+        let url = try XCTUnwrap(URL(string: "\(Bundle.main.dotcomAuthScheme)://magic-login?token=test"))
+        XCTAssertTrue(appDelegate.handleAuthenticationUrlForJetpackSetup(with: testSite, url: url, rootViewController: navigationController))
 
         // When
-        let result = coordinator.handleAuthenticationUrl(url, dotcomAuthScheme: dotcomAuthScheme)
+        let result = appDelegate.handleAuthenticationUrlForJetpackSetup(with: testSite, url: url, rootViewController: navigationController)
 
         // Then
         XCTAssertFalse(result)
+        XCTAssertEqual(pendingAuthFlowStorage.current, .jetpackSetup(requestedAccount: "test@example.com"))
     }
 
     @MainActor
@@ -681,8 +691,9 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
 
 private extension JetpackSetupCoordinatorTests {
     /// Each test gets its own defaults suite so no test reads or writes the app's pending login state.
-    func makePendingAuthFlowStorage(requestedAccount: String? = "test@example.com") -> PendingAuthFlowStorage {
-        let storage = PendingAuthFlowStorage(userDefaults: UserDefaults(suiteName: UUID().uuidString)!)
+    func makePendingAuthFlowStorage(requestedAccount: String? = "test@example.com",
+                                    userDefaults: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!) -> PendingAuthFlowStorage {
+        let storage = PendingAuthFlowStorage(userDefaults: userDefaults)
         if let requestedAccount {
             storage.updateCurrentFlow(.jetpackSetup(requestedAccount: requestedAccount))
         }

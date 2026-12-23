@@ -11,6 +11,10 @@ import WooFoundation
 final class JetpackSetupCoordinator {
     let rootViewController: UIViewController
 
+    /// Whether a magic link's account is being checked. Only one link can be checked at a time,
+    /// because `JetpackConnectionStore` drops the result of the first account lookup when a second one starts.
+    private(set) var isCheckingMagicLink = false
+
     private let site: Site
     /// Whether Jetpack is installed and activated and only connection needs to be handled.
     private var requiresConnectionOnly: Bool
@@ -231,9 +235,7 @@ private extension JetpackSetupCoordinator {
     /// After magic link login, fetch the account and Jetpack connection details.
     /// The link is used only if its account is the one the merchant requested the link for.
     func startJetpackSetupFlow(authToken: String, requestedAccount: String) {
-        // Take the request while this link is checked, so that another link can't start a second check.
-        // It is put back if the lookup fails or the link is for another account.
-        pendingAuthFlowStorage.clear()
+        isCheckingMagicLink = true
 
         /// Dismiss any existing login flow if possible.
         if rootViewController.presentedViewController != nil {
@@ -245,19 +247,20 @@ private extension JetpackSetupCoordinator {
         rootViewController.topmostPresentedViewController.present(progressView, animated: true)
         Task { [weak self] in
             guard let self else { return }
+            defer { isCheckingMagicLink = false }
             guard let account = await loadWPComAccount(authToken: authToken) else {
                 await progressView.dismiss(animated: true)
-                pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: requestedAccount))
                 return showAlert(message: Localization.errorFetchingWPComAccount, onRetry: { [weak self] in
                     self?.startJetpackSetupFlow(authToken: authToken, requestedAccount: requestedAccount)
                 })
             }
             guard isRequestedAccount(account, requestedAccount: requestedAccount) else {
                 await progressView.dismiss(animated: true)
-                pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: requestedAccount))
                 DDLogWarn("⚠️ Magic link is for a different WordPress.com account than the one requested. The link was not used.")
                 return showAlert(message: Localization.wrongAccount)
             }
+            // The request is used up only now, so the right link still works after another link or an app restart.
+            pendingAuthFlowStorage.clear()
 
             do {
                 try await checkJetpackConnectionState()

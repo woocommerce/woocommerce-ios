@@ -489,6 +489,10 @@ extension AppDelegate {
     }
 
     func handleAuthenticationUrlForJetpackSetup(with site: Site, url: URL, rootViewController: UIViewController) -> Bool {
+        guard jetpackSetupCoordinator?.isCheckingMagicLink != true else {
+            DDLogWarn("⚠️ Magic link ignored because another one is still being checked.")
+            return false
+        }
         let coordinator = JetpackSetupCoordinator(site: site, rootViewController: rootViewController)
         guard coordinator.handleAuthenticationUrl(url) else {
             // Keep the current coordinator, which may still be setting up Jetpack from an earlier link.

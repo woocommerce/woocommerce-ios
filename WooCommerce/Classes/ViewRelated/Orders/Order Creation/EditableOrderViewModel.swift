@@ -89,9 +89,13 @@ final class EditableOrderViewModel: ObservableObject {
         }
     }
 
-    /// Indicates the customer details screen to be shown. If there's no address added show the customer selector, otherwise the form so it can be edited
+    /// Indicates the customer details screen to be shown. If there's no customer account or address added show the customer selector,
+    /// otherwise the form so it can be edited
     ///
     var customerNavigationScreen: CustomerNavigationScreen {
+        guard orderSynchronizer.order.customerID == 0 else {
+            return .form
+        }
         let hasNoBillingAddress = orderSynchronizer.order.billingAddress?.isEmpty ?? true
         let hasNoShippingAddress = orderSynchronizer.order.shippingAddress?.isEmpty ?? true
 
@@ -371,6 +375,10 @@ final class EditableOrderViewModel: ObservableObject {
     /// Representation of customer data display properties.
     ///
     @Published private(set) var customerDataViewModel: CustomerDataViewModel = .init(billingAddress: nil, shippingAddress: nil)
+
+    /// Store account the order is linked to. `nil` for guest orders.
+    ///
+    @Published private(set) var customerAccount: CustomerAccount?
 
     /// View model for the customer details address form.
     ///
@@ -836,10 +844,13 @@ final class EditableOrderViewModel: ObservableObject {
         resetAddressForm()
     }
 
-    private func removeCustomerFromOrder() {
+    /// Unlinks the customer account from the order, keeping the billing and shipping details.
+    ///
+    func removeCustomerAccountFromOrder() {
         orderSynchronizer.removeCustomerID.send(())
-        let input = Self.createAddressesInputIfPossible(billingAddress: .empty, shippingAddress: .empty)
-        orderSynchronizer.setAddresses.send(input)
+        // Removing the customer ID doesn't sync the order by itself, sending the addresses does.
+        orderSynchronizer.setAddresses.send(.init(billing: orderSynchronizer.order.billingAddress,
+                                                  shipping: orderSynchronizer.order.shippingAddress))
     }
 
     func addTaxRateAddressToOrder(taxRate: TaxRate) {
@@ -1146,6 +1157,29 @@ extension EditableOrderViewModel {
         }
     }
 
+    /// Store account linked to an order
+    ///
+    struct CustomerAccount: Equatable {
+        let customerID: Int64
+        let description: String
+
+        init(customerID: Int64) {
+            self.customerID = customerID
+            self.description = String.localizedStringWithFormat(Localization.customerAccountNumber, String(customerID))
+        }
+
+        init(customer: Customer) {
+            self.customerID = customer.customerID
+            let fullName = [customer.firstName, customer.lastName]
+                .compactMap { $0 }
+                .filter { $0.isNotEmpty }
+                .joined(separator: " ")
+            self.description = [fullName, customer.email]
+                .filter { $0.isNotEmpty }
+                .joined(separator: "\n")
+        }
+    }
+
     /// Representation of customer data display properties
     ///
     struct CustomerDataViewModel {
@@ -1157,11 +1191,13 @@ extension EditableOrderViewModel {
         init(fullName: String? = nil,
              hasEmail: Bool = false,
              hasPhone: Bool = false,
+             hasAccount: Bool = false,
              billingAddressFormatted: String? = nil,
              shippingAddressFormatted: String? = nil) {
             self.isDataAvailable = !fullName.isNilOrEmpty
                 || hasEmail
                 || hasPhone
+                || hasAccount
                 || !billingAddressFormatted.isNilOrEmpty
                 || !shippingAddressFormatted.isNilOrEmpty
             self.fullName = fullName
@@ -1169,12 +1205,13 @@ extension EditableOrderViewModel {
             self.shippingAddressFormatted = shippingAddressFormatted
         }
 
-        init(billingAddress: Address?, shippingAddress: Address?) {
+        init(billingAddress: Address?, shippingAddress: Address?, customerID: Int64 = 0) {
             let availableFullName = billingAddress?.fullName.isNotEmpty == true ? billingAddress?.fullName : shippingAddress?.fullName
 
             self.init(fullName: availableFullName?.isNotEmpty == true ? availableFullName : nil,
                       hasEmail: billingAddress?.hasEmailAddress == true,
                       hasPhone: billingAddress?.hasPhoneNumber == true || shippingAddress?.hasPhoneNumber == true,
+                      hasAccount: customerID != 0,
                       billingAddressFormatted: billingAddress?.fullNameWithCompanyAndAddress,
                       shippingAddressFormatted: shippingAddress?.fullNameWithCompanyAddressAndPhone)
         }
@@ -1736,15 +1773,43 @@ private extension EditableOrderViewModel {
         resetAddressForm()
     }
 
-    /// Updates customer data viewmodel based on order addresses.
+    /// Updates customer data viewmodel based on order addresses and customer account.
     ///
     func configureCustomerDataViewModel() {
         orderSynchronizer.orderPublisher
             .map {
-                CustomerDataViewModel(billingAddress: $0.billingAddress, shippingAddress: $0.shippingAddress)
+                CustomerDataViewModel(billingAddress: $0.billingAddress, shippingAddress: $0.shippingAddress, customerID: $0.customerID)
             }
             .assign(to: &$customerDataViewModel)
+        orderSynchronizer.orderPublisher
+            .map(\.customerID)
+            .removeDuplicates()
+            .sink { [weak self] customerID in
+                self?.updateCustomerAccount(customerID: customerID)
+            }
+            .store(in: &cancellables)
         configureOrderWithInitialCustomerIfNeeded(initialCustomer?.id, billing: initialCustomer?.billing, shipping: initialCustomer?.shipping)
+    }
+
+    /// Shows the customer ID until the account details are loaded.
+    ///
+    func updateCustomerAccount(customerID: Int64) {
+        guard customerID != 0 else {
+            customerAccount = nil
+            return
+        }
+
+        customerAccount = CustomerAccount(customerID: customerID)
+        stores.dispatch(CustomerAction.retrieveCustomer(siteID: siteID, customerID: customerID) { [weak self] result in
+            // The order can be linked to another account while the request is in progress.
+            guard let self, customerAccount?.customerID == customerID else { return }
+            switch result {
+            case .success(let customer):
+                customerAccount = CustomerAccount(customer: customer)
+            case .failure(let error):
+                DDLogError("⛔️ Error retrieving the customer account linked to the order: \(error)")
+            }
+        })
     }
 
     /// Updates notes data viewmodel based on order customer notes.
@@ -2606,6 +2671,10 @@ private extension EditableOrderViewModel {
     enum Localization {
         static let titleForNewOrder = NSLocalizedString("New Order", comment: "Title for the order creation screen")
         static let titleWithOrderNumber = NSLocalizedString("Order #%1$@", comment: "Order number title. Parameters: %1$@ - order number")
+        static let customerAccountNumber = NSLocalizedString(
+            "editableOrderViewModel.customerAccountNumber",
+            value: "Customer #%1$@",
+            comment: "Customer account linked to an order, shown when its name and email are not available. %1$@ is the customer ID.")
         static let errorMessageOrderCreation = NSLocalizedString("Unable to create new order",
                                                                  comment: "Notice displayed when order creation fails")
         static let errorMessageNewOrderSync = NSLocalizedString("Unable to load taxes for order",

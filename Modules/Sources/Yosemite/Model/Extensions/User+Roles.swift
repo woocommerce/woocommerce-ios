@@ -21,7 +21,7 @@ extension User {
 extension User {
     /// Encapsulates all the default roles defined in WooCommerce sites.
     ///
-    public enum Role: String {
+    public enum Role: String, Sendable {
         case administrator
         case author
         case contributor

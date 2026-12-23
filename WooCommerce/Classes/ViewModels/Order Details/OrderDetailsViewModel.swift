@@ -578,6 +578,21 @@ extension OrderDetailsViewModel {
     func tableView(_ tableView: UITableView,
                    in viewController: UIViewController,
                    didSelectRowAt indexPath: IndexPath) {
+        let receiptCell = tableView.cellForRow(at: indexPath) as? TwoColumnHeadlineFootnoteTableViewCell
+        didSelectRow(at: indexPath, in: viewController) { isLoading in
+            if isLoading {
+                receiptCell?.startLoading()
+            } else {
+                receiptCell?.stopLoading()
+            }
+        }
+    }
+
+    /// Row selection shared by both renderers. Each one shows its own receipt loading indicator
+    /// through `onReceiptLoadingChange`.
+    func didSelectRow(at indexPath: IndexPath,
+                      in viewController: UIViewController,
+                      onReceiptLoadingChange: @escaping @MainActor (Bool) -> Void) {
         switch dataSource.sections[indexPath.section].rows[indexPath.row] {
 
         case .addOrderNote:
@@ -646,10 +661,7 @@ extension OrderDetailsViewModel {
                                                                                      source: .backend,
                                                                                      currency: order.currency))
 
-            guard let cell = tableView.cellForRow(at: indexPath) as? TwoColumnHeadlineFootnoteTableViewCell else {
-                return
-            }
-            cell.startLoading()
+            onReceiptLoadingChange(true)
 
             let action = ReceiptAction.retrieveReceipt(order: order) { [weak self] result in
                 guard let self else { return }
@@ -663,11 +675,11 @@ extension OrderDetailsViewModel {
                                                             currency: order.currency)
                     let receiptViewController = ReceiptViewController(viewModel: receiptViewModel)
                     viewController.navigationController?.pushViewController(receiptViewController, animated: true)
-                    cell.stopLoading()
+                    onReceiptLoadingChange(false)
                 case let .failure(error):
                     ServiceLocator.analytics.track(event: .InPersonPayments.receiptFetchFailed(error: error, currency: order.currency))
                     self.displayReceiptRetrievalErrorNotice(for: order, with: error, in: viewController)
-                    cell.stopLoading()
+                    onReceiptLoadingChange(false)
                 }
             }
             ServiceLocator.stores.dispatch(action)

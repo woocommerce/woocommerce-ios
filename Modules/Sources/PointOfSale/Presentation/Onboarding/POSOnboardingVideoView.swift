@@ -7,6 +7,7 @@ struct POSOnboardingVideoView: View {
     @Environment(\.posMetrics) private var metrics
 
     @State private var dragOffset: CGFloat = 0
+    @State private var isLoading = false
 
     let player: POSOnboardingVideoPlayer
 
@@ -18,6 +19,14 @@ struct POSOnboardingVideoView: View {
                 .posPadding(\.medium)
 
             POSYouTubeEmbedView(player: player)
+                // Behind the web view, which is transparent until YouTube draws its player over the spinner.
+                .background {
+                    if isLoading {
+                        ProgressView()
+                            .progressViewStyle(POSProgressViewStyle(size: Constants.spinnerSize, lineWidth: Constants.spinnerLineWidth))
+                    }
+                }
+                .onReceive(player.webView.publisher(for: \.isLoading)) { isLoading = $0 }
         }
         .background(Color.black.ignoresSafeArea())
         .offset(y: dragOffset)
@@ -52,6 +61,8 @@ struct POSOnboardingVideoView: View {
     private enum Constants {
         static let minimumDragDistance: CGFloat = 20
         static let dismissDistance: CGFloat = 200
+        static let spinnerSize: CGFloat = 48
+        static let spinnerLineWidth: CGFloat = 12
     }
 }
 

@@ -36,6 +36,14 @@ public class ProductStore: Store {
 }
 
 extension ProductStore {
+    func upsertStoredProductsInBackground(_ products: [Networking.Product], onCompletion: @escaping @MainActor @Sendable () -> Void) {
+        storageManager.performAndSave({ [requestHandler] storage in
+            requestHandler.upsertStoredProducts(readOnlyProducts: products, in: storage)
+        }, completion: {
+            MainActor.assumeIsolated { onCompletion() }
+        }, on: .main)
+    }
+
     /// Updates (OR Inserts) the specified ReadOnly Product Entities into the Storage Layer.
     ///
     func upsertStoredProducts(readOnlyProducts: [Networking.Product], in storage: StorageType) {

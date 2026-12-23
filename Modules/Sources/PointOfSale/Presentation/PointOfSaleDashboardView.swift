@@ -530,7 +530,7 @@ struct PointOfSaleDashboardView: View {
                     )
                 )
             }
-            TotalsView()
+            TotalsView(onOpenPaymentSettings: { settingsDestination = .payments })
         }
         .background(Color.posSurface.ignoresSafeArea())
         .ignoresSafeArea(.keyboard, edges: .bottom)

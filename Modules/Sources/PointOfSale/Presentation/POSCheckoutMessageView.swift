@@ -135,6 +135,11 @@ extension POSCheckoutMessage {
             value: "Choose a different payment method.",
             comment: "Message on the Point of Sale checkout when no card reader is connected and other payment methods are available."
         )
+        static let connectReaderOrChooseMethod = NSLocalizedString(
+            "pos.checkoutMessage.readerDisconnected.connectOrChooseMethod",
+            value: "Connect a reader or choose another method.",
+            comment: "Message on the Point of Sale checkout on iPhone when no card reader is connected and other payment methods are available."
+        )
         static let connectReader = NSLocalizedString(
             "pos.checkoutMessage.readerDisconnected.cardOnly",
             value: "Connect a reader to accept payments.",

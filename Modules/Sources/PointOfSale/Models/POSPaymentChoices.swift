@@ -11,7 +11,8 @@ enum POSPaymentChoices: Equatable {
     init(isZeroTotal: Bool,
          preferences: POSPaymentMethodPreferences,
          eligibleNonCardMethods: Set<POSNonCardPaymentMethod>,
-         cardState: POSCardCollectionState) {
+         cardState: POSCardCollectionState,
+         hasReaderControlOutsideCheckout: Bool = true) {
         guard !isZeroTotal else {
             self = .completeFreeOrder
             return
@@ -27,7 +28,8 @@ enum POSPaymentChoices: Equatable {
 
         self = .methods(POSPaymentOptions(cardPrompt: cardPrompt,
                                           alternateCardRail: cardPrompt == nil ? nil : cardState.alternateRail,
-                                          nonCardMethods: nonCardMethods))
+                                          nonCardMethods: nonCardMethods,
+                                          hasReaderControlOutsideCheckout: hasReaderControlOutsideCheckout))
     }
 
     /// True with a disconnected reader too: collection can start once it connects.
@@ -53,19 +55,24 @@ struct POSPaymentOptions: Equatable {
     let directMethods: [POSNonCardPaymentMethod]
     /// Methods listed in the Other payment methods sheet. When empty, checkout has no Other button.
     let otherMethods: [POSNonCardPaymentMethod]
+    private let hasReaderControlOutsideCheckout: Bool
 
-    init(cardPrompt: CardPrompt?, alternateCardRail: POSCardPaymentRail?, nonCardMethods: [POSNonCardPaymentMethod]) {
+    /// - Parameter hasReaderControlOutsideCheckout: True on iPad, where the reader also connects from the area below the cart.
+    init(cardPrompt: CardPrompt?,
+         alternateCardRail: POSCardPaymentRail?,
+         nonCardMethods: [POSNonCardPaymentMethod],
+         hasReaderControlOutsideCheckout: Bool = true) {
         self.cardPrompt = cardPrompt
         self.alternateCardRail = alternateCardRail
+        self.hasReaderControlOutsideCheckout = hasReaderControlOutsideCheckout
         // A sheet with a single method would only add a tap, so two methods both get a button.
         let directCount = nonCardMethods.count > Constants.maximumDirectMethods ? 1 : nonCardMethods.count
         directMethods = Array(nonCardMethods.prefix(directCount))
         otherMethods = Array(nonCardMethods.dropFirst(directCount))
     }
 
-    /// With other methods available, the reader connects from the cart instead.
     var showsConnectReaderButton: Bool {
-        cardPrompt == .readerDisconnected && directMethods.isEmpty
+        cardPrompt == .readerDisconnected && (directMethods.isEmpty || !hasReaderControlOutsideCheckout)
     }
 
     /// Without the sheet, switching between Tap to Pay and the reader needs its own action.

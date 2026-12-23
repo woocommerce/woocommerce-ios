@@ -108,6 +108,20 @@ struct POSPaymentChoicesTests {
         #expect(!choices.allowsCardCollection)
     }
 
+    @Test func test_showsConnectReaderButton_when_checkout_is_the_only_place_to_connect_then_shows_it_next_to_other_methods() throws {
+        // When
+        let choices = POSPaymentChoices(isZeroTotal: false,
+                                        preferences: .init(),
+                                        eligibleNonCardMethods: Set(POSNonCardPaymentMethod.allCases),
+                                        cardState: .disconnected,
+                                        hasReaderControlOutsideCheckout: false)
+
+        // Then
+        let options = try #require(choices.options)
+        #expect(options.showsConnectReaderButton)
+        #expect(options.directMethods == [.cash])
+    }
+
     // MARK: - Tap to Pay
 
     @Test

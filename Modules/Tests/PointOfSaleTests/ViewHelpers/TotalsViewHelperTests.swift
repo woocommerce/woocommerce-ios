@@ -54,13 +54,63 @@ struct TotalsViewHelperTests {
         #expect(choicesState(.completeFreeOrder, paymentState: completed) == .hidden)
     }
 
+    @Test func test_bottomControlState_when_tap_to_pay_is_the_only_method_then_shows_buttons_only_with_its_prompt() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: []))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, isTapToPayHeroVisible: true) == .choices(choices))
+        #expect(choicesState(choices, paymentState: .init(card: .preparingReader, cash: .idle)) == .hidden)
+    }
+
+    @Test(arguments: [
+        (PointOfSaleCardPaymentState.acceptingCard, POSCardPaymentRail?.some(.tapToPay)),
+        (.processingPayment, nil),
+        (.cardPaymentSuccessful, nil)
+    ])
+    func test_cardSwitchRail_when_reader_is_connected_then_switches_only_before_processing(card: PointOfSaleCardPaymentState,
+                                                                                         expected: POSCardPaymentRail?) {
+        // Given
+        let options = POSPaymentOptions(cardPrompt: .readerConnected, alternateCardRail: .tapToPay, nonCardMethods: [.scanToPay, .cash])
+
+        // When
+        let rail = cardSwitchRail(options, paymentState: .init(card: card, cash: .idle), isTapToPayHeroVisible: false)
+
+        // Then
+        #expect(rail == expected)
+    }
+
+    @Test func test_cardSwitchRail_when_tap_to_pay_prompt_is_visible_then_depends_on_the_sheet() {
+        // Given
+        let withoutSheet = POSPaymentOptions(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: [.scanToPay, .cash])
+        let withSheet = POSPaymentOptions(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: [.scanToPay, .cash, .markAsPaid])
+
+        // When / Then
+        #expect(cardSwitchRail(withoutSheet, paymentState: .idle, isTapToPayHeroVisible: true) == .bluetoothReader)
+        #expect(cardSwitchRail(withSheet, paymentState: .idle, isTapToPayHeroVisible: true) == nil)
+    }
+
+    private let loadedOrder = PointOfSaleOrderState.loaded(.init(cartTotal: "10", orderTotal: "10", taxTotal: "0", orderTotalDecimal: 10))
+
+    private func cardSwitchRail(_ options: POSPaymentOptions,
+                                paymentState: PointOfSalePaymentState,
+                                isTapToPayHeroVisible: Bool) -> POSCardPaymentRail? {
+        TotalsViewHelper().cardSwitchRail(options: options,
+                                          orderState: loadedOrder,
+                                          paymentState: paymentState,
+                                          cardReaderConnectionStatus: .connected(.init(name: "", batteryLevel: nil)),
+                                          isTapToPayHeroVisible: isTapToPayHeroVisible)
+    }
+
     private func choicesState(_ choices: POSPaymentChoices,
                               paymentState: PointOfSalePaymentState,
-                              status: CardPresentPaymentReaderConnectionStatus = .disconnected) -> TotalsViewHelper.BottomControlState {
+                              status: CardPresentPaymentReaderConnectionStatus = .disconnected,
+                              isTapToPayHeroVisible: Bool = false) -> TotalsViewHelper.BottomControlState {
         TotalsViewHelper().bottomControlState(choices: choices,
-                                              orderState: .loaded(.init(cartTotal: "10", orderTotal: "10", taxTotal: "0", orderTotalDecimal: 10)),
+                                              orderState: loadedOrder,
                                               paymentState: paymentState,
-                                              cardReaderConnectionStatus: status)
+                                              cardReaderConnectionStatus: status,
+                                              isTapToPayHeroVisible: isTapToPayHeroVisible)
     }
 
     // MARK: - Existing layout

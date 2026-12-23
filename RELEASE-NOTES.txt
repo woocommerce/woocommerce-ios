@@ -42,6 +42,7 @@
 - [Internal] Loading spinners on Blaze, Jetpack setup, shipping label, Inbox, Help and other screens now use the system ProgressView instead of a custom wrapper. [https://github.com/woocommerce/woocommerce-ios/pull/18673]
 - [Internal] Point of Sale: Pagination state for coupons, products and orders now changes only on the main actor, which removes a data race that could crash the app while coupons load. [https://github.com/woocommerce/woocommerce-ios/pull/18688]
 - [*] Orders: Fixed a rounding issue that could change an order's total by a penny or two when editing it on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
+- [*] Point of Sale: The onboarding guide now shows the video of a sale on its first step. [https://github.com/woocommerce/woocommerce-ios/pull/18724]
 
 
 26.3

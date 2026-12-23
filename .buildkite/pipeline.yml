@@ -105,6 +105,8 @@ steps:
           format: junit
           missing-error: 0
           api-token-env-name: BUILDKITE_ANALYTICS_TOKEN_UNIT_TESTS
+          # Test Engine bills per test result, so PR branches do not upload theirs.
+          branches: "^(trunk|release/)"
     artifact_paths:
       - fastlane/test_output/*
     notify:

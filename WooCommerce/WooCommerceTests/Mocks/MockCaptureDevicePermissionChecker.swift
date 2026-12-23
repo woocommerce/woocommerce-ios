@@ -25,7 +25,8 @@ extension MockCaptureDevicePermissionChecker: CaptureDevicePermissionChecker {
         authorizationStatus
     }
 
-    func requestAccess(for mediaType: AVMediaType, completionHandler handler: @escaping (_ isGranted: Bool) -> Void) {
+    @MainActor
+    func requestAccess(for mediaType: AVMediaType, completionHandler handler: @escaping @MainActor @Sendable (_ isGranted: Bool) -> Void) {
         if let updatedAuthorizationStatus {
             authorizationStatus = updatedAuthorizationStatus
         }

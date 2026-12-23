@@ -48,12 +48,7 @@ final class POSTabCoordinator {
 
     private lazy var posSyncDispatcher = ForegroundPOSCatalogSyncDispatcher()
 
-    /// Local catalog eligibility service - created asynchronously during init
     private let localCatalogEligibilityService: POSLocalCatalogEligibilityServiceProtocol?
-
-    /// Main-actor service for the authenticated session. It is attached to the local catalog
-    /// actor before that actor evaluates eligibility or starts a sync.
-    private let localCatalogSystemStatusService: POSSystemStatusServiceProtocol?
 
     /// Creates item fetch strategy factory with current local catalog eligibility
     private func createItemFetchStrategyFactory(isLocalCatalogEnabled: Bool) -> PointOfSaleItemFetchStrategyFactory {
@@ -145,18 +140,6 @@ final class POSTabCoordinator {
         self.localCatalogEligibilityService = localCatalogEligibilityService
         self.httpsConfigurationNoticeProvider = httpsConfigurationNoticeProvider
 
-        if localCatalogEligibilityService != nil {
-            self.localCatalogSystemStatusService = POSSystemStatusService(
-                credentials: credentials,
-                selectedSite: defaultSitePublisher,
-                appPasswordSupportState: isAppPasswordSupported,
-                storageManager: storageManager,
-                appPasswordSupportStateOwner: appPasswordSupportState
-            )
-        } else {
-            self.localCatalogSystemStatusService = nil
-        }
-
         tabContainerController.wrappedController = POSTabViewController()
     }
 
@@ -165,7 +148,6 @@ final class POSTabCoordinator {
     func updatePOSEligibility(isPOSTabVisible: Bool) {
         Task { @MainActor [weak self] in
             guard let self, let catalogEligibilityService = self.localCatalogEligibilityService else { return }
-            await configureLocalCatalogSystemStatusService()
 
             // If POS tab is not visible, mark as ineligible
             guard isPOSTabVisible else {
@@ -221,7 +203,6 @@ private extension POSTabCoordinator {
         let prepare: @MainActor () async -> Void = { [weak self, weak hostingController] in
             guard let self, let hostingController else { return }
             let httpsConfigurationNotice = httpsConfigurationNoticeProvider()
-            await configureLocalCatalogSystemStatusService()
             guard !Task.isCancelled else { return }
 
             // Get local catalog eligibility as bool from service
@@ -244,7 +225,6 @@ private extension POSTabCoordinator {
                     return
                 }
             } else {
-                // Service not ready yet (rare race condition), assume ineligible
                 isLocalCatalogEligible = false
             }
 
@@ -495,14 +475,6 @@ private struct POSPresentationRootView: View {
 
 
 private extension POSTabCoordinator {
-    func configureLocalCatalogSystemStatusService() async {
-        guard let localCatalogEligibilityService,
-              let localCatalogSystemStatusService else {
-            return
-        }
-        await localCatalogEligibilityService.configure(systemStatusService: localCatalogSystemStatusService)
-    }
-
     func makeMockPOSOrderService(currency: String) -> POSOrderServiceProtocol? {
         #if DEBUG
         if ProcessConfiguration.shouldUsePOSUITestMocks {

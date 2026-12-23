@@ -84,7 +84,8 @@ final class LinkedProductListSelectorDataSource: PaginatedListSelectorDataSource
         }
     }
 
-    func sync(pageNumber: Int, pageSize: Int, onCompletion: ((Result<Bool, Error>) -> Void)?) {
+    @MainActor
+    func sync(pageNumber: Int, pageSize: Int, onCompletion: (@MainActor @Sendable (Result<Bool, Error>) -> Void)?) {
         let action = ProductAction.retrieveProducts(siteID: siteID,
                                                     productIDs: linkedProductIDs,
                                                     pageNumber: pageNumber,

@@ -3,6 +3,7 @@ import Foundation
 
 /// Mock for `WordPressThemeRemote`.
 ///
+@MainActor
 final class MockWordPressThemeRemote {
     private var stubbedSuggestedThemes: [WordPressTheme] = []
     private var stubbedSuggestedThemesError: Error?

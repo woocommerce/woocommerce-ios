@@ -39,9 +39,11 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
     var parkedCount: Int? { get }
     var isParking: Bool { get }
     var isResuming: Bool { get }
+    /// Carts with a delete in progress. They stay in the list until the store confirms the delete.
+    var deletingCartIDs: Set<Int64> { get }
     func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError)
     func loadParkedCarts() async
-    /// Returns false when the order was already gone or no longer parked, so nothing was deleted.
+    /// Returns false when this call deleted nothing: the order was already gone or no longer parked, or another delete of it is in progress.
     @discardableResult
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool
     func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart
@@ -56,6 +58,7 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
     private(set) var parkedCount: Int?
     private(set) var isParking = false
     private(set) var isResuming = false
+    private(set) var deletingCartIDs: Set<Int64> = []
 
     @ObservationIgnored private let orderService: POSOrderServiceProtocol
     @ObservationIgnored private let itemResolver: POSCatalogItemResolving
@@ -147,6 +150,12 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
 
     @discardableResult
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool {
+        // A second delete would fail once the first one removes the order.
+        guard deletingCartIDs.insert(parkedCart.id).inserted else {
+            return false
+        }
+        defer { deletingCartIDs.remove(parkedCart.id) }
+
         do {
             // The order may already be gone or no longer parked (e.g. resumed on another device); only a parked cart's order is deleted.
             guard try await orderService.loadParkedCart(orderID: parkedCart.id) != nil else {
@@ -164,7 +173,7 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
 
     func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
         // Two overlapping resumes would delete both orders, and the caller would keep only the last cart.
-        guard !isResuming else {
+        guard !isResuming, !deletingCartIDs.contains(parkedCart.id) else {
             throw .resumeFailed
         }
         isResuming = true

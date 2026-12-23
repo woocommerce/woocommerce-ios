@@ -6,8 +6,10 @@ final class NumberOfLinkedProductsTableViewCell: UITableViewCell {
 
     override func awakeFromNib() {
         super.awakeFromNib()
-        configureDefaultBackgroundConfiguration()
-        configureLabels()
+        MainActor.assumeIsolated {
+            configureDefaultBackgroundConfiguration()
+            configureLabels()
+        }
     }
 
     func configure(content: String) {

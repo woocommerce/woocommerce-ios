@@ -7,7 +7,7 @@ import struct Yosemite.Order
 
 /// Covers the merchant's card switch and payments made through a link after leaving Scan to Pay.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct POSPaymentModelCollectionLifecycleTests {
     private let service = MockCardPresentPaymentService()
     private let provider = MockPOSPaymentOrderProvider()

@@ -45,6 +45,9 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
 
+    /// Enables the Store Design System renderer for the Order Details screen.
+    case storeDesignSystemOrderDetails
+
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the
     /// order-complete screen) while it lands across stacked PRs. The StarIO10 SDK is

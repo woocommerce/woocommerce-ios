@@ -2,7 +2,7 @@ import Foundation
 
 /// Protocol for `WordPressThemeRemote` mainly used for mocking.
 ///
-public protocol WordPressThemeRemoteProtocol {
+public protocol WordPressThemeRemoteProtocol: Sendable {
     /// Loads suggested themes.
     ///
     func loadSuggestedThemes() async throws -> [WordPressTheme]

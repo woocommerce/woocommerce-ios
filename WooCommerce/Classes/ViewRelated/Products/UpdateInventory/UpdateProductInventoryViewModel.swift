@@ -10,7 +10,8 @@ enum UpdateInventoryError: Error {
 
 /// An item whose inventory can be displayed and managed
 ///
-protocol InventoryItem {
+@MainActor
+protocol InventoryItem: Sendable {
     var manageStock: Bool { get }
     var stockQuantity: Decimal? { get }
     var sku: String? { get }
@@ -56,6 +57,7 @@ extension Product: InventoryItem {
         try await updateProduct(product: copy(manageStock: true), stores: stores)
     }
 
+    @MainActor
     private func updateProduct(product: Product, stores: StoresManager) async throws  -> InventoryItem {
         return try await withCheckedThrowingContinuation { continuation in
             let action = ProductAction.updateProduct(product: product) { result in
@@ -106,6 +108,7 @@ extension ProductVariation: InventoryItem {
         ProductLoaderView(model: .productVariation(productID: productID, variationID: productVariationID), siteID: siteID, forceReadOnly: true)
     }
 
+    @MainActor
     private func updateProductVariation(productVariation: ProductVariation, stores: StoresManager) async throws -> InventoryItem {
         return try await withCheckedThrowingContinuation { continuation in
             let action = ProductVariationAction.updateProductVariation(productVariation: productVariation) { result in

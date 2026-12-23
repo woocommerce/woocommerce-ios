@@ -30,6 +30,10 @@ final class OrderDetailsNotices {
 
         ServiceLocator.noticePresenter.enqueue(notice: notice)
     }
+
+    func displayLoadOrderForEditingErrorNotice() {
+        ServiceLocator.noticePresenter.enqueue(notice: Notice(title: Localization.loadOrderForEditing, feedbackType: .error))
+    }
 }
 
 private extension OrderDetailsNotices {
@@ -50,5 +54,9 @@ private extension OrderDetailsNotices {
                      comment: "Content of error presented when Trash Order Action Failed. "
                      + "It reads: Unable to trash the order #{order number}. "
                      + "Parameters: %1$d - order number")
+        static let loadOrderForEditing = NSLocalizedString(
+                     "orderDetail.loadOrderForEditing.notice.title",
+                     value: "Couldn't load the order for editing",
+                     comment: "Error notice on the order details screen when the order can't be loaded after tapping Edit")
     }
 }

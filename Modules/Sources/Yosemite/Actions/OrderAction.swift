@@ -88,6 +88,9 @@ public enum OrderAction: Action {
     ///
     case retrieveOrderRemotely(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Result<Order, Error>) -> Void)
 
+    /// Retrieves an order with unrounded amounts, without storing it. The edit form sends line amounts back.
+    case retrieveOrderForEditing(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Result<Order, Error>) -> Void)
+
     /// Updates a given Order's Status.
     ///
     case updateOrderStatus(siteID: Int64, orderID: Int64, status: OrderStatusEnum, onCompletion: @Sendable (Error?) -> Void)

@@ -60,8 +60,8 @@ public final class WordPressThemeStore: Store {
 
 private extension WordPressThemeStore {
 
-    func loadSuggestedThemes(onCompletion: @escaping (Result<[WordPressTheme], Error>) -> Void) {
-        Task { @MainActor in
+    func loadSuggestedThemes(onCompletion: @escaping @Sendable (Result<[WordPressTheme], Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let themes = try await remote.loadSuggestedThemes()
                 onCompletion(.success(themes))
@@ -71,8 +71,8 @@ private extension WordPressThemeStore {
         }
     }
 
-    func loadCurrentTheme(siteID: Int64, onCompletion: @escaping (Result<WordPressTheme, Error>) -> Void) {
-        Task { @MainActor in
+    func loadCurrentTheme(siteID: Int64, onCompletion: @escaping @Sendable (Result<WordPressTheme, Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let theme = try await remote.loadCurrentTheme(siteID: siteID)
                 onCompletion(.success(theme))
@@ -84,8 +84,8 @@ private extension WordPressThemeStore {
 
     func installTheme(themeID: String,
                       siteID: Int64,
-                      onCompletion: @escaping (Result<WordPressTheme, Error>) -> Void) {
-        Task { @MainActor in
+                      onCompletion: @escaping @Sendable (Result<WordPressTheme, Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let theme = try await remote.installTheme(themeID: themeID, siteID: siteID)
                 onCompletion(.success(theme))
@@ -97,8 +97,8 @@ private extension WordPressThemeStore {
 
     func activateTheme(themeID: String,
                        siteID: Int64,
-                       onCompletion: @escaping (Result<WordPressTheme, Error>) -> Void) {
-        Task { @MainActor in
+                       onCompletion: @escaping @Sendable (Result<WordPressTheme, Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let theme = try await remote.activateTheme(themeID: themeID, siteID: siteID)
                 onCompletion(.success(theme))

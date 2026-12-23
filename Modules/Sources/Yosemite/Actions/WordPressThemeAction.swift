@@ -11,7 +11,7 @@ public enum WordPressThemeAction: Action {
     ///     - `result.success([WordPressTheme])`: list of suggested themes.
     ///     - `result.failure(Error)`: error indicates issues loading themes.
     ///
-    case loadSuggestedThemes(onCompletion: (Result<[WordPressTheme], Error>) -> Void)
+    case loadSuggestedThemes(onCompletion: @Sendable (Result<[WordPressTheme], Error>) -> Void)
 
     /// Retrieves the current theme for a site.
     /// - `siteID`: ID of the current site.
@@ -19,7 +19,7 @@ public enum WordPressThemeAction: Action {
     ///     - `result.success(WordPressTheme)`: the current theme's details.
     ///     - `result.failure(Error)`: error indicates issues loading themes.
     ///
-    case loadCurrentTheme(siteID: Int64, onCompletion: (Result<WordPressTheme, Error>) -> Void)
+    case loadCurrentTheme(siteID: Int64, onCompletion: @Sendable (Result<WordPressTheme, Error>) -> Void)
 
     /// Installs the given theme ID for a site.
     /// - `themeID`: ID of the theme to be installed.
@@ -30,7 +30,7 @@ public enum WordPressThemeAction: Action {
     ///
     case installTheme(themeID: String,
                       siteID: Int64,
-                      onCompletion: (Result<WordPressTheme, Error>) -> Void)
+                      onCompletion: @Sendable (Result<WordPressTheme, Error>) -> Void)
 
     /// Activates the given theme ID for a site.
     /// - `themeID`: ID of the theme to be activated.
@@ -41,5 +41,5 @@ public enum WordPressThemeAction: Action {
     ///
     case activateTheme(themeID: String,
                        siteID: Int64,
-                       onCompletion: (Result<WordPressTheme, Error>) -> Void)
+                       onCompletion: @Sendable (Result<WordPressTheme, Error>) -> Void)
 }

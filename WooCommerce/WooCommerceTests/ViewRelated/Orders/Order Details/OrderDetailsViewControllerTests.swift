@@ -11,12 +11,8 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     @MainActor
     func test_products_cell_is_not_visible_on_order_with_no_items() throws {
         // Given
-        let storageManager = MockStorageManager()
         let order = MockOrders().sampleOrder()
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-
-        let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let (_, viewController) = makeViewController(order: order, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -30,14 +26,84 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_store_renderer_when_disabled_then_keeps_the_table() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let (_, viewController) = makeViewController(order: order, usesStoreRenderer: false)
+
+        // When
+        _ = try XCTUnwrap(viewController.view)
+
+        // Then
+        XCTAssertNil(viewController.storeRendererStore)
+        XCTAssertFalse(try Self.mirror(of: viewController).tableView.isHidden)
+    }
+
+    @MainActor
+    func test_store_renderer_when_enabled_then_replaces_the_table_with_the_data_source_sections() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+
+        // When
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        viewModel.reloadSections()
+
+        // Then
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        XCTAssertTrue(try Self.mirror(of: viewController).tableView.isHidden)
+        XCTAssertEqual(store.sections.map(\.id), Array(viewModel.dataSource.sections.indices))
+        XCTAssertTrue(viewModel.dataSource.sections.count > 1)
+    }
+
+    @MainActor
+    func test_store_renderer_when_order_changes_then_shows_the_new_status() throws {
+        // Given
+        let order = MockOrders().makeOrder(status: .processing)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        viewModel.update(order: order.copy(status: .completed))
+        viewModel.reloadSections()
+
+        // Then
+        let summaryRow = try XCTUnwrap(store.sections.first?.rows.first)
+        switch summaryRow.content {
+        case .summary(let summaryViewModel):
+            XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+        }
+    }
+
+    @MainActor
+    func test_store_renderer_when_billing_row_is_selected_then_pushes_billing_information() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        let navigationController = UINavigationController(rootViewController: viewController)
+        _ = try XCTUnwrap(viewController.view)
+        viewController.viewWillAppear(false)
+        viewModel.reloadSections()
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        let sections = viewModel.dataSource.sections
+        let sectionIndex = try XCTUnwrap(sections.firstIndex { $0.rows.contains(.billingDetail) })
+        let rowIndex = try XCTUnwrap(sections[sectionIndex].rows.firstIndex(of: .billingDetail))
+
+        // When
+        store.actions.onRowSelected(IndexPath(row: rowIndex, section: sectionIndex))
+
+        // Then
+        XCTAssertTrue(navigationController.topViewController is BillingInformationViewController)
+    }
+
+    @MainActor
     func test_products_cell_is_visible_on_order_with_items() throws {
         // Given
-        let storageManager = MockStorageManager()
         let order = MockOrders().sampleOrderWithItems()
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-
-        let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -55,12 +121,8 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     func test_tapping_products_cell_presents_product_loader() throws {
         // Given
         let presentationVerifier = PresentationVerifier()
-        let storageManager = MockStorageManager()
         let order = MockOrders().sampleOrderWithItems()
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-
-        let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: false)
 
         // When
         _ = try XCTUnwrap(viewController.view)
@@ -147,12 +209,9 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     func test_issue_refund_when_order_has_applied_gift_card_then_presents_unsupported_alert() throws {
         // Given
         let presentationVerifier = PresentationVerifier()
-        let storageManager = MockStorageManager()
         let giftCard = OrderGiftCard(giftCardID: 1, code: "ABCD-1234", amount: 10)
         let order = MockOrders().sampleOrder().copy(appliedGiftCards: [giftCard])
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-        let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: false)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         viewModel.reloadSections()
@@ -175,11 +234,8 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     func test_issue_refund_when_order_has_no_applied_gift_cards_then_presents_refund_flow() throws {
         // Given
         let presentationVerifier = PresentationVerifier()
-        let storageManager = MockStorageManager()
         let order = MockOrders().sampleOrder().copy(appliedGiftCards: [])
-        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
-        let viewModel = OrderDetailsViewModel(order: order, stores: storesManager, storageManager: storageManager)
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: false)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         viewModel.reloadSections()
@@ -205,7 +261,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
                                               stores: storesManager,
                                               storageManager: MockStorageManager(),
                                               receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         viewController.loadViewIfNeeded()
         viewController.viewWillAppear(false)
         await until { try Self.mirror(of: viewController).topLoaderView.isHidden }
@@ -259,6 +315,15 @@ private extension OrderDetailsViewControllerTests {
 // MARK: - Helpers
 
 private extension OrderDetailsViewControllerTests {
+    @MainActor
+    func makeViewController(order: Order,
+                            usesStoreRenderer: Bool) -> (viewModel: OrderDetailsViewModel, viewController: OrderDetailsViewController) {
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: OrderDetailStoreManagerFactory.createManager(order: order),
+                                              storageManager: MockStorageManager())
+        return (viewModel, OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: usesStoreRenderer))
+    }
+
     // TestKit's `until` leaves the main actor, which strict concurrency flags; this wait stays on it.
     @MainActor
     func assertEventually(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async throws {
@@ -288,7 +353,7 @@ private extension OrderDetailsViewControllerTests {
                                               storageManager: MockStorageManager(),
                                               syncStateController: OrderDetailsSyncStateController(syncState: .synced),
                                               receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = viewController
         window.isHidden = false
@@ -317,7 +382,7 @@ private extension OrderDetailsViewControllerTests {
                                               stores: storesManager,
                                               storageManager: MockStorageManager(),
                                               receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
-        let viewController = OrderDetailsViewController(viewModel: viewModel)
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: false)
         viewController.loadViewIfNeeded()
         viewController.viewWillAppear(false)
         let payments = viewModel.paymentMethodsViewModel

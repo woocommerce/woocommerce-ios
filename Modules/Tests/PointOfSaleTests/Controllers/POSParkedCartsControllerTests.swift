@@ -487,6 +487,77 @@ struct POSParkedCartsControllerTests {
         #expect(sut.parkedCount == 1)
     }
 
+    @Test func test_delete_when_in_flight_then_cart_is_deleting_and_second_delete_or_resume_makes_no_requests() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 2)
+        orderService.loadParkedCartsResult = .success([parkedCart])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(parkedCart)
+        let (firstDelete, finishFirstDelete) = await startDelete(of: parkedCart)
+        #expect(sut.deletingCartIDs == [2])
+        #expect(sut.listState == .loaded([parkedCart]))
+        orderService.loadParkedCartWasCalled = false
+
+        // When
+        let deletedAgain = try await sut.delete(parkedCart)
+        await #expect(throws: POSParkedCartsError.resumeFailed) {
+            _ = try await sut.resume(parkedCart)
+        }
+
+        // Then
+        #expect(deletedAgain == false)
+        #expect(orderService.loadParkedCartWasCalled == false)
+        #expect(itemResolver.itemsCallCount == 0)
+        #expect(sut.deletingCartIDs == [2])
+
+        finishFirstDelete()
+        #expect(try await firstDelete.value)
+        #expect(sut.deletingCartIDs.isEmpty)
+        #expect(sut.listState == .loaded([]))
+    }
+
+    @Test func test_delete_when_in_flight_and_list_reloads_then_cart_is_still_deleting() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 2)
+        orderService.loadParkedCartsResult = .success([parkedCart])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(parkedCart)
+        let (delete, finishDelete) = await startDelete(of: parkedCart)
+
+        // When
+        await sut.loadParkedCarts()
+
+        // Then
+        #expect(sut.deletingCartIDs == [2])
+
+        finishDelete()
+        _ = try await delete.value
+    }
+
+    @Test func test_delete_when_it_fails_in_flight_then_cart_is_no_longer_deleting_and_can_be_deleted_again() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 2)
+        orderService.loadParkedCartsResult = .success([parkedCart])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(parkedCart)
+        orderService.deleteOrderResult = .failure(TestError.any)
+        let (firstDelete, finishFirstDelete) = await startDelete(of: parkedCart)
+
+        // When
+        finishFirstDelete()
+        await #expect(throws: POSParkedCartsError.deleteFailed) {
+            _ = try await firstDelete.value
+        }
+
+        // Then
+        #expect(sut.deletingCartIDs.isEmpty)
+        #expect(sut.listState == .loaded([parkedCart]))
+
+        orderService.deleteOrderResult = .success(())
+        #expect(try await sut.delete(parkedCart))
+        #expect(sut.listState == .loaded([]))
+    }
+
     // MARK: - Thumbnails
 
     @Test func test_thumbnailImageSources_when_more_than_four_products_have_images_then_returns_first_four_in_cart_order() async {
@@ -644,6 +715,25 @@ private extension POSParkedCartsListState {
 }
 
 private extension POSParkedCartsControllerTests {
+    /// Starts a delete and returns once it is waiting on the store. Call `finish` to let it continue.
+    func startDelete(of parkedCart: POSParkedCart) async -> (delete: Task<Bool, Error>, finish: () -> Void) {
+        var deleteContinuation: CheckedContinuation<Void, Never>?
+        var delete: Task<Bool, Error>?
+        await withCheckedContinuation { started in
+            orderService.onLoadParkedCartCalled = {
+                await withCheckedContinuation { continuation in
+                    deleteContinuation = continuation
+                    started.resume()
+                }
+            }
+            delete = Task {
+                try await sut.delete(parkedCart)
+            }
+        }
+        orderService.onLoadParkedCartCalled = nil
+        return (delete!, { deleteContinuation?.resume() })
+    }
+
     func makeCart() -> Cart {
         var cart = Cart()
         cart.add(.simpleProduct(makeProduct(id: 1, name: "Hat")))

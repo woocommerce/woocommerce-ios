@@ -75,7 +75,7 @@ final class MockStoresManager: DefaultStoresManager {
             switch action {
             case let .isRemoteFeatureFlagEnabled(_, defaultValue, _, completion):
                 // Mirror `FeatureFlagStore`: with no remote override configured, resolve to the local default.
-                completion(defaultValue)
+                MainActor.assumeIsolated { completion(defaultValue) }
             case let .loadRemoteFeatureFlagsInEffect(completion):
                 // Mirror `FeatureFlagStore` before any fetch has succeeded.
                 completion(nil)
@@ -155,7 +155,7 @@ extension MockStoresManager {
     func resolveRemoteFeatureFlag(returning value: Bool) {
         whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             if case let .isRemoteFeatureFlagEnabled(_, _, _, completion) = action {
-                completion(value)
+                MainActor.assumeIsolated { completion(value) }
             }
         }
     }

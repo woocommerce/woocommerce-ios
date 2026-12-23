@@ -908,9 +908,11 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     var parkedCount: Int?
     var isParking = false
     var isResuming = false
+    var deletingCartIDs: Set<Int64>
 
-    init(listState: POSParkedCartsListState = .idle) {
+    init(listState: POSParkedCartsListState = .idle, deletingCartIDs: Set<Int64> = []) {
         self.listState = listState
+        self.deletingCartIDs = deletingCartIDs
         if case .loaded(let carts) = listState {
             parkedCount = carts.count
         }

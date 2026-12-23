@@ -929,63 +929,39 @@ struct POSCatalogSyncRemoteTests {
         #expect(mockBackgroundDownloader.downloadCallCount == 1)
     }
 
-    @Test func downloadCatalog_cleans_up_downloaded_file_after_parsing() async throws {
+    @Test(arguments: [
+        (statusCode: 200, content: "[]"),
+        (statusCode: 200, content: "not a catalog"),
+        (statusCode: 403, content: "[]")
+    ])
+    func test_downloadCatalog_when_download_finishes_then_removes_downloaded_file(statusCode: Int, content: String) async throws {
         // Given
         let remote = createRemote()
-        let downloadURL = "https://example.com/catalog.json"
-
-        // Create an actual temporary file for testing file cleanup
-        let mockContent = loadMockData(filename: "pos-catalog-download-mixed")
-        let tempFile = mockBackgroundDownloader.createMockDownloadFile(withContent: mockContent)
-
-        // Move to Documents-like path by creating a file in a Documents subdirectory
-        let documentsURL = FileManager.default.temporaryDirectory.appendingPathComponent("Documents", isDirectory: true)
-        try FileManager.default.createDirectory(at: documentsURL, withIntermediateDirectories: true, attributes: nil)
-
-        let fileName = "mock_catalog_\(UUID().uuidString).json"
-        let documentsFileURL = documentsURL.appendingPathComponent(fileName)
-        try FileManager.default.copyItem(at: tempFile, to: documentsFileURL)
-
-        // Configure mock file manager to return this Documents directory
-        mockFileManager.mockDocumentsURL = documentsURL
-        mockFileManager.mockFileExists = true
-
-        mockBackgroundDownloader.mockSuccessfulDownload(fileURL: documentsFileURL)
+        let fileURL = mockBackgroundDownloader.createMockDownloadFile(withContent: content)
+        defer { try? FileManager.default.removeItem(at: fileURL) }
+        mockBackgroundDownloader.mockSuccessfulDownload(fileURL: fileURL, statusCode: statusCode, contentType: "application/json")
 
         // When
-        _ = try await remote.downloadCatalog(for: sampleSiteID, downloadURL: downloadURL, allowCellular: true, snapshotDate: sampleSnapshotDate)
+        _ = try? await remote.downloadCatalog(for: sampleSiteID,
+                                              downloadURL: "https://example.com/catalog.json",
+                                              allowCellular: true,
+                                              snapshotDate: sampleSnapshotDate)
 
-        // Then - verify file cleanup was called
-        #expect(mockFileManager.removeItemCallCount == 1)
-        #expect(mockFileManager.lastRemovedURL == documentsFileURL)
-
-        // Cleanup test files
-        try? FileManager.default.removeItem(at: documentsURL)
-        try? FileManager.default.removeItem(at: tempFile)
+        // Then
+        #expect(mockFileManager.removedURLs == [fileURL])
     }
 
-    @Test func downloadCatalog_preserves_temporary_files_for_ios_cleanup() async throws {
+    @Test func test_parseDownloadedCatalog_when_parsing_succeeds_then_leaves_file_for_caller() async throws {
         // Given
         let remote = createRemote()
-        let downloadURL = "https://example.com/catalog.json"
-
-        // Create an actual temporary file (not in Documents directory)
-        let mockContent = loadMockData(filename: "pos-catalog-download-mixed")
-        let tempFileURL = mockBackgroundDownloader.createMockDownloadFile(withContent: mockContent)
-        mockBackgroundDownloader.mockSuccessfulDownload(fileURL: tempFileURL)
-
-        // Configure mock file manager - Documents directory is different path
-        mockFileManager.mockDocumentsURL = URL(fileURLWithPath: "/some/other/Documents")
-        mockFileManager.mockFileExists = true
+        let fileURL = mockBackgroundDownloader.createMockDownloadFile(withContent: "[]")
+        defer { try? FileManager.default.removeItem(at: fileURL) }
 
         // When
-        _ = try await remote.downloadCatalog(for: sampleSiteID, downloadURL: downloadURL, allowCellular: true, snapshotDate: sampleSnapshotDate)
+        _ = try await remote.parseDownloadedCatalog(from: fileURL, siteID: sampleSiteID)
 
-        // Then - temporary files should NOT be cleaned up (no removal call)
-        #expect(mockFileManager.removeItemCallCount == 0)
-
-        // Manual cleanup for test hygiene
-        try? FileManager.default.removeItem(at: tempFileURL)
+        // Then
+        #expect(mockFileManager.removedURLs.isEmpty)
     }
 
     @Test(arguments: [true, false])
@@ -1077,25 +1053,10 @@ private extension POSCatalogSyncRemoteTests {
 
 /// Mock FileManager for testing file operations in POSCatalogSyncRemote.
 private class MockFileManager: FileManager {
-    var mockDocumentsURL: URL?
-    var mockFileExists: Bool = false
-    var removeItemCallCount: Int = 0
-    var lastRemovedURL: URL?
-
-    override func urls(for directory: FileManager.SearchPathDirectory, in domainMask: FileManager.SearchPathDomainMask) -> [URL] {
-        if directory == .documentDirectory, let mockURL = mockDocumentsURL {
-            return [mockURL]
-        }
-        return []
-    }
-
-    override func fileExists(atPath path: String) -> Bool {
-        return mockFileExists
-    }
+    private(set) var removedURLs: [URL] = []
 
     override func removeItem(at URL: URL) throws {
-        removeItemCallCount += 1
-        lastRemovedURL = URL
+        removedURLs.append(URL)
     }
 }
 

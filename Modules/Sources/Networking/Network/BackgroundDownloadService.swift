@@ -140,14 +140,7 @@ extension BackgroundDownloadService: URLSessionDownloadDelegate {
             // The shared file manager is used because `FileManager` is not `Sendable`, and the shared
             // instance is documented as safe to call from any thread.
             let fileManager = FileManager.default
-            let tempDirectory = fileManager.temporaryDirectory
-            let fileName = downloadTask.originalRequest?.url?.lastPathComponent ?? "catalog_\(UUID().uuidString).json"
-            let persistentTempURL = tempDirectory.appendingPathComponent(fileName)
-
-            // Remove existing file if it exists
-            if fileManager.fileExists(atPath: persistentTempURL.path) {
-                try fileManager.removeItem(at: persistentTempURL)
-            }
+            let persistentTempURL = fileManager.temporaryDirectory.appendingPathComponent("catalog_\(UUID().uuidString).json")
 
             // Move the downloaded file to our managed temp location
             try fileManager.moveItem(at: location, to: persistentTempURL)

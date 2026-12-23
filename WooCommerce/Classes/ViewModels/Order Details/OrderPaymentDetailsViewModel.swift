@@ -219,6 +219,30 @@ final class OrderPaymentDetailsViewModel {
     }
 }
 
+extension OrderPaymentDetailsViewModel {
+    struct LedgerLine {
+        let title: String?
+        let amount: String?
+        let isHidden: Bool
+        var isTotal = false
+    }
+
+    /// The payment ledger from top to bottom, ending with the order total.
+    /// Hidden lines stay in the list because the table cell matches the lines to its fixed rows by position.
+    var ledgerLines: [LedgerLine] {
+        typealias Titles = LedgerTableViewCell.Titles
+        return [
+            LedgerLine(title: Titles.subtotalLabel, amount: subtotalValue, isHidden: shouldHideSubtotal),
+            LedgerLine(title: discountText, amount: discountValue, isHidden: shouldHideDiscount),
+            LedgerLine(title: Titles.feesLabel, amount: feesValue, isHidden: shouldHideFees),
+            LedgerLine(title: Titles.shippingLabel, amount: shippingValue, isHidden: shouldHideShipping),
+            LedgerLine(title: Titles.taxesLabel, amount: taxesValue, isHidden: shouldHideTaxes),
+            LedgerLine(title: giftCardsText, amount: giftCardsValue, isHidden: shouldHideGiftCards),
+            LedgerLine(title: Titles.totalLabel, amount: totalValue, isHidden: false, isTotal: true)
+        ]
+    }
+}
+
 private extension OrderPaymentDetailsViewModel {
     enum Constants {
         static let decimalZero = Decimal(0)

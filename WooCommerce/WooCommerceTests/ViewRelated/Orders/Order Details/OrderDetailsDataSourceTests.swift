@@ -1068,6 +1068,100 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertEqual(labelTexts(in: try XCTUnwrap(cell as? TitleAndValueTableViewCell)), [Strings.origin, Strings.unknown])
     }
 
+    // MARK: - Payment rows
+
+    func test_payment_cells_when_order_has_a_refund_then_each_shows_its_title_amount_and_footnote() throws {
+        // Given
+        let condensedRefund = OrderRefundCondensed(refundID: 3, reason: nil, total: "-1.20")
+        let order = MockOrders().makeOrder(items: MockOrders().sampleOrderItems(), refunds: [condensedRefund])
+        let refund = Refund.fake().copy(refundID: 3, orderID: order.orderID, siteID: order.siteID)
+        storageManager.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageRefund.self).update(with: refund)
+        }, completion: {}, on: .main)
+        let (dataSource, tableView) = makeDataSourceWithTable(order: order, cellType: TwoColumnHeadlineFootnoteTableViewCell.self) { dataSource in
+            dataSource.isEligibleForBackendReceipt = true
+        }
+
+        // When
+        let texts = try [OrderDetailsDataSource.Row.customerPaid, .refund, .netAmount, .seeReceipt].map { row in
+            let cell = dataSource.tableView(tableView, cellForRowAt: try XCTUnwrap(indexPath(of: row, in: dataSource)))
+            return visibleLabelTexts(in: cell)
+        }
+
+        // Then
+        let refundSummary = try XCTUnwrap(OrderPaymentDetailsViewModel(order: order, refund: refund).refundSummary)
+        let paymentSummary = try XCTUnwrap(OrderPaymentDetailsViewModel(order: order).paymentSummary)
+        XCTAssertEqual(texts, [[OrderDetailsDataSource.Titles.paidByCustomer, "$31.20", paymentSummary],
+                               [OrderDetailsDataSource.Titles.refunded, "-$1.20", refundSummary],
+                               [OrderDetailsDataSource.Titles.netAmount, "$30.00"],
+                               [OrderDetailsDataSource.Titles.seeReceipt]])
+    }
+
+    func test_payment_cells_when_configured_then_refund_is_an_accessible_button_and_receipt_has_its_identifier() throws {
+        // Given
+        let condensedRefund = OrderRefundCondensed(refundID: 3, reason: nil, total: "-1.20")
+        let order = MockOrders().makeOrder(items: MockOrders().sampleOrderItems(), refunds: [condensedRefund])
+        let (dataSource, tableView) = makeDataSourceWithTable(order: order, cellType: TwoColumnHeadlineFootnoteTableViewCell.self) { dataSource in
+            dataSource.isEligibleForBackendReceipt = true
+        }
+
+        // When
+        let refundCell = dataSource.tableView(tableView, cellForRowAt: try XCTUnwrap(indexPath(of: .refund, in: dataSource)))
+        let receiptCell = dataSource.tableView(tableView, cellForRowAt: try XCTUnwrap(indexPath(of: .seeReceipt, in: dataSource)))
+
+        // Then
+        XCTAssertEqual(refundCell.accessibilityTraits, .button)
+        XCTAssertEqual(refundCell.accessibilityLabel, OrderDetailsDataSource.Accessibility.refundDetailsLabel)
+        XCTAssertEqual(refundCell.accessibilityHint, OrderDetailsDataSource.Accessibility.refundDetailsHint)
+        XCTAssertEqual(receiptCell.accessibilityIdentifier, "order-details-see-receipt-button")
+    }
+
+    // MARK: - Customer note and billing rows
+
+    func test_customer_note_cell_when_order_has_a_note_then_shows_the_quoted_note_with_edit() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems().copy(customerNote: "Leave at the door")
+        let (dataSource, tableView) = makeDataSourceWithTable(order: order, cellType: CustomerNoteTableViewCell.self)
+
+        // When
+        let indexPath = try XCTUnwrap(indexPath(of: .customerNote, in: dataSource))
+        let cell = try XCTUnwrap(dataSource.tableView(tableView, cellForRowAt: indexPath) as? CustomerNoteTableViewCell)
+
+        // Then
+        XCTAssertEqual(cell.headline, Title.customerNote)
+        XCTAssertEqual(cell.body, "Leave at the door".quoted)
+        XCTAssertNotNil(cell.onEditTapped)
+        XCTAssertNil(cell.onAddTapped)
+    }
+
+    func test_customer_note_cell_when_order_has_no_note_then_shows_the_add_button() throws {
+        // Given
+        let (dataSource, tableView) = makeDataSourceWithTable(order: MockOrders().sampleOrderWithItems(), cellType: CustomerNoteTableViewCell.self)
+
+        // When
+        let indexPath = try XCTUnwrap(indexPath(of: .customerNote, in: dataSource))
+        let cell = try XCTUnwrap(dataSource.tableView(tableView, cellForRowAt: indexPath) as? CustomerNoteTableViewCell)
+
+        // Then
+        XCTAssertNil(cell.headline)
+        XCTAssertTrue(cell.body?.isEmpty ?? true)
+        XCTAssertNil(cell.onEditTapped)
+        XCTAssertNotNil(cell.onAddTapped)
+    }
+
+    func test_billing_cell_when_configured_then_has_the_billing_title_and_accessibility() throws {
+        // Given
+        let (dataSource, tableView) = makeDataSourceWithTable(order: MockOrders().sampleOrderWithItems(), cellType: WooBasicTableViewCell.self)
+
+        // When
+        let cell = dataSource.tableView(tableView, cellForRowAt: try XCTUnwrap(indexPath(of: .billingDetail, in: dataSource)))
+
+        // Then
+        XCTAssertEqual(visibleLabelTexts(in: cell), [OrderDetailsDataSource.Footer.showBilling])
+        XCTAssertEqual(cell.accessibilityLabel, OrderDetailsDataSource.Accessibility.billingLabel)
+        XCTAssertEqual(cell.accessibilityHint, OrderDetailsDataSource.Accessibility.billingHint)
+    }
+
     // MARK: - Shipping address row
 
     func test_shipping_address_cell_when_address_has_phone_then_address_ends_with_phone_and_edit_is_available() throws {
@@ -1300,12 +1394,43 @@ private extension OrderDetailsDataSourceTests {
 
     /// The title and value labels of the cell, in layout order.
     func labelTexts(in cell: TitleAndValueTableViewCell) -> [String] {
+        visibleLabelTexts(in: cell)
+    }
+
+    /// The texts of the labels that are not hidden, in layout order.
+    func visibleLabelTexts(in cell: UITableViewCell) -> [String] {
         func labels(in view: UIView) -> [UILabel] {
-            view.subviews.flatMap { subview in
+            view.subviews.filter { !$0.isHidden }.flatMap { subview in
                 (subview as? UILabel).map { [$0] } ?? labels(in: subview)
             }
         }
         return labels(in: cell.contentView).compactMap(\.text)
+    }
+
+    func makeDataSourceWithTable(
+        order: Order,
+        cellType: UITableViewCell.Type,
+        configure: (OrderDetailsDataSource) -> Void = { _ in }
+    ) -> (dataSource: OrderDetailsDataSource, tableView: UITableView) {
+        let dataSource = OrderDetailsDataSource(order: order,
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        configure(dataSource)
+        dataSource.configureResultsControllers { }
+        dataSource.reloadSections()
+        let tableView = UITableView()
+        tableView.registerNib(for: cellType)
+        return (dataSource, tableView)
+    }
+
+    func indexPath(of row: OrderDetailsDataSource.Row, in dataSource: OrderDetailsDataSource) -> IndexPath? {
+        for (sectionIndex, section) in dataSource.sections.enumerated() {
+            if let rowIndex = section.rows.firstIndex(of: row) {
+                return IndexPath(row: rowIndex, section: sectionIndex)
+            }
+        }
+        return nil
     }
 
     func makeDataSourceWithShippingRow(

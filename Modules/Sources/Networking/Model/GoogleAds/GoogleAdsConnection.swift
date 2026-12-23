@@ -3,7 +3,7 @@ import Foundation
 
 /// Connection details for Google Listings & Ads extension.
 ///
-public struct GoogleAdsConnection: Equatable, Decodable, GeneratedFakeable, GeneratedCopiable {
+public struct GoogleAdsConnection: Equatable, Decodable, GeneratedFakeable, GeneratedCopiable, Sendable {
 
     public let id: Int64
 

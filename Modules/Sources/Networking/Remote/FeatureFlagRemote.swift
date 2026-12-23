@@ -2,7 +2,7 @@ import Foundation
 
 /// Protocol for `FeatureFlagsRemote` mainly used for mocking.
 ///
-public protocol FeatureFlagRemoteProtocol {
+public protocol FeatureFlagRemoteProtocol: Sendable {
     func loadAllFeatureFlags() async throws -> [RemoteFeatureFlag: Bool]
 }
 

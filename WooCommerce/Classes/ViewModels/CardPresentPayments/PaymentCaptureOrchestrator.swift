@@ -26,7 +26,7 @@ protocol PaymentCaptureOrchestrating {
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
                         onCardInserted: @escaping () -> Void,
                         onProcessingMessage: @escaping () -> Void,
-                        onDisplayMessage: @escaping (String) -> Void,
+                        onDisplayMessage: @escaping (CardReaderDisplayMessage) -> Void,
                         onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                         onCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> Void)
 
@@ -84,7 +84,7 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
                         onCardInserted: @escaping () -> Void,
                         onProcessingMessage: @escaping () -> Void,
-                        onDisplayMessage: @escaping (String) -> Void,
+                        onDisplayMessage: @escaping (CardReaderDisplayMessage) -> Void,
                         onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                         onCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> Void) {
         let readerEventFilter = CardReaderEventPresentationFilter()
@@ -126,9 +126,9 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                 case .waitingForInput(let inputMethods):
                     onWaitingForInput(inputMethods)
                 case .displayMessage(let message):
-                    onDisplayMessage(message.text)
-                case .removeCardRequested(let message):
                     onDisplayMessage(message)
+                case .removeCardRequested(let message):
+                    onDisplayMessage(.generic(message))
                 case .cardDetailsCollected, .cardRemovedAfterClientSidePaymentCapture:
                     onProcessingMessage()
                 case .cardInserted:
@@ -176,9 +176,9 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                 case .waitingForInput(let inputMethods):
                     handlers.onWaitingForInput(inputMethods)
                 case .displayMessage(let message):
-                    handlers.onDisplayMessage(message.text)
-                case .removeCardRequested(let message):
                     handlers.onDisplayMessage(message)
+                case .removeCardRequested(let message):
+                    handlers.onDisplayMessage(.generic(message))
                 case .cardDetailsCollected, .cardRemovedAfterClientSidePaymentCapture:
                     handlers.onProcessingMessage()
                 case .cardInserted:
@@ -425,7 +425,7 @@ private extension PaymentCaptureOrchestrator {
         let onWaitingForInput: (CardReaderInput) -> Void
         let onCardInserted: () -> Void
         let onProcessingMessage: () -> Void
-        let onDisplayMessage: (String) -> Void
+        let onDisplayMessage: (CardReaderDisplayMessage) -> Void
         let onProcessingCompletion: (PaymentIntent) -> Void
         let readerEventFilter: CardReaderEventPresentationFilter
         let countryCode: CountryCode

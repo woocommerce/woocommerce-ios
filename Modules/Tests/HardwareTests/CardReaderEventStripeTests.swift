@@ -4,6 +4,18 @@ import Testing
 @testable import Hardware
 
 struct CardReaderEventStripeTests {
+    @Test(arguments: [ReaderDisplayMessage.tryAnotherCard, .tryAnotherReadMethod])
+    func test_make_when_reader_requests_another_card_or_method_then_returns_retry_prompt(message: ReaderDisplayMessage) {
+        // Given
+        let expected = message.localizedMessage
+
+        // When
+        let event = CardReaderEvent.make(displayMessage: message)
+
+        // Then
+        #expect(event == .displayMessage(.retryPrompt(expected)))
+    }
+
     @Test func test_make_when_multiple_contactless_cards_are_detected_then_returns_typed_display_message() {
         // Given
         let stripeMessage = ReaderDisplayMessage.multipleContactlessCardsDetected

@@ -531,10 +531,57 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
     }
 
     @MainActor
+    func test_collectPayment_when_reader_requests_another_card_then_preserves_prompt_and_input_methods_on_initial_attempt_and_retry() {
+        // Given
+        let order = Order.fake()
+        var readerMessage: ((CardReaderEvent) -> Void)?
+        var messages: [CardReaderDisplayMessage] = []
+        var inputs: [CardReaderInput] = []
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            switch action {
+            case .collectPayment(_, _, _, _, _, let handler, _, _), .retryPayment(_, _, _, _, let handler, _, _):
+                readerMessage = handler
+            default:
+                break
+            }
+        }
+        sut.collectPayment(
+            for: order,
+            orderTotal: 1,
+            paymentGatewayAccount: .fake(),
+            readerType: .stripeM2,
+            paymentMethodTypes: [.cardPresent],
+            stripeSmallestCurrencyUnitMultiplier: 100,
+            countryCode: .US,
+            terminalPaymentPreparationEnabled: false,
+            channel: .pos,
+            onPreparingReader: {},
+            onWaitingForInput: { inputs.append($0) },
+            onCardInserted: {},
+            onProcessingMessage: {},
+            onDisplayMessage: { messages.append($0) },
+            onProcessingCompletion: { _ in },
+            onCompletion: { _ in }
+        )
+
+        // When
+        readerMessage?(.displayMessage(.retryPrompt("Another card")))
+        readerMessage?(.waitingForInput(.tap))
+        readerMessage = nil
+        sut.retryPayment(for: order, onCompletion: { _ in })
+        readerMessage?(.displayMessage(.retryPrompt("Another method")))
+        readerMessage?(.waitingForInput(.insert))
+
+        // Then
+        XCTAssertEqual(messages, [.retryPrompt("Another card"), .retryPrompt("Another method")])
+        XCTAssertEqual(inputs, [.tap, .insert])
+    }
+
+    @MainActor
     func test_collect_payment_when_reader_rearms_after_multiple_cards_then_keeps_message_visible_until_payment_advances() {
         // Given
         var onCardReaderMessage: ((CardReaderEvent) -> Void)?
-        var displayedMessages: [String] = []
+        var displayedMessages: [CardReaderDisplayMessage] = []
         var waitingForInputCount = 0
         var processingMessageCount = 0
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
@@ -566,7 +613,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         onCardReaderMessage?(.cardDetailsCollected)
 
         // Then
-        XCTAssertEqual(displayedMessages, ["Try one card"])
+        XCTAssertEqual(displayedMessages, [.multipleContactlessCardsDetected("Try one card")])
         XCTAssertEqual(waitingForInputCount, 0)
         XCTAssertEqual(processingMessageCount, 1)
     }

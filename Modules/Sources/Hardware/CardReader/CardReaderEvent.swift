@@ -42,9 +42,11 @@ public enum CardReaderDisplayMessage: Equatable, Sendable {
     /// The reader detected more than one contactless card or NFC device.
     case multipleContactlessCardsDetected(String)
 
+    case retryPrompt(String)
+
     public var text: String {
         switch self {
-        case .generic(let message), .multipleContactlessCardsDetected(let message):
+        case .generic(let message), .multipleContactlessCardsDetected(let message), .retryPrompt(let message):
             message
         }
     }

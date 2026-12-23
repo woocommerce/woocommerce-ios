@@ -217,6 +217,11 @@ private struct POSOrderRowView: View {
     @ScaledMetric private var scale: CGFloat = 1.0
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posFeatureFlags) private var featureFlags
+
+    private var paymentMethod: String? {
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods) ? order.displayedPaymentMethod : nil
+    }
 
     private var minHeight: CGFloat {
         min(metrics.productCardSize * scale, metrics.productCardSize * Constants.maximumOrderCardHeightMultiplier)
@@ -233,7 +238,7 @@ private struct POSOrderRowView: View {
             orderHeaderRow
             orderDetailsColumn
             Spacer().frame(height: metrics.spacing.xSmall)
-            POSOrderBadgeView(order: order)
+            statusAndPaymentMethod
         }
         .padding(.horizontal, metrics.padding.medium * (1 / scale))
         .padding(.vertical, metrics.padding.medium * (1 / scale))
@@ -257,8 +262,28 @@ private struct POSOrderRowView: View {
             total: order.formattedTotal,
             date: formattedDateCreated,
             email: order.customerEmail,
-            status: order.status.localizedName
+            status: order.status.localizedName,
+            paymentMethod: paymentMethod
         )
+    }
+
+    private var statusAndPaymentMethod: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: metrics.spacing.xSmall))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: metrics.spacing.small))
+        return layout {
+            POSOrderBadgeView(order: order)
+                .layoutPriority(1)
+
+            if let paymentMethod {
+                Text(paymentMethod)
+                    .font(.posBodySmallRegular())
+                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+            }
+        }
     }
 
     @ViewBuilder
@@ -294,6 +319,14 @@ private struct POSOrderRowView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension POSOrder {
+    /// `nil` when the order has no payment method, such as a free order.
+    var displayedPaymentMethod: String? {
+        let title = paymentMethodTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
     }
 }
 
@@ -421,7 +454,12 @@ extension POSOrderListView {
             return String(format: format, orderNumber)
         }
 
-        static func orderRowAccessibilityLabel(orderNumber: String, total: String, date: String, email: String?, status: String) -> String {
+        static func orderRowAccessibilityLabel(orderNumber: String,
+                                               total: String,
+                                               date: String,
+                                               email: String?,
+                                               status: String,
+                                               paymentMethod: String?) -> String {
             let baseFormat = NSLocalizedString(
                 "pos.orderListView.orderRow.accessibilityLabel",
                 value: "Order #%1$@, Total %2$@, %3$@, Status: %4$@",
@@ -429,6 +467,15 @@ extension POSOrderListView {
                 + "%4$@ is order status."
             )
             var label = String(format: baseFormat, orderNumber, total, date, status)
+
+            if let paymentMethod {
+                let paymentMethodFormat = NSLocalizedString(
+                    "pos.orderListView.orderRow.accessibilityLabel.paymentMethod",
+                    value: "Payment method: %1$@",
+                    comment: "Payment portion of order row accessibility label. %1$@ is the payment method name, such as Pay in Person or Scan to Pay."
+                )
+                label += ", " + String(format: paymentMethodFormat, paymentMethod)
+            }
 
             if let email, email.isNotEmpty {
                 let emailFormat = NSLocalizedString(

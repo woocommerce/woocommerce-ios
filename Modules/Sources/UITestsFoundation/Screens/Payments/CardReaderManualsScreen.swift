@@ -35,20 +35,13 @@ public final class CardReaderManualsScreen: ScreenObject {
 
     @discardableResult
     public func verifyChipperManualLoadedInWebView() throws -> Self {
-        let webViews = app.webViews
-        let chipperManualPredicate = NSPredicate(format: "label CONTAINS[c] %@", "ChipperTM 2X BT")
+        let pdfTextTypes = [XCUIElement.ElementType.staticText, .textView].map(\.rawValue)
+        let chipperManualText = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@", pdfTextTypes))
+            .containing(NSPredicate(format: "label CONTAINS[c] %@", "ChipperTM 2X BT"))
+            .firstMatch
 
-        let chipperManualStaticText = webViews.staticTexts.containing(chipperManualPredicate).element
-        let chipperManualTextView = webViews.textViews.containing(chipperManualPredicate).element
-
-        let pdfRenderedAsStaticText = chipperManualStaticText.waitForExistence(timeout: 10)
-        let pdfRenderedInTextView = chipperManualTextView.waitForExistence(timeout: 10)
-
-        XCTAssertTrue(
-            pdfRenderedInTextView ||
-            pdfRenderedAsStaticText,
-            "Chipper manual content not detected in web view!"
-        )
+        XCTAssertTrue(chipperManualText.waitForExistence(timeout: 30), "Chipper manual content not detected in web view!")
         return self
     }
 }

@@ -654,6 +654,32 @@ final class OrderStoreTests: XCTestCase {
         assertEqual(retrievedOrder, orderFromStorage)
     }
 
+    // MARK: - OrderAction.retrieveOrderForEditing
+
+    @MainActor
+    func test_retrieveOrderForEditing_returns_full_precision_order_without_storing_it() async throws {
+        // Given
+        let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
+        let storedOrder = sampleOrder().copy(total: "1.00")
+        upsertAndSaveOrder(storedOrder)
+
+        // When
+        let result = try await waitForCompletion { promise in
+            orderStore.onAction(OrderAction.retrieveOrderForEditing(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        XCTAssertEqual(try result.get(), sampleOrder())
+        XCTAssertEqual(viewStorage.loadOrder(siteID: sampleSiteID, orderID: sampleOrderID)?.total, "1.00")
+
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.parameters["dp"] as? String, "8")
+        XCTAssertNil(request.parameters["_fields"], "The edit form needs every order field, including metadata and additional checkout fields")
+    }
+
     // MARK: - OrderStore.upsertStoredOrder
 
     /// Verifies that `upsertStoredOrder` does not produce duplicate entries.

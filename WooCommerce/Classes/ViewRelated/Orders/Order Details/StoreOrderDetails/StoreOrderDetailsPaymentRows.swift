@@ -1,5 +1,6 @@
 import StoreDesignSystem
 import SwiftUI
+import Yosemite
 
 /// The payment breakdown ending with the order total. The design system has no ledger component.
 struct StoreOrderDetailsLedgerRow: View {
@@ -57,5 +58,60 @@ struct StoreOrderDetailsPaymentLineRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension OrderPaymentDetailsViewModel {
+    struct LedgerLine {
+        let title: String?
+        let amount: String?
+        var isTotal = false
+    }
+
+    /// The lines the order has, from top to bottom, ending with the order total.
+    var ledgerLines: [LedgerLine] {
+        typealias Titles = LedgerTableViewCell.Titles
+        let lines: [(title: String?, amount: String?, isHidden: Bool)] = [
+            (Titles.subtotalLabel, subtotalValue, shouldHideSubtotal),
+            (discountText, discountValue, shouldHideDiscount),
+            (Titles.feesLabel, feesValue, shouldHideFees),
+            (Titles.shippingLabel, shippingValue, shouldHideShipping),
+            (Titles.taxesLabel, taxesValue, shouldHideTaxes),
+            (giftCardsText, giftCardsValue, shouldHideGiftCards)
+        ]
+        return lines.filter { !$0.isHidden }.map { LedgerLine(title: $0.title, amount: $0.amount) }
+            + [LedgerLine(title: Titles.totalLabel, amount: totalValue, isTotal: true)]
+    }
+}
+
+extension OrderDetailsDataSource {
+    /// A payment row under the ledger.
+    struct PaymentLine {
+        let title: String
+        var amount: String?
+        var footnote: String?
+        /// A link opens another screen when selected.
+        var isLink = false
+    }
+
+    func paymentLine(for row: Row, at indexPath: IndexPath) -> PaymentLine? {
+        switch row {
+        case .customerPaid:
+            return PaymentLine(title: Titles.paidByCustomer,
+                               amount: order.paymentTotal(currencyFormatter: currencyFormatter),
+                               footnote: OrderPaymentDetailsViewModel(order: order).paymentSummary)
+        case .refund:
+            let paymentViewModel = OrderPaymentDetailsViewModel(order: order, refund: refund(at: indexPath))
+            return PaymentLine(title: Titles.refunded,
+                               amount: paymentViewModel.refundAmount,
+                               footnote: paymentViewModel.refundSummary,
+                               isLink: true)
+        case .netAmount:
+            return PaymentLine(title: Titles.netAmount, amount: order.netAmount(currencyFormatter: currencyFormatter))
+        case .seeReceipt:
+            return PaymentLine(title: Titles.seeReceipt, isLink: true)
+        default:
+            return nil
+        }
     }
 }

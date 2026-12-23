@@ -436,8 +436,14 @@ private extension OrderDetailsDataSource {
             configureOrderNote(cell: cell, at: indexPath)
         case let cell as LedgerTableViewCell:
             configurePayment(cell: cell)
-        case let cell as TwoColumnHeadlineFootnoteTableViewCell:
-            configurePaymentLine(cell: cell, row: row, at: indexPath)
+        case let cell as TwoColumnHeadlineFootnoteTableViewCell where row == .seeReceipt:
+            configureSeeReceipt(cell: cell)
+        case let cell as TwoColumnHeadlineFootnoteTableViewCell where row == .customerPaid:
+            configureCustomerPaid(cell: cell)
+        case let cell as TwoColumnHeadlineFootnoteTableViewCell where row == .refund:
+            configureRefund(cell: cell, at: indexPath)
+        case let cell as TwoColumnHeadlineFootnoteTableViewCell where row == .netAmount:
+            configureNetAmount(cell: cell)
         case let cell as WooBasicTableViewCell where row == .shippingLabelProducts:
             configureShippingLabelProducts(cell: cell, at: indexPath)
         case let cell as ProductDetailsTableViewCell where row == .aggregateOrderItem:
@@ -503,9 +509,9 @@ private extension OrderDetailsDataSource {
 
     private func configureCustomerNote(cell: CustomerNoteTableViewCell) {
         cell.selectionStyle = .none
-        if let quotedCustomerNote {
+        if customerNote.isNotEmpty {
             cell.headline = Title.customerNote
-            cell.body = quotedCustomerNote
+            cell.body = customerNote.quoted
             cell.onEditTapped = { [weak self] in
                 self?.onCellAction?(.editCustomerNote, nil)
             }
@@ -574,29 +580,42 @@ private extension OrderDetailsDataSource {
         cell.configure(with: paymentViewModel)
     }
 
-    private func configurePaymentLine(cell: TwoColumnHeadlineFootnoteTableViewCell, row: Row, at indexPath: IndexPath) {
-        guard let line = paymentLine(for: row, at: indexPath) else {
-            return
-        }
-        cell.leftText = line.title
-        cell.rightText = line.amount
-        if line.isLink {
-            cell.setLeftTitleToLinkStyle(true)
-            cell.setRightTitleToLinkStyle(true)
-        }
-        if let footnote = line.footnote {
-            cell.updateFootnoteText(footnote)
-        } else {
-            cell.hideFootnote()
-        }
+    private func configureCustomerPaid(cell: TwoColumnHeadlineFootnoteTableViewCell) {
+        let paymentViewModel = OrderPaymentDetailsViewModel(order: order)
+        cell.leftText = Titles.paidByCustomer
+        cell.rightText = order.paymentTotal(currencyFormatter: currencyFormatter)
+        cell.updateFootnoteText(paymentViewModel.paymentSummary)
+    }
 
-        if row == .seeReceipt {
-            cell.accessibilityIdentifier = "order-details-see-receipt-button"
-        } else if row == .refund {
-            cell.accessibilityTraits = .button
-            cell.accessibilityLabel = Accessibility.refundDetailsLabel
-            cell.accessibilityHint = Accessibility.refundDetailsHint
-        }
+    private func configureSeeReceipt(cell: TwoColumnHeadlineFootnoteTableViewCell) {
+        cell.setLeftTitleToLinkStyle(true)
+        cell.leftText = Titles.seeReceipt
+        cell.rightText = nil
+        cell.hideFootnote()
+        cell.accessibilityIdentifier = "order-details-see-receipt-button"
+    }
+
+    private func configureRefund(cell: TwoColumnHeadlineFootnoteTableViewCell, at indexPath: IndexPath) {
+        let index = indexPath.row - Constants.paymentCell - Constants.paidByCustomerCell
+        let condensedRefund = condensedRefunds[index]
+        let refund = lookUpRefund(by: condensedRefund.refundID)
+        let paymentViewModel = OrderPaymentDetailsViewModel(order: order, refund: refund)
+
+        cell.leftText = Titles.refunded
+        cell.setLeftTitleToLinkStyle(true)
+        cell.rightText = paymentViewModel.refundAmount
+        cell.setRightTitleToLinkStyle(true)
+        cell.updateFootnoteText(paymentViewModel.refundSummary)
+
+        cell.accessibilityTraits = .button
+        cell.accessibilityLabel = Accessibility.refundDetailsLabel
+        cell.accessibilityHint = Accessibility.refundDetailsHint
+    }
+
+    private func configureNetAmount(cell: TwoColumnHeadlineFootnoteTableViewCell) {
+        cell.leftText = Titles.netAmount
+        cell.rightText = order.netAmount(currencyFormatter: currencyFormatter)
+        cell.hideFootnote()
     }
 
     private func configureCollectPaymentButton(cell: ButtonTableViewCell, at indexPath: IndexPath) {
@@ -869,17 +888,24 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureShippingAddress(cell: CustomerInfoTableViewCell) {
-        let content = shippingAddressContent
-        cell.title = content.title
-        cell.name = content.name
-        cell.address = content.address
-        let onTapped: () -> Void = { [weak self] in
-            self?.onCellAction?(.editShippingAddress, nil)
-        }
-        if content.hasAddress {
-            cell.onEditTapped = onTapped
+        let shippingAddress = order.shippingAddress
+        let shippingFieldLines = AdditionalCheckoutFieldsFormatter.lines(for: order.additionalCheckoutFields(in: [.shipping]))
+
+        cell.name = shippingAddress?.fullNameWithCompany
+
+        if let formattedPostalAddress = shippingAddress?.formattedPostalAddressWithPhone {
+            cell.title = Title.shippingAddress
+            cell.address = [formattedPostalAddress, shippingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
+            cell.onEditTapped = { [weak self] in
+                self?.onCellAction?(.editShippingAddress, nil)
+            }
         } else {
-            cell.onAddTapped = onTapped
+            // Shipping fields can exist without an address, so they keep the title and the add button.
+            cell.title = shippingFieldLines == nil ? nil : Title.shippingAddress
+            cell.address = shippingFieldLines
+            cell.onAddTapped = { [weak self] in
+                self?.onCellAction?(.editShippingAddress, nil)
+            }
         }
 
         cell.addButtonTitle = Titles.addShippingAddress
@@ -1028,59 +1054,6 @@ extension OrderDetailsDataSource {
     }
 }
 
-
-// MARK: - Payment and customer content
-extension OrderDetailsDataSource {
-    /// A payment row under the ledger.
-    struct PaymentLine {
-        let title: String
-        var amount: String?
-        /// A nil footnote takes no space.
-        var footnote: String?
-        /// A link opens another screen when selected.
-        var isLink = false
-    }
-
-    /// Payment row content shared by the table cell and the Store Design System renderer.
-    func paymentLine(for row: Row, at indexPath: IndexPath) -> PaymentLine? {
-        switch row {
-        case .customerPaid:
-            return PaymentLine(title: Titles.paidByCustomer,
-                               amount: order.paymentTotal(currencyFormatter: currencyFormatter),
-                               footnote: OrderPaymentDetailsViewModel(order: order).paymentSummary ?? "")
-        case .refund:
-            let paymentViewModel = OrderPaymentDetailsViewModel(order: order, refund: refund(at: indexPath))
-            return PaymentLine(title: Titles.refunded,
-                               amount: paymentViewModel.refundAmount,
-                               footnote: paymentViewModel.refundSummary ?? "",
-                               isLink: true)
-        case .netAmount:
-            return PaymentLine(title: Titles.netAmount, amount: order.netAmount(currencyFormatter: currencyFormatter))
-        case .seeReceipt:
-            return PaymentLine(title: Titles.seeReceipt, isLink: true)
-        default:
-            return nil
-        }
-    }
-
-    /// Customer note shared by the table cell and the Store Design System renderer. Nil when the order has none.
-    var quotedCustomerNote: String? {
-        customerNote.isNotEmpty ? customerNote.quoted : nil
-    }
-
-    /// Shipping address content shared by the table cell and the Store Design System renderer.
-    /// An order without an address offers adding one instead of editing.
-    var shippingAddressContent: (title: String?, name: String?, address: String?, hasAddress: Bool) {
-        let shippingAddress = order.shippingAddress
-        let shippingFieldLines = AdditionalCheckoutFieldsFormatter.lines(for: order.additionalCheckoutFields(in: [.shipping]))
-        guard let formattedPostalAddress = shippingAddress?.formattedPostalAddressWithPhone else {
-            // Shipping fields can exist without an address, so they keep the title and the add button.
-            return (shippingFieldLines == nil ? nil : Title.shippingAddress, shippingAddress?.fullNameWithCompany, shippingFieldLines, false)
-        }
-        let address = [formattedPostalAddress, shippingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
-        return (Title.shippingAddress, shippingAddress?.fullNameWithCompany, address, true)
-    }
-}
 
 // MARK: - Lookup orders and statuses
 extension OrderDetailsDataSource {

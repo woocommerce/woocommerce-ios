@@ -1,5 +1,6 @@
 import StoreDesignSystem
 import SwiftUI
+import Yosemite
 
 /// The customer note and shipping address rows: text with an edit button, or an add button while there is nothing to edit.
 struct StoreOrderDetailsEditableTextRow: View {
@@ -66,5 +67,27 @@ struct StoreOrderDetailsEditButton: View {
                 .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
                 .contentShape(Rectangle())
         }
+    }
+}
+
+extension OrderDetailsDataSource {
+    /// Nil when the order has no customer note.
+    var quotedCustomerNote: String? {
+        guard let note = order.customerNote, note.isNotEmpty else {
+            return nil
+        }
+        return note.quoted
+    }
+
+    /// An order without an address offers adding one instead of editing.
+    var shippingAddressContent: (title: String?, name: String?, address: String?, hasAddress: Bool) {
+        let shippingAddress = order.shippingAddress
+        let shippingFieldLines = AdditionalCheckoutFieldsFormatter.lines(for: order.additionalCheckoutFields(in: [.shipping]))
+        guard let formattedPostalAddress = shippingAddress?.formattedPostalAddressWithPhone else {
+            // Shipping fields can exist without an address, so they keep the title and the add button.
+            return (shippingFieldLines == nil ? nil : Title.shippingAddress, shippingAddress?.fullNameWithCompany, shippingFieldLines, false)
+        }
+        let address = [formattedPostalAddress, shippingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
+        return (Title.shippingAddress, shippingAddress?.fullNameWithCompany, address, true)
     }
 }

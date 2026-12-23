@@ -129,7 +129,7 @@ private extension OrderDetailsDataSource {
         case .markCompleteButton(let style, _):
             return .button(.init(title: Titles.markComplete, style: style == .primary ? .primary : .secondary, action: .markComplete))
         case .payment:
-            return .ledger(OrderPaymentDetailsViewModel(order: order).ledgerLines.filter { !$0.isHidden })
+            return .ledger(OrderPaymentDetailsViewModel(order: order).ledgerLines)
         case .customerPaid, .netAmount:
             return paymentLine(for: row, at: indexPath).map { .paymentLine($0) }
         case .refund:

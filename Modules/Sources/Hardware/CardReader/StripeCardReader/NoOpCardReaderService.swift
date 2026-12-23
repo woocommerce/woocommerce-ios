@@ -63,10 +63,8 @@ public struct NoOpCardReaderService: CardReaderService {
         }
     }
 
-    public func waitForInsertedCardToBeRemoved() -> Future<Void, Never> {
-        Future() { promise in
-            promise(.success(()))
-        }
+    public func waitForInsertedCardToBeRemoved() -> AnyPublisher<Void, Never> {
+        Just(()).eraseToAnyPublisher()
     }
 
     /// Clears and resets internal state.

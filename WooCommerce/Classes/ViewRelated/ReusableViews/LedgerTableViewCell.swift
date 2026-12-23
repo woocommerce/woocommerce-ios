@@ -72,15 +72,15 @@ final class LedgerTableViewCell: UITableViewCell {
     /// Configure an order payment summary "table"
     ///
     func configure(with viewModel: OrderPaymentDetailsViewModel) {
-        let lines = viewModel.ledgerLines
-        let rowGroups = [subtotalViews, discountViews, feesViews, shippingViews, taxesViews, giftCardsViews, totalViews]
-        for (rowGroup, line) in zip(rowGroups, lines) {
-            rowGroup.configure(title: line.title, amount: line.amount, hidden: line.isHidden)
-        }
+        subtotalViews.configure(title: Titles.subtotalLabel, amount: viewModel.subtotalValue, hidden: viewModel.shouldHideSubtotal)
+        discountViews.configure(title: viewModel.discountText, amount: viewModel.discountValue, hidden: viewModel.shouldHideDiscount)
+        feesViews.configure(title: Titles.feesLabel, amount: viewModel.feesValue, hidden: viewModel.shouldHideFees)
+        shippingViews.configure(title: Titles.shippingLabel, amount: viewModel.shippingValue, hidden: viewModel.shouldHideShipping)
+        taxesViews.configure(title: Titles.taxesLabel, amount: viewModel.taxesValue, hidden: viewModel.shouldHideTaxes)
+        giftCardsViews.configure(title: viewModel.giftCardsText, amount: viewModel.giftCardsValue, hidden: viewModel.shouldHideGiftCards)
+        totalViews.configure(title: Titles.totalLabel, amount: viewModel.totalValue, hidden: false)
         configureAccessibility()
-        if lines.allSatisfy({ $0.isHidden || $0.isTotal }) {
-            verticalStackViewTopConstraint.constant = 0
-        }
+        configureLayout(with: viewModel)
     }
 
     /// Configure a refund details "table"
@@ -98,6 +98,19 @@ final class LedgerTableViewCell: UITableViewCell {
 }
 
 private extension LedgerTableViewCell {
+    func configureLayout(with viewModel: OrderPaymentDetailsViewModel) {
+        let shouldRemoveTopPadding = viewModel.shouldHideSubtotal &&
+                                     viewModel.shouldHideDiscount &&
+                                     viewModel.shouldHideFees &&
+                                     viewModel.shouldHideShipping &&
+                                     viewModel.shouldHideTaxes &&
+                                     viewModel.shouldHideGiftCards
+
+        if shouldRemoveTopPadding {
+            verticalStackViewTopConstraint.constant = 0
+        }
+    }
+
     func configureAccessibility() {
         let visibleViews = [subtotalView,
                             discountView,

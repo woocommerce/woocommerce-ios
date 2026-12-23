@@ -637,15 +637,8 @@ private extension OrderDetailsDataSource {
         if isEligibleForWooShipping {
             cell.accessibilityLabel = Footer.viewShippingLabel
         } else {
-            cell.accessibilityLabel = NSLocalizedString(
-                "View Shipment Details",
-                comment: "Accessibility label for the 'View Shipment Details' button"
-            )
-
-            cell.accessibilityHint = NSLocalizedString(
-                "Show the shipment details for this shipping label.",
-                comment: "VoiceOver accessibility hint, informing the user that the button can be used to view shipping label shipment details."
-            )
+            cell.accessibilityLabel = Accessibility.shippingLabelDetailLabel
+            cell.accessibilityHint = Accessibility.shippingLabelDetailHint
         }
     }
 
@@ -662,10 +655,7 @@ private extension OrderDetailsDataSource {
 
         cell.accessibilityTraits = .button
         cell.accessibilityLabel = Title.shippingLabelPrintingInfoAction
-        cell.accessibilityHint =
-            NSLocalizedString("Tap to show instructions on how to print a shipping label on the mobile device",
-                              comment:
-                                "VoiceOver accessibility hint for the row that shows instructions on how to print a shipping label on the mobile device")
+        cell.accessibilityHint = Accessibility.shippingLabelPrintingInfoHint
     }
 
     private func configureShippingLabelProducts(cell: WooBasicTableViewCell, at indexPath: IndexPath) {
@@ -688,13 +678,8 @@ private extension OrderDetailsDataSource {
         cell.hideSeparator()
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View items in this shipping label package.",
-            comment: "Accessibility label for the items inside a Shipping Label package"
-        )
-
-        cell.accessibilityHint = NSLocalizedString("Show the items included inside this shipping label package.",
-        comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the items inside the shipping label package")
+        cell.accessibilityLabel = Accessibility.shippingLabelProductsLabel
+        cell.accessibilityHint = Accessibility.shippingLabelProductsHint
     }
 
     private func configureShippingLabelTrackingNumber(cell: ImageAndTitleAndTextTableViewCell, at indexPath: IndexPath) {
@@ -1835,6 +1820,25 @@ extension OrderDetailsDataSource {
             "Show refund details for this order.",
             comment: "VoiceOver accessibility hint, informing the user that the button can be used to view refund detail information."
         )
+        static let shippingLabelDetailLabel = NSLocalizedString(
+            "View Shipment Details",
+            comment: "Accessibility label for the 'View Shipment Details' button"
+        )
+        static let shippingLabelDetailHint = NSLocalizedString(
+            "Show the shipment details for this shipping label.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view shipping label shipment details."
+        )
+        static let shippingLabelPrintingInfoHint =
+            NSLocalizedString("Tap to show instructions on how to print a shipping label on the mobile device",
+                              comment:
+                                "VoiceOver accessibility hint for the row that shows instructions on how to print a shipping label on the mobile device")
+        static let shippingLabelProductsLabel = NSLocalizedString(
+            "View items in this shipping label package.",
+            comment: "Accessibility label for the items inside a Shipping Label package"
+        )
+        static let shippingLabelProductsHint = NSLocalizedString(
+            "Show the items included inside this shipping label package.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view the items inside the shipping label package")
         static let trashOrderLabel = NSLocalizedString(
             "orderDetailsDataSource.trashOrder.accessibilityLabel",
             value: "Trash Order Button",

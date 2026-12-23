@@ -121,6 +121,29 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_store_renderer_when_shipping_label_menus_are_requested_then_offer_the_same_actions_as_the_action_sheets() throws {
+        // Given
+        let shippingLabel = ShippingLabel.fake().copy(carrierID: "usps",
+                                                      dateCreated: Date(),
+                                                      trackingNumber: "9400",
+                                                      refund: .some(nil),
+                                                      commercialInvoiceURL: "https://example.com/invoice.pdf")
+        let (_, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let productsActions = store.actions.menuActions(.products)
+        let labelActions = store.actions.menuActions(.shippingLabel(shippingLabel))
+        let trackingActions = store.actions.menuActions(.shippingLabelTracking(shippingLabel))
+
+        // Then
+        XCTAssertEqual(productsActions.map(\.title), ["Create Shipping Label"])
+        XCTAssertEqual(labelActions.map(\.title), ["Request a Refund", "Print Customs Form"])
+        XCTAssertEqual(trackingActions.map(\.title), ["Copy tracking number", "Track shipment"])
+    }
+
+    @MainActor
     func test_products_cell_is_visible_on_order_with_items() throws {
         // Given
         let order = MockOrders().sampleOrderWithItems()

@@ -375,6 +375,9 @@ private extension OrderDetailsViewController {
             onCellAction: { [weak self] type, indexPath in
                 self?.handleCellAction(type, at: indexPath)
             },
+            menuActions: { [weak self] menu in
+                self?.menuActions(for: menu) ?? []
+            },
             onRefresh: { [weak self] in
                 await self?.refreshFromStoreRenderer()
             })
@@ -406,10 +409,10 @@ extension OrderDetailsViewController {
         static let createShippingLabelAction = NSLocalizedString("Create Shipping Label",
                                                                  comment: "Option to create new shipping label from the action " +
                                                                  "sheet on Products section of Order Details screen")
-        static let productsMoreMenuAccessibilityLabel = NSLocalizedString(
-            "orderDetails.products.moreMenu.accessibilityLabel",
+        static let moreMenuAccessibilityLabel = NSLocalizedString(
+            "orderDetails.moreMenu.accessibilityLabel",
             value: "More options",
-            comment: "Accessibility label for the button that opens the menu on the Products section of the Order Details screen")
+            comment: "Accessibility label for a button that opens a menu with more actions on the Order Details screen")
     }
 }
 
@@ -1045,6 +1048,51 @@ private extension OrderDetailsViewController {
         popoverController?.sourceRect = sourceView.bounds
 
         present(actionSheet, animated: true)
+    }
+}
+
+
+// MARK: - Store Design System menus
+//
+private extension OrderDetailsViewController {
+    typealias Menu = OrderDetailsDataSource.Menu
+    typealias MenuAction = OrderDetailsDataSource.MenuAction
+
+    /// The actions of a row or header menu on the Store Design System screen. They mirror the legacy action sheets.
+    func menuActions(for menu: Menu) -> [MenuAction] {
+        switch menu {
+        case .products:
+            return [MenuAction(title: SharedLocalization.createShippingLabelAction) { [weak self] in
+                self?.navigateToCreateShippingLabelForm()
+            }]
+        case .shippingLabel(let shippingLabel):
+            var actions: [MenuAction] = []
+            if shippingLabel.isRefundable {
+                actions.append(MenuAction(title: Localization.ShippingLabelMoreMenu.requestRefundAction) { [weak self] in
+                    self?.refundShippingLabel(shippingLabel)
+                })
+            }
+            if let url = shippingLabel.commercialInvoiceURL, url.isNotEmpty {
+                actions.append(MenuAction(title: Localization.ShippingLabelMoreMenu.printCustomsFormAction) { [weak self] in
+                    self?.printCustomsForm(url: url)
+                })
+            }
+            return actions
+        case .shippingLabelTracking(let shippingLabel):
+            var actions = [MenuAction(title: Localization.ShippingLabelTrackingMoreMenu.copyTrackingNumberAction) {
+                ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .copy))
+                shippingLabel.trackingNumber.sendToPasteboard(includeTrailingNewline: false)
+            }]
+            // Only shows the tracking action when there is a tracking URL.
+            if let url = ShippingLabelTrackingURLGenerator.url(for: shippingLabel) {
+                actions.append(MenuAction(title: Localization.ShippingLabelTrackingMoreMenu.trackShipmentAction) { [weak self] in
+                    guard let self else { return }
+                    ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .track))
+                    WebviewHelper.launch(url, with: self)
+                })
+            }
+            return actions
+        }
     }
 }
 

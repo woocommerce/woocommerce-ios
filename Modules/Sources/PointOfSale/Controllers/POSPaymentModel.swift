@@ -738,8 +738,12 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
-            // When this check fails, collection continues: the card flow reloads the order and stops if it cannot.
-            if (try? await finishEarlierScanToPayPayment(for: paymentOrder.order)) == true { return }
+            do {
+                if try await finishEarlierScanToPayPayment(for: paymentOrder.order) { return }
+            } catch {
+                // Collection continues: the card flow reloads the order and stops if it cannot.
+                DDLogError("🃏 [CardPayment] check for an earlier Scan to Pay payment failed: \(error)")
+            }
             guard startPaymentGeneration == generation, isCardPaymentEnabled() else { return }
             try await collectPayment(for: paymentOrder.order, using: method)
         } catch {

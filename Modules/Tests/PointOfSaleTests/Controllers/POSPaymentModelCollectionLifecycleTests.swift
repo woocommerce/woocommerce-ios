@@ -380,6 +380,22 @@ struct POSPaymentModelCollectionLifecycleTests {
     }
 
     @Test
+    func test_startPayment_when_check_fails_after_cancelled_QR_then_leaves_order_check_to_card_flow() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        service.connectedReader = .test
+        verifier.resultQueue = [.failure(URLError(.notConnectedToInternet))]
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(verifier.checkPaymentStatusCallCount == 1)
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(sut.paymentState.scanToPay == .idle)
+    }
+
+    @Test
     func test_collectCashPayment_when_check_fails_after_cancelled_QR_then_blocks_until_check_succeeds() async throws {
         // Given
         let sut = await makeSUTAfterCancelledQR()

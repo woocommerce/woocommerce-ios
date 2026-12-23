@@ -2,45 +2,6 @@ import UIKit
 import Gridicons
 
 
-/// The heading of an order note, shared by the table cell and the Store Design System renderer.
-struct OrderNoteHeading {
-    enum Kind {
-        case customer
-        case system
-        case privateNote
-    }
-
-    let kind: Kind
-    let text: String
-    let accessibilityLabel: String
-
-    init(isCustomerNote: Bool, isSystemAuthor: Bool, author: String, dateCreated: String) {
-        let template: String
-        let accessibilityTemplate: String
-        if isCustomerNote {
-            kind = .customer
-            template =
-                NSLocalizedString("%1$@ - %2$@ (To Customer)",
-                                  comment: "Labels an order note. The user know it's visible to the customer. Reads like 05:30 PM - username (To Customer)")
-            accessibilityTemplate = Localization.customerNoteAccessibilityLabel
-        } else if isSystemAuthor {
-            kind = .system
-            template =
-                NSLocalizedString("%1$@ - %2$@ (System)",
-                                  comment: "Labels an order note. The user know it's a system status message. Reads like 05:30 PM - username (System)")
-            accessibilityTemplate = Localization.systemNoteAccessibilityLabel
-        } else {
-            kind = .privateNote
-            template =
-                NSLocalizedString("%1$@ - %2$@ (Private)",
-                                  comment: "Labels an order note. The user know it's not visible to the customer. Reads like 05:30 PM - username (Private)")
-            accessibilityTemplate = Localization.privateNoteAccessibilityLabel
-        }
-        text = String.localizedStringWithFormat(template, dateCreated, author)
-        accessibilityLabel = String.localizedStringWithFormat(accessibilityTemplate, dateCreated, author)
-    }
-}
-
 // MARK: - OrderNoteTableViewCell
 //
 class OrderNoteTableViewCell: UITableViewCell {
@@ -125,19 +86,20 @@ private extension OrderNoteTableViewCell {
     /// Updates the Status Label + Icon's Color
     ///
     func noteTypeWasUpdated() {
-        let heading = OrderNoteHeading(isCustomerNote: isCustomerNote,
-                                       isSystemAuthor: isSystemAuthor,
-                                       author: author ?? "",
-                                       dateCreated: dateCreated ?? "")
-        statusLabel.text = heading.text
-        accessibilityLabel = heading.accessibilityLabel
-        switch heading.kind {
-        case .customer:
+        let theAuthor = author ?? ""
+        let dateOfCreation = dateCreated ?? ""
+        if isCustomerNote {
             iconButton.backgroundColor = .primary
-        case .system:
+            statusLabel.text = String.localizedStringWithFormat(Localization.customerNoteHeading, dateOfCreation, theAuthor)
+            accessibilityLabel = String.localizedStringWithFormat(Localization.customerNoteAccessibilityLabel, dateOfCreation, theAuthor)
+        } else if isSystemAuthor {
             iconButton.backgroundColor = .listSmallIcon
-        case .privateNote:
+            statusLabel.text = String.localizedStringWithFormat(Localization.systemNoteHeading, dateOfCreation, theAuthor)
+            accessibilityLabel = String.localizedStringWithFormat(Localization.systemNoteAccessibilityLabel, dateOfCreation, theAuthor)
+        } else {
             iconButton.backgroundColor = .textSubtle
+            statusLabel.text = String.localizedStringWithFormat(Localization.privateNoteHeading, dateOfCreation, theAuthor)
+            accessibilityLabel = String.localizedStringWithFormat(Localization.privateNoteAccessibilityLabel, dateOfCreation, theAuthor)
         }
     }
 
@@ -182,8 +144,17 @@ private extension OrderNoteTableViewCell {
     }
 }
 
-private extension OrderNoteHeading {
+extension OrderNoteTableViewCell {
     enum Localization {
+        static let customerNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (To Customer)",
+                              comment: "Labels an order note. The user know it's visible to the customer. Reads like 05:30 PM - username (To Customer)")
+        static let systemNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (System)",
+                              comment: "Labels an order note. The user know it's a system status message. Reads like 05:30 PM - username (System)")
+        static let privateNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (Private)",
+                              comment: "Labels an order note. The user know it's not visible to the customer. Reads like 05:30 PM - username (Private)")
         static let customerNoteAccessibilityLabel = NSLocalizedString(
             "orderNoteTableViewCell.accessibilityLabel.customerNote",
             value: "%1$@, %2$@, note to customer",

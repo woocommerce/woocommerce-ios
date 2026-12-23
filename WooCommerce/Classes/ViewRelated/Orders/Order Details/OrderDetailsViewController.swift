@@ -727,7 +727,7 @@ private extension OrderDetailsViewController {
             return
         }
 
-        presentMenu(.tracking(indexPath), from: cell)
+        displayShipmentTrackingAlert(from: cell, indexPath: indexPath)
     }
 
     func openTrackingDetails(_ tracking: ShipmentTracking) {
@@ -760,11 +760,42 @@ private extension OrderDetailsViewController {
     }
 
     func productsMoreMenuTapped(sourceView: UIView) {
-        presentMenu(.products, from: sourceView)
+        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        actionSheet.view.tintColor = .text
+
+        actionSheet.addCancelActionWithTitle(Localization.ProductsMoreMenu.cancelAction)
+        actionSheet.addDefaultActionWithTitle(SharedLocalization.createShippingLabelAction) { [weak self] _ in
+            self?.navigateToCreateShippingLabelForm()
+        }
+
+        let popoverController = actionSheet.popoverPresentationController
+        popoverController?.sourceView = sourceView
+
+        present(actionSheet, animated: true)
     }
 
     func shippingLabelMoreMenuTapped(shippingLabel: ShippingLabel, sourceView: UIView) {
-        presentMenu(.shippingLabel(shippingLabel), from: sourceView)
+        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        actionSheet.view.tintColor = .text
+
+        actionSheet.addCancelActionWithTitle(Localization.ShippingLabelMoreMenu.cancelAction)
+
+        if shippingLabel.isRefundable {
+            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelMoreMenu.requestRefundAction) { [weak self] _ in
+                self?.refundShippingLabel(shippingLabel)
+            }
+        }
+
+        if let url = shippingLabel.commercialInvoiceURL, url.isNotEmpty {
+            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelMoreMenu.printCustomsFormAction) { [weak self] _ in
+                self?.printCustomsForm(url: url)
+            }
+        }
+
+        let popoverController = actionSheet.popoverPresentationController
+        popoverController?.sourceView = sourceView
+
+        present(actionSheet, animated: true)
     }
 
     func refundShippingLabel(_ shippingLabel: ShippingLabel) {
@@ -805,7 +836,29 @@ private extension OrderDetailsViewController {
     }
 
     func shippingLabelTrackingMoreMenuTapped(shippingLabel: ShippingLabel, sourceView: UIView) {
-        presentMenu(.shippingLabelTracking(shippingLabel), from: sourceView)
+        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        actionSheet.view.tintColor = .text
+
+        actionSheet.addCancelActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.cancelAction)
+
+        actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.copyTrackingNumberAction) { _ in
+            ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .copy))
+            shippingLabel.trackingNumber.sendToPasteboard(includeTrailingNewline: false)
+        }
+
+        // Only shows the tracking action when there is a tracking URL.
+        if let url = ShippingLabelTrackingURLGenerator.url(for: shippingLabel) {
+            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.trackShipmentAction) { [weak self] _ in
+                guard let self else { return }
+                ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .track))
+                WebviewHelper.launch(url, with: self)
+            }
+        }
+
+        let popoverController = actionSheet.popoverPresentationController
+        popoverController?.sourceView = sourceView
+
+        present(actionSheet, animated: true)
     }
 
     func editCustomerNoteTapped() {
@@ -977,13 +1030,54 @@ extension OrderDetailsViewController: UITableViewDelegate {
     }
 }
 
-// MARK: - Menus
+// MARK: - Trackings alert
+// Track / delete tracking alert
+private extension OrderDetailsViewController {
+    /// Displays an alert that offers deleting a shipment tracking or opening
+    /// it in a webview
+    ///
+
+    func displayShipmentTrackingAlert(from sourceView: UIView, indexPath: IndexPath) {
+        guard let tracking = viewModel.dataSource.orderTracking(at: indexPath) else {
+            return
+        }
+
+        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        actionSheet.view.tintColor = .text
+
+        actionSheet.addCancelActionWithTitle(TrackingAction.dismiss)
+
+        actionSheet.addDefaultActionWithTitle(TrackingAction.copyTrackingNumber) { [weak self] _ in
+            self?.viewModel.dataSource.copyText(at: indexPath)
+        }
+
+        if tracking.trackingURL?.isEmpty == false {
+            actionSheet.addDefaultActionWithTitle(TrackingAction.trackShipment) { [weak self] _ in
+                self?.openTrackingDetails(tracking)
+            }
+        }
+
+        actionSheet.addDestructiveActionWithTitle(TrackingAction.deleteTracking) { [weak self] _ in
+            ServiceLocator.analytics.track(.orderDetailTrackingDeleteButtonTapped)
+            self?.deleteTracking(tracking)
+        }
+
+        let popoverController = actionSheet.popoverPresentationController
+        popoverController?.sourceView = sourceView
+        popoverController?.sourceRect = sourceView.bounds
+
+        present(actionSheet, animated: true)
+    }
+}
+
+
+// MARK: - Store Design System menus
 //
 private extension OrderDetailsViewController {
     typealias Menu = OrderDetailsDataSource.Menu
     typealias MenuAction = OrderDetailsDataSource.MenuAction
 
-    /// The actions of a row or header menu, shared by the action sheets and the Store Design System menus.
+    /// The actions of a row or header menu on the Store Design System screen. They mirror the legacy action sheets.
     func menuActions(for menu: Menu) -> [MenuAction] {
         switch menu {
         case .products:
@@ -1035,41 +1129,6 @@ private extension OrderDetailsViewController {
             }
             return actions
         }
-    }
-
-    /// Shows a menu of the legacy table as an action sheet.
-    func presentMenu(_ menu: Menu, from sourceView: UIView) {
-        let actions = menuActions(for: menu)
-        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        actionSheet.view.tintColor = .text
-
-        let cancelTitle: String
-        switch menu {
-        case .products:
-            cancelTitle = Localization.ProductsMoreMenu.cancelAction
-        case .tracking:
-            // A tracking that is no longer in the list has no actions.
-            guard actions.isNotEmpty else {
-                return
-            }
-            cancelTitle = TrackingAction.dismiss
-            actionSheet.popoverPresentationController?.sourceRect = sourceView.bounds
-        case .shippingLabel:
-            cancelTitle = Localization.ShippingLabelMoreMenu.cancelAction
-        case .shippingLabelTracking:
-            cancelTitle = Localization.ShippingLabelTrackingMoreMenu.cancelAction
-        }
-        actionSheet.addCancelActionWithTitle(cancelTitle)
-        for action in actions {
-            if action.isDestructive {
-                actionSheet.addDestructiveActionWithTitle(action.title) { _ in action.handler() }
-            } else {
-                actionSheet.addDefaultActionWithTitle(action.title) { _ in action.handler() }
-            }
-        }
-        actionSheet.popoverPresentationController?.sourceView = sourceView
-
-        present(actionSheet, animated: true)
     }
 }
 

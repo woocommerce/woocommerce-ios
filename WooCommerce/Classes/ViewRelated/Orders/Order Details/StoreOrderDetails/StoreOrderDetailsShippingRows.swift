@@ -153,3 +153,107 @@ struct StoreOrderDetailsShipmentRow: View {
         }
     }
 }
+
+/// What the shipment card shows for one Woo Shipping shipment.
+struct OrderDetailsShipmentContent {
+    typealias Localization = OrderDetailsShipmentDetailsView.Localization
+
+    let shipment: WooShippingShipment
+    let totalShipmentCount: Int
+    let eligibleForCreatingShippingLabel: Bool
+
+    var title: String {
+        String.localizedStringWithFormat(Localization.shipmentFormat, shipmentIndex)
+    }
+
+    var itemCountTitle: String {
+        String.pluralize(
+            shipment.items.map { $0.quantity.intValue }.reduce(0, +),
+            singular: Localization.itemCountSingular,
+            plural: Localization.itemCountPlural
+        )
+    }
+
+    var canCreateLabel: Bool {
+        shipment.shippingLabel == nil || shipment.shippingLabel?.refund != nil
+    }
+
+    var showsCreateLabelButton: Bool {
+        canCreateLabel && eligibleForCreatingShippingLabel
+    }
+
+    /// The purchased label, unless a refund was requested for it.
+    var activeLabel: ShippingLabel? {
+        shipment.shippingLabel.flatMap { $0.refund == nil ? $0 : nil }
+    }
+
+    private var shipmentIndex: String {
+        guard let intID = Int(shipment.index) else {
+            return shipment.index
+        }
+        return "\(intID + 1)/\(totalShipmentCount)"
+    }
+}
+
+extension OrderDetailsDataSource {
+    /// A menu on a row or a section header. The view controller builds its actions.
+    enum Menu: Equatable {
+        case products
+        case tracking(IndexPath)
+        case shippingLabel(ShippingLabel)
+        case shippingLabelTracking(ShippingLabel)
+    }
+
+    struct MenuAction: Identifiable {
+        let title: String
+        var isDestructive = false
+        let handler: () -> Void
+
+        var id: String { title }
+    }
+
+    func shipmentContent(at indexPath: IndexPath) -> OrderDetailsShipmentContent? {
+        shipments[safe: indexPath.row].map {
+            OrderDetailsShipmentContent(shipment: $0,
+                                        totalShipmentCount: shipments.count,
+                                        eligibleForCreatingShippingLabel: isEligibleForShippingLabelCreation)
+        }
+    }
+
+    /// The row that opens a shipping label.
+    var shippingLabelDetailContent: (title: String, accessibilityLabel: String, accessibilityHint: String?) {
+        isEligibleForWooShipping
+            ? (Footer.viewShippingLabel, Footer.viewShippingLabel, nil)
+            : (Footer.showShippingLabelDetails, Accessibility.shippingLabelDetailLabel, Accessibility.shippingLabelDetailHint)
+    }
+
+    /// Item count of a shipping label package.
+    func shippingLabelItemsText(at indexPath: IndexPath) -> String? {
+        guard shippingLabel(at: indexPath) != nil else {
+            return nil
+        }
+        return String.pluralize(shippingLabelOrderItems(at: indexPath).map { $0.quantity.intValue }.reduce(0, +),
+                                singular: OrderDetailsShipmentDetailsView.Localization.itemCountSingular,
+                                plural: OrderDetailsShipmentDetailsView.Localization.itemCountPlural)
+    }
+
+    func shippingLabelRefundContent(at indexPath: IndexPath) -> (title: String, text: String)? {
+        guard let shippingLabel = shippingLabel(at: indexPath), let refund = shippingLabel.refund else {
+            return nil
+        }
+        let title = String.localizedStringWithFormat(Title.shippingLabelRefundedTitleFormat, shippingLabel.serviceName)
+        let refundedAmount = currencyFormatter.formatAmount(Decimal(shippingLabel.refundableAmount), with: shippingLabel.currency) ?? ""
+        let dateRequested = refund.dateRequested.toString(dateStyle: .medium, timeStyle: .short)
+        return (title, String.localizedStringWithFormat(Title.shippingLabelRefundedDetailsFormat, refundedAmount, dateRequested))
+    }
+
+    func trackingContent(at indexPath: IndexPath) -> (provider: String?, number: String, shipmentDate: String)? {
+        guard let tracking = orderTracking(at: indexPath) else {
+            return nil
+        }
+        guard let dateShipped = tracking.dateShipped?.toString(dateStyle: .long, timeStyle: .none) else {
+            return (tracking.trackingProvider, tracking.trackingNumber, Titles.trackingNotShipped)
+        }
+        return (tracking.trackingProvider, tracking.trackingNumber, String.localizedStringWithFormat(Titles.trackingShippedFormat, dateShipped))
+    }
+}

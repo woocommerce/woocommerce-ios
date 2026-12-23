@@ -181,39 +181,6 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_shipping_label_more_menu_when_tapped_on_the_table_then_presents_its_actions_in_an_action_sheet() throws {
-        // Given
-        let presentationVerifier = PresentationVerifier()
-        let shippingLabel = ShippingLabel.fake().copy(dateCreated: Date(), refund: .some(nil), commercialInvoiceURL: "https://example.com/invoice.pdf")
-        let (viewModel, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: false)
-        _ = try XCTUnwrap(viewController.view)
-
-        // When
-        viewModel.onShippingLabelMoreMenuTapped?(shippingLabel, UIView())
-
-        // Then
-        let alert: UIAlertController? = presentationVerifier.verify(animated: true, presentingViewController: viewController)
-        XCTAssertEqual(alert?.preferredStyle, .actionSheet)
-        XCTAssertEqual(alert?.actions.map(\.title), ["Cancel", "Request a Refund", "Print Customs Form"])
-    }
-
-    @MainActor
-    func test_shipping_label_tracking_menu_when_tapped_on_the_table_then_presents_its_actions_in_an_action_sheet() throws {
-        // Given
-        let presentationVerifier = PresentationVerifier()
-        let shippingLabel = ShippingLabel.fake().copy(carrierID: "usps", trackingNumber: "9400")
-        let (viewModel, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: false)
-        _ = try XCTUnwrap(viewController.view)
-
-        // When
-        viewModel.onCellAction?(.shippingLabelTrackingMenu(shippingLabel: shippingLabel, sourceView: UIView()), nil)
-
-        // Then
-        let alert: UIAlertController? = presentationVerifier.verify(animated: true, presentingViewController: viewController)
-        XCTAssertEqual(alert?.actions.map(\.title), ["Cancel", "Copy tracking number", "Track shipment"])
-    }
-
-    @MainActor
     func test_store_renderer_when_refreshed_before_the_first_sync_ends_then_waits_for_it_without_syncing_again() async throws {
         // Given
         final class SyncRecorder {

@@ -209,7 +209,7 @@ final class OrderDetailsDataSource: NSObject {
         return OrderDetailsResultsControllers(order: self.order, storageManager: self.storageManager)
     }()
 
-    private lazy var orderNoteAsyncDictionary: AsyncDictionary<Int64, String> = {
+    private(set) lazy var orderNoteAsyncDictionary: AsyncDictionary<Int64, String> = {
         return AsyncDictionary()
     }()
 
@@ -428,8 +428,8 @@ private extension OrderDetailsDataSource {
             configureShippingLabelDetail(cell: cell)
         case let cell as ImageAndTitleAndTextTableViewCell where row == .shippingLabelPrintingInfo:
             configureShippingLabelPrintingInfo(cell: cell)
-        case let cell as LargeHeightLeftImageTableViewCell:
-            configureAddRow(cell: cell, row: row)
+        case let cell as LargeHeightLeftImageTableViewCell where row == .addOrderNote:
+            configureNewNote(cell: cell)
         case let cell as OrderNoteHeaderTableViewCell:
             configureOrderNoteHeader(cell: cell, at: indexPath)
         case let cell as OrderNoteTableViewCell:
@@ -461,6 +461,8 @@ private extension OrderDetailsDataSource {
             configureShippingLabelTrackingNumber(cell: cell, at: indexPath)
         case let cell as ImageAndTitleAndTextTableViewCell where row == .shippingLabelRefunded:
             configureShippingLabelRefunded(cell: cell, at: indexPath)
+        case let cell as LargeHeightLeftImageTableViewCell where row == .trackingAdd:
+            configureNewTracking(cell: cell)
         case let cell as SummaryTableViewCell:
             configureSummary(cell: cell)
         case let cell as WooBasicTableViewCell where row == .refundedProducts:
@@ -530,38 +532,34 @@ private extension OrderDetailsDataSource {
         cell.accessibilityHint = Accessibility.billingHint
     }
 
-    private func configureAddRow(cell: LargeHeightLeftImageTableViewCell, row: Row) {
-        guard let content = addRow(for: row) else {
-            return
-        }
-
+    private func configureNewNote(cell: LargeHeightLeftImageTableViewCell) {
         cell.imageView?.tintColor = .accent
-        cell.configure(image: Icons.plusImage, text: content.title, textColor: .textLink)
+        cell.configure(image: Icons.plusImage, text: Titles.addNoteText, textColor: .textLink)
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = content.accessibilityLabel
-        cell.accessibilityHint = content.accessibilityHint
-        cell.accessibilityIdentifier = content.accessibilityIdentifier
+        cell.accessibilityLabel = Accessibility.addNoteLabel
+        cell.accessibilityHint = Accessibility.addNoteHint
+        cell.accessibilityIdentifier = "order-details-add-note-button"
     }
 
     private func configureOrderNoteHeader(cell: OrderNoteHeaderTableViewCell, at indexPath: IndexPath) {
-        guard let dateCreated = noteHeaderText(at: indexPath) else {
+        guard let noteHeader = noteHeader(at: indexPath) else {
             return
         }
 
-        cell.dateCreated = dateCreated
+        cell.dateCreated = noteHeader.toStringInSiteTimeZone(dateStyle: .medium, timeStyle: .none)
     }
 
     private func configureOrderNote(cell: OrderNoteTableViewCell, at indexPath: IndexPath) {
-        guard let content = orderNoteContent(at: indexPath) else {
+        guard let note = note(at: indexPath) else {
             return
         }
 
-        cell.isSystemAuthor = content.note.isSystemAuthor
-        cell.isCustomerNote = content.note.isCustomerNote
-        cell.author = content.note.author
-        cell.dateCreated = content.time
-        cell.contents = content.contents
+        cell.isSystemAuthor = note.isSystemAuthor
+        cell.isCustomerNote = note.isCustomerNote
+        cell.author = note.author
+        cell.dateCreated = note.dateCreated.toStringInSiteTimeZone(dateStyle: .none, timeStyle: .short)
+        cell.contents = orderNoteAsyncDictionary.value(forKey: note.noteID)
     }
 
     private func configurePayment(cell: LedgerTableViewCell) {
@@ -604,15 +602,18 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureShippingLabelDetail(cell: WooBasicTableViewCell) {
-        let content = shippingLabelDetailContent
-        cell.bodyLabel?.text = content.title
+        cell.bodyLabel?.text = isEligibleForWooShipping ? Footer.viewShippingLabel : Footer.showShippingLabelDetails
         cell.applyPlainTextStyle()
         cell.accessoryType = .disclosureIndicator
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = content.accessibilityLabel
-        cell.accessibilityHint = content.accessibilityHint
+        if isEligibleForWooShipping {
+            cell.accessibilityLabel = Footer.viewShippingLabel
+        } else {
+            cell.accessibilityLabel = Accessibility.shippingLabelDetailLabel
+            cell.accessibilityHint = Accessibility.shippingLabelDetailHint
+        }
     }
 
     private func configureShippingLabelPrintingInfo(cell: ImageAndTitleAndTextTableViewCell) {
@@ -632,10 +633,17 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureShippingLabelProducts(cell: WooBasicTableViewCell, at indexPath: IndexPath) {
-        guard let itemsText = shippingLabelItemsText(at: indexPath) else {
+        guard let shippingLabel = shippingLabel(at: indexPath) else {
             assertionFailure("Cannot access shipping label and/or order item at \(indexPath)")
             return
         }
+
+        let orderItems = shippingLabelOrderItemsAggregator.orderItems(of: shippingLabel)
+        let singular = NSLocalizedString("%1$d item",
+                                         comment: "For example: `1 item` in Shipping Label package row")
+        let plural = NSLocalizedString("%1$d items",
+                                       comment: "For example: `5 items` in Shipping Label package row")
+        let itemsText = String.pluralize(orderItems.map { $0.quantity.intValue }.reduce(0, +), singular: singular, plural: plural)
 
         cell.bodyLabel?.text = itemsText
         cell.applySecondaryTextStyle()
@@ -672,12 +680,16 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureShippingLabelRefunded(cell: ImageAndTitleAndTextTableViewCell, at indexPath: IndexPath) {
-        guard let content = shippingLabelRefundContent(at: indexPath) else {
+        guard let shippingLabel = shippingLabel(at: indexPath), let refund = shippingLabel.refund else {
             return
         }
 
-        let viewModel = ImageAndTitleAndTextTableViewCell.ViewModel(title: content.title,
-                                                                    text: content.text,
+        let title = String.localizedStringWithFormat(Title.shippingLabelRefundedTitleFormat, shippingLabel.serviceName)
+        let refundedAmount = currencyFormatter.formatAmount(Decimal(shippingLabel.refundableAmount), with: shippingLabel.currency) ?? ""
+        let dateRequested = refund.dateRequested.toString(dateStyle: .medium, timeStyle: .short)
+        let text = String.localizedStringWithFormat(Title.shippingLabelRefundedDetailsFormat, refundedAmount, dateRequested)
+        let viewModel = ImageAndTitleAndTextTableViewCell.ViewModel(title: title,
+                                                                    text: text,
                                                                     textTintColor: nil,
                                                                     image: .locationImage,
                                                                     imageTintColor: .primary,
@@ -794,17 +806,31 @@ private extension OrderDetailsDataSource {
     }
 
     private func configureTracking(cell: OrderTrackingTableViewCell, at indexPath: IndexPath) {
-        guard let content = trackingContent(at: indexPath) else {
+        guard let tracking = orderTracking(at: indexPath) else {
             return
         }
 
-        cell.topText = content.provider
-        cell.middleText = content.number
-        cell.bottomText = content.shipmentDate
+        cell.topText = tracking.trackingProvider
+        cell.middleText = tracking.trackingNumber
 
         cell.onEllipsisTouchUp = { [weak self] in
             self?.onCellAction?(.tracking, indexPath)
         }
+
+        if let dateShipped = tracking.dateShipped?.toString(dateStyle: .long, timeStyle: .none) {
+            cell.bottomText = String.localizedStringWithFormat(Titles.trackingShippedFormat, dateShipped)
+        } else {
+            cell.bottomText = Titles.trackingNotShipped
+        }
+    }
+
+    private func configureNewTracking(cell: LargeHeightLeftImageTableViewCell) {
+        cell.imageView?.tintColor = .accent
+        cell.configure(image: Icons.plusImage, text: Titles.addTracking, textColor: .textLink)
+
+        cell.accessibilityTraits = .button
+        cell.accessibilityLabel = Accessibility.addTrackingLabel
+        cell.accessibilityHint = Accessibility.addTrackingHint
     }
 
     private func configureShippingAddress(cell: CustomerInfoTableViewCell) {
@@ -853,7 +879,7 @@ private extension OrderDetailsDataSource {
 
     func configureShipmentDetail(cell: HostingConfigurationTableViewCell<OrderDetailsShipmentDetailsView>,
                                  at indexPath: IndexPath) {
-        guard let content = shipmentContent(at: indexPath) else {
+        guard let shipment = shipments[safe: indexPath.row] else {
             ServiceLocator.crashLogging.logMessage(
                 "Invalid shipment index in OrderDetailsDataSource",
                 properties: [
@@ -866,10 +892,13 @@ private extension OrderDetailsDataSource {
             return
         }
 
+        let totalShipmentCount = shipments.count
         let view = OrderDetailsShipmentDetailsView(
-            content: content,
+            shipment: shipment,
+            totalShipmentCount: totalShipmentCount,
+            eligibleForCreatingShippingLabel: isEligibleForShippingLabelCreation,
             onViewItems: { [weak self] in
-                self?.onCellAction?(.viewShipmentItems(shipment: content.shipment), indexPath)
+                self?.onCellAction?(.viewShipmentItems(shipment: shipment), indexPath)
             },
             onCreateLabel: { [weak self] in
                 self?.onCellAction?(.createShippingLabel(shipmentIndex: indexPath.row), indexPath)
@@ -1015,121 +1044,6 @@ extension OrderDetailsDataSource {
         }
         let address = [formattedPostalAddress, shippingFieldLines].compactMap { $0 }.joined(separator: "\n\n")
         return (Title.shippingAddress, shippingAddress?.fullNameWithCompany, address, true)
-    }
-}
-
-// MARK: - Shipping and notes content
-extension OrderDetailsDataSource {
-    /// A menu on a row or a section header. The view controller builds its actions for both renderers.
-    enum Menu: Equatable {
-        case products
-        case tracking(IndexPath)
-        case shippingLabel(ShippingLabel)
-        case shippingLabelTracking(ShippingLabel)
-    }
-
-    struct MenuAction: Identifiable {
-        let title: String
-        var isDestructive = false
-        let handler: () -> Void
-
-        var id: String { title }
-    }
-
-    /// A row that adds something to the order.
-    struct AddRow {
-        let title: String
-        let accessibilityLabel: String
-        let accessibilityHint: String
-        var accessibilityIdentifier: String?
-    }
-
-    /// "Add" row content shared by the table cell and the Store Design System renderer.
-    func addRow(for row: Row) -> AddRow? {
-        switch row {
-        case .addOrderNote:
-            return AddRow(title: Titles.addNoteText,
-                          accessibilityLabel: Accessibility.addNoteLabel,
-                          accessibilityHint: Accessibility.addNoteHint,
-                          accessibilityIdentifier: "order-details-add-note-button")
-        case .trackingAdd:
-            return AddRow(title: Titles.addTracking,
-                          accessibilityLabel: Accessibility.addTrackingLabel,
-                          accessibilityHint: Accessibility.addTrackingHint)
-        default:
-            return nil
-        }
-    }
-
-    /// Shipment tracking content shared by the table cell and the Store Design System renderer.
-    func trackingContent(at indexPath: IndexPath) -> (provider: String?, number: String, shipmentDate: String)? {
-        guard let tracking = orderTracking(at: indexPath) else {
-            return nil
-        }
-        let shipmentDate: String
-        if let dateShipped = tracking.dateShipped?.toString(dateStyle: .long, timeStyle: .none) {
-            shipmentDate = String.localizedStringWithFormat(
-                NSLocalizedString("Shipped %@",
-                                  comment: "Date an item was shipped"),
-                dateShipped)
-        } else {
-            shipmentDate = NSLocalizedString("Not shipped yet",
-                                             comment: "Order details > tracking. " +
-                " This is where the shipping date would normally display.")
-        }
-        return (tracking.trackingProvider, tracking.trackingNumber, shipmentDate)
-    }
-
-    /// Order note date shared by the table cell and the Store Design System renderer.
-    func noteHeaderText(at indexPath: IndexPath) -> String? {
-        noteHeader(at: indexPath)?.toStringInSiteTimeZone(dateStyle: .medium, timeStyle: .none)
-    }
-
-    /// Order note content shared by the table cell and the Store Design System renderer.
-    func orderNoteContent(at indexPath: IndexPath) -> (note: OrderNote, time: String, contents: String?)? {
-        note(at: indexPath).map {
-            ($0, $0.dateCreated.toStringInSiteTimeZone(dateStyle: .none, timeStyle: .short), orderNoteAsyncDictionary.value(forKey: $0.noteID))
-        }
-    }
-
-    /// Shipment card content shared by the table cell and the Store Design System renderer.
-    func shipmentContent(at indexPath: IndexPath) -> OrderDetailsShipmentContent? {
-        shipments[safe: indexPath.row].map {
-            OrderDetailsShipmentContent(shipment: $0,
-                                        totalShipmentCount: shipments.count,
-                                        eligibleForCreatingShippingLabel: isEligibleForShippingLabelCreation)
-        }
-    }
-
-    /// The row that opens a shipping label, shared by the table cell and the Store Design System renderer.
-    var shippingLabelDetailContent: (title: String, accessibilityLabel: String, accessibilityHint: String?) {
-        isEligibleForWooShipping
-            ? (Footer.viewShippingLabel, Footer.viewShippingLabel, nil)
-            : (Footer.showShippingLabelDetails, Accessibility.shippingLabelDetailLabel, Accessibility.shippingLabelDetailHint)
-    }
-
-    /// Item count of a shipping label package, shared by the table cell and the Store Design System renderer.
-    func shippingLabelItemsText(at indexPath: IndexPath) -> String? {
-        guard let shippingLabel = shippingLabel(at: indexPath) else {
-            return nil
-        }
-        let orderItems = shippingLabelOrderItemsAggregator.orderItems(of: shippingLabel)
-        let singular = NSLocalizedString("%1$d item",
-                                         comment: "For example: `1 item` in Shipping Label package row")
-        let plural = NSLocalizedString("%1$d items",
-                                       comment: "For example: `5 items` in Shipping Label package row")
-        return String.pluralize(orderItems.map { $0.quantity.intValue }.reduce(0, +), singular: singular, plural: plural)
-    }
-
-    /// Refunded shipping label content shared by the table cell and the Store Design System renderer.
-    func shippingLabelRefundContent(at indexPath: IndexPath) -> (title: String, text: String)? {
-        guard let shippingLabel = shippingLabel(at: indexPath), let refund = shippingLabel.refund else {
-            return nil
-        }
-        let title = String.localizedStringWithFormat(Title.shippingLabelRefundedTitleFormat, shippingLabel.serviceName)
-        let refundedAmount = currencyFormatter.formatAmount(Decimal(shippingLabel.refundableAmount), with: shippingLabel.currency) ?? ""
-        let dateRequested = refund.dateRequested.toString(dateStyle: .medium, timeStyle: .short)
-        return (title, String.localizedStringWithFormat(Title.shippingLabelRefundedDetailsFormat, refundedAmount, dateRequested))
     }
 }
 
@@ -1793,6 +1707,11 @@ extension OrderDetailsDataSource {
         static let addNoteText = NSLocalizedString("Add a note",
                                                    comment: "Button text for adding a new order note")
         static let addTracking = NSLocalizedString("Add Tracking", comment: "Add Tracking row label")
+        static let trackingShippedFormat = NSLocalizedString("Shipped %@",
+                                                             comment: "Date an item was shipped")
+        static let trackingNotShipped = NSLocalizedString("Not shipped yet",
+                                                          comment: "Order details > tracking. " +
+            " This is where the shipping date would normally display.")
         static let paidByCustomer = NSLocalizedString("Paid",
                                                       comment: "The title for the customer payment cell")
         static let refunded = NSLocalizedString("Refunded",

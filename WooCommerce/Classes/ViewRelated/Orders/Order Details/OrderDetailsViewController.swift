@@ -33,6 +33,8 @@ final class OrderDetailsViewController: UIViewController {
 
     private var activeTopLoaderRequests = 0
     private var hasStartedInitialSync = false
+    private var hasCompletedInitialSync = false
+    private var initialSyncWaiters: [CheckedContinuation<Void, Never>] = []
     private var loadForEditingTask: Task<Void, Never>?
 
     /// Pull To Refresh Support.
@@ -130,6 +132,7 @@ final class OrderDetailsViewController: UIViewController {
 
             self?.refreshControl.isHidden = false
             self?.refreshControl.isEnabled = true
+            self?.initialSyncDidComplete()
         }
     }
 
@@ -194,6 +197,7 @@ private extension OrderDetailsViewController {
 
         // This details table is one of the Orders panes adapted for Liquid Glass; registering it lets
         // the native tab bar underlap this screen without changing unrelated tab roots.
+        // The hosted Store Design System scroll view takes the tab bar inset from the safe area.
         if !usesStoreRenderer {
             setContentScrollView(tableView, for: .bottom)
         }
@@ -375,6 +379,12 @@ private extension OrderDetailsViewController {
             onCellAction: { [weak self] type, indexPath in
                 self?.handleCellAction(type, at: indexPath)
             },
+            onCopy: { [weak self] indexPath in
+                self?.viewModel.dataSource.copyText(at: indexPath)
+            },
+            menuActions: { [weak self] menu in
+                self?.menuActions(for: menu) ?? []
+            },
             onRefresh: { [weak self] in
                 await self?.refreshFromStoreRenderer()
             })
@@ -388,7 +398,19 @@ private extension OrderDetailsViewController {
         hostingController.didMove(toParent: self)
     }
 
+    func initialSyncDidComplete() {
+        hasCompletedInitialSync = true
+        initialSyncWaiters.forEach { $0.resume() }
+        initialSyncWaiters = []
+    }
+
     func refreshFromStoreRenderer() async {
+        // The legacy table has no refresh control until the first sync ends. A pull before that waits
+        // for the sync that is already running instead of starting a second one.
+        guard hasCompletedInitialSync else {
+            await withCheckedContinuation { initialSyncWaiters.append($0) }
+            return
+        }
         ServiceLocator.analytics.track(.orderDetailPulledToRefresh)
         await withCheckedContinuation { continuation in
             syncEverything {
@@ -406,10 +428,10 @@ extension OrderDetailsViewController {
         static let createShippingLabelAction = NSLocalizedString("Create Shipping Label",
                                                                  comment: "Option to create new shipping label from the action " +
                                                                  "sheet on Products section of Order Details screen")
-        static let productsMoreMenuAccessibilityLabel = NSLocalizedString(
-            "orderDetails.products.moreMenu.accessibilityLabel",
+        static let moreMenuAccessibilityLabel = NSLocalizedString(
+            "orderDetails.moreMenu.accessibilityLabel",
             value: "More options",
-            comment: "Accessibility label for the button that opens the menu on the Products section of the Order Details screen")
+            comment: "Accessibility label for a button that opens a menu with more actions on the Order Details screen")
     }
 }
 
@@ -705,7 +727,7 @@ private extension OrderDetailsViewController {
             return
         }
 
-        displayShipmentTrackingAlert(from: cell, indexPath: indexPath)
+        presentMenu(.tracking(indexPath), from: cell)
     }
 
     func openTrackingDetails(_ tracking: ShipmentTracking) {
@@ -738,42 +760,11 @@ private extension OrderDetailsViewController {
     }
 
     func productsMoreMenuTapped(sourceView: UIView) {
-        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        actionSheet.view.tintColor = .text
-
-        actionSheet.addCancelActionWithTitle(Localization.ProductsMoreMenu.cancelAction)
-        actionSheet.addDefaultActionWithTitle(SharedLocalization.createShippingLabelAction) { [weak self] _ in
-            self?.navigateToCreateShippingLabelForm()
-        }
-
-        let popoverController = actionSheet.popoverPresentationController
-        popoverController?.sourceView = sourceView
-
-        present(actionSheet, animated: true)
+        presentMenu(.products, from: sourceView)
     }
 
     func shippingLabelMoreMenuTapped(shippingLabel: ShippingLabel, sourceView: UIView) {
-        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        actionSheet.view.tintColor = .text
-
-        actionSheet.addCancelActionWithTitle(Localization.ShippingLabelMoreMenu.cancelAction)
-
-        if shippingLabel.isRefundable {
-            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelMoreMenu.requestRefundAction) { [weak self] _ in
-                self?.refundShippingLabel(shippingLabel)
-            }
-        }
-
-        if let url = shippingLabel.commercialInvoiceURL, url.isNotEmpty {
-            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelMoreMenu.printCustomsFormAction) { [weak self] _ in
-                self?.printCustomsForm(url: url)
-            }
-        }
-
-        let popoverController = actionSheet.popoverPresentationController
-        popoverController?.sourceView = sourceView
-
-        present(actionSheet, animated: true)
+        presentMenu(.shippingLabel(shippingLabel), from: sourceView)
     }
 
     func refundShippingLabel(_ shippingLabel: ShippingLabel) {
@@ -814,29 +805,7 @@ private extension OrderDetailsViewController {
     }
 
     func shippingLabelTrackingMoreMenuTapped(shippingLabel: ShippingLabel, sourceView: UIView) {
-        let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        actionSheet.view.tintColor = .text
-
-        actionSheet.addCancelActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.cancelAction)
-
-        actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.copyTrackingNumberAction) { _ in
-            ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .copy))
-            shippingLabel.trackingNumber.sendToPasteboard(includeTrailingNewline: false)
-        }
-
-        // Only shows the tracking action when there is a tracking URL.
-        if let url = ShippingLabelTrackingURLGenerator.url(for: shippingLabel) {
-            actionSheet.addDefaultActionWithTitle(Localization.ShippingLabelTrackingMoreMenu.trackShipmentAction) { [weak self] _ in
-                guard let self else { return }
-                ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .track))
-                WebviewHelper.launch(url, with: self)
-            }
-        }
-
-        let popoverController = actionSheet.popoverPresentationController
-        popoverController?.sourceView = sourceView
-
-        present(actionSheet, animated: true)
+        presentMenu(.shippingLabelTracking(shippingLabel), from: sourceView)
     }
 
     func editCustomerNoteTapped() {
@@ -1008,41 +977,97 @@ extension OrderDetailsViewController: UITableViewDelegate {
     }
 }
 
-// MARK: - Trackings alert
-// Track / delete tracking alert
+// MARK: - Menus
+//
 private extension OrderDetailsViewController {
-    /// Displays an alert that offers deleting a shipment tracking or opening
-    /// it in a webview
-    ///
+    typealias Menu = OrderDetailsDataSource.Menu
+    typealias MenuAction = OrderDetailsDataSource.MenuAction
 
-    func displayShipmentTrackingAlert(from sourceView: UIView, indexPath: IndexPath) {
-        guard let tracking = viewModel.dataSource.orderTracking(at: indexPath) else {
-            return
+    /// The actions of a row or header menu, shared by the action sheets and the Store Design System menus.
+    func menuActions(for menu: Menu) -> [MenuAction] {
+        switch menu {
+        case .products:
+            return [MenuAction(title: SharedLocalization.createShippingLabelAction) { [weak self] in
+                self?.navigateToCreateShippingLabelForm()
+            }]
+        case .tracking(let indexPath):
+            guard let tracking = viewModel.dataSource.orderTracking(at: indexPath) else {
+                return []
+            }
+            var actions = [MenuAction(title: TrackingAction.copyTrackingNumber) { [weak self] in
+                self?.viewModel.dataSource.copyText(at: indexPath)
+            }]
+            if tracking.trackingURL?.isEmpty == false {
+                actions.append(MenuAction(title: TrackingAction.trackShipment) { [weak self] in
+                    self?.openTrackingDetails(tracking)
+                })
+            }
+            actions.append(MenuAction(title: TrackingAction.deleteTracking, isDestructive: true) { [weak self] in
+                ServiceLocator.analytics.track(.orderDetailTrackingDeleteButtonTapped)
+                self?.deleteTracking(tracking)
+            })
+            return actions
+        case .shippingLabel(let shippingLabel):
+            var actions: [MenuAction] = []
+            if shippingLabel.isRefundable {
+                actions.append(MenuAction(title: Localization.ShippingLabelMoreMenu.requestRefundAction) { [weak self] in
+                    self?.refundShippingLabel(shippingLabel)
+                })
+            }
+            if let url = shippingLabel.commercialInvoiceURL, url.isNotEmpty {
+                actions.append(MenuAction(title: Localization.ShippingLabelMoreMenu.printCustomsFormAction) { [weak self] in
+                    self?.printCustomsForm(url: url)
+                })
+            }
+            return actions
+        case .shippingLabelTracking(let shippingLabel):
+            var actions = [MenuAction(title: Localization.ShippingLabelTrackingMoreMenu.copyTrackingNumberAction) {
+                ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .copy))
+                shippingLabel.trackingNumber.sendToPasteboard(includeTrailingNewline: false)
+            }]
+            // Only shows the tracking action when there is a tracking URL.
+            if let url = ShippingLabelTrackingURLGenerator.url(for: shippingLabel) {
+                actions.append(MenuAction(title: Localization.ShippingLabelTrackingMoreMenu.trackShipmentAction) { [weak self] in
+                    guard let self else { return }
+                    ServiceLocator.analytics.track(event: .shipmentTrackingMenu(action: .track))
+                    WebviewHelper.launch(url, with: self)
+                })
+            }
+            return actions
         }
+    }
 
+    /// Shows a menu of the legacy table as an action sheet.
+    func presentMenu(_ menu: Menu, from sourceView: UIView) {
+        let actions = menuActions(for: menu)
         let actionSheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
         actionSheet.view.tintColor = .text
 
-        actionSheet.addCancelActionWithTitle(TrackingAction.dismiss)
-
-        actionSheet.addDefaultActionWithTitle(TrackingAction.copyTrackingNumber) { [weak self] _ in
-            self?.viewModel.dataSource.copyText(at: indexPath)
+        let cancelTitle: String
+        switch menu {
+        case .products:
+            cancelTitle = Localization.ProductsMoreMenu.cancelAction
+        case .tracking:
+            // A tracking that is no longer in the list has no actions.
+            guard actions.isNotEmpty else {
+                return
+            }
+            cancelTitle = TrackingAction.dismiss
+            actionSheet.popoverPresentationController?.sourceRect = sourceView.bounds
+        case .shippingLabel:
+            cancelTitle = Localization.ShippingLabelMoreMenu.cancelAction
+        case .shippingLabelTracking:
+            cancelTitle = Localization.ShippingLabelTrackingMoreMenu.cancelAction
         }
-
-        if tracking.trackingURL?.isEmpty == false {
-            actionSheet.addDefaultActionWithTitle(TrackingAction.trackShipment) { [weak self] _ in
-                self?.openTrackingDetails(tracking)
+        actionSheet.addCancelActionWithTitle(cancelTitle)
+        for action in actions {
+            if action.isDestructive {
+                actionSheet.addDestructiveActionWithTitle(action.title) { _ in action.handler() }
+            } else {
+                actionSheet.addDefaultActionWithTitle(action.title) { _ in action.handler() }
             }
         }
-
-        actionSheet.addDestructiveActionWithTitle(TrackingAction.deleteTracking) { [weak self] _ in
-            ServiceLocator.analytics.track(.orderDetailTrackingDeleteButtonTapped)
-            self?.deleteTracking(tracking)
-        }
-
-        let popoverController = actionSheet.popoverPresentationController
-        popoverController?.sourceView = sourceView
-        popoverController?.sourceRect = sourceView.bounds
+        actionSheet.popoverPresentationController?.sourceView = sourceView
 
         present(actionSheet, animated: true)
     }

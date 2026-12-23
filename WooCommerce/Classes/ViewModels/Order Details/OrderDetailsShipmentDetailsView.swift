@@ -1,10 +1,47 @@
 import SwiftUI
 import Yosemite
 
-struct OrderDetailsShipmentDetailsView: View {
+/// Shipment card content shared by the legacy card and the Store Design System renderer.
+struct OrderDetailsShipmentContent {
     let shipment: WooShippingShipment
     let totalShipmentCount: Int
     let eligibleForCreatingShippingLabel: Bool
+
+    var title: String {
+        String.localizedStringWithFormat(Localization.shipmentFormat, shipmentIndex)
+    }
+
+    var itemCountTitle: String {
+        String.pluralize(
+            shipment.items.map { $0.quantity.intValue }.reduce(0, +),
+            singular: Localization.itemCountSingular,
+            plural: Localization.itemCountPlural
+        )
+    }
+
+    var canCreateLabel: Bool {
+        shipment.shippingLabel == nil || shipment.shippingLabel?.refund != nil
+    }
+
+    var showsCreateLabelButton: Bool {
+        canCreateLabel && eligibleForCreatingShippingLabel
+    }
+
+    /// The purchased label, unless a refund was requested for it.
+    var activeLabel: ShippingLabel? {
+        shipment.shippingLabel.flatMap { $0.refund == nil ? $0 : nil }
+    }
+
+    private var shipmentIndex: String {
+        guard let intID = Int(shipment.index) else {
+            return shipment.index
+        }
+        return "\(intID + 1)/\(totalShipmentCount)"
+    }
+}
+
+struct OrderDetailsShipmentDetailsView: View {
+    let content: OrderDetailsShipmentContent
 
     let onViewItems: () -> Void
     let onCreateLabel: () -> Void
@@ -14,14 +51,14 @@ struct OrderDetailsShipmentDetailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Layout.contentPadding) {
             HStack {
-                Text(String.localizedStringWithFormat(Localization.shipmentFormat, shipmentIndex))
+                Text(content.title)
                     .headlineStyle()
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption)
                     .foregroundStyle(Layout.checkColor)
-                    .renderedIf(!canCreateLabel)
+                    .renderedIf(!content.canCreateLabel)
                 Spacer()
-                if let label = shipment.shippingLabel, label.refund == nil {
+                if let label = content.activeLabel {
                     Menu {
                         Button(Localization.requestRefund) {
                             onRefund(label)
@@ -37,7 +74,7 @@ struct OrderDetailsShipmentDetailsView: View {
             .padding(.vertical, Layout.extraSpacing)
             .accessibilityElement(children: .combine)
 
-            if shipment.shippingLabel?.refund != nil {
+            if content.shipment.shippingLabel?.refund != nil {
                 Text(Localization.refundMessage)
                     .font(.subheadline)
                     .padding(Layout.contentPadding)
@@ -50,7 +87,7 @@ struct OrderDetailsShipmentDetailsView: View {
 
             Button(action: onViewItems) {
                 HStack {
-                    Text(itemCountTitle)
+                    Text(content.itemCountTitle)
                     Spacer()
                     Image(systemName: "chevron.forward")
                         .foregroundStyle(Color(.tertiaryLabel))
@@ -60,14 +97,14 @@ struct OrderDetailsShipmentDetailsView: View {
             }
             .buttonStyle(.plain)
 
-            if canCreateLabel && eligibleForCreatingShippingLabel {
+            if content.showsCreateLabelButton {
                 Divider()
                     .padding(.trailing, -Layout.contentPadding)
 
                 Button(Localization.createShippingLabel, action: onCreateLabel)
                     .buttonStyle(PrimaryButtonStyle())
                     .padding(.vertical, Layout.extraSpacing)
-            } else if let shippingLabel = shipment.shippingLabel, shippingLabel.refund == nil {
+            } else if let shippingLabel = content.activeLabel {
                 Divider()
                     .padding(.trailing, -Layout.contentPadding)
 
@@ -114,27 +151,8 @@ struct OrderDetailsShipmentDetailsView: View {
 }
 
 private extension OrderDetailsShipmentDetailsView {
-    var shipmentIndex: String {
-        guard let intID = Int(shipment.index) else {
-            return shipment.index
-        }
-        return "\(intID + 1)/\(totalShipmentCount)"
-    }
+    typealias Localization = OrderDetailsShipmentContent.Localization
 
-    var itemCountTitle: String {
-        String.pluralize(
-            shipment.items.map { $0.quantity.intValue }.reduce(0, +),
-            singular: Localization.itemCountSingular,
-            plural: Localization.itemCountPlural
-        )
-    }
-
-    var canCreateLabel: Bool {
-        shipment.shippingLabel == nil || shipment.shippingLabel?.refund != nil
-    }
-}
-
-private extension OrderDetailsShipmentDetailsView {
     enum Layout {
         static let contentPadding: CGFloat = 16
         static let cornerRadius: CGFloat = 8
@@ -142,6 +160,9 @@ private extension OrderDetailsShipmentDetailsView {
         static let checkColor = Color(light: .withColorStudio(name: .green, shade: .shade70),
                                       dark: .withColorStudio(name: .green, shade: .shade50))
     }
+}
+
+extension OrderDetailsShipmentContent {
     enum Localization {
         static let shipmentFormat = NSLocalizedString(
             "orderDetailsShipmentDetailsView.title",

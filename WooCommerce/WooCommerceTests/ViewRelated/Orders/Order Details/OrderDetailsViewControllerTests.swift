@@ -121,6 +121,146 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_store_renderer_when_tracking_menu_is_requested_then_offers_copy_track_and_destructive_delete() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        viewModel.dataSource.orderTracking = [ShipmentTracking(siteID: order.siteID,
+                                                               orderID: order.orderID,
+                                                               trackingID: "b1",
+                                                               trackingNumber: "1Z-TRACK",
+                                                               trackingProvider: "UPS",
+                                                               trackingURL: "ups.com/track",
+                                                               dateShipped: nil)]
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let actions = store.actions.menuActions(.tracking(IndexPath(row: 0, section: 0)))
+
+        // Then
+        XCTAssertEqual(actions.map(\.title), ["Copy Tracking Number", "Track Shipment", "Delete Tracking"])
+        XCTAssertEqual(actions.map(\.isDestructive), [false, false, true])
+    }
+
+    @MainActor
+    func test_store_renderer_when_tracking_is_gone_then_its_menu_has_no_actions() throws {
+        // Given
+        let (_, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let actions = store.actions.menuActions(.tracking(IndexPath(row: 0, section: 0)))
+
+        // Then
+        XCTAssertTrue(actions.isEmpty)
+    }
+
+    @MainActor
+    func test_store_renderer_when_shipping_label_menus_are_requested_then_offer_the_same_actions_as_the_action_sheets() throws {
+        // Given
+        let shippingLabel = ShippingLabel.fake().copy(carrierID: "usps",
+                                                      dateCreated: Date(),
+                                                      trackingNumber: "9400",
+                                                      refund: .some(nil),
+                                                      commercialInvoiceURL: "https://example.com/invoice.pdf")
+        let (_, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let productsActions = store.actions.menuActions(.products)
+        let labelActions = store.actions.menuActions(.shippingLabel(shippingLabel))
+        let trackingActions = store.actions.menuActions(.shippingLabelTracking(shippingLabel))
+
+        // Then
+        XCTAssertEqual(productsActions.map(\.title), ["Create Shipping Label"])
+        XCTAssertEqual(labelActions.map(\.title), ["Request a Refund", "Print Customs Form"])
+        XCTAssertEqual(trackingActions.map(\.title), ["Copy tracking number", "Track shipment"])
+    }
+
+    @MainActor
+    func test_shipping_label_more_menu_when_tapped_on_the_table_then_presents_its_actions_in_an_action_sheet() throws {
+        // Given
+        let presentationVerifier = PresentationVerifier()
+        let shippingLabel = ShippingLabel.fake().copy(dateCreated: Date(), refund: .some(nil), commercialInvoiceURL: "https://example.com/invoice.pdf")
+        let (viewModel, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: false)
+        _ = try XCTUnwrap(viewController.view)
+
+        // When
+        viewModel.onShippingLabelMoreMenuTapped?(shippingLabel, UIView())
+
+        // Then
+        let alert: UIAlertController? = presentationVerifier.verify(animated: true, presentingViewController: viewController)
+        XCTAssertEqual(alert?.preferredStyle, .actionSheet)
+        XCTAssertEqual(alert?.actions.map(\.title), ["Cancel", "Request a Refund", "Print Customs Form"])
+    }
+
+    @MainActor
+    func test_shipping_label_tracking_menu_when_tapped_on_the_table_then_presents_its_actions_in_an_action_sheet() throws {
+        // Given
+        let presentationVerifier = PresentationVerifier()
+        let shippingLabel = ShippingLabel.fake().copy(carrierID: "usps", trackingNumber: "9400")
+        let (viewModel, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: false)
+        _ = try XCTUnwrap(viewController.view)
+
+        // When
+        viewModel.onCellAction?(.shippingLabelTrackingMenu(shippingLabel: shippingLabel, sourceView: UIView()), nil)
+
+        // Then
+        let alert: UIAlertController? = presentationVerifier.verify(animated: true, presentingViewController: viewController)
+        XCTAssertEqual(alert?.actions.map(\.title), ["Cancel", "Copy tracking number", "Track shipment"])
+    }
+
+    @MainActor
+    func test_store_renderer_when_refreshed_before_the_first_sync_ends_then_waits_for_it_without_syncing_again() async throws {
+        // Given
+        final class SyncRecorder {
+            var completions: [(Order?, Error?) -> Void] = []
+            var isRefreshFinished = false
+        }
+        let recorder = SyncRecorder()
+        let order = Order.fake()
+        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
+        storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
+            if case let .retrieveOrder(_, _, onCompletion) = action {
+                recorder.completions.append(onCompletion)
+            }
+        }
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(storesManager)
+        defer { ServiceLocator.setStores(originalStores) }
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: storesManager,
+                                              storageManager: MockStorageManager(),
+                                              receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+        viewController.loadViewIfNeeded()
+        viewController.viewWillAppear(false)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let refresh = Task { @MainActor in
+            await store.actions.onRefresh()
+            recorder.isRefreshFinished = true
+        }
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        // Then
+        XCTAssertEqual(recorder.completions.count, 1)
+        XCTAssertFalse(recorder.isRefreshFinished)
+
+        // When
+        recorder.completions.forEach { $0(order, nil) }
+        await refresh.value
+
+        // Then
+        XCTAssertTrue(recorder.isRefreshFinished)
+        XCTAssertEqual(recorder.completions.count, 1)
+    }
+
+    @MainActor
     func test_products_cell_is_visible_on_order_with_items() throws {
         // Given
         let order = MockOrders().sampleOrderWithItems()

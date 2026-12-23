@@ -46,16 +46,7 @@ struct StoreOrderDetailsSectionsTests {
     @Test
     func test_storeSections_when_section_has_primary_header_then_maps_it_to_title() throws {
         // Given
-        let orderWithoutLabels = MockOrders().sampleOrderWithItems()
-        let shippingLabel = ShippingLabel.fake().copy(siteID: orderWithoutLabels.siteID, orderID: orderWithoutLabels.orderID, shipmentID: "0")
-        let order = orderWithoutLabels.copy(shippingLabels: [shippingLabel])
-        storageManager.performAndSave({ storage in
-            let storageOrder = storage.insertNewObject(ofType: StorageOrder.self)
-            storageOrder.update(with: order)
-            let storageShippingLabel = storage.insertNewObject(ofType: StorageShippingLabel.self)
-            storageShippingLabel.update(with: shippingLabel)
-            storageShippingLabel.order = storageOrder
-        }, completion: {}, on: .main)
+        let order = insertOrderWithShippingLabel { $0.copy(dateCreated: .distantPast) }
         let dataSource = makeDataSource(order: order)
         let shippingLabelIndex = try #require(dataSource.sections.firstIndex { $0.category == .shippingLabel })
         let title = try #require(dataSource.sections[shippingLabelIndex].title)
@@ -68,18 +59,28 @@ struct StoreOrderDetailsSectionsTests {
     }
 
     @Test
+    func test_storeSections_when_shipping_label_is_refundable_then_its_header_has_the_shipping_label_menu() throws {
+        // Given
+        let order = insertOrderWithShippingLabel { $0.copy(shippingLabelID: 134, dateCreated: Date()) }
+        let dataSource = makeDataSource(order: order)
+        let shippingLabelIndex = try #require(dataSource.sections.firstIndex { $0.category == .shippingLabel })
+
+        // When
+        let sections = dataSource.storeSections()
+
+        // Then
+        guard case .titleWithMenu(let title, .shippingLabel(let shippingLabel)) = sections[shippingLabelIndex].header else {
+            Issue.record("Expected a title with the shipping label menu")
+            return
+        }
+        #expect(title == dataSource.sections[shippingLabelIndex].title)
+        #expect(shippingLabel.shippingLabelID == 134)
+    }
+
+    @Test
     func test_storeSections_when_shipping_labels_can_be_recreated_then_products_header_has_the_create_label_menu() throws {
         // Given
-        let orderWithoutLabels = MockOrders().sampleOrderWithItems()
-        let shippingLabel = ShippingLabel.fake().copy(siteID: orderWithoutLabels.siteID, orderID: orderWithoutLabels.orderID, shipmentID: "0")
-        let order = orderWithoutLabels.copy(shippingLabels: [shippingLabel])
-        storageManager.performAndSave({ storage in
-            let storageOrder = storage.insertNewObject(ofType: StorageOrder.self)
-            storageOrder.update(with: order)
-            let storageShippingLabel = storage.insertNewObject(ofType: StorageShippingLabel.self)
-            storageShippingLabel.update(with: shippingLabel)
-            storageShippingLabel.order = storageOrder
-        }, completion: {}, on: .main)
+        let order = insertOrderWithShippingLabel()
         let dataSource = makeDataSource(order: order) { $0.isEligibleForShippingLabelCreation = true }
         let productsIndex = try #require(dataSource.sections.firstIndex { $0.category == .products })
 
@@ -87,7 +88,7 @@ struct StoreOrderDetailsSectionsTests {
         let sections = dataSource.storeSections()
 
         // Then
-        #expect(sections[productsIndex].header == .titleWithCreateShippingLabelMenu(OrderDetailsDataSource.Title.products))
+        #expect(sections[productsIndex].header == .titleWithMenu(OrderDetailsDataSource.Title.products, .products))
     }
 
     @Test
@@ -536,6 +537,217 @@ struct StoreOrderDetailsSectionsTests {
     }
 
     @Test
+    func test_storeSections_when_order_can_get_a_shipping_label_then_shipment_row_offers_creating_one() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order) { $0.isEligibleForShippingLabelCreation = true }
+
+        // When
+        let content = try #require(storeContent(for: .shipmentDetails, in: dataSource))
+
+        // Then
+        guard case .shipment(let shipment) = content else {
+            Issue.record("Expected a shipment row")
+            return
+        }
+        #expect(shipment.title == "Shipment 1/1")
+        #expect(shipment.showsCreateLabelButton)
+        #expect(shipment.activeLabel == nil)
+    }
+
+    @Test
+    func test_shipment_content_when_label_is_purchased_then_it_is_the_active_label_and_no_label_can_be_created() {
+        // Given
+        let shippingLabel = ShippingLabel.fake().copy(shippingLabelID: 134, refund: .some(nil))
+        let shipment = WooShippingShipment.fake().copy(index: "1", shippingLabel: shippingLabel)
+
+        // When
+        let content = OrderDetailsShipmentContent(shipment: shipment, totalShipmentCount: 3, eligibleForCreatingShippingLabel: true)
+
+        // Then
+        #expect(content.title == "Shipment 2/3")
+        #expect(content.activeLabel?.shippingLabelID == 134)
+        #expect(!content.canCreateLabel)
+        #expect(!content.showsCreateLabelButton)
+    }
+
+    @Test
+    func test_shipment_content_when_label_refund_was_requested_then_a_new_label_can_be_created() {
+        // Given
+        let refund = ShippingLabelRefund(dateRequested: Date(), status: .pending)
+        let shipment = WooShippingShipment.fake().copy(index: "0", shippingLabel: ShippingLabel.fake().copy(refund: refund))
+
+        // When
+        let content = OrderDetailsShipmentContent(shipment: shipment, totalShipmentCount: 1, eligibleForCreatingShippingLabel: true)
+
+        // Then
+        #expect(content.activeLabel == nil)
+        #expect(content.canCreateLabel)
+        #expect(content.showsCreateLabelButton)
+    }
+
+    @Test
+    func test_storeSections_when_order_has_purchased_shipping_label_then_maps_each_package_row() throws {
+        // Given
+        let order = insertOrderWithShippingLabel { $0.copy(shippingLabelID: 134, trackingNumber: "1Z-TRACK") }
+        let dataSource = makeDataSource(order: order)
+        let section = try #require(dataSource.storeSections().first { dataSource.sections[$0.id].category == .shippingLabel })
+
+        // Then
+        #expect(section.rows.count == 5)
+        guard case .navigation(let items) = section.rows[0].content,
+              case .button(let printButton) = section.rows[1].content,
+              case .reprintShippingLabel(let printedLabel) = printButton.action,
+              case .footnoteLink(let printingInfoTitle, let printingInfoHint) = section.rows[2].content,
+              case .iconText(let tracking) = section.rows[3].content,
+              case .shippingLabelTracking(let trackedLabel) = tracking.menu,
+              case .navigation(let details) = section.rows[4].content else {
+            Issue.record("Expected the items, print, printing instructions, tracking number and details rows")
+            return
+        }
+        #expect(items.accessibilityLabel == OrderDetailsDataSource.Accessibility.shippingLabelProductsLabel)
+        #expect(printButton.title == OrderDetailsDataSource.Titles.reprintShippingLabel)
+        #expect(printButton.style == .secondary)
+        #expect(printedLabel.shippingLabelID == 134)
+        #expect(!items.showsSeparator)
+        #expect(printingInfoTitle == OrderDetailsDataSource.Title.shippingLabelPrintingInfoAction)
+        #expect(printingInfoHint == OrderDetailsDataSource.Accessibility.shippingLabelPrintingInfoHint)
+        #expect(tracking.title == OrderDetailsDataSource.Title.shippingLabelTrackingNumberTitle)
+        #expect(tracking.text == "1Z-TRACK")
+        #expect(trackedLabel.shippingLabelID == 134)
+        #expect(details.title == OrderDetailsDataSource.Footer.showShippingLabelDetails)
+        #expect(details.accessibilityHint == OrderDetailsDataSource.Accessibility.shippingLabelDetailHint)
+    }
+
+    @Test
+    func test_storeSections_when_shipping_label_refund_was_requested_then_package_has_only_the_refund_row() throws {
+        // Given
+        let refund = ShippingLabelRefund(dateRequested: Date(), status: .pending)
+        let order = insertOrderWithShippingLabel { $0.copy(serviceName: "USPS", refund: refund) }
+        let dataSource = makeDataSource(order: order)
+        let section = try #require(dataSource.storeSections().first { dataSource.sections[$0.id].category == .shippingLabel })
+
+        // Then
+        #expect(section.rows.count == 1)
+        guard case .iconText(let refunded) = section.rows.first?.content else {
+            Issue.record("Expected the refunded label row")
+            return
+        }
+        #expect(refunded.title == "USPS label refund requested")
+        #expect(refunded.text.isNotEmpty)
+        #expect(refunded.menu == nil)
+    }
+
+    @Test
+    func test_storeSections_when_order_has_shipment_tracking_then_tracking_row_shows_it_and_can_be_copied() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let tracking = ShipmentTracking(siteID: order.siteID,
+                                        orderID: order.orderID,
+                                        trackingID: "b1",
+                                        trackingNumber: "1Z-TRACK",
+                                        trackingProvider: "UPS",
+                                        trackingURL: nil,
+                                        dateShipped: nil)
+        storageManager.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageShipmentTracking.self).update(with: tracking)
+        }, completion: {}, on: .main)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let row = try #require(dataSource.storeSections().flatMap(\.rows).first { dataSource.rowAtIndexPath($0.indexPath) == .tracking })
+
+        // Then
+        guard case .tracking(let provider, let number, let shipmentDate) = row.content else {
+            Issue.record("Expected a tracking row")
+            return
+        }
+        #expect(provider == "UPS")
+        #expect(number == "1Z-TRACK")
+        #expect(shipmentDate == "Not shipped yet")
+        #expect(row.canCopy)
+    }
+
+    @Test
+    func test_storeSections_when_tracking_can_be_added_then_add_tracking_row_has_its_title_and_accessibility() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems()) { $0.trackingIsReachable = true }
+
+        // When
+        let content = try #require(storeContent(for: .trackingAdd, in: dataSource))
+
+        // Then
+        guard case .add(let add) = content else {
+            Issue.record("Expected an add row")
+            return
+        }
+        #expect(add.title == OrderDetailsDataSource.Titles.addTracking)
+        #expect(add.accessibilityLabel == OrderDetailsDataSource.Accessibility.addTrackingLabel)
+        #expect(add.accessibilityHint == OrderDetailsDataSource.Accessibility.addTrackingHint)
+        #expect(add.accessibilityIdentifier == nil)
+    }
+
+    @Test
+    func test_storeSections_when_sections_are_loaded_then_add_note_row_keeps_the_identifier_that_ui_tests_use() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .addOrderNote, in: dataSource))
+
+        // Then
+        guard case .add(let add) = content else {
+            Issue.record("Expected an add row")
+            return
+        }
+        #expect(add.title == OrderDetailsDataSource.Titles.addNoteText)
+        #expect(add.accessibilityIdentifier == "order-details-add-note-button")
+    }
+
+    @Test
+    func test_storeSections_when_order_has_notes_then_notes_follow_a_date_row_and_say_who_can_read_them() throws {
+        // Given
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems()) {
+            $0.orderNotes = [OrderNote(noteID: 1, dateCreated: date, note: "Sent", isCustomerNote: true, author: "Ana"),
+                             OrderNote(noteID: 2, dateCreated: date, note: "Paid", isCustomerNote: false, author: "system")]
+        }
+        let section = try #require(dataSource.storeSections().first { dataSource.sections[$0.id].category == .notes })
+
+        // Then
+        #expect(section.rows.count == 4)
+        guard case .add = section.rows[0].content,
+              case .noteHeader(let header) = section.rows[1].content,
+              case .note(let customerHeading, _) = section.rows[2].content,
+              case .note(let systemHeading, _) = section.rows[3].content else {
+            Issue.record("Expected the add row, a date row and two notes")
+            return
+        }
+        #expect(header == date.toStringInSiteTimeZone(dateStyle: .medium, timeStyle: .none))
+        let time = date.toStringInSiteTimeZone(dateStyle: .none, timeStyle: .short)
+        #expect(customerHeading.kind == .customer)
+        #expect(customerHeading.text == "\(time) - Ana (To Customer)")
+        #expect(customerHeading.accessibilityLabel == "\(time), Ana, note to customer")
+        #expect(systemHeading.kind == .system)
+        #expect(systemHeading.text == "\(time) - system (System)")
+    }
+
+    @Test
+    func test_storeSections_when_order_has_shipping_address_then_only_that_row_can_be_copied() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let copyableRows = dataSource.storeSections().flatMap(\.rows).filter(\.canCopy)
+
+        // Then
+        #expect(copyableRows.map { dataSource.rowAtIndexPath($0.indexPath) } == [.shippingAddress])
+    }
+
+    @Test
     func test_storeSections_when_sections_are_loaded_then_last_section_has_the_trash_row() {
         // Given
         let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
@@ -589,6 +801,26 @@ private extension StoreOrderDetailsSectionsTests {
                 storage.insertNewObject(ofType: StorageProduct.self).update(with: product)
             }
         }, completion: {}, on: .main)
+    }
+
+    /// Stores an order with one legacy shipping label, which shows as a package section.
+    func insertOrderWithShippingLabel(configure: (ShippingLabel) -> ShippingLabel = { $0 }) -> Order {
+        let orderWithoutLabels = MockOrders().sampleOrderWithItems()
+        let shippingLabel = configure(ShippingLabel.fake().copy(siteID: orderWithoutLabels.siteID, orderID: orderWithoutLabels.orderID, shipmentID: "0"))
+        let order = orderWithoutLabels.copy(shippingLabels: [shippingLabel])
+        storageManager.performAndSave({ storage in
+            let storageOrder = storage.insertNewObject(ofType: StorageOrder.self)
+            storageOrder.update(with: order)
+            let storageShippingLabel = storage.insertNewObject(ofType: StorageShippingLabel.self)
+            storageShippingLabel.update(with: shippingLabel)
+            if let refund = shippingLabel.refund {
+                let storageRefund = storage.insertNewObject(ofType: StorageShippingLabelRefund.self)
+                storageRefund.update(with: refund)
+                storageShippingLabel.refund = storageRefund
+            }
+            storageShippingLabel.order = storageOrder
+        }, completion: {}, on: .main)
+        return order
     }
 
     /// The content of the first Store Design System row that comes from the given table row.

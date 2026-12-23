@@ -54,7 +54,7 @@ private struct StoreOrderDetailsSectionView: View {
                 .padding(.horizontal, StorePadding.p7)
                 .padding(.top, StorePadding.p5)
                 .padding(.bottom, StorePadding.p3)
-        case .title, .titleWithCreateShippingLabelMenu, nil:
+        case .title, .titleWithMenu, nil:
             // The first section sits directly under the navigation bar.
             Color.storeSurface.frame(height: section.id == 0 ? StoreSpacing.s0 : StoreSpacing.s5)
         }
@@ -66,20 +66,10 @@ private struct StoreOrderDetailsSectionView: View {
             sectionTitle(title)
                 .padding(.horizontal, StorePadding.p7)
                 .padding(.top, StorePadding.p5)
-        case .titleWithCreateShippingLabelMenu(let title):
+        case .titleWithMenu(let title, let menu):
             HStack(spacing: StoreSpacing.s5) {
                 sectionTitle(title)
-                Menu {
-                    Button(OrderDetailsViewController.SharedLocalization.createShippingLabelAction) {
-                        store.actions.onCellAction(.createShippingLabel(shipmentIndex: nil), nil)
-                    }
-                } label: {
-                    StoreIcon.Ellipsis.regular.image(size: .largeIncreased)
-                        .foregroundStyle(Color.storePrimary)
-                        .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(OrderDetailsViewController.SharedLocalization.productsMoreMenuAccessibilityLabel)
+                StoreOrderDetailsMenuButton(actions: store.actions.menuActions(menu))
             }
             .padding(.leading, StorePadding.p7)
             .padding(.trailing, StorePadding.p4)
@@ -99,11 +89,13 @@ private struct StoreOrderDetailsSectionView: View {
 }
 
 private extension StoreOrderDetailsRow {
-    /// The legacy table hides the separator under its button and shipping line rows.
+    /// The legacy table hides the separator under these rows.
     var showsSeparator: Bool {
         switch content {
-        case .button, .shippingLine:
+        case .button, .shippingLine, .footnoteLink:
             return false
+        case .navigation(let navigation):
+            return navigation.showsSeparator
         default:
             return true
         }

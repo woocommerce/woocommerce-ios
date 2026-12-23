@@ -82,6 +82,18 @@ protocol AddressFormViewModelProtocol: AnyObject, Observable {
     ///
     var differentAddressToggleTitle: String? { get }
 
+    /// Defines if the customer account linked to the order should be shown.
+    ///
+    var showCustomerAccount: Bool { get }
+
+    /// Customer account linked to the order. `nil` for guest orders.
+    ///
+    var customerAccount: OrderCustomerAccount? { get }
+
+    /// Unlinks the customer account from the order when the address is saved.
+    ///
+    func removeCustomerAccount()
+
     /// Defines the active notice to show.
     ///
     var notice: Notice? { get set }
@@ -111,6 +123,12 @@ protocol AddressFormViewModelProtocol: AnyObject, Observable {
     /// Creates a view model to be used when selecting a state for secondary fields
     ///
     func createSecondaryStateViewModel() -> StateSelectorViewModel
+}
+
+extension AddressFormViewModelProtocol {
+    var showCustomerAccount: Bool { false }
+    var customerAccount: OrderCustomerAccount? { nil }
+    func removeCustomerAccount() {}
 }
 
 /// Type to hold values from all the form fields

@@ -378,7 +378,7 @@ final class EditableOrderViewModel: ObservableObject {
 
     /// Store account the order is linked to. `nil` for guest orders.
     ///
-    @Published private(set) var customerAccount: CustomerAccount?
+    @Published private(set) var customerAccount: OrderCustomerAccount?
 
     /// View model for the customer details address form.
     ///
@@ -1157,29 +1157,6 @@ extension EditableOrderViewModel {
         }
     }
 
-    /// Store account linked to an order
-    ///
-    struct CustomerAccount: Equatable {
-        let customerID: Int64
-        let description: String
-
-        init(customerID: Int64) {
-            self.customerID = customerID
-            self.description = String.localizedStringWithFormat(Localization.customerAccountNumber, String(customerID))
-        }
-
-        init(customer: Customer) {
-            self.customerID = customer.customerID
-            let fullName = [customer.firstName, customer.lastName]
-                .compactMap { $0 }
-                .filter { $0.isNotEmpty }
-                .joined(separator: " ")
-            self.description = [fullName, customer.email]
-                .filter { $0.isNotEmpty }
-                .joined(separator: "\n")
-        }
-    }
-
     /// Representation of customer data display properties
     ///
     struct CustomerDataViewModel {
@@ -1799,17 +1776,12 @@ private extension EditableOrderViewModel {
             return
         }
 
-        customerAccount = CustomerAccount(customerID: customerID)
-        stores.dispatch(CustomerAction.retrieveCustomer(siteID: siteID, customerID: customerID) { [weak self] result in
+        customerAccount = OrderCustomerAccount(customerID: customerID)
+        OrderCustomerAccount.retrieve(siteID: siteID, customerID: customerID, stores: stores) { [weak self] account in
             // The order can be linked to another account while the request is in progress.
             guard let self, customerAccount?.customerID == customerID else { return }
-            switch result {
-            case .success(let customer):
-                customerAccount = CustomerAccount(customer: customer)
-            case .failure(let error):
-                DDLogError("⛔️ Error retrieving the customer account linked to the order: \(error)")
-            }
-        })
+            customerAccount = account
+        }
     }
 
     /// Updates notes data viewmodel based on order customer notes.
@@ -2671,10 +2643,6 @@ private extension EditableOrderViewModel {
     enum Localization {
         static let titleForNewOrder = NSLocalizedString("New Order", comment: "Title for the order creation screen")
         static let titleWithOrderNumber = NSLocalizedString("Order #%1$@", comment: "Order number title. Parameters: %1$@ - order number")
-        static let customerAccountNumber = NSLocalizedString(
-            "editableOrderViewModel.customerAccountNumber",
-            value: "Customer #%1$@",
-            comment: "Customer account linked to an order, shown when its name and email are not available. %1$@ is the customer ID.")
         static let errorMessageOrderCreation = NSLocalizedString("Unable to create new order",
                                                                  comment: "Notice displayed when order creation fails")
         static let errorMessageNewOrderSync = NSLocalizedString("Unable to load taxes for order",

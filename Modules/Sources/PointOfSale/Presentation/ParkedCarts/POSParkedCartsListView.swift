@@ -36,6 +36,10 @@ struct POSParkedCartsListView: View {
         resumingCartID != nil || controller?.isResuming == true
     }
 
+    private func isDeleting(_ cart: POSParkedCart) -> Bool {
+        controller?.deletingCartIDs.contains(cart.id) == true
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             POSPageHeaderView(
@@ -104,17 +108,20 @@ struct POSParkedCartsListView: View {
     }
 
     private func list(_ carts: [POSParkedCart]) -> some View {
+        let deletingCartIDs = controller?.deletingCartIDs ?? []
         let currentDate = now()
         let currencyFormatter = CurrencyFormatter(currencySettings: currencyProvider.currencySettings)
         return List {
             ForEach(carts) { cart in
+                let isDeleting = deletingCartIDs.contains(cart.id)
                 ParkedCartRow(imageSources: thumbnailImageSources[cart.id] ?? [nil],
                               title: rowHelper.title(for: cart),
                               subtitle: rowHelper.subtitle(for: cart, now: currentDate, currencyFormatter: currencyFormatter),
                               isResuming: resumingCartID == cart.id,
+                              isDeleting: isDeleting,
                               onResume: { select(cart) },
                               onDelete: { delete(cart) })
-                .disabled(isResuming)
+                .disabled(isResuming || isDeleting)
                 .listRowInsets(EdgeInsets(top: metrics.spacing.small,
                                           leading: metrics.padding.medium,
                                           bottom: metrics.spacing.small,
@@ -122,12 +129,15 @@ struct POSParkedCartsListView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button(role: .destructive) {
-                        delete(cart)
-                    } label: {
-                        Label(Localization.delete, systemImage: "trash")
+                    if !isDeleting {
+                        // No destructive role: it animates the row away at once, but the row stays until the delete succeeds.
+                        Button {
+                            delete(cart)
+                        } label: {
+                            Label(Localization.delete, systemImage: "trash")
+                        }
+                        .tint(Color.posError)
                     }
-                    .tint(Color.posError)
                 }
                 .accessibilityIdentifier("pos-parked-cart-row")
             }
@@ -153,7 +163,7 @@ private extension POSParkedCartsListView {
 
     func select(_ cart: POSParkedCart) {
         // A second tap can arrive before the rows redraw as disabled.
-        guard !isResuming else { return }
+        guard !isResuming, !isDeleting(cart) else { return }
         guard posModel.orderStage == .building else {
             message = .resumeNotBuilding
             return
@@ -187,8 +197,9 @@ private extension POSParkedCartsListView {
     }
 
     func delete(_ cart: POSParkedCart) {
-        guard let controller, !isResuming else { return }
+        guard let controller, !isResuming, !isDeleting(cart) else { return }
         message = nil
+        AccessibilityNotification.Announcement(Localization.deleting).post()
         Task { @MainActor in
             do {
                 if try await controller.delete(cart) {
@@ -272,6 +283,7 @@ extension POSParkedCartsListView {
         let title: String
         let subtitle: String
         let isResuming: Bool
+        let isDeleting: Bool
         let onResume: () -> Void
         let onDelete: () -> Void
 
@@ -346,10 +358,24 @@ extension POSParkedCartsListView {
             }
             .accessibilityLabel(Localization.delete)
             .accessibilityIdentifier("pos-parked-cart-delete-button")
+            // Hidden, not removed, so the row keeps its layout while the spinner shows.
+            .opacity(isDeleting ? 0 : 1)
+            .accessibilityHidden(isDeleting)
+            .overlay {
+                if isDeleting {
+                    ProgressView()
+                        .progressViewStyle(POSProgressViewStyle(size: Constants.spinnerSize, lineWidth: Constants.spinnerLineWidth))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Localization.deleting)
+                        .accessibilityIdentifier("pos-parked-cart-deleting-indicator")
+                }
+            }
         }
 
         private enum Constants {
             static let maximumImageSizeMultiplier: CGFloat = 1.5
+            static let spinnerSize: CGFloat = 20
+            static let spinnerLineWidth: CGFloat = 4
         }
     }
 
@@ -387,6 +413,11 @@ private extension POSParkedCartsListView {
             "pos.savedCarts.list.deleteAction",
             value: "Delete",
             comment: "Swipe action and menu item in the Point of Sale saved carts list that deletes a saved cart."
+        )
+        static let deleting = NSLocalizedString(
+            "pos.savedCarts.list.deletingAccessibilityLabel",
+            value: "Deleting saved cart",
+            comment: "VoiceOver announcement and label of the spinner on a row of the Point of Sale saved carts list while the cart is deleted."
         )
         static let resume = NSLocalizedString(
             "pos.savedCarts.list.resumeButton",
@@ -472,11 +503,16 @@ private extension POSParkedCartsListView {
         let model = POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: controller)
         return POSParkedCartsListView(isPresented: .constant(true), now: { POSParkedCartsPreviewController.previewNow })
             .environment(model)
+            .environmentObject(POSFullScreenCoverManager())
     }
 }
 
 #Preview("Loaded - iPad") {
     POSParkedCartsListView.preview(POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts)))
+}
+
+#Preview("Deleting - iPad") {
+    POSParkedCartsListView.preview(POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts), deletingCartIDs: [2]))
 }
 
 #Preview("Empty - iPad") {
@@ -489,6 +525,11 @@ private extension POSParkedCartsListView {
 
 #Preview("Loaded - iPhone") {
     POSParkedCartsListView.preview(POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts)))
+        .posPreviewSmallestPhone()
+}
+
+#Preview("Deleting - iPhone") {
+    POSParkedCartsListView.preview(POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts), deletingCartIDs: [2]))
         .posPreviewSmallestPhone()
 }
 

@@ -9,6 +9,7 @@ final class MockPOSParkedCartsController: POSParkedCartsControllerProtocol {
     var parkedCount: Int?
     var isParking = false
     var isResuming = false
+    var deletingCartIDs: Set<Int64> = []
 
     var parkError: POSParkedCartsError?
     private(set) var parkCallCount = 0

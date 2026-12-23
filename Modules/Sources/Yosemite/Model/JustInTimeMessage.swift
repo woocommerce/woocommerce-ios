@@ -2,7 +2,7 @@ import Foundation
 import Networking
 import Codegen
 
-public struct JustInTimeMessage: GeneratedFakeable, GeneratedCopiable, Equatable {
+public struct JustInTimeMessage: GeneratedFakeable, GeneratedCopiable, Equatable, Sendable {
     /// Site Identifier
     ///
     public let siteID: Int64
@@ -83,7 +83,7 @@ public struct JustInTimeMessage: GeneratedFakeable, GeneratedCopiable, Equatable
     }
 }
 
-public enum JustInTimeMessageTemplate: String, GeneratedFakeable, GeneratedCopiable {
+public enum JustInTimeMessageTemplate: String, GeneratedFakeable, GeneratedCopiable, Sendable {
     case banner
     case modal
 }

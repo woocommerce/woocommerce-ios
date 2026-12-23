@@ -1153,6 +1153,7 @@ final class OrderStoreTests: XCTestCase {
     /// This translates effectively into: Ensure that performing update OP's that don't really change anything, do not
     /// end up causing UI refresh OP's in the main thread.
     ///
+    @MainActor
     func testInnocuousUpdateOperationsPerformedInBackgroundDoNotTriggerUpsertEventsInTheMainThread() {
         let storageManager: MockStorageManager = self.storageManager
         // Stack

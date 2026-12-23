@@ -240,6 +240,10 @@ public class AppSettingsStore: Store {
             setSkippedCashOnDeliveryOnboardingStep(siteID: siteID)
         case .getSkippedCashOnDeliveryOnboardingStep(siteID: let siteID, onCompletion: let completion):
             getSkippedCashOnDeliveryOnboardingStep(siteID: siteID, onCompletion: completion)
+        case .setInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
+            setInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
+        case .getInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
+            getInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
         case .setLastSelectedStatsTimeRange(let siteID, let timeRange):
             setLastSelectedStatsTimeRange(siteID: siteID, timeRange: timeRange)
         case .loadLastSelectedStatsTimeRange(let siteID, let onCompletion):
@@ -572,6 +576,17 @@ private extension AppSettingsStore {
     func getSkippedCashOnDeliveryOnboardingStep(siteID: Int64, onCompletion: (Bool) -> Void) {
         let storeSettings = getStoreSettings(for: siteID)
         onCompletion(storeSettings.skippedCashOnDeliveryOnboardingStep)
+    }
+
+    func setInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        let newSettings = storeSettings.copy(isInPersonPaymentsSetupNoticeDismissed: true)
+        setStoreSettings(settings: newSettings, for: siteID, onCompletion: onCompletion)
+    }
+
+    func getInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Bool) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        onCompletion(storeSettings.isInPersonPaymentsSetupNoticeDismissed)
     }
 
     func loadFirstInPersonPaymentsTransactionDate(siteID: Int64, using cardReaderType: CardReaderType, onCompletion: (Date?) -> Void) {

@@ -3,7 +3,7 @@ import Foundation
 
 /// Protocol for `SupportChatRemote` — mockable for tests.
 ///
-public protocol SupportChatRemoteProtocol {
+public protocol SupportChatRemoteProtocol: Sendable {
     /// Sends a message to the support chat assistant.
     ///
     /// - Parameters:

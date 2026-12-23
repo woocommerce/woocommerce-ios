@@ -131,10 +131,17 @@ private extension SummaryTableViewCell {
 
 private extension SummaryTableViewCell {
     func configureIconForVoiceOver() {
-        updateStatusButton.accessibilityLabel = NSLocalizedString("Update Order Status",
-                                                                  comment: "Accessibility label for the button to update the order status in Order Details")
+        updateStatusButton.accessibilityLabel = Localization.updateStatusLabel
         updateStatusButton.accessibilityTraits = .button
-        updateStatusButton.accessibilityHint = NSLocalizedString("Opens a list of available statuses.",
-                                                                 comment: "Accessibility hint for the button to update the order status")
+        updateStatusButton.accessibilityHint = Localization.updateStatusHint
+    }
+}
+
+extension SummaryTableViewCell {
+    enum Localization {
+        static let updateStatusLabel = NSLocalizedString("Update Order Status",
+                                                         comment: "Accessibility label for the button to update the order status in Order Details")
+        static let updateStatusHint = NSLocalizedString("Opens a list of available statuses.",
+                                                        comment: "Accessibility hint for the button to update the order status")
     }
 }

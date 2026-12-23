@@ -8,11 +8,11 @@ public enum JustInTimeMessageAction: Action {
     case loadMessage(siteID: Int64,
                      screen: String,
                      hook: JustInTimeMessageHook,
-                     completion: (Result<[JustInTimeMessage], Error>) -> ())
+                     completion: @MainActor @Sendable (Result<[JustInTimeMessage], Error>) -> ())
 
     /// Dismisses a `JustInTimeMessage` and others for the same `featureClass`
     ///
     case dismissMessage(_ message: JustInTimeMessage,
                         siteID: Int64,
-                        completion: (Result<Bool, Error>) -> ())
+                        completion: @Sendable (Result<Bool, Error>) -> ())
 }

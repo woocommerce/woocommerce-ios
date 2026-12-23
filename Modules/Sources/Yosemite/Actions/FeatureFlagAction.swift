@@ -3,7 +3,7 @@ import Foundation
 /// Defines the `actions` supported by the `FeatureFlagStore`.
 ///
 public enum FeatureFlagAction: Action {
-    case isRemoteFeatureFlagEnabled(_ featureFlag: RemoteFeatureFlag, defaultValue: Bool, useCache: Bool = true, completion: (Bool) -> Void)
+    case isRemoteFeatureFlagEnabled(_ featureFlag: RemoteFeatureFlag, defaultValue: Bool, useCache: Bool = true, completion: @MainActor @Sendable (Bool) -> Void)
 
     /// Reports the remote feature flag values the app is currently acting on, without triggering a fetch.
     ///

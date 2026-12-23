@@ -7,6 +7,7 @@ import enum WooFoundation.CountryCode
 import struct Yosemite.Order
 import enum Yosemite.OrderAction
 import struct Yosemite.PaymentGatewayAccount
+import struct PointOfSale.CardPaymentOrder
 import struct PointOfSale.POSPaymentAnalyticsOrder
 import Foundation
 import Testing
@@ -66,7 +67,8 @@ struct POSCollectOrderPaymentAnalyticsTests {
         let useCase = CollectOrderPaymentUseCase<TapToPayCardReaderPaymentAlertsProvider,
                                                 BluetoothCardReaderPaymentAlertsProvider,
                                                 MockCardPresentPaymentAlertsPresenter>(
-            siteID: order.siteID, order: order, formattedAmount: "$19.99", rootViewController: MockViewControllerPresenting(),
+            siteID: order.siteID, order: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
+            formattedAmount: "$19.99", rootViewController: MockViewControllerPresenting(),
             configuration: configuration, stores: stores,
             paymentOrchestrator: orchestrator, alertsPresenter: alerts,
             tapToPayAlertsProvider: TapToPayCardReaderPaymentAlertsProvider(),
@@ -189,7 +191,8 @@ struct POSCollectOrderPaymentAnalyticsTests {
         let useCase = CollectOrderPaymentUseCase<TapToPayCardReaderPaymentAlertsProvider,
                                                 BluetoothCardReaderPaymentAlertsProvider,
                                                 MockCardPresentPaymentAlertsPresenter>(
-            siteID: order.siteID, order: order, formattedAmount: "$19.99", rootViewController: MockViewControllerPresenting(),
+            siteID: order.siteID, order: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
+            formattedAmount: "$19.99", rootViewController: MockViewControllerPresenting(),
             configuration: configuration, stores: stores,
             paymentOrchestrator: orchestrator, alertsPresenter: MockCardPresentPaymentAlertsPresenter(),
             tapToPayAlertsProvider: TapToPayCardReaderPaymentAlertsProvider(),

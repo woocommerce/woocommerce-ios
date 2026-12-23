@@ -54,16 +54,15 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
     private func setUpUseCase(order: Order,
                               configuration: CardPresentPaymentsConfiguration = Mocks.configuration,
-                              canSkipOrderFetch: (@MainActor () -> Bool)? = nil,
+                              isFirstAttempt: @escaping () -> Bool = { false },
                               analyticsTracker: CollectOrderPaymentAnalyticsTracking? = nil) {
         mockOrderRefresh(.success(order))
         useCase = CollectOrderPaymentUseCase(siteID: defaultSiteID,
-                                             order: order,
+                                             order: CardPaymentOrder(order: order, receivedAt: .now, isFirstAttempt: isFirstAttempt),
                                              formattedAmount: "1.5",
                                              rootViewController: MockViewControllerPresenting(),
                                              configuration: configuration,
                                              stores: stores,
-                                             canSkipOrderFetch: canSkipOrderFetch,
                                              paymentOrchestrator: mockPaymentOrchestrator,
                                              alertsPresenter: alertsPresenter,
                                              tapToPayAlertsProvider: TapToPayCardReaderPaymentAlertsProvider(),
@@ -98,7 +97,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
     func test_collectPayment_when_initial_POS_order_is_current_then_collects_without_fetching() async {
         // Given
-        setUpUseCase(order: createdOrder, canSkipOrderFetch: { true })
+        setUpUseCase(order: createdOrder, isFirstAttempt: { true })
         mockOrderRefresh(.success(createdOrder)) { XCTFail("Unexpected order fetch") }
 
         // When
@@ -123,16 +122,16 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(mockPaymentOrchestrator.spyCollectPaymentOrder, refreshed)
     }
 
-    func test_collectPayment_when_order_expires_during_reader_setup_then_fetches_and_blocks_paid_order() async {
+    func test_collectPayment_when_skip_is_no_longer_allowed_after_reader_setup_then_fetches_and_blocks_paid_order() async {
         // Given
-        var isCurrent = true
-        setUpUseCase(order: createdOrder, canSkipOrderFetch: { isCurrent })
+        var isFirstAttempt = true
+        setUpUseCase(order: createdOrder, isFirstAttempt: { isFirstAttempt })
         mockOrderRefresh(.success(createdOrder.copy(datePaid: Date())))
         let blocked = expectNonRetryableError()
         startPayment()
 
         // When
-        isCurrent = false
+        isFirstAttempt = false
         connectReader()
         await fulfillment(of: [blocked], timeout: Constants.expectationTimeout)
 
@@ -153,7 +152,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
     private func assertRetryBlocked(refreshed: Order, expected: CollectOrderPaymentUseCaseError) async throws {
         // Given
         mockPreflightController = MockCardPresentPaymentPreflightController()
-        setUpUseCase(order: createdOrder, canSkipOrderFetch: { true })
+        setUpUseCase(order: createdOrder, isFirstAttempt: { true })
         var requests = 0
         mockOrderRefresh(.success(refreshed)) { requests += 1 }
         mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
@@ -178,7 +177,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
     func test_collectPayment_when_created_order_is_below_minimum_then_blocks_without_fetch() async {
         // Given
         let order = createdOrder.copy(total: "0.01")
-        setUpUseCase(order: order, canSkipOrderFetch: { true })
+        setUpUseCase(order: order, isFirstAttempt: { true })
         mockOrderRefresh(.success(order)) { XCTFail("Unexpected network request") }
         let blocked = expectNonRetryableError()
 
@@ -818,7 +817,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                                     BluetoothCardReaderPaymentAlertsProvider,
                                                     MockCardPresentPaymentAlertsPresenter>(
             siteID: 122,
-            order: order,
+            order: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
             formattedAmount: "0.49",
             rootViewController: MockViewControllerPresenting(),
             configuration: Mocks.configuration,

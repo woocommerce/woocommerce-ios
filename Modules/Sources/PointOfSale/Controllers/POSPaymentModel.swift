@@ -677,9 +677,9 @@ extension POSPaymentModel {
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
             cardPaymentAttempts += 1
-            let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt) { [weak self] in
+            let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt, isFirstAttempt: { [weak self] in
                 self?.startPaymentGeneration == generation && self?.cardPaymentAttempts == 1
-            }
+            })
             try await collectPayment(for: order, using: method)
         } catch {
             DDLogError("Error taking payment: \(error)")

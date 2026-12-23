@@ -281,17 +281,15 @@ final class PaymentMethodsViewModel: ObservableObject {
             merchantEducationPresenter: merchantEducationPresenter,
             configuration: cardPresentPaymentsConfiguration,
             analyticsTracker: analyticsTracker)
-        let paymentOrder = cardPaymentOrder(for: order)
 
         collectPaymentsUseCase = useCase ?? CollectOrderPaymentUseCase<TapToPayCardReaderPaymentAlertsProvider,
                                                                         BluetoothCardReaderPaymentAlertsProvider,
                                                                         CardPresentPaymentAlertsPresenter>(
             siteID: self.siteID,
-            order: order,
+            order: cardPaymentOrder(for: order),
             formattedAmount: self.formattedTotal,
             rootViewController: rootViewController,
             configuration: cardPresentPaymentsConfiguration,
-            canSkipOrderFetch: { paymentOrder.canSkipFetch() },
             alertsPresenter: alertsPresenter,
             tapToPayAlertsProvider: TapToPayCardReaderPaymentAlertsProvider(),
             bluetoothAlertsProvider: BluetoothCardReaderPaymentAlertsProvider(transactionType: .collectPayment),
@@ -343,9 +341,10 @@ final class PaymentMethodsViewModel: ObservableObject {
 
     @MainActor
     func cardPaymentOrder(for order: Order) -> CardPaymentOrder {
-        CardPaymentOrder(order: order, receivedAt: orderReceivedAt) { [weak self] in
+        let receivedAt = order.total == total ? orderReceivedAt : nil
+        return CardPaymentOrder(order: order, receivedAt: receivedAt, isFirstAttempt: { [weak self] in
             self?.selectedPaymentMethodsCount == 1
-        }
+        })
     }
 
     /// Tracks the collect by cash intention.

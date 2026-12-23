@@ -8,6 +8,7 @@ import UIKit
 //TODO: Move to alertprovider (and ideally, remove from this target or translate through Yosemite)
 import enum Hardware.CardReaderServiceError
 import enum Hardware.UnderlyingError
+import struct PointOfSale.CardPaymentOrder
 
 /// Protocol to abstract the `CollectOrderPaymentUseCase`.
 /// Currently only used to facilitate unit tests.
@@ -64,7 +65,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
     private let formattedAmount: String
 
     private let stores: StoresManager
-    private var canSkipOrderFetch: (@MainActor () -> Bool)?
+    private var firstAttemptOrder: CardPaymentOrder?
 
     private let analyticsTracker: CollectOrderPaymentAnalyticsTracking
 
@@ -125,12 +126,11 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
     }
 
     init(siteID: Int64,
-         order: Order,
+         order: CardPaymentOrder,
          formattedAmount: String,
          rootViewController: ViewControllerPresenting,
          configuration: CardPresentPaymentsConfiguration,
          stores: StoresManager = ServiceLocator.stores,
-         canSkipOrderFetch: (@MainActor () -> Bool)? = nil,
          paymentOrchestrator: PaymentCaptureOrchestrating? = nil,
          orderDurationRecorder: OrderDurationRecorderProtocol = OrderDurationRecorder.shared,
          alertsPresenter: any CardPresentPaymentAlertsPresenting<AlertPresenter.AlertDetails>,
@@ -143,7 +143,8 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
          notificationCenter: NotificationCenter = .default,
          applicationStateProvider: @escaping @MainActor () -> UIApplication.State = { UIApplication.shared.applicationState }) {
         self.siteID = siteID
-        self.order = order
+        self.order = order.order
+        self.firstAttemptOrder = order
         self.formattedAmount = formattedAmount
         self.rootViewController = rootViewController
         self.alertsPresenter = alertsPresenter
@@ -151,7 +152,6 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
         self.bluetoothAlertsProvider = bluetoothAlertsProvider
         self.configuration = configuration
         self.stores = stores
-        self.canSkipOrderFetch = canSkipOrderFetch
         self.paymentOrchestrator = paymentOrchestrator ?? PaymentCaptureOrchestrator()
         self.preflightController = preflightController
         self.analyticsTracker = analyticsTracker ?? CollectOrderPaymentAnalytics(siteID: siteID,
@@ -337,9 +337,9 @@ private extension CollectOrderPaymentUseCase {
             onCheckCompletion(.success(()))
         }
 
-        let canSkipOrderFetch = self.canSkipOrderFetch
-        self.canSkipOrderFetch = nil
-        if canSkipOrderFetch?() == true {
+        let canSkipFetch = firstAttemptOrder?.canSkipFetch() == true
+        firstAttemptOrder = nil
+        if canSkipFetch {
             return handleOrder(.success(order))
         }
 

@@ -77,6 +77,17 @@ final class PaymentMethodsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.cardPaymentOrder(for: pendingOrder).canSkipFetch())
     }
 
+    func test_cardPaymentOrder_when_stored_total_differs_from_the_shown_total_then_requires_fetch() {
+        // Given
+        let viewModel = makeViewModel(orderReceivedAt: .now)
+
+        // When
+        selectCard(.bluetoothScan, in: viewModel)
+
+        // Then
+        XCTAssertFalse(viewModel.cardPaymentOrder(for: pendingOrder.copy(total: "10")).canSkipFetch())
+    }
+
     private let pendingOrder = Order.fake().copy(status: .pending, total: "5")
 
     private func selectCard(_ discoveryMethod: CardReaderDiscoveryMethod, in viewModel: PaymentMethodsViewModel) {

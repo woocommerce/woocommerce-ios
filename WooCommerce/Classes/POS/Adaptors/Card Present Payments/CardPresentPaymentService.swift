@@ -189,8 +189,7 @@ final class CardPresentPaymentService: CardPresentPaymentFacade {
         let paymentTask = CardPresentPaymentCollectOrderPaymentUseCaseAdaptor(paymentEventPublisher: paymentEventPublisher,
                                                                               collectOrderPaymentAnalyticsTracker: collectOrderPaymentAnalyticsTracker
         ).collectPaymentTask(
-            for: order.order,
-            canSkipOrderFetch: { order.canSkipFetch() },
+            for: order,
             using: connectionMethod,
             siteID: siteID,
             preflightController: preflightController,

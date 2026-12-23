@@ -8,7 +8,7 @@
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Payments: Stores with neither WooPayments nor Stripe installed can now dismiss the "In-Person Payments setup is incomplete" notice. [https://github.com/woocommerce/woocommerce-ios/pull/18687]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
-- [*] Payments: Card payments start sooner for orders just created in Point of Sale or the order form. [https://github.com/woocommerce/woocommerce-ios/pull/18658]
+- [*] Payments: The first card reader or Tap to Pay payment on a new order now starts sooner, in Point of Sale and the order form. [https://github.com/woocommerce/woocommerce-ios/pull/18658]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]
 - [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]

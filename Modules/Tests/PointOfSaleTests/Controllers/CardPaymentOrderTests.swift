@@ -13,7 +13,7 @@ struct CardPaymentOrderTests {
     func test_canSkipFetch_when_time_passes_then_allows_only_first_ten_seconds(milliseconds: Int, expected: Bool) {
         // Given
         let receivedAt = ContinuousClock.now
-        let sut = CardPaymentOrder(order: order, receivedAt: receivedAt) { true }
+        let sut = CardPaymentOrder(order: order, receivedAt: receivedAt, isFirstAttempt: { true })
 
         // When
         let now = receivedAt.advanced(by: .milliseconds(milliseconds))
@@ -25,7 +25,7 @@ struct CardPaymentOrderTests {
     @Test(arguments: [OrderStatusEnum.autoDraft, .pending])
     func test_canSkipFetch_when_order_is_awaiting_payment_then_allows_skip(status: OrderStatusEnum) {
         // Given
-        let sut = CardPaymentOrder(order: order.copy(status: status), receivedAt: .now) { true }
+        let sut = CardPaymentOrder(order: order.copy(status: status), receivedAt: .now, isFirstAttempt: { true })
 
         // Then
         #expect(sut.canSkipFetch())
@@ -33,7 +33,7 @@ struct CardPaymentOrderTests {
 
     @Test func test_canSkipFetch_when_order_was_not_just_saved_then_requires_fetch() {
         // Given
-        let sut = CardPaymentOrder(order: order, receivedAt: nil) { true }
+        let sut = CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { true })
 
         // Then
         #expect(!sut.canSkipFetch())
@@ -42,7 +42,7 @@ struct CardPaymentOrderTests {
     @Test func test_canSkipFetch_when_another_attempt_starts_then_requires_fetch() {
         // Given
         var isFirstAttempt = true
-        let sut = CardPaymentOrder(order: order, receivedAt: .now) { isFirstAttempt }
+        let sut = CardPaymentOrder(order: order, receivedAt: .now, isFirstAttempt: { isFirstAttempt })
         #expect(sut.canSkipFetch())
 
         // When
@@ -59,7 +59,7 @@ struct CardPaymentOrderTests {
 
         for order in orders {
             // When
-            let sut = CardPaymentOrder(order: order, receivedAt: .now) { true }
+            let sut = CardPaymentOrder(order: order, receivedAt: .now, isFirstAttempt: { true })
 
             // Then
             #expect(!sut.canSkipFetch())

@@ -23,6 +23,7 @@ final class JetpackSetupCoordinator {
     private let jetpackConnectionService: JetpackConnectionServiceProtocol
     private let analytics: Analytics
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
+    private let pendingAuthFlowStorage: PendingAuthFlowStorage
 
     private let onCompletion: (() -> Void)?
     private var loginNavigationController: LoginNavigationController?
@@ -52,8 +53,10 @@ final class JetpackSetupCoordinator {
          stores: StoresManager = ServiceLocator.stores,
          analytics: Analytics = ServiceLocator.analytics,
          pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking = WooPushNotificationEligibilityCheck(),
+         pendingAuthFlowStorage: PendingAuthFlowStorage = PendingAuthFlowStorage(),
          onCompletion: (() -> Void)? = nil) {
         self.site = site
+        self.pendingAuthFlowStorage = pendingAuthFlowStorage
         self.requiresConnectionOnly = false // to be updated later after fetching Jetpack status
         self.rootViewController = rootViewController
         self.accountService = accountService
@@ -94,7 +97,12 @@ final class JetpackSetupCoordinator {
             return false
         }
 
-        startJetpackSetupFlow(authToken: authToken)
+        guard case let .jetpackSetup(requestedAccount) = pendingAuthFlowStorage.current else {
+            DDLogWarn("⚠️ Magic link received without a pending Jetpack setup request.")
+            return false
+        }
+
+        startJetpackSetupFlow(authToken: authToken, requestedAccount: requestedAccount)
         return true
     }
 
@@ -220,28 +228,41 @@ private extension JetpackSetupCoordinator {
         rootViewController.topmostPresentedViewController.present(UINavigationController(rootViewController: viewController), animated: true)
     }
 
-    /// After magic link login, fetch username and Jetpack connection details.
-    func startJetpackSetupFlow(authToken: String) {
+    /// After magic link login, fetch the account and Jetpack connection details.
+    /// The link is used only if its account is the one the merchant requested the link for.
+    func startJetpackSetupFlow(authToken: String, requestedAccount: String) {
+        // Take the request while this link is checked, so that another link can't start a second check.
+        // It is put back if the lookup fails or the link is for another account.
+        pendingAuthFlowStorage.clear()
+
         /// Dismiss any existing login flow if possible.
         if rootViewController.presentedViewController != nil {
             return rootViewController.dismiss(animated: true) {
-                self.startJetpackSetupFlow(authToken: authToken)
+                self.startJetpackSetupFlow(authToken: authToken, requestedAccount: requestedAccount)
             }
         }
         let progressView = InProgressViewController(viewProperties: .init(title: Localization.pleaseWait, message: ""))
         rootViewController.topmostPresentedViewController.present(progressView, animated: true)
         Task { [weak self] in
             guard let self else { return }
-            guard let username = await loadWPComAccountUsername(authToken: authToken) else {
+            guard let account = await loadWPComAccount(authToken: authToken) else {
+                await progressView.dismiss(animated: true)
+                pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: requestedAccount))
                 return showAlert(message: Localization.errorFetchingWPComAccount, onRetry: { [weak self] in
-                    self?.startJetpackSetupFlow(authToken: authToken)
+                    self?.startJetpackSetupFlow(authToken: authToken, requestedAccount: requestedAccount)
                 })
+            }
+            guard isRequestedAccount(account, requestedAccount: requestedAccount) else {
+                await progressView.dismiss(animated: true)
+                pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: requestedAccount))
+                DDLogWarn("⚠️ Magic link is for a different WordPress.com account than the one requested. The link was not used.")
+                return showAlert(message: Localization.wrongAccount)
             }
 
             do {
                 try await checkJetpackConnectionState()
                 await progressView.dismiss(animated: true)
-                showSetupSteps(username: username, authToken: authToken)
+                showSetupSteps(username: account.username, authToken: authToken)
             } catch JetpackCheckError.missingPermission {
                 await progressView.dismiss(animated: true)
                 displayAdminRoleRequiredError()
@@ -397,14 +418,21 @@ private extension JetpackSetupCoordinator {
 //
 private extension JetpackSetupCoordinator {
 
-    func loadWPComAccountUsername(authToken: String) async -> String? {
+    func loadWPComAccount(authToken: String) async -> Account? {
         await withCheckedContinuation { continuation in
             let network = AlamofireNetwork(credentials: Credentials(authToken: authToken), selectedSite: nil, appPasswordSupportState: nil)
             let accountAction = JetpackConnectionAction.loadWPComAccount(network: network) { account in
-                continuation.resume(returning: account?.username)
+                continuation.resume(returning: account)
             }
             stores.dispatch(accountAction)
         }
+    }
+
+    /// `requestedAccount` is what the merchant typed: an email or a username, possibly with different case or stray spaces.
+    func isRequestedAccount(_ account: Account, requestedAccount: String) -> Bool {
+        // `caseInsensitiveCompare` is too loose here: it treats "ß" and "ss" as equal, which are different addresses.
+        let requested = requestedAccount.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return requested.isNotEmpty && [account.email, account.username].contains { $0.lowercased() == requested }
     }
 
     func isJetpackInstalledAndActive() async throws -> Bool {
@@ -461,8 +489,7 @@ private extension JetpackSetupCoordinator {
 
     func showMagicLinkSentUI(email: String, isSignup: Bool) {
         analytics.track(event: .JetpackSetup.loginFlow(step: .magicLink, isSignup: isSignup))
-        let storage = PendingAuthFlowStorage()
-        storage.updateCurrentFlow(.jetpackSetup)
+        pendingAuthFlowStorage.updateCurrentFlow(.jetpackSetup(requestedAccount: email))
         let viewController = WPComMagicLinkHostingController(email: email,
                                                              title: loginViewTitle,
                                                              flow: loginFlow,
@@ -598,6 +625,12 @@ private extension JetpackSetupCoordinator {
         static let errorFetchingWPComAccount = NSLocalizedString(
             "Unable to fetch the logged in WordPress.com account. Please try again.",
             comment: "Error message when failing to fetch the WPCom account after logging in with magic link.")
+        static let wrongAccount = NSLocalizedString(
+            "jetpackSetupCoordinator.wrongAccount",
+            value: "This login link is for a different WordPress.com account and wasn't used.",
+            comment: "Error alert shown during Jetpack setup when the magic link belongs to a different WordPress.com account " +
+                "than the one the merchant asked to sign in with."
+        )
         static let errorFetchingSites = NSLocalizedString(
             "Unable to refresh current site info",
             comment: "Error message displayed when failing to fetch the current site info."

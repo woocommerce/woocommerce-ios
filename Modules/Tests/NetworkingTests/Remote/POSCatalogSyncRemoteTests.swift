@@ -951,6 +951,22 @@ struct POSCatalogSyncRemoteTests {
         #expect(mockFileManager.removedURLs == [fileURL])
     }
 
+    @Test func test_downloadCatalog_when_downloaded_file_is_outside_temporary_folder_then_does_not_remove_it() async throws {
+        // Given
+        let remote = createRemote()
+        let outsideURL = URL(fileURLWithPath: "/outside-temporary-folder/catalog.json")
+        mockBackgroundDownloader.mockSuccessfulDownload(fileURL: outsideURL, statusCode: 200, contentType: "application/json")
+
+        // When
+        _ = try? await remote.downloadCatalog(for: sampleSiteID,
+                                              downloadURL: "https://example.com/catalog.json",
+                                              allowCellular: true,
+                                              snapshotDate: sampleSnapshotDate)
+
+        // Then
+        #expect(mockFileManager.removedURLs.isEmpty)
+    }
+
     @Test func test_parseDownloadedCatalog_when_parsing_succeeds_then_leaves_file_for_caller() async throws {
         // Given
         let remote = createRemote()

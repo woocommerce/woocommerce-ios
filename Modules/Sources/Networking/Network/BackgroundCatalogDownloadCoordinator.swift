@@ -83,9 +83,10 @@ public class BackgroundCatalogDownloadCoordinator: BackgroundCatalogParseResumin
             DDLogInfo("🟣 Staged background catalog at: \(stagedURL.path)")
         } catch {
             DDLogError("⛔️ Failed to stage background download: \(error). Falling back to original URL.")
-            // If staging fails we still attempt parse from the temp URL
-            // Result ignored: no staged file was written, so there's nothing to clean up either way.
+            // If staging fails we still attempt parse from the temp URL.
+            // Result ignored: without a staged file there is nothing to retry, so the download is removed either way.
             _ = await runParse(url: fileURL, siteID: state.siteID, snapshotDate: state.downloadStartedAt, parseHandler: parseHandler)
+            removeFile(at: fileURL, ifInside: fileManager.temporaryDirectory)
             backgroundDownloadStateStore.clear()
             return
         }
@@ -114,6 +115,12 @@ public class BackgroundCatalogDownloadCoordinator: BackgroundCatalogParseResumin
 
         let fileURL = URL(fileURLWithPath: pending.filePath)
 
+        guard isInPendingCatalogDirectory(fileURL) else {
+            DDLogError("⛔️ Pending catalog record points outside the staging folder: \(pending.filePath); clearing record")
+            pendingCatalogFileStore.clear()
+            return
+        }
+
         guard fileManager.fileExists(atPath: pending.filePath) else {
             DDLogWarn("⚠️ Pending catalog file missing at \(pending.filePath); clearing record")
             pendingCatalogFileStore.clear()
@@ -124,7 +131,7 @@ public class BackgroundCatalogDownloadCoordinator: BackgroundCatalogParseResumin
         let success = await runParse(url: fileURL, siteID: pending.siteID, snapshotDate: pending.createdAt, parseHandler: parseHandler)
 
         if success {
-            try? fileManager.removeItem(at: fileURL)
+            removeFile(at: fileURL, ifInside: try? pendingCatalogDirectory())
             pendingCatalogFileStore.clear()
         }
         // On failure: leave file + record in place for the next foreground entry.
@@ -138,7 +145,7 @@ public class BackgroundCatalogDownloadCoordinator: BackgroundCatalogParseResumin
             return
         }
         DDLogInfo("🟣 Discarding pending catalog parse for site \(siteID): superseded by a completed full sync")
-        try? fileManager.removeItem(atPath: pending.filePath)
+        removeFile(at: URL(fileURLWithPath: pending.filePath), ifInside: try? pendingCatalogDirectory())
         pendingCatalogFileStore.clear()
     }
 }
@@ -161,9 +168,6 @@ private extension BackgroundCatalogDownloadCoordinator {
     func stageDownloadedFile(_ sourceURL: URL, siteID: Int64) throws -> URL {
         let directory = try pendingCatalogDirectory()
         let destination = directory.appendingPathComponent("catalog-\(siteID)-\(UUID().uuidString).json")
-        if fileManager.fileExists(atPath: destination.path) {
-            try fileManager.removeItem(at: destination)
-        }
         try fileManager.moveItem(at: sourceURL, to: destination)
         return destination
     }
@@ -184,7 +188,28 @@ private extension BackgroundCatalogDownloadCoordinator {
         guard let pending, pending.filePath != stagedURL.path else {
             return
         }
-        try? fileManager.removeItem(atPath: pending.filePath)
+        removeFile(at: URL(fileURLWithPath: pending.filePath), ifInside: try? pendingCatalogDirectory())
         DDLogInfo("🟣 Removed superseded pending catalog file at: \(pending.filePath)")
+    }
+
+    func isInPendingCatalogDirectory(_ url: URL) -> Bool {
+        guard let directory = try? pendingCatalogDirectory() else {
+            return false
+        }
+        return url.isContained(in: directory)
+    }
+
+    /// Deletes `url` only when it is inside `directory`. The pending record's path is read back from
+    /// `UserDefaults`, so it is checked before anything is deleted.
+    func removeFile(at url: URL, ifInside directory: URL?) {
+        guard let directory, url.isContained(in: directory) else {
+            DDLogError("⛔️ Not removing catalog file outside its expected folder: \(url.path)")
+            return
+        }
+        do {
+            try fileManager.removeItem(at: url)
+        } catch {
+            DDLogWarn("⚠️ Failed to remove catalog file at \(url.path): \(error)")
+        }
     }
 }

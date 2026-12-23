@@ -241,7 +241,7 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
                                                                          allowCellular: allowCellular)
         // Each download has a unique file name, so files would accumulate if left for iOS to clean up.
         defer {
-            try? fileManager.removeItem(at: downloadResult.fileURL)
+            removeDownloadedFile(at: downloadResult.fileURL)
         }
 
         if let statusCode = downloadResult.statusCode, !(200..<300).contains(statusCode) {
@@ -299,6 +299,19 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
         }
 
         return POSCatalogResponse(products: products, variations: variations)
+    }
+
+    /// Deletes a finished download, but only from the temporary folder, where `BackgroundDownloadService` saves it.
+    private func removeDownloadedFile(at fileURL: URL) {
+        guard fileURL.isContained(in: fileManager.temporaryDirectory) else {
+            DDLogError("⛔️ Not removing catalog download outside the temporary folder: \(fileURL.path)")
+            return
+        }
+        do {
+            try fileManager.removeItem(at: fileURL)
+        } catch {
+            DDLogWarn("⚠️ Failed to remove catalog download at \(fileURL.path): \(error)")
+        }
     }
 
     /// Returns true when the file body looks like HTML: the first non-whitespace byte is `<`.

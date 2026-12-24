@@ -158,8 +158,8 @@ private extension POSRootModalViewModifier {
             modalManager.getContent()
                 .environment(\.posModalParentSize, parentSize)
                 .environment(\.posModalDismissAction, { modalManager.dismiss() })
-                .environment(\.posModalCompactStyle, activeCompactStyle)
                 .posModalHeader(sheetHeader, dismissAction: dismissActionIfAllowed)
+                .environment(\.posModalCompactStyle, activeCompactStyle)
                 .environment(\.posHeaderTopPadding, nil)
                 .padding(metrics.bottomSheetContentInsets(hasHeader: sheetHeader != .none))
                 // The home indicator area is already enough space under the content.

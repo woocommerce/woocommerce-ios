@@ -52,10 +52,11 @@ final class POSManagerOverrideHandler {
     }
 
     func requestApproval(for capability: POSCapability,
+                         title: String = POSManagerOverrideRequest.Localization.approvalRequired,
                          reason: String,
                          operation: PINOperation? = nil) async -> ApprovalResult {
         guard !Task.isCancelled else { return .cancelled }
-        let handle = startRequest(for: capability, reason: reason, operation: operation)
+        let handle = startRequest(for: capability, title: title, reason: reason, operation: operation)
         let result = await withTaskCancellationHandler {
             await handle.task.value
         } onCancel: {
@@ -143,13 +144,14 @@ final class POSManagerOverrideHandler {
 
 private extension POSManagerOverrideHandler {
     private func startRequest(for capability: POSCapability,
+                      title: String = POSManagerOverrideRequest.Localization.approvalRequired,
                       reason: String,
                       operation: PINOperation? = nil,
                       onSuccess: (() -> Void)? = nil) -> RequestHandle {
         cancel()
         let requestingSession = session
         let scope = requestingSession?.accessScope
-        let request = POSManagerOverrideRequest(capability: capability, reason: reason,
+        let request = POSManagerOverrideRequest(capability: capability, title: title, reason: reason,
                                                 requester: requestingSession?.currentStaff,
                                                 accessControlMode: requestingSession?.accessControlMode)
         latestRequestID = request.id

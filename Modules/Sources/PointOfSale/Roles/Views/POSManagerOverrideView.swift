@@ -13,7 +13,7 @@ struct POSManagerOverrideView: View {
 
     var body: some View {
         fittedContent
-            .posModalStepTitle(POSManagerOverrideHeader.Localization.title)
+            .posModalStepTitle(request.title)
             .posModalFlowCloseAction { handler.cancel() }
             .frame(maxWidth: POSPINEntryView.contentWidth)
             .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
@@ -93,14 +93,6 @@ private struct POSManagerOverrideHeader: View {
             .foregroundStyle(Color.posOnSurfaceVariantHighest)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    enum Localization {
-        static let title = NSLocalizedString(
-            "pos.managerOverride.approvalRequired.title",
-            value: "Approval required",
-            comment: "Title shown on the POS manager approval modal."
-        )
     }
 }
 

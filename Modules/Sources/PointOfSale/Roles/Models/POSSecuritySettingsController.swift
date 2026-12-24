@@ -200,7 +200,10 @@ final class POSSecuritySettingsController {
         defer {
             if approvalRequest == request { approvalRequest = nil }
         }
-        let result = await handler.requestApproval(for: .manageStoreSettings, reason: reason, operation: { pin, onPINAccepted throws(POSAuthError) in
+        let result = await handler.requestApproval(for: .manageStoreSettings,
+                                                   title: Localization.enterAdminPIN,
+                                                   reason: reason,
+                                                   operation: { pin, onPINAccepted throws(POSAuthError) in
             try await self.approve(withPIN: pin, request: request, onPINAccepted: onPINAccepted)
         })
         guard approvalRequest == request, !Task.isCancelled else { return .cancelled }
@@ -272,5 +275,15 @@ final class POSSecuritySettingsController {
             self.error = (error as? POSPINStoreError) ?? .storageFailure
             return false
         }
+    }
+}
+
+private extension POSSecuritySettingsController {
+    enum Localization {
+        static let enterAdminPIN = NSLocalizedString(
+            "pos.security.approval.enterAdminPIN.title",
+            value: "Enter the Admin PIN",
+            comment: "Title of the POS approval prompt shown before changing the Admin PIN or turning off PIN protection."
+        )
     }
 }

@@ -222,19 +222,31 @@ extension QRLoginCoordinator {
     /// Hands the captured magic-link callback to `WordPressAuthenticator`. Internal
     /// (not private) so tests can drive it without an auth session.
     func handleMagicLinkCallback(_ callbackURL: URL) {
-        // Push, don't present: the auth-session sheet is still dismissing here, and a modal
-        // presented over it can be dropped, leaving "Signing you in…" up. (WOOMOB-4262)
-        // QR login shares the magic-link `.login` case but never saved a site address,
-        // so it must not restore one (would leak a stale address from an abandoned
-        // email magic-link request into this account — wrong-store error).
-        let handled = WordPressAuthenticator.shared.handleWordPressAuthUrl(callbackURL,
-                                                                           pushingOnto: navigationController,
-                                                                           restoresSiteAddress: false)
-        guard handled else {
+        guard let token = WordPressAuthenticator.shared.trackOpenedMagicLink(callbackURL) else {
             // Unwind so the merchant can retry instead of being stranded on "Signing you in…".
             // The URL carries the auth token, so it is never logged.
             DDLogError("⛔️ QR login: the magic-link callback could not be handled.")
             crashLogging.logMessage("QR login magic-link callback could not be handled", properties: nil, level: .error)
+            handleMagicLinkCancelled()
+            return
+        }
+        // Check the account before signing in. Push, don't present: the auth-session sheet is still
+        // dismissing here, and a modal presented over it can be dropped, leaving "Signing you in…" up. (WOOMOB-4262)
+        let viewModel = MagicLinkLoginViewModel(token: token, request: MagicLinkRequestStorage.shared.current) { [weak self] outcome in
+            self?.handleMagicLinkLoginOutcome(outcome, callbackURL: callbackURL)
+        }
+        let controller = UIHostingController(rootView: MagicLinkLoginView(viewModel: viewModel))
+        navigationController.pushViewController(controller, animated: true)
+    }
+
+    private func handleMagicLinkLoginOutcome(_ outcome: MagicLinkLoginViewModel.Outcome, callbackURL: URL) {
+        navigationController.popViewController(animated: false)
+        // QR login never saved a store address, so it must not restore one (would leak a stale address
+        // from an abandoned email magic-link request into this account — wrong-store error).
+        guard case .logIn = outcome,
+              WordPressAuthenticator.shared.handleWordPressAuthUrl(callbackURL,
+                                                                   pushingOnto: navigationController,
+                                                                   restoresSiteAddress: false) else {
             handleMagicLinkCancelled()
             return
         }

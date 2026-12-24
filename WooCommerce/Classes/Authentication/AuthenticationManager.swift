@@ -37,6 +37,9 @@ class AuthenticationManager: Authentication {
     ///
     private var storePickerCoordinator: StorePickerCoordinator?
 
+    /// Weak, so a root replacement that drops the check screen doesn't leave a dead controller behind.
+    private weak var magicLinkLoginController: UIHostingController<MagicLinkLoginView>?
+
     /// Keychain access for SIWA auth token
     ///
     private lazy var keychain = Keychain(service: WooConstants.keychainServiceName)
@@ -210,9 +213,7 @@ class AuthenticationManager: Authentication {
     @MainActor
     func handleAuthenticationUrl(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any], rootViewController: UIViewController) async -> Bool {
         if WordPressAuthenticator.shared.isWordPressAuthUrl(url) {
-            return WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
-                                                                        rootViewController: rootViewController,
-                                                                        restoresSiteAddress: true)
+            return showMagicLinkLogin(url, rootViewController: rootViewController)
         }
 
         if isQRLoginUrl(url),
@@ -252,6 +253,57 @@ class AuthenticationManager: Authentication {
         showLoginURLFailure(rootViewController: rootViewController)
         analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
         return false
+    }
+
+    /// A newer link replaces the check on screen.
+    @MainActor
+    private func showMagicLinkLogin(_ url: URL, rootViewController: UIViewController) -> Bool {
+        guard let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url) else {
+            return false
+        }
+
+        let viewModel = MagicLinkLoginViewModel(token: token,
+                                                request: MagicLinkRequestStorage.shared.current,
+                                                stores: stores,
+                                                analytics: analytics) { [weak self] outcome in
+            self?.finishMagicLinkLogin(outcome, url: url, rootViewController: rootViewController)
+        }
+        let view = MagicLinkLoginView(viewModel: viewModel)
+
+        // Clearing the reference first makes the old check's cancel dismiss nothing.
+        let previous = magicLinkLoginController
+        magicLinkLoginController = nil
+        previous?.rootView.viewModel.cancel()
+
+        if let previous, previous === rootViewController.topmostPresentedViewController {
+            previous.rootView = view
+            magicLinkLoginController = previous
+            return true
+        }
+
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .fullScreen
+        rootViewController.topmostVisiblePresenter.present(controller, animated: false)
+        magicLinkLoginController = controller
+        return true
+    }
+
+    @MainActor
+    private func finishMagicLinkLogin(_ outcome: MagicLinkLoginViewModel.Outcome, url: URL, rootViewController: UIViewController) {
+        let controller = magicLinkLoginController
+        magicLinkLoginController = nil
+        let signIn = {
+            guard case let .logIn(isRequestedAccount) = outcome else {
+                return
+            }
+            _ = WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
+                                                                     rootViewController: rootViewController,
+                                                                     restoresSiteAddress: isRequestedAccount)
+        }
+        guard let controller else {
+            return signIn()
+        }
+        controller.dismiss(animated: outcome == .cancelled, completion: signIn)
     }
 
     @MainActor

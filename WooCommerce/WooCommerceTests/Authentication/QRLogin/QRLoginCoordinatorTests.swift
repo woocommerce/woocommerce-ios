@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 import WordPressAuthenticator
@@ -271,6 +272,42 @@ struct QRLoginCoordinatorTests {
         #expect(nav.viewControllers.count == 1)
         #expect(nav.viewControllers.first === prologue)
         #expect(spy.finishedCount == 0)
+    }
+
+    @Test func magicLinkCallback_when_token_present_then_pushes_account_check_and_does_not_finish() {
+        // Given — a deep-link host pushed on the existing login stack.
+        let loginRoot = UIViewController()
+        let nav = UINavigationController(rootViewController: loginRoot)
+        let spy = Spies()
+        let payload = QRLoginPayload.wpCom(token: "abc:def", encrypted: "blob")
+        let coordinator = makeCoordinator(mode: .deepLink(payload: payload), navigationController: nav, spies: spy)
+        coordinator.start()
+
+        // When — a callback with a token arrives.
+        coordinator.handleMagicLinkCallback(URL(string: "woocommerce://magic-login?token=token&flow=login")!)
+
+        // Then — the account check is on top, and nothing signs in before the merchant confirms.
+        #expect(nav.topViewController is UIHostingController<MagicLinkLoginView>)
+        #expect(spy.finishedCount == 0)
+    }
+
+    @Test func magicLinkCallback_when_deepLink_mode_and_account_check_is_cancelled_then_leaves_only_login_root() throws {
+        // Given — a deep-link host on the login stack, and an account check pushed by a token-bearing callback.
+        let loginRoot = UIViewController()
+        let nav = UINavigationController(rootViewController: loginRoot)
+        let spy = Spies()
+        let payload = QRLoginPayload.wpCom(token: "abc:def", encrypted: "blob")
+        let coordinator = makeCoordinator(mode: .deepLink(payload: payload), navigationController: nav, spies: spy)
+        coordinator.start()
+        coordinator.handleMagicLinkCallback(URL(string: "woocommerce://magic-login?token=token&flow=login")!)
+        let check = try #require(nav.topViewController as? UIHostingController<MagicLinkLoginView>)
+
+        // When — the merchant cancels the check.
+        check.rootView.viewModel.cancel()
+
+        // Then — no QR screen is left behind, and the coordinator finished once.
+        #expect(nav.viewControllers == [loginRoot])
+        #expect(spy.finishedCount == 1)
     }
 
     @Test func magicLinkCallback_when_deepLink_mode_and_url_unhandled_then_exits_qr_surface_and_finishes() {

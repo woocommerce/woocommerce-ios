@@ -426,6 +426,25 @@ import WordPressUI
         return true
     }
 
+    /// Checks that a WordPress.com link has a token and a supported flow, and counts it as opened.
+    /// Call it once when the link arrives, before the account is checked. Every later step (sign-in,
+    /// cancel, expiry) happens without tracking the link again.
+    ///
+    /// - Returns: the link's token, or nil when the link can't be used.
+    ///
+    public func trackOpenedMagicLink(_ url: URL) -> String? {
+        guard let link = Self.parseAuthenticationURL(url, restoresSiteAddress: false) else {
+            return nil
+        }
+        switch link.flow {
+        case .signup:
+            Self.track(.signupMagicLinkOpened)
+        case .login:
+            Self.track(.loginMagicLinkOpened)
+        }
+        return link.authToken
+    }
+
     private class func parseAuthenticationURL(
         _ url: URL,
         restoresSiteAddress: Bool) -> (authToken: String, flow: NUXLinkAuthViewController.Flow, loginFields: LoginFields)? {
@@ -462,17 +481,15 @@ import WordPressUI
         case .signup:
             flow = .signup
             loginFields.meta.emailMagicLinkSource = .signup
-            Self.track(.signupMagicLinkOpened)
         case .login:
             flow = .login
             loginFields.meta.emailMagicLinkSource = .login
             // Restore the entered store address only for the email magic-link flow. QR login shares
             // this case (its callback carries no `flow`) but never saved an address, so it must not
             // consume a stale one — hence the explicit opt-in rather than always consuming here.
-            if restoresSiteAddress, let siteAddress = MagicLinkSiteAddressStorage.shared.consume() {
+            if restoresSiteAddress, let siteAddress = MagicLinkRequestStorage.shared.consume()?.siteAddress {
                 loginFields.siteAddress = siteAddress
             }
-            Self.track(.loginMagicLinkOpened)
         default:
             WPAuthenticatorLogError("Magic link error: the flow should be either `signup` or `login`. We can't handle an unsupported flow.")
             return nil

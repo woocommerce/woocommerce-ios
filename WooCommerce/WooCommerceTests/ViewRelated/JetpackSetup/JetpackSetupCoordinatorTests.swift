@@ -125,7 +125,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(expectedAccount)
+                onCompletion(.success(expectedAccount))
             case let .fetchJetpackConnectionData(_, completion):
                 completion(.failure(JetpackSetupCoordinator.JetpackCheckError.missingPermission))
             default:
@@ -160,7 +160,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(expectedAccount)
+                onCompletion(.success(expectedAccount))
             case let .fetchJetpackConnectionData(_, completion):
                 completion(.success(JetpackConnectionData.fake()))
             default:
@@ -194,7 +194,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(expectedAccount)
+                onCompletion(.success(expectedAccount))
             case let .fetchJetpackConnectionData(_, completion):
                 let dotcomUser = DotcomUser.fake().copy(id: expectedAccount.userID, username: expectedAccount.username, email: expectedAccount.email)
                 completion(.success(JetpackConnectionData.fake().copy(currentUser: .fake().copy(wpcomUser: dotcomUser))))
@@ -456,7 +456,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(otherAccount)
+                onCompletion(.success(otherAccount))
             case .fetchJetpackConnectionData:
                 didCheckJetpackConnection = true
             default:
@@ -496,7 +496,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(expectedAccount)
+                onCompletion(.success(expectedAccount))
             case let .fetchJetpackConnectionData(_, completion):
                 completion(.success(JetpackConnectionData.fake()))
             default:
@@ -533,7 +533,7 @@ final class JetpackSetupCoordinatorTests: XCTestCase {
         stores.whenReceivingAction(ofType: JetpackConnectionAction.self) { action in
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(nil)
+                onCompletion(.failure(NetworkError.notFound()))
             default:
                 break
             }
@@ -730,7 +730,7 @@ private final class MockJetpackSetupStoresManager: DefaultStoresManager {
         if let action = action as? JetpackConnectionAction {
             switch action {
             case let .loadWPComAccount(_, onCompletion):
-                onCompletion(Account(userID: 123, displayName: "Test", email: "test@example.com", username: "test", gravatarUrl: nil))
+                onCompletion(.success(Account(userID: 123, displayName: "Test", email: "test@example.com", username: "test", gravatarUrl: nil)))
             case let .fetchJetpackConnectionData(_, completion):
                 completion(.failure(NetworkError.notFound()))
             default:

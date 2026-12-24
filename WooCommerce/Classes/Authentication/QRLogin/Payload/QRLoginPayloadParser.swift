@@ -79,33 +79,19 @@ private extension QRLoginPayloadParser {
 private extension QRLoginPayloadParser {
     func parseAppLogin(_ url: URL) -> QRLoginPayload {
         let params = queryItems(url)
-        guard let siteURL = params["siteUrl"], siteURL.isEmpty == false,
-              isValidAppLoginSiteURL(siteURL) else {
+        // Legacy app-login also accepts http: it hands off to the existing login screens.
+        guard let siteURL = normalisedSiteURL(params["siteUrl"] ?? "", allowedSchemes: ["http", "https"]) else {
             return .invalid
         }
+        let siteAddress = siteURL.absoluteString
         // `wpcomEmail` takes precedence over `username`.
         if let email = params["wpcomEmail"], email.isEmpty == false {
-            return .appLoginWPCom(siteURL: siteURL, email: email)
+            return .appLoginWPCom(siteURL: siteAddress, email: email)
         }
         if let username = params["username"], username.isEmpty == false {
-            return .appLoginUsername(siteURL: siteURL, username: username)
+            return .appLoginUsername(siteURL: siteAddress, username: username)
         }
         return .invalid
-    }
-
-    /// Legacy app-login accepts http or https. No userinfo, query, or
-    /// fragment allowed.
-    func isValidAppLoginSiteURL(_ raw: String) -> Bool {
-        guard let url = URL(string: raw),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              let host = url.host, host.isEmpty == false,
-              url.user == nil, url.password == nil,
-              (url.query ?? "").isEmpty,
-              (url.fragment ?? "").isEmpty else {
-            return false
-        }
-        return true
     }
 }
 
@@ -144,30 +130,11 @@ private extension QRLoginPayloadParser {
         return .wpCom(token: token, encrypted: encrypted)
     }
 
-    /// self-hosted `siteUrl` rejects userinfo/query/fragment, lowercases
-    /// the host, and strips a trailing slash.
-    ///
     /// Release builds are https-only: the `/scan` token and the `/exchange`
     /// Application Password must never travel in cleartext. DEBUG builds also
     /// accept `http` so the flow can be exercised against a local test server.
     func normalisedSelfHostedSiteURL(_ raw: String) -> URL? {
-        guard let components = URLComponents(string: raw),
-              let scheme = components.scheme?.lowercased(),
-              Self.allowedSelfHostedSchemes.contains(scheme),
-              let host = components.host, host.isEmpty == false,
-              components.user == nil, components.password == nil,
-              (components.query ?? "").isEmpty,
-              (components.fragment ?? "").isEmpty else {
-            return nil
-        }
-        var normalised = components
-        normalised.scheme = scheme
-        normalised.host = host.lowercased()
-        // Trailing slash strip on the path.
-        if normalised.path == "/" {
-            normalised.path = ""
-        }
-        return normalised.url
+        normalisedSiteURL(raw, allowedSchemes: Self.allowedSelfHostedSchemes)
     }
 
     /// Schemes accepted for a self-hosted `siteUrl`. `http` is DEBUG-only — see
@@ -198,6 +165,33 @@ private extension QRLoginPayloadParser {
             return false
         }
         return url.path.isEmpty || url.path == "/"
+    }
+
+    /// The one check for every store address a link or QR code carries. Returns the address
+    /// rebuilt from its parsed parts, so later screens and requests never see the raw text.
+    ///
+    /// Only a scheme, host, port and path are accepted. Userinfo, a query, a fragment and an
+    /// empty path segment (`//`) have no place in a store address and are refused (WOOMOB-5201).
+    func normalisedSiteURL(_ raw: String, allowedSchemes: Set<String>) -> URL? {
+        guard let components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              allowedSchemes.contains(scheme),
+              let host = components.host, host.isEmpty == false,
+              components.user == nil, components.password == nil,
+              (components.query ?? "").isEmpty,
+              (components.fragment ?? "").isEmpty,
+              components.percentEncodedPath.contains("//") == false else {
+            return nil
+        }
+        var normalised = components
+        normalised.scheme = scheme
+        normalised.host = host.lowercased()
+        normalised.query = nil
+        normalised.fragment = nil
+        if normalised.percentEncodedPath.hasSuffix("/") {
+            normalised.percentEncodedPath.removeLast()
+        }
+        return normalised.url
     }
 
     func queryItems(_ url: URL) -> [String: String] {

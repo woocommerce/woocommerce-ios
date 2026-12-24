@@ -226,26 +226,19 @@ class AuthenticationManager: Authentication {
                 return false
             }
 
-            guard let queryDictionary = url.query?.dictionaryFromQueryString(),
-                  let siteURL = queryDictionary.string(forKey: "siteUrl"),
-                  siteURL.isNotEmpty else {
-                DDLogWarn("App login link error: we couldn't retrieve the query dictionary from the sign-in URL.")
-                analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
-                showLoginURLFailure(rootViewController: rootViewController)
-                return false
-            }
-            if let wpcomEmail = queryDictionary.string(forKey: "wpcomEmail"),
-               wpcomEmail.isNotEmpty {
+            // The same parser checks scanned codes, so a link is held to the same rules: a store
+            // address that is not a plain scheme, host and path is refused before any screen names it.
+            switch QRLoginPayloadParser().parse(url) {
+            case let .appLoginWPCom(siteURL, email):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .wpCom))
-                showWPCOMLogin(siteURL: siteURL, email: wpcomEmail, rootViewController: navigationController)
+                showWPCOMLogin(siteURL: siteURL, email: email, rootViewController: navigationController)
                 return true
-            }
-
-            if let wporgUsername = queryDictionary.string(forKey: "username"),
-               wporgUsername.isNotEmpty {
+            case let .appLoginUsername(siteURL, username):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .noWpCom))
-                showWPOrgLogin(siteURL: siteURL, username: wporgUsername, rootViewController: navigationController)
+                showWPOrgLogin(siteURL: siteURL, username: username, rootViewController: navigationController)
                 return true
+            default:
+                DDLogWarn("App login link error: the sign-in URL has no usable store address or account.")
             }
         }
 

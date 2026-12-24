@@ -805,6 +805,33 @@ final class AuthenticationManagerTests: XCTestCase {
         XCTAssertTrue(topController is ULAccountMismatchViewController)
     }
 
+    /// The parser tests cover every refused shape. This checks that a link opened while signed out
+    /// goes through that parser, with the two addresses from WOOMOB-5201.
+    func test_handleAuthenticationUrl_when_app_login_link_names_another_store_after_the_host_then_link_is_refused() async throws {
+        // Given
+        let analyticsProvider = MockAnalyticsProvider()
+        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        manager.displayAuthenticatorIfLoggedOut = { [navigationController] in navigationController }
+        let links = [
+            // https://attacker.example/://mystore.com
+            "woocommerce://app-login?siteUrl=https%3A%2F%2Fattacker.example%2F%3A%2F%2Fmystore.com&username=admin",
+            // https://attacker.example/#://mystore.com
+            "woocommerce://app-login?siteUrl=https%3A%2F%2Fattacker.example%2F%23%3A%2F%2Fmystore.com&username=admin"
+        ]
+
+        for link in links {
+            // When
+            let url = try XCTUnwrap(URL(string: link))
+            let handled = await manager.handleAuthenticationUrl(url, options: [:], rootViewController: navigationController)
+
+            // Then
+            XCTAssertFalse(handled, link)
+        }
+        XCTAssertTrue(navigationController.viewControllers.isEmpty)
+        XCTAssertEqual(analyticsProvider.receivedEvents,
+                       Array(repeating: WooAnalyticsStat.loginMalformedAppLoginLink.rawValue, count: links.count))
+    }
+
     func test_troubleshootSite_tracks_site_discovery_event() throws {
         // Given
         let navigationController = UINavigationController()

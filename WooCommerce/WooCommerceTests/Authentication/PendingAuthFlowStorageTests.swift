@@ -45,13 +45,13 @@ struct PendingAuthFlowStorageTests {
         // Given
         let userDefaults = makeUserDefaults()
         let storage = PendingAuthFlowStorage(userDefaults: userDefaults)
-        storage.updateCurrentFlow(.jetpackSetup)
+        storage.updateCurrentFlow(.jetpackSetup(requestedAccount: "test@example.com"))
 
         // When
         let result = storage.current
 
         // Then
-        #expect(result == .jetpackSetup)
+        #expect(result == .jetpackSetup(requestedAccount: "test@example.com"))
     }
 
     @Test func current_returns_nil_when_flow_is_expired() {
@@ -61,7 +61,7 @@ struct PendingAuthFlowStorageTests {
 
         // Store an expired flow (16 minutes ago, expiration is 15 minutes)
         let expiredDate = Date().addingTimeInterval(-16 * 60)
-        storeFlow(.jetpackSetup, timestamp: expiredDate, in: userDefaults)
+        storeFlow(.jetpackSetup(requestedAccount: "test@example.com"), timestamp: expiredDate, in: userDefaults)
 
         // When
         let result = storage.current
@@ -77,13 +77,13 @@ struct PendingAuthFlowStorageTests {
 
         // Store a flow that is not expired (5 minutes ago)
         let recentDate = Date().addingTimeInterval(-5 * 60)
-        storeFlow(.jetpackSetup, timestamp: recentDate, in: userDefaults)
+        storeFlow(.jetpackSetup(requestedAccount: "test@example.com"), timestamp: recentDate, in: userDefaults)
 
         // When
         let result = storage.current
 
         // Then
-        #expect(result == .jetpackSetup)
+        #expect(result == .jetpackSetup(requestedAccount: "test@example.com"))
     }
 
     @Test func current_clears_storage_when_expired() {
@@ -93,13 +93,30 @@ struct PendingAuthFlowStorageTests {
 
         // Store an expired flow
         let expiredDate = Date().addingTimeInterval(-16 * 60)
-        storeFlow(.jetpackSetup, timestamp: expiredDate, in: userDefaults)
+        storeFlow(.jetpackSetup(requestedAccount: "test@example.com"), timestamp: expiredDate, in: userDefaults)
 
         // When
         _ = storage.current
 
         // Then
         #expect(userDefaults.data(forKey: storageKey) == nil)
+    }
+
+    @Test func test_current_when_saved_by_a_previous_app_version_without_an_account_then_returns_nil() throws {
+        // Given
+        struct PreviousStoredFlow: Encodable {
+            let flow = "jetpackSetup"
+            let timestamp = Date()
+        }
+        let userDefaults = makeUserDefaults()
+        let storage = PendingAuthFlowStorage(userDefaults: userDefaults)
+        userDefaults.set(try JSONEncoder().encode(PreviousStoredFlow()), forKey: storageKey)
+
+        // When
+        let result = storage.current
+
+        // Then
+        #expect(result == nil)
     }
 
     // MARK: - updateCurrentFlow
@@ -111,13 +128,13 @@ struct PendingAuthFlowStorageTests {
         let beforeUpdate = Date()
 
         // When
-        storage.updateCurrentFlow(.jetpackSetup)
+        storage.updateCurrentFlow(.jetpackSetup(requestedAccount: "test@example.com"))
 
         // Then
         let afterUpdate = Date()
         let storedFlow = readStoredFlow(from: userDefaults)
         #expect(storedFlow != nil)
-        #expect(storedFlow?.flow == .jetpackSetup)
+        #expect(storedFlow?.flow == .jetpackSetup(requestedAccount: "test@example.com"))
         #expect(storedFlow!.timestamp >= beforeUpdate)
         #expect(storedFlow!.timestamp <= afterUpdate)
     }
@@ -126,14 +143,14 @@ struct PendingAuthFlowStorageTests {
         // Given
         let userDefaults = makeUserDefaults()
         let storage = PendingAuthFlowStorage(userDefaults: userDefaults)
-        storage.updateCurrentFlow(.jetpackSetup)
+        storage.updateCurrentFlow(.jetpackSetup(requestedAccount: "previous@example.com"))
 
         // When
-        storage.updateCurrentFlow(.jetpackSetup)
+        storage.updateCurrentFlow(.jetpackSetup(requestedAccount: "test@example.com"))
 
         // Then
         let result = storage.current
-        #expect(result == .jetpackSetup)
+        #expect(result == .jetpackSetup(requestedAccount: "test@example.com"))
     }
 
     // MARK: - clear
@@ -142,7 +159,7 @@ struct PendingAuthFlowStorageTests {
         // Given
         let userDefaults = makeUserDefaults()
         let storage = PendingAuthFlowStorage(userDefaults: userDefaults)
-        storage.updateCurrentFlow(.jetpackSetup)
+        storage.updateCurrentFlow(.jetpackSetup(requestedAccount: "test@example.com"))
 
         // When
         storage.clear()

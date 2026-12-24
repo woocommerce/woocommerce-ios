@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - SearchableActivity Conformance
-extension ProductsViewController: SearchableActivityConvertible {
+extension ProductsViewController: @MainActor SearchableActivityConvertible {
     var activityType: String {
         return WooActivityType.products.rawValue
     }

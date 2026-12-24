@@ -530,7 +530,8 @@ struct PointOfSaleDashboardView: View {
                     )
                 )
             }
-            TotalsView(onOpenPaymentSettings: { settingsDestination = .payments })
+            TotalsView(onOpenPaymentSettings: { settingsDestination = .payments },
+                       isCoveredBySettings: settingsDestination != nil)
         }
         .background(Color.posSurface.ignoresSafeArea())
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -737,7 +738,8 @@ struct PointOfSaleDashboardView: View {
 
                         let totalsWidth = showsCartDuringCheckout ? checkoutWidth : geometry.size.width
 
-                        TotalsView(onOpenPaymentSettings: { settingsDestination = .payments })
+                        TotalsView(onOpenPaymentSettings: { settingsDestination = .payments },
+                                   isCoveredBySettings: settingsDestination != nil)
                             .background(Color.posSurface)
                             .frame(width: totalsWidth)
                             .accessibilitySortPriority(posModel.orderStage == .finalizing ? 2 : 0)

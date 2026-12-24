@@ -21,6 +21,8 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
     private var mockPayInPersonToggleViewModel: MockInPersonPaymentsCashOnDeliveryToggleRowViewModel!
 
     private let sampleStoreID: Int64 = 12345
+    private var siteIDsWithDismissedSetupNotice: [Int64] = []
+    private var setupNoticeDismissalError: Error?
 
     private var systemStatusService: MockSystemStatusService!
 
@@ -186,6 +188,306 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
          XCTAssert(query.contains("utm_campaign=payments_menu_item"))
          XCTAssert(query.contains("utm_source=payments_menu"))
      }
+
+    func test_onboarding_notice_when_no_payment_plugin_is_installed_then_it_can_be_dismissed() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled)
+
+        // When
+        waitUntil {
+            menu.cardPresentPaymentsOnboardingNotice != nil
+        }
+
+        // Then
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_onboarding_notice_when_plugin_setup_is_not_completed_then_it_cannot_be_dismissed() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .pluginSetupNotCompleted(plugin: .wcPay), isNoticeDismissed: true)
+
+        // When
+        waitUntil {
+            menu.cardPresentPaymentsOnboardingNotice != nil
+        }
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_dismissing_onboarding_notice_then_hides_it_and_saves_dismissal_for_the_site() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled)
+        waitUntil {
+            menu.cardPresentPaymentsOnboardingNotice != nil
+        }
+
+        // When
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertEqual(siteIDsWithDismissedSetupNotice, [sampleStoreID])
+    }
+
+    func test_dismissing_onboarding_notice_when_saving_fails_then_keeps_notice_and_tap_to_pay_badge() {
+        // Given
+        let (menu, badgeChecker) = makeMenuWithSetupNoticeAndTapToPayBadge()
+        setupNoticeDismissalError = NSError(domain: "InPersonPaymentsMenuViewModelTests", code: 1)
+
+        // When
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+
+        // Then
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        XCTAssertTrue(badgeChecker.shouldShowTapToPayBadges)
+        XCTAssertTrue(menu.shouldBadgeTapToPayOnIPhone)
+        XCTAssertEqual(siteIDsWithDismissedSetupNotice, [])
+    }
+
+    func test_dismissing_onboarding_notice_again_after_a_failed_save_then_hides_notice_and_tap_to_pay_badge() {
+        // Given
+        let (menu, badgeChecker) = makeMenuWithSetupNoticeAndTapToPayBadge()
+        setupNoticeDismissalError = NSError(domain: "InPersonPaymentsMenuViewModelTests", code: 1)
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+        setupNoticeDismissalError = nil
+
+        // When
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+        waitUntil {
+            menu.shouldBadgeTapToPayOnIPhone == false
+        }
+        XCTAssertFalse(badgeChecker.shouldShowTapToPayBadges)
+    }
+
+    func test_onboarding_notice_when_it_was_dismissed_and_no_payment_plugin_is_installed_then_it_stays_hidden() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, isNoticeDismissed: true)
+
+        // When
+        waitUntil {
+            menu.shouldDisableManageCardReaders == false
+        }
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+    }
+
+    func test_manageCardReadersTapped_when_onboarding_notice_was_dismissed_then_it_shows_onboarding() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled)
+        waitUntil {
+            menu.cardPresentPaymentsOnboardingNotice != nil
+        }
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+
+        // When
+        menu.manageCardReadersTapped()
+
+        // Then
+        XCTAssertTrue(menu.shouldShowOnboarding)
+        XCTAssertFalse(menu.presentManageCardReaders)
+    }
+
+    func test_notice_when_plugin_list_is_empty_then_waits_for_confirmed_absence_before_applying_dismissal() {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, isNoticeDismissed: true, storage: storage, synced: false)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice != nil }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+
+        // Then
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+    }
+
+    func test_notice_when_plugin_installs_during_loading_then_revokes_dismissal_immediately() throws {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, storage: storage)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice?.dismissHandler != nil }
+        let dismiss = try XCTUnwrap(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        onboarding.state = .loading
+        waitUntil { menu.backgroundOnboardingInProgress }
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .stripe)
+        dismiss()
+
+        // Then
+        XCTAssertTrue(siteIDsWithDismissedSetupNotice.isEmpty)
+        XCTAssertNotNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_reader_when_plugin_installs_during_loading_then_revokes_dismissed_notice_shortcut_immediately() throws {
+        // Given
+        let storage = MockStorageManager()
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, isNoticeDismissed: true, storage: storage)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        onboarding.state = .loading
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .wcPay)
+
+        // Then
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        menu.manageCardReadersTapped()
+        XCTAssertFalse(menu.shouldShowOnboarding)
+        waitUntil { menu.backgroundOnboardingInProgress }
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+    }
+
+    func test_manageCardReadersTapped_when_plugins_change_then_follows_current_onboarding_on_same_menu() throws {
+        // Given
+        let storage = MockStorageManager()
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        let stores = makeStoresForSetupNotice(isNoticeDismissed: true)
+        let checker = TapToPayBadgePromotionChecker(stores: stores,
+                                                   plugins: .init(storageManager: storage, sortedBy: []),
+                                                   siteSettings: MockSelectedSiteSettings(),
+                                                   supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, stores: stores, badgeChecker: checker)
+        let onboarding = try XCTUnwrap(menu.onboardingUseCase as? MockCardPresentPaymentsOnboardingUseCase)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.shouldShowOnboarding)
+
+        // When
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, paymentPlugin: .wcPay)
+        onboarding.state = .pluginNotActivated(plugin: .wcPay)
+        waitUntil { menu.cardPresentPaymentsOnboardingNotice != nil }
+
+        // Then
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice?.dismissHandler)
+        XCTAssertTrue(menu.shouldDisableManageCardReaders)
+        onboarding.state = .completed(plugin: .wcPayOnly)
+        waitUntil { !menu.shouldDisableManageCardReaders }
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.presentManageCardReaders)
+        XCTAssertFalse(menu.shouldShowOnboarding)
+
+        menu.presentManageCardReaders = false
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        onboarding.state = .pluginNotInstalled
+        waitUntil { menu.selectedPaymentGatewayPlugin == nil }
+        XCTAssertNil(menu.cardPresentPaymentsOnboardingNotice)
+        XCTAssertFalse(menu.shouldDisableManageCardReaders)
+        menu.manageCardReadersTapped()
+        XCTAssertTrue(menu.shouldShowOnboarding)
+        XCTAssertFalse(menu.presentManageCardReaders)
+    }
+
+    func test_manageCardReadersTapped_when_onboarding_is_completed_then_it_presents_card_readers() {
+        // Given
+        let menu = makeMenuForSetupNotice(state: .completed(plugin: .wcPayOnly), isNoticeDismissed: true)
+        waitUntil {
+            menu.shouldDisableManageCardReaders == false
+        }
+
+        // When
+        menu.manageCardReadersTapped()
+
+        // Then
+        XCTAssertTrue(menu.presentManageCardReaders)
+        XCTAssertFalse(menu.shouldShowOnboarding)
+    }
+
+    func test_dismissing_onboarding_notice_then_hides_tap_to_pay_badge() {
+        // Given
+        let (menu, badgeChecker) = makeMenuWithSetupNoticeAndTapToPayBadge()
+
+        // When
+        menu.cardPresentPaymentsOnboardingNotice?.dismissHandler?()
+
+        // Then
+        waitUntil {
+            menu.shouldBadgeTapToPayOnIPhone == false
+        }
+        XCTAssertFalse(badgeChecker.shouldShowTapToPayBadges)
+    }
+
+    private func makeMenuWithSetupNoticeAndTapToPayBadge() -> (InPersonPaymentsMenuViewModel, TapToPayBadgePromotionChecker) {
+        let supportDeterminer = MockCardReaderSupportDeterminer()
+        supportDeterminer.shouldReturnSiteSupportsTapToPayReader = true
+        supportDeterminer.shouldReturnDeviceSupportsTapToPayReader = true
+        let stores = makeStoresForSetupNotice(isNoticeDismissed: false)
+        let storage = MockStorageManager()
+        storage.setPaymentTestPlugins(siteID: sampleStoreID)
+        let badgeChecker = TapToPayBadgePromotionChecker(stores: stores,
+                                                        plugins: .init(storageManager: storage, sortedBy: []),
+                                                        siteSettings: MockSelectedSiteSettings(),
+                                                        supportDeterminerFactory: { _ in supportDeterminer })
+        let menu = makeMenuForSetupNotice(state: .pluginNotInstalled, stores: stores, badgeChecker: badgeChecker)
+        waitUntil {
+            menu.cardPresentPaymentsOnboardingNotice != nil && menu.shouldBadgeTapToPayOnIPhone
+        }
+        return (menu, badgeChecker)
+    }
+
+    private func makeStoresForSetupNotice(isNoticeDismissed: Bool) -> MockStoresManager {
+        let sessionManager = SessionManager.makeForTesting(authenticated: true)
+        sessionManager.defaultStoreID = sampleStoreID
+        let stores = MockStoresManager(sessionManager: sessionManager)
+        siteIDsWithDismissedSetupNotice = isNoticeDismissed ? [sampleStoreID] : []
+        stores.whenReceivingAction(ofType: AppSettingsAction.self) { [weak self] action in
+            switch action {
+            case let .getInPersonPaymentsSetupNoticeDismissed(siteID, onCompletion):
+                onCompletion(self?.siteIDsWithDismissedSetupNotice.contains(siteID) == true)
+            case let .setInPersonPaymentsSetupNoticeDismissed(siteID, onCompletion):
+                if let error = self?.setupNoticeDismissalError {
+                    onCompletion(.failure(error))
+                } else {
+                    self?.siteIDsWithDismissedSetupNotice.append(siteID)
+                    onCompletion(.success(()))
+                }
+            case let .getFeatureAnnouncementVisibility(_, onCompletion):
+                onCompletion(.success(true))
+            default:
+                break
+            }
+        }
+        return stores
+    }
+
+    private func makeMenuForSetupNotice(state: CardPresentPaymentOnboardingState,
+                                        isNoticeDismissed: Bool = false,
+                                        storage: MockStorageManager = MockStorageManager(),
+                                        synced: Bool = true,
+                                        stores: MockStoresManager? = nil,
+                                        badgeChecker: TapToPayBadgePromotionChecker? = nil) -> InPersonPaymentsMenuViewModel {
+        let stores = stores ?? makeStoresForSetupNotice(isNoticeDismissed: isNoticeDismissed)
+        storage.setPaymentTestPlugins(siteID: sampleStoreID, synced: synced)
+        let checker = badgeChecker ?? TapToPayBadgePromotionChecker(stores: stores,
+                                                                    plugins: .init(storageManager: storage, sortedBy: []),
+                                                                    siteSettings: MockSelectedSiteSettings(),
+                                                                    supportDeterminerFactory: { _ in MockCardReaderSupportDeterminer() })
+        return InPersonPaymentsMenuViewModel(siteID: sampleStoreID,
+                                      dependencies: .init(cardPresentPaymentsConfiguration: .init(country: .US),
+                                                          onboardingUseCase: MockCardPresentPaymentsOnboardingUseCase(initial: state),
+                                                          cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
+                                                          tapToPayBadgePromotionChecker: checker,
+                                                          wooPaymentsPayoutService: nil,
+                                                          systemStatusService: systemStatusService,
+                                                          analytics: analytics,
+                                                          stores: stores),
+                                      payInPersonToggleViewModel: mockPayInPersonToggleViewModel)
+    }
 
     // MARK: - Tap to Pay tests
     func test_onAppear_when_missing_country_recovers_then_shows_card_readers_without_recreating_menu() async {

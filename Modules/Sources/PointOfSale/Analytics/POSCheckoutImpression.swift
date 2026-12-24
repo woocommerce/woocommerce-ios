@@ -60,7 +60,7 @@ struct POSCheckoutImpression: Equatable {
     }
 }
 
-/// Reports each set of choices once per checkout, however often the screen redraws.
+/// Skips an impression that matches the last one, so redraws are not reported. Choices that change and then change back are reported again.
 struct POSCheckoutImpressionTracker {
     private var lastImpression: POSCheckoutImpression?
 

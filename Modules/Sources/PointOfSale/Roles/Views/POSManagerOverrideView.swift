@@ -105,5 +105,10 @@ private struct POSManagerOverrideHeader: View {
 }
 
 extension POSModalStyle {
-    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: .fullScreen())
+    @MainActor
+    static var pinApproval: POSModalStyle { pinApproval(for: UIDevice.current.userInterfaceIdiom) }
+
+    static func pinApproval(for idiom: UIUserInterfaceIdiom) -> POSModalStyle {
+        POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: idiom == .phone ? .bottomSheet : .fullScreen())
+    }
 }

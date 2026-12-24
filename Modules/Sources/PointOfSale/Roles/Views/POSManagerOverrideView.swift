@@ -5,6 +5,7 @@ struct POSManagerOverrideView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalCompactStyle) private var compactStyle
 
     @State private var contentHeightAboveKeypad: CGFloat = 0
 
@@ -30,11 +31,15 @@ private extension POSManagerOverrideView {
         layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize
     }
 
+    var regularSpacing: CGFloat {
+        compactStyle == .bottomSheet ? metrics.spacing.xxLarge : metrics.spacing.medium
+    }
+
     var fittedContent: some View {
         let preferredKeypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: preferredKeySize, metrics: metrics).height
         return GeometryReader { geometry in
             let compactSpacing = verticalSizeClass == .compact || geometry.size.height < preferredKeypadHeight
-            let spacing = compactSpacing ? metrics.spacing.small : metrics.spacing.medium
+            let spacing = compactSpacing ? metrics.spacing.small : regularSpacing
             let keypadSpace = CGSize(width: geometry.size.width, height: max(0, geometry.size.height - contentHeightAboveKeypad))
             let keySize = POSPINEntryViewHelper.fittedKeySize(in: keypadSpace, preferred: preferredKeySize,
                                                              minimum: Constants.minimumKeySize, metrics: metrics)

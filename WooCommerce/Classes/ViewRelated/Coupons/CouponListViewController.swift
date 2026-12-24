@@ -102,6 +102,8 @@ final class CouponListViewController: UIViewController, GhostableViewController 
                     self.displayNoResultsOverlay()
                 case .emptySearchResults(let query):
                     self.displaySearchEmptyStateOverlay(query: query)
+                case .searchFailed:
+                    self.displaySearchFailedOverlay()
                 case .couponsDisabled:
                     self.displayCouponsDisabledOverlay()
                 case .loading:
@@ -334,6 +336,19 @@ private extension CouponListViewController {
         }))
     }
 
+    /// Displays the overlay when the first page of a search fails. The Retry button searches again.
+    ///
+    func displaySearchFailedOverlay() {
+        let emptyStateViewController = EmptyStateViewController(style: .list)
+        displayEmptyStateViewController(emptyStateViewController, isBelowSearchBar: isSearchEnabled)
+        emptyStateViewController.configure(.withButton(message: .init(string: CouponListViewModel.Localization.searchFailed),
+                                                       image: .errorImage,
+                                                       details: "",
+                                                       buttonTitle: Localization.searchRetryAction) { [weak self] _ in
+            self?.refreshCouponList()
+        })
+    }
+
     /// Displays the overlay when coupons are disabled for the store.
     ///
     func displayCouponsDisabledOverlay() {
@@ -434,5 +449,10 @@ private extension CouponListViewController {
             "couponList.search.placeholder",
             value: "Search coupons",
             comment: "Placeholder of the search field on the coupon list screen, which filters coupons by code")
+
+        static let searchRetryAction = NSLocalizedString(
+            "couponList.search.error.retry",
+            value: "Retry",
+            comment: "Button to search again after searching coupons failed on the coupon list screen")
     }
 }

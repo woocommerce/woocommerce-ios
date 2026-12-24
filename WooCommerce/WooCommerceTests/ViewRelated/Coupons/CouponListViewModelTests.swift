@@ -18,7 +18,6 @@ final class CouponListViewModelTests: XCTestCase {
     private var searchRequests: [SearchRequest] = []
     private var receivedNotices: [Notice] = []
     private var cancellables = Set<AnyCancellable>()
-    private var stateWhenNoticeArrived: CouponListState?
 
     private var mockStorage: StorageType {
         mockStorageManager.viewStorage
@@ -55,7 +54,6 @@ final class CouponListViewModelTests: XCTestCase {
         searchRequests.forEach { $0.complete(.success([])) }
         searchRequests.removeAll()
         receivedNotices.removeAll()
-        stateWhenNoticeArrived = nil
         mockStorageManager = nil
         mockSyncingCoordinator = nil
         mockStoresManager = nil
@@ -486,29 +484,62 @@ final class CouponListViewModelTests: XCTestCase {
         XCTAssertNil(sut.coupon(at: IndexPath(row: 0, section: 0)))
     }
 
-    func test_submitSearch_when_debounce_pending_or_failed_then_searches_immediately_and_sets_empty_state_before_notice() {
+    func test_submitSearch_when_debounce_is_pending_then_searches_immediately() {
         // Given
         sut = makeSUT(stores: makeStores(), searchDebounceNanoseconds: 10_000_000_000)
         sut.updateSearchQuery("shirt")
 
-        // When: submit bypasses debounce and fails
+        // When
+        sut.submitSearch("shirt")
+
+        // Then
+        waitUntil { self.searchRequests.count == 1 }
+    }
+
+    func test_submitSearch_when_first_page_fails_then_shows_search_failure_without_notice() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+
+        // When
+        completeLastSearch(with: .failure(NSError(domain: "Test", code: 503)))
+
+        // Then
+        waitUntil { self.sut.state == .searchFailed }
+        XCTAssertTrue(receivedNotices.isEmpty)
+    }
+
+    func test_submitSearch_when_search_failed_then_searches_same_query_again() {
+        // Given
+        sut = makeSUT(stores: makeStores())
         sut.submitSearch("shirt")
         waitUntil { self.searchRequests.count == 1 }
         completeLastSearch(with: .failure(NSError(domain: "Test", code: 503)))
+        waitUntil { self.sut.state == .searchFailed }
 
-        // Then: state transitions before notice so overlays cannot occlude the toast
-        waitUntil { self.receivedNotices.count == 1 }
-        XCTAssertEqual(stateWhenNoticeArrived, .emptySearchResults(query: "shirt"))
-        XCTAssertEqual(receivedNotices.first?.title, "Searching coupons failed")
-
-        // When: submitting again retries the same query
+        // When
         sut.submitSearch("shirt")
 
         // Then
         waitUntil { self.searchRequests.count == 2 }
-        XCTAssertEqual(searchRequests.map(\.keyword), ["shirt", "shirt"])
-        completeLastSearch(with: .success([]))
-        waitUntil { self.sut.state == .emptySearchResults(query: "shirt") }
+        XCTAssertEqual(searchRequests.last?.keyword, "shirt")
+    }
+
+    func test_submitSearch_when_results_of_same_query_are_shown_then_keeps_them() {
+        // Given
+        sut = makeSUT(stores: makeStores())
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When
+        sut.submitSearch("shirt")
+
+        // Then
+        XCTAssertEqual(sut.state, .coupons)
+        XCTAssertEqual(sut.couponViewModels.count, 1)
     }
 
     func test_search_when_superseded_then_ignores_late_failure_and_keeps_latest_results() {
@@ -625,7 +656,7 @@ final class CouponListViewModelTests: XCTestCase {
         XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.couponID, 40)
     }
 
-    func test_sync_when_unfiltered_updates_occur_during_search_then_keeps_search_results_unless_disabled() {
+    func test_sync_when_unfiltered_updates_occur_during_search_then_keeps_search_results() {
         // Given
         sut = makeSUT(stores: makeStores())
         sut.submitSearch("shirt")
@@ -633,28 +664,71 @@ final class CouponListViewModelTests: XCTestCase {
         completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
         waitUntil { self.sut.state == .coupons }
 
-        // When: unfiltered storage update and sync failure arrive during active search
+        // When
         mockStorageManager.insertSampleCoupon(readOnlyCoupon: makeCoupon(id: 7, code: "stored"))
         sut.handleCouponSyncResult(result: .failure(NSError(domain: "Test", code: 503)), pageNumber: 1)
         settleMainActor()
 
-        // Then: search results stay intact, and clearing reveals newly stored coupon
+        // Then: search results stay, and clearing the search reveals the stored coupon
         XCTAssertEqual(sut.state, .coupons)
         XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "shirt")
         sut.updateSearchQuery("")
         XCTAssertEqual(sut.coupon(at: IndexPath(row: 0, section: 0))?.code, "stored")
+    }
 
-        // When: coupons are disabled during a search
+    func test_sync_when_coupons_are_disabled_during_search_then_clears_results_and_shows_disabled_state() {
+        // Given
         sut = makeSUT(stores: makeStores(couponSettingEnabled: false))
         sut.submitSearch("shirt")
-        waitUntil { self.searchRequests.count == 2 }
+        waitUntil { self.searchRequests.count == 1 }
         completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
         waitUntil { self.sut.state == .coupons }
+
+        // When
         sut.handleCouponSyncResult(result: .failure(NSError(domain: "Test", code: 503)), pageNumber: 1)
 
         // Then
         waitUntil { self.sut.state == .couponsDisabled }
         XCTAssertTrue(sut.couponViewModels.isEmpty)
+    }
+
+    func test_enableCoupons_when_search_starts_before_it_finishes_then_keeps_search_results() {
+        // Given
+        var completeEnabling: ((Result<Void, Error>) -> Void)?
+        let stores = makeStores()
+        stores.whenReceivingAction(ofType: SettingAction.self) { action in
+            if case let .enableCouponSetting(_, onCompletion) = action {
+                completeEnabling = onCompletion
+            }
+        }
+        sut = makeSUT(stores: stores)
+        Task { await sut.enableCoupons() }
+        waitUntil { completeEnabling != nil }
+        sut.submitSearch("shirt")
+        waitUntil { self.searchRequests.count == 1 }
+        completeLastSearch(with: .success([makeCoupon(id: 1, code: "shirt")]))
+        waitUntil { self.sut.state == .coupons }
+
+        // When
+        completeEnabling?(.success(()))
+        settleMainActor()
+
+        // Then
+        XCTAssertEqual(sut.state, .coupons)
+    }
+
+    func test_storage_change_when_coupons_are_disabled_then_keeps_disabled_state() {
+        // Given
+        sut = makeSUT(stores: makeStores(couponSettingEnabled: false))
+        sut.handleCouponSyncResult(result: .failure(NSError(domain: "Test", code: 503)), pageNumber: 1)
+        waitUntil { self.sut.state == .couponsDisabled }
+
+        // When
+        mockStorageManager.insertSampleCoupon(readOnlyCoupon: makeCoupon(id: 7, code: "stored"))
+        settleMainActor()
+
+        // Then
+        XCTAssertEqual(sut.state, .couponsDisabled)
     }
 
     func test_coupon_at_indexPath_when_invalid_and_duplicate_coupons_are_filtered_out_then_returns_displayed_coupon() {
@@ -748,11 +822,7 @@ final class CouponListViewModelTests: XCTestCase {
                                             storageManager: mockStorageManager,
                                             searchDebounceNanoseconds: searchDebounceNanoseconds)
         viewModel.notice
-            .sink { [weak self, weak viewModel] notice in
-                guard let self else { return }
-                self.receivedNotices.append(notice)
-                self.stateWhenNoticeArrived = viewModel?.state
-            }
+            .sink { [weak self] notice in self?.receivedNotices.append(notice) }
             .store(in: &cancellables)
         return viewModel
     }

@@ -10,6 +10,7 @@ enum CouponListState: Equatable {
     case loading // View should show ghost cells
     case empty // View should display the empty state
     case emptySearchResults(query: String) // View should display the empty state for a search without matches
+    case searchFailed // View should display the error state for a failed search
     case couponsDisabled // View should display the error state
     case coupons // View should display the contents of `couponViewModels`
     case refreshing // View should display the refresh control
@@ -17,7 +18,7 @@ enum CouponListState: Equatable {
 
     var shouldShowTopBanner: Bool {
         switch self {
-        case .initialized, .loading, .empty, .emptySearchResults, .couponsDisabled:
+        case .initialized, .loading, .empty, .emptySearchResults, .searchFailed, .couponsDisabled:
             return false
         case .coupons, .refreshing, .loadingNextPage:
             return true
@@ -177,7 +178,9 @@ final class CouponListViewModel {
     ///
     func submitSearch(_ query: String) {
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedQuery.isNotEmpty else { return }
+        // An unchanged query is only searched again to skip a pending debounce or to retry a failure.
+        guard trimmedQuery.isNotEmpty,
+              trimmedQuery != activeSearchQuery || state == .loading || state == .searchFailed else { return }
         resetSearch(query: trimmedQuery)
         scheduleSearch(keyword: trimmedQuery, pageNumber: SyncingCoordinator.Defaults.pageFirstIndex)
     }
@@ -279,15 +282,19 @@ private extension CouponListViewModel {
     }
 }
 
-// MARK: - Search
+// MARK: - Localization
 //
-private extension CouponListViewModel {
+extension CouponListViewModel {
     enum Localization {
         static let searchFailed = NSLocalizedString("couponList.search.error.failed",
                                                     value: "Searching coupons failed",
-                                                    comment: "Notice shown when searching coupons fails on the coupon list screen")
+                                                    comment: "Message shown when searching coupons fails on the coupon list screen")
     }
+}
 
+// MARK: - Search
+//
+private extension CouponListViewModel {
     func resetSearch(query: String) {
         searchTask?.cancel()
         searchTask = nil
@@ -333,9 +340,12 @@ private extension CouponListViewModel {
             applyCoupons(searchResults)
         case .failure(let error):
             DDLogError("⛔️ Error searching coupons: \(error)")
-            // Update the state before the notice, so the notice is shown on top of the final screen.
-            state = couponViewModels.isNotEmpty ? .coupons : .emptySearchResults(query: keyword)
-            noticeSubject.send(Notice(title: Localization.searchFailed, feedbackType: .error))
+            if couponViewModels.isEmpty {
+                state = .searchFailed
+            } else {
+                state = .coupons
+                noticeSubject.send(Notice(title: Localization.searchFailed, feedbackType: .error))
+            }
         }
     }
 }

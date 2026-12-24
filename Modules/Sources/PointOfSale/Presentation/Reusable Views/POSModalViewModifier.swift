@@ -188,6 +188,8 @@ private extension POSRootModalViewModifier {
             .offset(y: bottomSheetDragOffset)
             .gesture(bottomSheetDismissGesture)
         }
+        // The title arrives after the first layout, so without this it skips the slide and shows ahead of the sheet.
+        .geometryGroup()
         .zIndex(1)
         .transition(.move(edge: .bottom))
     }

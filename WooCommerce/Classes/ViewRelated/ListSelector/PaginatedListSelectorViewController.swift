@@ -34,7 +34,8 @@ protocol PaginatedListSelectorDataSource {
     /// - Parameters:
     ///   - onCompletion: called on sync completion that returns either an error or a boolean that indicates
     ///                   whether there might be the next page to sync.
-    func sync(pageNumber: Int, pageSize: Int, onCompletion: ((Result<Bool, Error>) -> Void)?)
+    @MainActor
+    func sync(pageNumber: Int, pageSize: Int, onCompletion: (@MainActor @Sendable (Result<Bool, Error>) -> Void)?)
 }
 
 /// `PaginatedListSelectorDataSource` implementing this protocol enables intra-table drag-and-drop in `PaginatedListSelectorViewController`.
@@ -55,7 +56,7 @@ extension PaginatedListSelectorDataSource {
 /// Displays a paginated list (implemented by table view) for the user to select a generic model.
 ///
 final class PaginatedListSelectorViewController<DataSource: PaginatedListSelectorDataSource, Model, StorageModel, Cell>: UIViewController,
-    UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, PaginationTrackerDelegate, GhostableViewController
+    UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, @MainActor PaginationTrackerDelegate, GhostableViewController
 where DataSource.StorageModel == StorageModel, Model == DataSource.StorageModel.ReadOnlyType, Model: Equatable, DataSource.Cell == Cell {
     private let viewProperties: PaginatedListSelectorViewProperties
     private var dataSource: DataSource

@@ -49,8 +49,8 @@ public final class StoreOnboardingTasksStore: Store {
 // MARK: - Services
 //
 private extension StoreOnboardingTasksStore {
-    func loadOnboardingTasks(siteID: Int64, completion: @escaping (Result<[StoreOnboardingTask], Error>) -> Void) {
-        Task { @MainActor in
+    func loadOnboardingTasks(siteID: Int64, completion: @escaping @MainActor @Sendable (Result<[StoreOnboardingTask], Error>) -> Void) {
+        Task { @MainActor [remote] in
             let result = await Result { try await remote.loadOnboardingTasks(siteID: siteID).sorted() }
             completion(result)
         }

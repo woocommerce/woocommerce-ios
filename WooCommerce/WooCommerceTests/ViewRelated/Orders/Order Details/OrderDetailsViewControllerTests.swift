@@ -58,23 +58,44 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_store_renderer_when_order_changes_then_shows_the_new_status() throws {
+    func test_store_renderer_when_order_changes_then_shows_the_new_status() async throws {
         // Given
         let order = MockOrders().makeOrder(status: .processing)
         let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         let store = try XCTUnwrap(viewController.storeRendererStore)
+        // Reloads in the same main queue pass as the appearance are coalesced, so the change below starts a new pass.
+        await mainQueueTurn()
 
         // When
         viewModel.update(order: order.copy(status: .completed))
         viewModel.reloadSections()
 
         // Then
-        guard case .summary(let summaryViewModel) = store.sections.first?.rows.first?.content else {
-            return XCTFail("Expected a summary row")
-        }
-        XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+        XCTAssertEqual(summaryStyle(in: store), .completed)
+    }
+
+    @MainActor
+    func test_store_renderer_when_reloads_arrive_in_a_burst_then_rebuilds_once_for_the_first_and_once_for_the_rest() async throws {
+        // Given
+        let order = MockOrders().makeOrder(status: .processing)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        await mainQueueTurn()
+
+        // When
+        viewModel.update(order: order.copy(status: .onHold))
+        viewModel.reloadSections()
+        viewModel.update(order: order.copy(status: .completed))
+        viewModel.reloadSections()
+        viewModel.reloadSections()
+
+        // Then
+        XCTAssertEqual(summaryStyle(in: store), .onHold)
+        await mainQueueTurn()
+        XCTAssertEqual(summaryStyle(in: store), .completed)
     }
 
     @MainActor
@@ -450,6 +471,23 @@ private extension OrderDetailsViewControllerTests {
                                               stores: OrderDetailStoreManagerFactory.createManager(order: order),
                                               storageManager: MockStorageManager())
         return (viewModel, OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: usesStoreRenderer))
+    }
+
+    @MainActor
+    func mainQueueTurn() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    @MainActor
+    func summaryStyle(in store: StoreOrderDetailsRendererStore) -> OrderStatusEnum? {
+        guard case .summary(let summaryViewModel) = store.sections.first?.rows.first?.content else {
+            return nil
+        }
+        return summaryViewModel.presentation.style
     }
 
     // TestKit's `until` leaves the main actor, which strict concurrency flags; this wait stays on it.

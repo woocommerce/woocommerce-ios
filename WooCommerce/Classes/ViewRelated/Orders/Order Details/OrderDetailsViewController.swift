@@ -34,6 +34,8 @@ final class OrderDetailsViewController: UIViewController {
     private var activeTopLoaderRequests = 0
     private var hasStartedInitialSync = false
     private var hasCompletedInitialSync = false
+    private var isCoalescingStoreRendererUpdates = false
+    private var hasPendingStoreRendererUpdate = false
     private var initialSyncWaiters: [CheckedContinuation<Void, Never>] = []
     private var loadForEditingTask: Task<Void, Never>?
 
@@ -332,10 +334,27 @@ private extension OrderDetailsViewController {
     /// Reloads the tableView's data, assuming the view has been loaded.
     ///
     func reloadTableViewData() {
-        if let storeRendererStore {
+        guard let storeRendererStore else {
+            return tableView.reloadData()
+        }
+        // Each order note asks for a reload when its text is ready. The first request rebuilds the sections at once;
+        // the requests that follow in the same main queue pass share one more rebuild.
+        guard !isCoalescingStoreRendererUpdates else {
+            hasPendingStoreRendererUpdate = true
+            return
+        }
+        isCoalescingStoreRendererUpdates = true
+        storeRendererStore.update(sections: viewModel.dataSource.storeSections())
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            isCoalescingStoreRendererUpdates = false
+            guard hasPendingStoreRendererUpdate else {
+                return
+            }
+            hasPendingStoreRendererUpdate = false
             storeRendererStore.update(sections: viewModel.dataSource.storeSections())
-        } else {
-            tableView.reloadData()
         }
     }
 

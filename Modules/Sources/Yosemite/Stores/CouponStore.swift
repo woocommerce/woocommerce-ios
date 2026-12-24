@@ -68,11 +68,12 @@ public final class CouponStore: Store {
                                           timeRange: timeRange,
                                           siteTimezone: siteTimezone,
                                           onCompletion: onCompletion)
-        case .searchCoupons(let siteID, let keyword, let pageNumber, let pageSize, let onCompletion):
+        case .searchCoupons(let siteID, let keyword, let pageNumber, let pageSize, let shouldPersistResults, let onCompletion):
             methods.searchCoupons(siteID: siteID,
                                   keyword: keyword,
                                   pageNumber: pageNumber,
                                   pageSize: pageSize,
+                                  shouldPersistResults: shouldPersistResults,
                                   onCompletion: onCompletion)
         case .retrieveCoupon(let siteID, let couponID, let onCompletion):
             methods.retrieveCoupon(siteID: siteID, couponID: couponID, onCompletion: onCompletion)

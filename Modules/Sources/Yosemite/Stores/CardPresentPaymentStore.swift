@@ -338,6 +338,9 @@ private extension CardPresentPaymentStore {
                 self.captureOrderPaymentOnSite(siteID: siteID, orderID: orderID, paymentIntent: intent)
             )
         }
+        .flatMap { [cardReaderService] result in
+            cardReaderService.waitForInsertedCardToBeRemoved().map { result }
+        }
         .sink { completion in
             readerEventsSubscription.cancel()
             switch completion {

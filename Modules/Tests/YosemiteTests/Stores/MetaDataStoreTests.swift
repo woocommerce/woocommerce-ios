@@ -1,9 +1,11 @@
 import XCTest
+import TestKit
 import YosemiteTestHelpers
 @testable import Networking
 @testable import Storage
 @testable import Yosemite
 
+@MainActor
 final class MetaDataStoreTests: XCTestCase {
     private var network: MockNetwork!
     private var remote: MockMetaDataRemote!
@@ -20,23 +22,55 @@ final class MetaDataStoreTests: XCTestCase {
     private let newMetadataArray: [RequestParameterDictionary] = [["id": .int(1234), "key": .string("newValue")]]
     private let returnMetaDataArray = [MetaData(metadataID: 1234, key: "key", value: "newValue")]
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         network = MockNetwork()
         storageManager = MockStorageManager()
         remote = MockMetaDataRemote()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         network = nil
         storageManager = nil
         remote = nil
-        super.tearDown()
+        try await super.tearDown()
+    }
+
+    func test_updateMetaData_when_store_is_released_before_queued_write_then_skips_save_and_completes() async {
+        // Given
+        let queued = expectation(description: "Metadata write queued")
+        let finished = expectation(description: "Metadata update completed")
+        finished.assertForOverFulfill = true
+        let deferredStorage = MockDeferredStatsStorageManager(storageManager: storageManager, onWriteQueued: { queued.fulfill() })
+        let product = Yosemite.Product.fake().copy(siteID: sampleSiteID, productID: sampleProductID, customFields: [])
+        storageManager.insertSampleProduct(readOnlyProduct: product)
+        remote.whenUpdatingMetaData(thenReturn: .success(returnMetaDataArray))
+        let dispatcher = Dispatcher()
+        var store: MetaDataStore? = MetaDataStore(dispatcher: dispatcher, storageManager: deferredStorage, network: network, remote: remote)
+
+        // When
+        dispatcher.dispatch(MetaDataAction.updateMetaData(siteID: sampleSiteID,
+                                                          parentItemID: sampleProductID,
+                                                          metaDataType: .product,
+                                                          metadata: newMetadataArray) { result in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertNil(result.failure)
+            finished.fulfill()
+        })
+        await fulfillment(of: [queued], timeout: 5)
+        XCTAssertNotNil(store)
+        store = nil
+        deferredStorage.performPendingWrite()
+
+        // Then
+        await fulfillment(of: [finished], timeout: 5)
+        let storedProduct = viewStorage.loadProduct(siteID: sampleSiteID, productID: sampleProductID)
+        XCTAssertEqual(storedProduct?.toReadOnly().customFields, [])
     }
 
     // MARK: - Update Order MetaData
 
-    func test_updateOrderMetaData_is_successful_when_updating_successfully() throws {
+    func test_updateOrderMetaData_is_successful_when_updating_successfully() async throws {
         // Given
         remote.whenUpdatingMetaData(thenReturn: .success(returnMetaDataArray))
         let store = MetaDataStore(dispatcher: Dispatcher(),
@@ -45,7 +79,7 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
                                                          parentItemID: self.sampleOrderID,
                                                          metaDataType: .order,
@@ -62,7 +96,7 @@ final class MetaDataStoreTests: XCTestCase {
         XCTAssertEqual(updatedMetaData.first?.value.stringValue, "newValue")
     }
 
-    func test_updateOrderMetaData_returns_error_on_failure() throws {
+    func test_updateOrderMetaData_returns_error_on_failure() async throws {
         // Given
         let metadata: [RequestParameterDictionary] = [["key": .string("newValue")]]
         remote.whenUpdatingMetaData(thenReturn: .failure(NetworkError.timeout()))
@@ -72,7 +106,7 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
                                                          parentItemID: self.sampleOrderID,
                                                          metaDataType: .order,
@@ -87,7 +121,7 @@ final class MetaDataStoreTests: XCTestCase {
         XCTAssertEqual(result.failure as? NetworkError, .timeout())
     }
 
-    func test_updateOrderMetaData_removes_deleted_items() {
+    func test_updateOrderMetaData_removes_deleted_items() async throws {
         // Given
         let metaData = [MetaData(metadataID: 1, key: "key", value: "value"),
                         MetaData(metadataID: 2, key: "key", value: "value")]
@@ -101,7 +135,7 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        waitFor { promise in
+        try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
                                                          parentItemID: self.sampleOrderID,
                                                          metaDataType: .order,
@@ -117,8 +151,10 @@ final class MetaDataStoreTests: XCTestCase {
 
     // MARK: - Update Product MetaData
 
-    func test_updateProductMetaData_is_successful_when_updating_successfully() throws {
+    func test_updateProductMetaData_is_successful_when_updating_successfully() async throws {
         // Given
+        let product = Yosemite.Product.fake().copy(siteID: sampleSiteID, productID: sampleProductID, customFields: [])
+        storageManager.insertSampleProduct(readOnlyProduct: product)
         remote.whenUpdatingMetaData(thenReturn: .success(returnMetaDataArray))
         let store = MetaDataStore(dispatcher: Dispatcher(),
                                   storageManager: storageManager,
@@ -126,24 +162,27 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
-                                                         parentItemID: self.sampleOrderID,
-                                                         metaDataType: .order,
+                                                         parentItemID: self.sampleProductID,
+                                                         metaDataType: .product,
                                                          metadata: self.newMetadataArray,
                                                          onCompletion: { result in
+                                                             XCTAssertTrue(Thread.isMainThread)
                                                              promise(result)
                                                          }))
         }
 
         // Then
         let updatedMetaData = try result.get()
+        let storedProduct = viewStorage.loadProduct(siteID: sampleSiteID, productID: sampleProductID)
+        XCTAssertEqual(storedProduct?.toReadOnly().customFields, updatedMetaData)
         XCTAssertEqual(updatedMetaData.count, 1)
         XCTAssertEqual(updatedMetaData.first?.key, "key")
         XCTAssertEqual(updatedMetaData.first?.value.stringValue, "newValue")
     }
 
-    func test_updateProductMetaData_returns_error_on_failure() throws {
+    func test_updateProductMetaData_returns_error_on_failure() async throws {
         // Given
         let metadata: [RequestParameterDictionary] = [["key": .string("value")]]
         remote.whenUpdatingMetaData(thenReturn: .failure(NetworkError.timeout()))
@@ -153,12 +192,13 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
-                                                         parentItemID: self.sampleOrderID,
-                                                         metaDataType: .order,
+                                                         parentItemID: self.sampleProductID,
+                                                         metaDataType: .product,
                                                          metadata: metadata,
                                                          onCompletion: { result in
+                                                             XCTAssertTrue(Thread.isMainThread)
                                                              promise(result)
                                                          }))
         }
@@ -169,7 +209,7 @@ final class MetaDataStoreTests: XCTestCase {
     }
 
 
-    func test_updateProductMetaData_removes_deleted_items() {
+    func test_updateProductMetaData_removes_deleted_items() async throws {
         // Given
         let metaData = [MetaData(metadataID: 1, key: "key", value: "value"),
                         MetaData(metadataID: 2, key: "key", value: "value")]
@@ -184,7 +224,7 @@ final class MetaDataStoreTests: XCTestCase {
                                   remote: remote)
 
         // When
-        waitFor { promise in
+        try await waitForCompletion { promise in
             store.onAction(MetaDataAction.updateMetaData(siteID: self.sampleSiteID,
                                                          parentItemID: self.sampleProductID,
                                                          metaDataType: .product,

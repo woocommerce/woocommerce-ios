@@ -52,6 +52,7 @@ struct StoreOrderDetailsNoteRow: View {
                     .foregroundStyle(Color.storeOnSurfaceVariant)
                 Text(contents ?? "")
                     .foregroundStyle(Color.storeOnSurface)
+                    .textSelection(.enabled)
             }
             .storeTextStyle(.bodyLarge)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -120,6 +120,10 @@ struct TotalsView: View {
                             )
                         }
 
+                        if let cardSwitchRail {
+                            cardSwitchButton(to: cardSwitchRail)
+                        }
+
                         if (checkoutMessage != nil || useTapToPayHeroLayout || isShowingPaymentView) && isShowingTotalsFields {
                             Spacer()
                         }
@@ -208,11 +212,11 @@ struct TotalsView: View {
             POSOtherPaymentMethodsSheet(
                 isTapToPayAvailable: isTapToPayRowAvailableInOtherMethodsSheet,
                 isTapToPayEnabled: isTapToPayRowEnabledInOtherMethodsSheet,
-                onTapToPay: handleTapToPayTapped,
+                onTapToPay: { handleTapToPayTapped(source: .sheet) },
                 isCardReaderAvailable: isCardReaderRowAvailableInOtherMethodsSheet,
                 isCardReaderEnabled: isCardReaderRowEnabledInOtherMethodsSheet,
                 onCardReader: {
-                    startCardPayment(with: .bluetoothReader)
+                    startCardPayment(with: .bluetoothReader, source: .sheet)
                 },
                 methods: otherMethodsInSheet,
                 onSelectMethod: { startPayment(with: $0, source: paymentChoices == nil ? nil : .sheet) }
@@ -465,6 +469,14 @@ private extension TotalsView {
     }
 
     enum Localization {
+        static let useCardReader = NSLocalizedString(
+            "pos.totalsView.cardSwitch.useCardReader",
+            value: "Use card reader",
+            comment: "Button on the Point of Sale checkout that switches card payments from Tap to Pay on iPhone to an external card reader.")
+        static let useTapToPay = NSLocalizedString(
+            "pos.totalsView.cardSwitch.useTapToPay",
+            value: "Use Tap to Pay",
+            comment: "Button on the Point of Sale checkout that switches card payments from an external card reader to Tap to Pay on iPhone.")
         static let total = NSLocalizedString(
             "pos.totalsView.total",
             value: "Total",
@@ -739,7 +751,7 @@ private extension TotalsView {
     func handlePaymentMethodSelection(_ method: POSCheckoutPaymentMethod) {
         switch method {
         case .tapToPay:
-            handleTapToPayTapped()
+            handleTapToPayTapped(source: .cardPrompt)
         case .cardReader:
             guard paymentModel.isCompactCardPaymentSelectionEnabled else {
                 startPayment {
@@ -747,7 +759,7 @@ private extension TotalsView {
                 }
                 return
             }
-            startCardPayment(with: .bluetoothReader)
+            startCardPayment(with: .bluetoothReader, source: .cardPrompt)
         case .cashPayment:
             handleCashPaymentTapped()
         }
@@ -780,7 +792,9 @@ private extension TotalsView {
 
     /// Shows the Tap to Pay hero when Tap to Pay is available and no payment is in progress.
     var useTapToPayHeroLayout: Bool {
-        guard posModel.tapToPayAvailabilityController?.state.isAvailable == true else { return false }
+        guard isTapToPayAvailable else { return false }
+        // The merchant can turn off card payments.
+        guard paymentChoices?.allowsCardCollection != false else { return false }
         if paymentModel.isCompactCardPaymentSelectionEnabled {
             guard paymentModel.selectedCardPaymentRail == .tapToPay else { return false }
         }
@@ -790,11 +804,17 @@ private extension TotalsView {
         guard case .loaded(let totals) = posModel.orderState else { return false }
         guard !totals.orderTotalDecimal.isZero else { return false }
         // Hide the hero only while Bluetooth is the active connected path.
-        if case .connected = paymentModel.cardReaderConnectionStatus,
-           paymentModel.currentPaymentMethod == .bluetooth || paymentModel.lastConnectedMethod == .bluetooth {
-            return false
-        }
-        return true
+        return !isBluetoothReaderInUse
+    }
+
+    var isTapToPayAvailable: Bool {
+        posModel.tapToPayAvailabilityController?.state.isAvailable == true
+    }
+
+    /// Tap to Pay also reports a connected reader, so the connection status alone is not enough.
+    var isBluetoothReaderInUse: Bool {
+        guard case .connected = paymentModel.cardReaderConnectionStatus else { return false }
+        return paymentModel.currentPaymentMethod == .bluetooth || paymentModel.lastConnectedMethod == .bluetooth
     }
 
     @ViewBuilder
@@ -823,7 +843,7 @@ private extension TotalsView {
         case .cashAndOtherMethods:
             bottomStrip {
                 if useTapToPayHeroLayout {
-                    POSTapToPayHeroPayButton(onPayTapped: handleTapToPayTapped,
+                    POSTapToPayHeroPayButton(onPayTapped: { handleTapToPayTapped(source: .cardPrompt) },
                                              isPayDisabled: isStartingPayment)
                 }
                 cashAndOtherPaymentMethodsButtons
@@ -836,6 +856,7 @@ private extension TotalsView {
         case .choices(let choices):
             bottomStrip {
                 POSPaymentChoicesButtons(choices: choices,
+                                         showsTapToPayButton: useTapToPayHeroLayout,
                                          isCompletingFreeOrder: paymentModel.paymentState.freeOrder == .processing,
                                          isDisabled: isStartingPayment,
                                          onAction: handlePaymentChoicesAction)
@@ -864,7 +885,8 @@ private extension TotalsView {
             return totalsViewHelper.bottomControlState(choices: paymentChoices,
                                                        orderState: posModel.orderState,
                                                        paymentState: displayPaymentState,
-                                                       cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus)
+                                                       cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
+                                                       isTapToPayHeroVisible: useTapToPayHeroLayout)
         }
         return totalsViewHelper.bottomControlState(
             orderState: posModel.orderState,
@@ -881,11 +903,9 @@ private extension TotalsView {
         featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
     }
 
-    /// The merchant's payment choices for the current order. Nil on phones and with Tap to Pay, which keep the existing layout.
+    /// The merchant's payment choices for the current order.
     var paymentChoices: POSPaymentChoices? {
         guard hasOtherPaymentMethodsAvailable,
-              horizontalSizeClass != .compact,
-              isTapToPayUnavailable,
               case .loaded(let totals) = posModel.orderState else {
             return nil
         }
@@ -896,16 +916,16 @@ private extension TotalsView {
         return POSPaymentChoices(isZeroTotal: totals.orderTotalDecimal.isZero,
                                  preferences: paymentMethodPreferences,
                                  eligibleNonCardMethods: Set(POSNonCardPaymentMethod.allCases),
-                                 cardState: POSCardCollectionState(supportedRails: [.bluetoothReader],
-                                                                   selectedRail: .bluetoothReader,
-                                                                   isReaderConnected: isReaderConnected))
+                                 cardState: POSCardCollectionState(supportedRails: isTapToPayAvailable ? [.bluetoothReader, .tapToPay] : [.bluetoothReader],
+                                                                   selectedRail: selectedCardPaymentRail,
+                                                                   isReaderConnected: isReaderConnected),
+                                 hasReaderControlOutsideCheckout: horizontalSizeClass != .compact)
     }
 
-    var isTapToPayUnavailable: Bool {
-        switch posModel.tapToPayAvailabilityController?.state {
-        case .unavailable, nil: true
-        case .available, .unknown: false
-        }
+    /// Only compact layouts keep a selection. Large ones use Tap to Pay until a Bluetooth reader connects.
+    var selectedCardPaymentRail: POSCardPaymentRail {
+        guard !paymentModel.isCompactCardPaymentSelectionEnabled else { return paymentModel.selectedCardPaymentRail }
+        return isBluetoothReaderInUse ? .bluetoothReader : .tapToPay
     }
 
     var paymentMethodPreferences: POSPaymentMethodPreferences {
@@ -924,9 +944,19 @@ private extension TotalsView {
 
     var readerDisconnectedInstruction: String? {
         guard let paymentOptions else { return nil }
-        return paymentOptions.directMethods.isEmpty
-            ? POSCheckoutMessage.Localization.connectReader
+        guard paymentOptions.directMethods.isNotEmpty else { return POSCheckoutMessage.Localization.connectReader }
+        return paymentOptions.showsConnectReaderButton
+            ? POSCheckoutMessage.Localization.connectReaderOrChooseMethod
             : POSCheckoutMessage.Localization.chooseDifferentMethod
+    }
+
+    var cardSwitchRail: POSCardPaymentRail? {
+        guard let paymentOptions else { return nil }
+        return totalsViewHelper.cardSwitchRail(options: paymentOptions,
+                                               orderState: posModel.orderState,
+                                               paymentState: displayPaymentState,
+                                               cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
+                                               isTapToPayHeroVisible: useTapToPayHeroLayout)
     }
 
     var checkoutImpression: POSCheckoutImpression? {
@@ -950,7 +980,7 @@ private extension TotalsView {
     }
 
     var isTapToPayRowAvailableInOtherMethodsSheet: Bool {
-        posModel.tapToPayAvailabilityController?.state.isAvailable == true
+        paymentOptions.map { $0.alternateCardRail != nil } ?? isTapToPayAvailable
     }
 
     var isTapToPayRowEnabledInOtherMethodsSheet: Bool {
@@ -959,8 +989,8 @@ private extension TotalsView {
     }
 
     var isCardReaderRowAvailableInOtherMethodsSheet: Bool {
-        // The reader connects from its own area next to the cart instead.
-        paymentChoices == nil && totalsViewHelper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: bottomControlState)
+        // With the reader as the only card option, checkout itself connects it.
+        paymentOptions.map { $0.alternateCardRail != nil } ?? totalsViewHelper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: bottomControlState)
     }
 
     /// Card reader is disabled only while Bluetooth is the active payment method.
@@ -980,14 +1010,15 @@ private extension TotalsView {
         paymentStartGate.release(isStillPending: paymentModel.isCardPaymentStartPending)
     }
 
-    func startCardPayment(with rail: POSCardPaymentRail) {
+    func startCardPayment(with rail: POSCardPaymentRail, source: POSPaymentSelectionSource) {
+        let source = paymentChoices == nil ? nil : source
         startPayment {
-            await paymentModel.startCardPayment(with: rail)
+            await paymentModel.startCardPayment(with: rail, source: source)
         }
     }
 
-    func handleTapToPayTapped() {
-        startCardPayment(with: .tapToPay)
+    func handleTapToPayTapped(source: POSPaymentSelectionSource) {
+        startCardPayment(with: .tapToPay, source: source)
     }
 
     func handleCashPaymentTapped() {
@@ -1016,6 +1047,8 @@ private extension TotalsView {
 
     func handlePaymentChoicesAction(_ action: POSPaymentChoicesButtons.Action) {
         switch action {
+        case .payWithTapToPay:
+            handleTapToPayTapped(source: .cardPrompt)
         case .connectReader:
             handlePaymentMethodSelection(.cardReader)
         case .pay(let method, let source):
@@ -1064,6 +1097,20 @@ private extension TotalsView {
                 }
             }
         }
+    }
+
+    /// Switches the card option when checkout has no Other payment methods button to do it.
+    func cardSwitchButton(to rail: POSCardPaymentRail) -> some View {
+        Button {
+            startCardPayment(with: rail, source: .cardPrompt)
+        } label: {
+            Text(rail == .tapToPay ? Localization.useTapToPay : Localization.useCardReader)
+                .font(.posBodyMediumBold)
+                .foregroundStyle(isStartingPayment ? Color.posOnDisabledContainer : Color.posPrimary)
+        }
+        .buttonStyle(POSTextButtonStyle(size: .compact))
+        .disabled(isStartingPayment)
+        .accessibilityIdentifier("pos-card-switch-button")
     }
 
     var cardReaderButton: some View {

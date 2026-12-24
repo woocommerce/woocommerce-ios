@@ -1,2 +1,105 @@
 # Each approval needs a reviewed detector, digest and reason for shipping the value.
-[]
+#
+# See p91TBi-ea0-p2
+
+- detector: URLWithCredentials
+  digest: 59e6b2c8921f0ad9
+  reason: >-
+    Production Sentry DSN (`sentryDSN`), in the app and the Watch app.
+    A DSN only allows sending events, so it is public by design.
+- detector: URLWithCredentials
+  digest: 89d1ae661920bb0d
+  reason: >-
+    Internal Sentry DSN (`sentryDSNInternal`), in the app and the Watch app.
+    Unused in App Store builds, but compiling it out per configuration is more brittle than approving a send-only key.
+- detector: BareHexKey
+  digest: 1c3b68bd458721ca
+  reason: Zendesk Support SDK app ID (`zendeskAppId`). WOOMOB-4682 tracks what it allows without a user identity.
+- detector: BareHexKey
+  digest: 024d30ac6414a05f
+  reason: MD5 hash WordPressUI uses for the default Gravatar image.
+
+# Stripe Terminal reader constants
+- detector: BareHexKey
+  digest: 18c6226fcf22cb9d
+  reason: StripeTerminal reader constant alongside P2PE key profiles.
+- detector: BareHexKey
+  digest: 21ffa1a25eccd78d
+  reason: StripeTerminal reader constant alongside CAPK data.
+- detector: BareHexKey
+  digest: 5363443d52a1aa20
+  reason: StripeTerminal reader constant alongside P2PE key profiles.
+- detector: BareHexKey
+  digest: 8de2e1aa6c593f7f
+  reason: StripeTerminal reader constant alongside P2PE key data.
+- detector: BareHexKey
+  digest: aa4b1068db5958db
+  reason: StripeTerminal reader constant alongside card key data.
+- detector: BareHexKey
+  digest: bdffac937b6a7ec5
+  reason: StripeTerminal reader constant alongside public key and firmware data.
+
+# Zendesk framework binaries
+- detector: ZendeskShapedToken
+  digest: 23e9f45ac4d0117d
+  reason: Request symbol in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: 2a252a358cd432e5
+  reason: View controller name in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: 4c9d8c6376b4f99f
+  reason: ZendeskCoreSDK identifier in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: 578985ef85548a76
+  reason: Request view controller symbol in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: 5d1513bad23e06ae
+  reason: SupportSDK symbol name.
+- detector: ZendeskShapedToken
+  digest: 70e86d29742c69fc
+  reason: Attachment symbol in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: fb964ae65fbb67a0
+  reason: Status symbol in SupportSDK.
+- detector: ZendeskShapedToken
+  digest: 6108f69c25494189
+  reason: Article symbol in SupportProvidersSDK.
+- detector: ZendeskShapedToken
+  digest: 6713fea253ca1c79
+  reason: ZendeskCoreSDK identifier in SupportProvidersSDK.
+- detector: ZendeskShapedToken
+  digest: 122209c3d0fec7bf
+  reason: Cold strategy name in ZendeskCoreSDK constant data.
+- detector: ZendeskShapedToken
+  digest: ca3145fedc586ef4
+  reason: Warm strategy name in ZendeskCoreSDK constant data.
+- detector: ZendeskShapedToken
+  digest: 6e3b4ee4bf8f9698
+  reason: URL symbol in ZendeskCoreSDK.
+- detector: ZendeskShapedToken
+  digest: c5f19fd6829e86f2
+  reason: Swift user type reference in ZendeskCoreSDK.
+- detector: ZendeskShapedToken
+  digest: f218a9f08b0f5c4f
+  reason: Swift status provider type reference in ZendeskCoreSDK.
+- detector: ZendeskShapedToken
+  digest: f84e429365e3eaee
+  reason: Swift account provider type reference in ZendeskCoreSDK.
+- detector: ZendeskShapedToken
+  digest: e8e66e1dd1d941d9
+  reason: Shared symbol in SupportSDK and ZendeskCoreSDK.
+
+# Resource filenames in the app and SupportSDK signing manifests
+- detector: ZendeskShapedToken
+  digest: 75c0fbbf6ae66c42
+  reason: ZDKHelpCenterOverviewSpacerTableViewCell.nib in CodeResources.
+- detector: ZendeskShapedToken
+  digest: fc012e2afa912555
+  reason: ZDKHelpCenterOverviewSeeAllTableViewCell.nib in CodeResources.
+- detector: ZendeskShapedToken
+  digest: 42d2dd794f1f4b82
+  reason: InProgressProductImageCollectionViewCell.nib in the app signing manifest.
+
+- detector: ZendeskShapedToken
+  digest: 3e47286963306fd0
+  reason: Swift identifier in the notification service extension.

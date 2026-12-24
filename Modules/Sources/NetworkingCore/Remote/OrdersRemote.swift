@@ -1,17 +1,8 @@
 import Foundation
 
-/// Order fetching for the Bookings feature. `meta_data` in responses from this protocol is limited to
-/// `_payment_status` — the only metadata key Bookings consumes (via `BookingOrderInfo`).
-public protocol BookingOrdersRemoteProtocol: Sendable {
-    func loadBookingOrders(
-        for siteID: Int64,
-        orderIDs: [Int64]
-    ) async throws -> [Order]
-}
-
 /// Order: Remote Endpoints
 ///
-public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Sendable {
+public class OrdersRemote: Remote, @unchecked Sendable {
     /// The source of the order creation.
     public enum OrderCreationSource {
         case storeManagement
@@ -120,48 +111,6 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
         enqueue(request, mapper: mapper, completion: completion)
     }
 
-    /// Retrieves specific `Order`s for the Bookings feature.
-    ///
-    /// `meta_data` in the response is limited to `_payment_status` — the only metadata key Bookings
-    /// consumes (via `BookingOrderInfo`). If another feature needs to fetch orders by IDs with other
-    /// metadata-derived `Order` properties (custom fields, attribution, charge ID, subscription renewal),
-    /// add a separate method with the appropriate `include_meta` value instead of reusing this one.
-    ///
-    /// - Parameters:
-    ///     - siteID: Site for which we'll fetch remote orders.
-    ///     - orderIDs: The IDs of the orders to fetch.
-    /// - Returns: Array of orders.
-    /// - Throws: Network or parsing errors.
-    ///
-    public func loadBookingOrders(
-        for siteID: Int64,
-        orderIDs: [Int64]
-    ) async throws -> [Order] {
-        guard !orderIDs.isEmpty else {
-            return []
-        }
-
-        let parameters: RequestParameterConvertibleDictionary = [
-            ParameterKeys.include: Set(orderIDs).map(String.init).joined(separator: ","),
-            ParameterKeys.perPage: String(orderIDs.count),
-            ParameterKeys.fields: ParameterValues.fieldValues,
-            ParameterKeys.includeMeta: ParameterValues.paymentStatusIncludedMetaKeys
-        ]
-
-        let path = Constants.ordersPath
-        let request = JetpackRequest(
-            wooApiVersion: .mark3,
-            method: .get,
-            siteID: siteID,
-            path: path,
-            parameters: parameters,
-            availableAsRESTRequest: true
-        )
-        let mapper = OrderListMapper(siteID: siteID)
-
-        return try await enqueue(request, mapper: mapper)
-    }
-
     /// Retrieves the notes for a specific `Order`
     ///
     /// - Parameters:
@@ -224,6 +173,7 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
     ///     - giftCard: Optional gift card to apply to the order.
     ///     - fields: Fields of the order to be created.
     ///     - source: Source of the order creation.
+    ///     - additionalMetaData: Meta data sent along with the source type meta data, keyed by meta key.
     ///     - completion: Closure to be executed upon completion.
     ///
     public func createOrder(siteID: Int64,
@@ -231,6 +181,7 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
                             giftCard: String?,
                             fields: [CreateOrderField],
                             source: OrderCreationSource = .storeManagement,
+                            additionalMetaData: [String: String] = [:],
                             completion: @escaping (Result<Order, Error>) -> Void) {
         do {
             let path = Constants.ordersPath
@@ -275,7 +226,11 @@ public class OrdersRemote: Remote, BookingOrdersRemoteProtocol, @unchecked Senda
                 let sourceTypeMetadata = MetaData(metadataID: 0,
                                                   key: OrderAttributionInfo.Keys.sourceType.rawValue,
                                                   value: OrderAttributionInfo.Values.mobileAppSourceType)
-                params[Order.CodingKeys.metadata.rawValue] = try [sourceTypeMetadata.toDictionary()]
+                // Sent as plain strings: `MetaDataValue` would send a JSON string value as a JSON object.
+                let additionalMetadata: [RequestParameterDictionary] = additionalMetaData
+                    .sorted { $0.key < $1.key }
+                    .map { ["key": .string($0.key), "value": .string($0.value)] }
+                params[Order.CodingKeys.metadata.rawValue] = try [sourceTypeMetadata.toDictionary()] + additionalMetadata
 
                 if let createdViaValue = source.createdViaValue {
                     params[Order.CodingKeys.createdVia.rawValue] = createdViaValue
@@ -542,6 +497,53 @@ extension OrdersRemote: POSOrdersRemoteProtocol {
         try await enqueue(request)
     }
 
+    public func createParkedPOSOrder(siteID: Int64,
+                                     order: Order,
+                                     fields: [CreateOrderField],
+                                     metaData: [String: String]) async throws -> Order {
+        let parkedOrder = order.copy(status: .custom(ParameterValues.checkoutDraftStatus))
+        let fields = fields.contains(.status) ? fields : fields + [.status]
+        return try await withCheckedThrowingContinuation { continuation in
+            createOrder(siteID: siteID,
+                        order: parkedOrder,
+                        giftCard: nil,
+                        fields: fields,
+                        source: .pointOfSale,
+                        additionalMetaData: metaData) { result in
+                continuation.resume(with: result)
+            }
+        }
+    }
+
+    public func loadParkedPOSOrders(siteID: Int64, pageSize: Int) async throws -> [Order] {
+        let parameters: RequestParameterConvertibleDictionary = [
+            ParameterKeys.perPage: String(pageSize),
+            ParameterKeys.statusKey: ParameterValues.checkoutDraftStatus,
+            ParameterKeys.usesGMTDates: true,
+            ParameterKeys.fields: ParameterValues.fieldValues,
+            ParameterKeys.createdVia: ParameterValues.posFilter,
+            ParameterKeys.includeMeta: ParameterValues.parkedCartIncludedMetaKeys
+        ]
+
+        let request = JetpackRequest(wooApiVersion: .mark3,
+                                     method: .get,
+                                     siteID: siteID,
+                                     path: Constants.ordersPath,
+                                     parameters: parameters,
+                                     availableAsRESTRequest: true)
+        let mapper = ListMapper<LossyPOSOrder>(siteID: siteID)
+        let lossyOrders = try await enqueue(request, mapper: mapper)
+        return lossyOrders.compactMap(\.order)
+    }
+
+    public func deletePOSOrder(siteID: Int64, orderID: Int64, force: Bool) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            deleteOrder(for: siteID, orderID: orderID, force: force) { result in
+                continuation.resume(with: result.map { _ in () })
+            }
+        }
+    }
+
     public func loadPOSOrders(siteID: Int64, pageNumber: Int, pageSize: Int) async throws -> PagedItems<Order> {
         let parameters: RequestParameterConvertibleDictionary = [
             ParameterKeys.page: String(pageNumber),
@@ -649,9 +651,9 @@ public extension OrdersRemote {
         ]
         static let dateModifiedField = "date_modified_gmt"
         static let posFilter = "pos-rest-api"
-        /// Order fetches whose consumers only need `_payment_status` from order metadata (e.g. `BookingOrderInfo`)
-        /// limit `meta_data` to that key to keep responses small on stores with heavy metadata.
-        static let paymentStatusIncludedMetaKeys = "_payment_status"
+        static let checkoutDraftStatus = "checkout-draft"
+        /// Parked cart lists read only the POS parking meta keys.
+        static let parkedCartIncludedMetaKeys = POSParkedCartMetaKey.all.joined(separator: ",")
         /// POS order lists don't consume any order metadata (see `POSOrderMapper`), so `meta_data` is
         /// excluded from the requested fields to keep responses small on stores with heavy metadata.
         static let posOrderFieldValues: String = commonOrderFieldValues

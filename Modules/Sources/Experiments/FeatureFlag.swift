@@ -18,10 +18,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case backgroundProductImageUpload
 
-    /// Legacy Bookings tab flag.
-    ///
-    case ciabBookings
-
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
     case pointOfSaleRoles
@@ -50,16 +46,15 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Legacy booking reschedule entry point flag.
-    ///
-    case ciabBookingReschedule
-
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
 
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
+
+    /// Enables the Store Design System renderer for the Order Details screen.
+    case storeDesignSystemOrderDetails
 
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the
@@ -76,4 +71,8 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables editing product images from the image viewer, starting with on-device background removal.
     ///
     case productImageEditor
+
+    /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
+    ///
+    case pointOfSaleParkedCarts
 }

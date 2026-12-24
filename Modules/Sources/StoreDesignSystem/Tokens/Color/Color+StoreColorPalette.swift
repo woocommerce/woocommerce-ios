@@ -61,6 +61,7 @@ public extension ShapeStyle where Self == Color {
     static var storeOnSurface: Color { bundledColor("storeOnSurface") }
     static var storeOnSurfaceVariant: Color { bundledColor("storeOnSurfaceVariant") }
     static var storeOnSurfaceVariantLowest: Color { bundledColor("storeOnSurfaceVariantLowest") }
+    static var storeOnSurfaceVariantHighest: Color { bundledColor("storeOnSurfaceVariantHighest") }
     static var storeInverseSurface: Color { bundledColor("storeInverseSurface") }
     static var storeOnInverseSurface: Color { bundledColor("storeOnInverseSurface") }
 
@@ -82,6 +83,10 @@ public extension ShapeStyle where Self == Color {
 
     // MARK: - Accents
     static var storeAccentRed: Color { bundledColor("storeAccentRed") }
+
+    // MARK: - Chart
+    static var storeChartSeries1: Color { bundledColor("storeChartSeries1") }
+    static var storeChartSeries2: Color { bundledColor("storeChartSeries2") }
 
     // MARK: - Palette (primitives)
     static var storePaletteWhite: Color { bundledColor("storePaletteWhite") }

@@ -12,17 +12,8 @@
 
 import CocoaLumberjackSwift
 
-/// The logging level threshold for DDLog… calls from Swift.
-/// Change this to adjust the verbosity of the log.
-///
-/// Example:
-///     internal var defaultDebugLevel: DDLogLevel = .verbose
-internal var defaultDebugLevel: DDLogLevel = CocoaLumberjackSwift.dynamicLogLevel
-
-/// Reset the logging level threshold to the app-wide default.
-internal func resetDefaultDebugLevel() {
-    defaultDebugLevel = CocoaLumberjackSwift.dynamicLogLevel
-}
+// CocoaLumberjack checks its dynamic level on every call.
+internal let defaultDebugLevel: DDLogLevel = .all
 
 internal func DDLogDebug(_ message: @autoclosure () -> String,
                          level: DDLogLevel = defaultDebugLevel,

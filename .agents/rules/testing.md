@@ -3,6 +3,7 @@ paths:
   - "**/*Tests/**/*.swift"
   - "**/*Tests.swift"
   - "Modules/Tests/**/*.swift"
+  - "Modules/Sources/UITestsFoundation/**/*.swift"
 ---
 
 # Testing
@@ -15,4 +16,5 @@ paths:
 - Mark `async` XCTest methods `@MainActor`; without it they fail intermittently from threading issues.
 - In Core Data tests, insert and change objects only through `storageManager.performAndSave({ storage in ... }, completion: {}, on: .main)`, not `storage.insertNewObject(...)` directly, which causes threading failures.
 - UIKit presentation tests keep the `UIWindow` in a test-case property and release it in `tearDown`. A local window can be deallocated before presentation finishes and makes tests order-dependent.
+- In a UI test, when content can appear as one of several element types, match them in one query and wait once. Back-to-back `waitForExistence` calls split the timeout, so content that arrives during a later wait for another type is missed.
 - The unit test plan is `WooCommerce/WooCommerceTests/UnitTests.xctestplan`. Async patterns and `@Observable` testing: `Modules/Tests/AGENTS.md`.

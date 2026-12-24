@@ -1126,10 +1126,6 @@ public enum WooAnalyticsStat: String {
     case jetpackInstallInWPAdminButtonTapped = "jetpack_install_in_wpadmin_button_tapped"
     case jetpackInstallContactSupportButtonTapped = "jetpack_install_contact_support_button_tapped"
 
-    // MARK: - Bookings (error events only — other booking events use EventHorizon codegen)
-    case bookingListFailedToFetchBookings = "booking_list_failed_to_fetch_bookings"
-    case bookingListFailedToUpdateBookingDetails = "booking_list_failed_to_update_booking_details"
-
     // MARK: Hub Menu
     //
     case hubMenuTabSelected = "main_tab_hub_menu_selected"
@@ -1449,6 +1445,13 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleOnboardingStartSellingTapped = "pos_onboarding_start_selling_tapped"
     case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
     case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
+
+    // MARK: POS parked carts
+    case pointOfSaleParkCartTapped = "pos_park_cart_tapped"
+    case pointOfSaleCartParked = "pos_cart_parked"
+    case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
+    case pointOfSaleParkedCartDeleted = "pos_parked_cart_deleted"
+    case pointOfSaleParkedCartsMenuItemTapped = "pos_parked_carts_menu_item_tapped"
 
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"

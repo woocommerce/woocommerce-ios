@@ -76,10 +76,6 @@ struct MockProductActionHandler: MockActionHandler {
     }
 
     func upsert(products: [Product], onCompletion: @escaping @MainActor @Sendable () -> ()) {
-        storageManager.performAndSave({ storage in
-            self.productStore.upsertStoredProducts(readOnlyProducts: products, in: storage)
-        }, completion: {
-            MainActor.assumeIsolated { onCompletion() }
-        }, on: .main)
+        productStore.upsertStoredProductsInBackground(products, onCompletion: onCompletion)
     }
 }

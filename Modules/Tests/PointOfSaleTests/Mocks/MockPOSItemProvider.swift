@@ -12,7 +12,9 @@ final class MockPointOfSaleItemService: PointOfSaleItemServiceProtocol {
 
     var spyLastRequestedPageNumber: Int?
     var spyItemsFetchStrategy: PointOfSalePurchasableItemFetchStrategy?
+    var onProvidePointOfSaleItemsCalled: (@MainActor () -> Void)?
     func providePointOfSaleItems(pageNumber: Int, fetchStrategy: PointOfSalePurchasableItemFetchStrategy) async throws -> PagedItems<POSItem> {
+        onProvidePointOfSaleItemsCalled?()
         spyLastRequestedPageNumber = pageNumber
         spyItemsFetchStrategy = fetchStrategy
         if let errorToThrow {
@@ -32,9 +34,11 @@ final class MockPointOfSaleItemService: PointOfSaleItemServiceProtocol {
     var shouldSimulateTwoPagesOfVariations = false
     var shouldSimulateMorePagesOfVariations = false
     var spyVariationsFetchStrategy: PointOfSalePurchasableItemFetchStrategy?
+    var onProvidePointOfSaleVariationItemsCalled: (@MainActor () -> Void)?
     func providePointOfSaleVariationItems(for parentProduct: POSVariableParentProduct,
                                           pageNumber: Int,
                                           fetchStrategy: PointOfSalePurchasableItemFetchStrategy) async throws -> PagedItems<POSItem> {
+        onProvidePointOfSaleVariationItemsCalled?()
         spyVariationsFetchStrategy = fetchStrategy
         if let errorToThrow {
             throw errorToThrow

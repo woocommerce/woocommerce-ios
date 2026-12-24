@@ -6,7 +6,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
     @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
     let title: AttributedString
     let content: Content
 
@@ -23,19 +22,19 @@ struct PointOfSaleInformationModal<Content: View>: View {
         self.content = content()
     }
 
-    @ViewBuilder
     var body: some View {
-        if isCompactWidth {
-            compactBody
-        } else {
-            regularBody
+        Group {
+            if isCompactWidth {
+                compactBody
+            } else {
+                regularBody
+            }
         }
+        .posModalStepTitle(String(title.characters))
     }
 
     private var regularBody: some View {
         VStack(spacing: metrics.spacing.xxLarge) {
-            header
-
             ScrollView {
                 modalContent
                     .measureHeight { height in
@@ -49,21 +48,13 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
             okButton
         }
-        .padding(contentPadding)
+        .posModalCardPadding()
         .background(Color.posSurfaceBright)
-        .frame(width: modalFrameWidth)
     }
 
     /// The phone bottom sheet adds the padding.
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xLarge) {
-            Text(title)
-                .font(.posHeadingBold)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .foregroundStyle(Color.posOnSurface)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-
             ViewThatFits(in: .vertical) {
                 modalContent
                 ScrollView {
@@ -74,10 +65,6 @@ struct PointOfSaleInformationModal<Content: View>: View {
             okButton
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private var header: some View {
-        PointOfSaleModalHeader(isPresented: $isPresented, title: .constant(title))
     }
 
     private var modalContent: some View {
@@ -93,7 +80,12 @@ struct PointOfSaleInformationModal<Content: View>: View {
             Text(Localization.okButtonTitle)
         }
         .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+        .posModalDismissButton()
     }
+}
+
+extension POSModalStyle {
+    static let informationModal = POSModalStyle(size: .large, height: .hug, header: .untitled, compactStyle: .bottomSheet)
 }
 
 struct PointOfSaleInformationModalParagraphView<Content: View>: View {
@@ -155,22 +147,6 @@ private struct PointOfSaleInformationModalOutlinedParagraphStyle: ViewModifier {
 private extension PointOfSaleInformationModal {
     var isCompactWidth: Bool {
         horizontalSizeClass == .compact
-    }
-
-    var contentPadding: CGFloat {
-        metrics.padding.xxLarge
-    }
-
-    var modalFrameWidth: CGFloat {
-        min(Constants.modalFrameWidth, maxAvailableRegularWidth)
-    }
-
-    var maxAvailableRegularWidth: CGFloat {
-        max(parentSize.width - (metrics.padding.medium * 2), 0)
-    }
-
-    enum Constants {
-        static var modalFrameWidth: CGFloat { 896 }
     }
 }
 

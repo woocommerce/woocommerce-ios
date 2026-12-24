@@ -53,16 +53,15 @@ class AuthenticatedState: StoresManagerState {
 
     /// POS Catalog Sync Coordinator (session-scoped)
     ///
-    private(set) var posCatalogSyncCoordinator: POSCatalogSyncCoordinator?
+    let posCatalogSyncCoordinator: POSCatalogSyncCoordinator
 
     /// POS Catalog Eligibility Service (session-scoped)
-    /// Created during initialization alongside the sync coordinator
     ///
-    var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol?
+    let posCatalogEligibilityChecker: POSLocalCatalogEligibilityService
 
     // periphery:ignore - keep strong reference to keep the state publisher alive
     private var appPasswordSupportStateHandler: ApplicationPasswordsExperimentState?
-    private var appPasswordSupportState: PassthroughSubject<Bool, Never>
+    private let appPasswordSupportState = PassthroughSubject<Bool, Never>()
 
     /// Designated Initializer
     ///
@@ -78,11 +77,11 @@ class AuthenticatedState: StoresManagerState {
         let resolvedCookieNonceAuthenticationEndpoints = cookieNonceAuthenticationEndpoints
             ?? sessionManager.cookieNonceAuthenticationEndpoints(for: credentials)
 
-        self.appPasswordSupportState = .init()
+        let appPasswordSupport = appPasswordSupportState.eraseToAnyPublisher()
         self.network = networkFactory(
             credentials,
             site,
-            appPasswordSupportState.eraseToAnyPublisher(),
+            appPasswordSupport,
             resolvedCookieNonceAuthenticationEndpoints
         )
 
@@ -167,8 +166,7 @@ class AuthenticatedState: StoresManagerState {
             StoreOnboardingTasksStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             GoogleAdsStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
             MetaDataStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
-            WooShippingStore(dispatcher: dispatcher, storageManager: storageManager, network: network),
-            BookingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+            WooShippingStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         ]
 
 
@@ -196,46 +194,36 @@ class AuthenticatedState: StoresManagerState {
 
         self.services = services
 
-        // Initialize POS catalog sync coordinator and eligibility service
-        if let fullSyncService = POSCatalogFullSyncService(credentials: credentials,
-                                                           selectedSite: site,
-                                                           appPasswordSupportState: appPasswordSupportState.eraseToAnyPublisher(),
-                                                           grdbManager: ServiceLocator.grdbManager),
-           let incrementalSyncService = POSCatalogIncrementalSyncService(
-            credentials: credentials,
-            selectedSite: site,
-            appPasswordSupportState: appPasswordSupportState.eraseToAnyPublisher(),
-            grdbManager: ServiceLocator.grdbManager
-           ) {
-            // Create eligibility service
-            let eligibilityService = POSLocalCatalogEligibilityService(
-                remoteFeatureFlagProvider: { @MainActor in
-                    await RemoteFeatureFlagService(stores: ServiceLocator.stores).isEnabled(.posLocalCatalogM1, defaultValue: true)
-                },
-                betaFeatureToggleProvider: { @MainActor in
-                    ServiceLocator.generalAppSettings.betaFeatureEnabled(.posLocalCatalog)
-                },
-                syncStatusChecker: POSCatalogSyncStatusChecker(grdbManager: ServiceLocator.grdbManager)
-            )
-            posCatalogEligibilityChecker = eligibilityService
-
-            // Create sync coordinator with eligibility service
-            posCatalogSyncCoordinator = POSCatalogSyncCoordinator(
-                fullSyncService: fullSyncService,
-                incrementalSyncService: incrementalSyncService,
-                grdbManager: ServiceLocator.grdbManager,
-                catalogEligibilityChecker: eligibilityService,
-                analytics: ServiceLocator.analytics,
-                connectivityObserver: ServiceLocator.connectivityObserver,
-                pluginsService: PluginsService(storageManager: ServiceLocator.storageManager)
-            )
-
-            // Note: POS eligibility will be set later by POSTabCoordinator.updatePOSEligibility
-            // when the POS tab visibility check completes in MainTabBarController
-        } else {
-            posCatalogSyncCoordinator = nil
-            posCatalogEligibilityChecker = nil
+        // Keep separate networks for catalog requests, all observing the same session.
+        func makeCatalogNetwork() -> AlamofireNetwork {
+            AlamofireNetwork(credentials: credentials, selectedSite: site, appPasswordSupportState: appPasswordSupport)
         }
+
+        let grdbManager = ServiceLocator.grdbManager
+        let fullSyncService = POSCatalogFullSyncService(network: makeCatalogNetwork(), grdbManager: grdbManager)
+        let incrementalSyncService = POSCatalogIncrementalSyncService(network: makeCatalogNetwork(), grdbManager: grdbManager)
+        let systemStatusService = POSSystemStatusService(network: makeCatalogNetwork(), storageManager: storageManager)
+        let eligibilityService = POSLocalCatalogEligibilityService(
+            systemStatusService: systemStatusService,
+            remoteFeatureFlagProvider: { @MainActor in
+                await RemoteFeatureFlagService(stores: ServiceLocator.stores).isEnabled(.posLocalCatalogM1, defaultValue: true)
+            },
+            betaFeatureToggleProvider: { @MainActor in
+                ServiceLocator.generalAppSettings.betaFeatureEnabled(.posLocalCatalog)
+            },
+            syncStatusChecker: POSCatalogSyncStatusChecker(grdbManager: grdbManager)
+        )
+        posCatalogEligibilityChecker = eligibilityService
+
+        posCatalogSyncCoordinator = POSCatalogSyncCoordinator(
+            fullSyncService: fullSyncService,
+            incrementalSyncService: incrementalSyncService,
+            grdbManager: grdbManager,
+            catalogEligibilityChecker: eligibilityService,
+            analytics: ServiceLocator.analytics,
+            connectivityObserver: ServiceLocator.connectivityObserver,
+            pluginsService: PluginsService(storageManager: storageManager)
+        )
 
         trackEventRequestNotificationHandler = TrackEventRequestNotificationHandler()
         startListeningToNotifications()
@@ -303,13 +291,11 @@ private extension AuthenticatedState {
         let resetOrdersSettings = AppSettingsAction.resetOrdersSettings
         let resetProductsSettings = AppSettingsAction.resetProductsSettings
         let resetGeneralStoreSettings = AppSettingsAction.resetGeneralStoreSettings
-        let resetBookingFilters = AppSettingsAction.resetBookingFilters
         let resetHasPOSBeenOpened = AppSettingsAction.resetHasPOSBeenOpenedAtLeastOnce
         ServiceLocator.stores.dispatch([resetStoredProviders,
                                         resetOrdersSettings,
                                         resetProductsSettings,
                                         resetGeneralStoreSettings,
-                                        resetBookingFilters,
                                         resetHasPOSBeenOpened])
     }
 }

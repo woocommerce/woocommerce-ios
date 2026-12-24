@@ -67,10 +67,6 @@ struct BarcodeScannerInformation: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            Text(Localization.scannerInfoHeading)
-                .font(.posHeadingBold)
-                .accessibilityAddTraits(.isHeader)
-
             VStack(spacing: metrics.spacing.xLarge) {
                 PointOfSaleInformationModalParagraphView {
                     Text(AttributedString(Localization.barcodeInfoIntroMessage))
@@ -91,6 +87,7 @@ struct BarcodeScannerInformation: View {
                 }
             }
         }
+        .posModalStepTitle(Localization.scannerInfoHeading)
         .onAppear(perform: {
             analytics.track(.pointOfSaleBarcodeScanningExplanationDialogShown)
         })
@@ -103,10 +100,6 @@ struct ProductBarcodeSetupInformation: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            Text(Localization.productBarcodeInfoHeading)
-                .font(.posHeadingBold)
-                .accessibilityAddTraits(.isHeader)
-
             PointOfSaleInformationModalParagraphView(spacing: \.medium) {
                 Text(productSetupTextWithLink)
                     .font(.posBodyLargeRegular())
@@ -119,6 +112,7 @@ struct ProductBarcodeSetupInformation: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
+        .posModalStepTitle(Localization.productBarcodeInfoHeading)
         .onAppear(perform: {
             analytics.track(.pointOfSaleBarcodeScanningExplanationDialogShown)
         })
@@ -162,9 +156,9 @@ private enum Localization {
     )
 
     static let productBarcodeInfoHeading = NSLocalizedString(
-        "pos.barcodeScannerSetup.productBarcodeInfo.title",
-        value: "How to set up barcodes on products",
-        comment: "Title format for a product barcode setup step"
+        "pos.barcodeScannerSetup.productBarcodeInfo.headerTitle",
+        value: "Barcodes on products",
+        comment: "Header title of the barcode scanner setup step that explains how to add barcodes to products"
     )
 
     static let legacyBarcodeInfoIntroMessage = NSLocalizedString(

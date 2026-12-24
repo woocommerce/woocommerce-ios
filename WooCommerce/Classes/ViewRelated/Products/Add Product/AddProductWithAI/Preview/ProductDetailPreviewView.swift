@@ -117,7 +117,7 @@ struct ProductDetailPreviewView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if viewModel.isGeneratingDetails || viewModel.isSavingProduct {
-                        ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                        ProgressView()
                     } else {
                         Button(Localization.saveAsDraft) {
                             Task {

@@ -76,7 +76,7 @@ struct WooShippingSplitShipmentsView: View {
 
                 ToolbarItem(placement: .confirmationAction) {
                     if viewModel.isSavingShipmentInfo {
-                        ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                        ProgressView()
                     } else {
                         Button(Localization.done) {
                             guard viewModel.containsUnsavedChanges else {

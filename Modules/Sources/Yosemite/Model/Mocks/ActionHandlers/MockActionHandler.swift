@@ -38,12 +38,16 @@ extension MockActionHandler {
     func success() {}
 
     /// A helper for saving mock objects into Core Data
-    func save<T, U>(mocks: [T], as dataType: U.Type, onCompletion: @escaping (Error?) -> ()) where U: ReadOnlyConvertible & NSManagedObject {
-
+    func save<U: ReadOnlyConvertible & NSManagedObject>(mocks: [U.ReadOnlyType],
+                                                       as dataType: U.Type,
+                                                       onCompletion: @escaping (Error?) -> Void) where U.ReadOnlyType: Sendable {
+        // The screenshot actions supply main-thread callbacks. Only the .main completion
+        // invokes them. Remove the alias once all action completions are Sendable.
+        nonisolated(unsafe) let complete = onCompletion
         storageManager.performAndSave({ storage in
             let objects: [NSManagedObject] = mocks.map {
                 let newObject = storage.insertNewObject(ofType: U.self)
-                newObject.update(with: $0 as! U.ReadOnlyType)
+                newObject.update(with: $0)
                 return newObject
             }
 
@@ -52,9 +56,9 @@ extension MockActionHandler {
         }, completion: { result in
             switch result {
             case .success:
-                onCompletion(nil)
+                complete(nil)
             case .failure(let error):
-                onCompletion(error)
+                complete(error)
             }
         }, on: .main)
     }

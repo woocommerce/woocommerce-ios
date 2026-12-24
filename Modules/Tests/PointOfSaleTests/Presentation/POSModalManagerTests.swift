@@ -10,7 +10,7 @@ struct POSModalManagerTests {
         let session = MockPOSAccessSession(isLocked: true)
 
         // When
-        sut.present(compactStyle: .dialog, session: session, onDismiss: {}) { EmptyView() }
+        sut.present(style: .dialog, session: session, onDismiss: {}) { EmptyView() }
 
         // Then
         #expect(!sut.isPresented)
@@ -19,7 +19,7 @@ struct POSModalManagerTests {
     @Test func test_lock_when_ordinary_dialog_is_presented_then_discards_it_without_running_actions() {
         // Given
         let sut = POSModalManager()
-        sut.present(compactStyle: .dialog, onDismiss: { Issue.record("Dismiss callback ran on lock") },
+        sut.present(style: .dialog, onDismiss: { Issue.record("Dismiss callback ran on lock") },
                     onDismissCompleted: { Issue.record("Completion ran on lock") }) { EmptyView() }
 
         // When
@@ -35,7 +35,7 @@ struct POSModalManagerTests {
         let session = MockPOSAccessSession()
         let readerOwner = UUID()
         var readerDismissCount = 0
-        sut.present(compactStyle: .cardReaderConnection, owner: readerOwner, session: session,
+        sut.present(style: .cardReaderConnection, owner: readerOwner, session: session,
                     onDismiss: { readerDismissCount += 1 }) { EmptyView() }
 
         // When
@@ -55,7 +55,7 @@ struct POSModalManagerTests {
         // Given
         let sut = POSModalManager()
         let session = MockPOSAccessSession(isLocked: true)
-        sut.present(compactStyle: .cardReaderConnection, session: session,
+        sut.present(style: .cardReaderConnection, session: session,
                     onDismiss: { Issue.record("Dismiss action ran during lock") }) { EmptyView() }
         #expect(sut.isPresented)
 
@@ -71,30 +71,31 @@ struct POSModalManagerTests {
         let sut = POSModalManager()
 
         // When
-        sut.present(compactStyle: .dialog, onDismiss: {}) { EmptyView() }
+        sut.present(style: .dialog, onDismiss: {}) { EmptyView() }
 
         // Then
         #expect(sut.isPresented)
-        #expect(sut.compactStyle == .dialog)
+        #expect(sut.style?.compactStyle == .dialog)
     }
 
-    @Test func test_present_when_compactStyle_is_fullScreen_then_stores_its_title() {
+    @Test func test_present_when_style_has_header_then_stores_its_title() {
         // Given
         let sut = POSModalManager()
 
         // When
-        sut.present(compactStyle: .fullScreen(title: "Card reader"), onDismiss: {}) { EmptyView() }
+        sut.present(style: POSModalStyle(size: .medium, height: .fixed, header: .shown(title: "Card reader"), compactStyle: .fullScreen()),
+                    onDismiss: {}) { EmptyView() }
 
         // Then
-        #expect(sut.compactStyle == .fullScreen(title: "Card reader"))
-        #expect(sut.compactStyle?.fullScreenTitle == "Card reader")
+        #expect(sut.style?.header == .shown(title: "Card reader"))
+        #expect(sut.style?.compactStyle == .fullScreen())
     }
 
     @Test func test_dismiss_when_dialog_was_presented_then_resets_compactStyle_and_calls_onDismiss() {
         // Given
         let sut = POSModalManager()
         var onDismissCalled = false
-        sut.present(compactStyle: .dialog, onDismiss: { onDismissCalled = true }) { EmptyView() }
+        sut.present(style: .dialog, onDismiss: { onDismissCalled = true }) { EmptyView() }
 
         // When
         sut.dismiss()
@@ -102,14 +103,14 @@ struct POSModalManagerTests {
         // Then
         #expect(onDismissCalled)
         #expect(sut.isPresented == false)
-        #expect(sut.compactStyle == nil)
+        #expect(sut.style == nil)
     }
 
     @Test func test_onDisappear_when_dialog_was_presented_then_clears_presentation_without_dismissal_callbacks() {
         // Given
         let sut = POSModalManager()
         var onDismissCalled = false
-        sut.present(compactStyle: .dialog, onDismiss: {
+        sut.present(style: .dialog, onDismiss: {
             onDismissCalled = true
         }) {
             EmptyView()
@@ -120,7 +121,7 @@ struct POSModalManagerTests {
 
         // Then
         #expect(!sut.isPresented)
-        #expect(sut.compactStyle == nil)
+        #expect(sut.style == nil)
         #expect(!onDismissCalled)
     }
 
@@ -140,9 +141,9 @@ struct POSModalManagerTests {
         // Given
         let sut = POSModalManager()
         var callbacks: [String] = []
-        sut.present(compactStyle: .dialog, onDismiss: { callbacks.append("dismiss") }, onDismissCompleted: {
+        sut.present(style: .dialog, onDismiss: { callbacks.append("dismiss") }, onDismissCompleted: {
             #expect(!sut.isPresented)
-            #expect(sut.compactStyle == nil)
+            #expect(sut.style == nil)
             callbacks.append("completed")
         }) { EmptyView() }
 
@@ -158,7 +159,7 @@ struct POSModalManagerTests {
         // Given
         let sut = POSModalManager()
         var completed = false
-        sut.present(compactStyle: .dialog, onDismiss: {}, onDismissCompleted: { completed = true }) { EmptyView() }
+        sut.present(style: .dialog, onDismiss: {}, onDismissCompleted: { completed = true }) { EmptyView() }
 
         // When
         sut.onDisappear()

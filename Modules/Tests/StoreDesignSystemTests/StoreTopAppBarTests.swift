@@ -139,7 +139,7 @@ import Testing
         // Then the container is surface bright with on-surface text and controls
         #expect(sut.background == .storeSurfaceBright)
         #expect(sut.title == .storeOnSurface)
-        #expect(sut.supportingText == .storeOnSurfaceVariantLowest)
+        #expect(sut.supportingText == .storeOnSurfaceVariantHighest)
         #expect(sut.control == .storeOnSurface)
     }
 

@@ -9,16 +9,13 @@ struct StoreOrderDetailsLedgerRow: View {
     var body: some View {
         VStack(spacing: StoreSpacing.s3) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s5) {
-                    Text(line.title ?? "")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(line.amount ?? "")
-                }
-                .storeTextStyle(line.isTotal ? .bodyLarge.strong : .bodyLarge)
-                .padding(.top, line.isTotal ? StorePadding.p3 : StorePadding.p0)
-                .accessibilityElement(children: .combine)
+                StoreOrderDetailsAmountLine(title: line.title ?? "", amount: line.amount)
+                    .storeTextStyle(line.isTotal ? .bodyLarge.strong : .bodyLarge)
+                    .padding(.top, line.isTotal ? StorePadding.p3 : StorePadding.p0)
+                    .accessibilityElement(children: .combine)
             }
         }
+        .multilineTextAlignment(.leading)
         .foregroundStyle(Color.storeOnSurface)
         .padding(.horizontal, StorePadding.p7)
         .padding(.vertical, StorePadding.p5)
@@ -32,15 +29,9 @@ struct StoreOrderDetailsPaymentLineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: StoreSpacing.s1) {
-            HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s5) {
-                Text(line.title)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let amount = line.amount {
-                    Text(amount)
-                }
-            }
-            .storeTextStyle(.bodyLarge.strong)
-            .foregroundStyle(line.isLink ? Color.storePrimary : Color.storeOnSurface)
+            StoreOrderDetailsAmountLine(title: line.title, amount: line.amount)
+                .storeTextStyle(.bodyLarge.strong)
+                .foregroundStyle(line.isLink ? Color.storePrimary : Color.storeOnSurface)
             if let footnote = line.footnote, footnote.isNotEmpty {
                 Text(footnote)
                     .storeTextStyle(.bodySmall)
@@ -58,6 +49,36 @@ struct StoreOrderDetailsPaymentLineRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A title with its amount on the trailing edge. The amount moves under the title when both do not fit on one line.
+private struct StoreOrderDetailsAmountLine: View {
+    let title: String
+    let amount: String?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: StoreSpacing.s5) {
+                titleLabel
+                amountLabel
+            }
+            VStack(alignment: .leading, spacing: StoreSpacing.s1) {
+                titleLabel
+                amountLabel
+            }
+        }
+    }
+
+    private var titleLabel: some View {
+        Text(title)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var amountLabel: some View {
+        if let amount, amount.isNotEmpty {
+            Text(amount)
+        }
     }
 }
 

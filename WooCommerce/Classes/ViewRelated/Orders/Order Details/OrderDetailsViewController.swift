@@ -6,6 +6,7 @@ import SafariServices
 import MessageUI
 import Combine
 import SwiftUI
+import StoreDesignSystem
 import WooFoundation
 import Experiments
 
@@ -32,6 +33,7 @@ final class OrderDetailsViewController: UIViewController {
 
     private var activeTopLoaderRequests = 0
     private var hasStartedInitialSync = false
+    private var loadForEditingTask: Task<Void, Never>?
 
     /// Pull To Refresh Support.
     ///
@@ -66,17 +68,26 @@ final class OrderDetailsViewController: UIViewController {
     /// Callback closure when a different order is selected like from the quick navigation arrows.
     private let switchDetailsHandler: OrderListViewController.SelectOrderDetails
 
+    /// Whether the Store Design System screen replaces the table.
+    private let usesStoreRenderer: Bool
+    private(set) var storeRendererStore: StoreOrderDetailsRendererStore?
+
     // MARK: - View Lifecycle
-    init(viewModels: [OrderDetailsViewModel], currentIndex: Int, switchDetailsHandler: @escaping OrderListViewController.SelectOrderDetails) {
+    init(viewModels: [OrderDetailsViewModel],
+         currentIndex: Int,
+         usesStoreRenderer: Bool = ServiceLocator.featureFlagService.usesStoreDesignSystemOrderDetails,
+         switchDetailsHandler: @escaping OrderListViewController.SelectOrderDetails) {
         self.viewModels = viewModels
         self.currentIndex = currentIndex
+        self.usesStoreRenderer = usesStoreRenderer
         self.switchDetailsHandler = switchDetailsHandler
         super.init(nibName: Self.nibName, bundle: nil)
     }
 
     /// Used for screens that show order details always in a single-column view.
-    convenience init(viewModel: OrderDetailsViewModel) {
-        self.init(viewModels: [viewModel], currentIndex: 0, switchDetailsHandler: { _, _, _, _ in })
+    convenience init(viewModel: OrderDetailsViewModel,
+                     usesStoreRenderer: Bool = ServiceLocator.featureFlagService.usesStoreDesignSystemOrderDetails) {
+        self.init(viewModels: [viewModel], currentIndex: 0, usesStoreRenderer: usesStoreRenderer, switchDetailsHandler: { _, _, _, _ in })
     }
 
     required init?(coder: NSCoder) {
@@ -87,7 +98,11 @@ final class OrderDetailsViewController: UIViewController {
         super.viewDidLoad()
         configureNavigationBar()
         configureTopLoaderView()
-        configureTableView()
+        if usesStoreRenderer {
+            configureStoreRenderer()
+        } else {
+            configureTableView()
+        }
         configureStackView()
         configureLiquidGlassTabBarUnderlap()
         registerTableViewCells()
@@ -179,7 +194,9 @@ private extension OrderDetailsViewController {
 
         // This details table is one of the Orders panes adapted for Liquid Glass; registering it lets
         // the native tab bar underlap this screen without changing unrelated tab roots.
-        setContentScrollView(tableView, for: .bottom)
+        if !usesStoreRenderer {
+            setContentScrollView(tableView, for: .bottom)
+        }
         view.pinSubviewBottomToBottomAnchorReplacingSafeArea(stackView)
     }
 
@@ -311,7 +328,11 @@ private extension OrderDetailsViewController {
     /// Reloads the tableView's data, assuming the view has been loaded.
     ///
     func reloadTableViewData() {
-        tableView.reloadData()
+        if let storeRendererStore {
+            storeRendererStore.update(sections: viewModel.dataSource.storeSections())
+        } else {
+            tableView.reloadData()
+        }
     }
 
     /// Reloads the tableView's sections and data.
@@ -334,6 +355,63 @@ private extension OrderDetailsViewController {
     }
 }
 
+
+// MARK: - Store Design System renderer
+//
+private extension OrderDetailsViewController {
+
+    /// Hosts the SwiftUI screen in place of the table. Routing stays in this view controller.
+    func configureStoreRenderer() {
+        view.backgroundColor = UIColor(Color.storeSurface)
+        tableView.isHidden = true
+
+        let actions = StoreOrderDetailsRendererStore.Actions(
+            onRowSelected: { [weak self] indexPath in
+                guard let self else { return }
+                viewModel.didSelectRow(at: indexPath, in: self) { [weak self] isLoading in
+                    self?.storeRendererStore?.isLoadingReceipt = isLoading
+                }
+            },
+            onCellAction: { [weak self] type, indexPath in
+                self?.handleCellAction(type, at: indexPath)
+            },
+            onRefresh: { [weak self] in
+                await self?.refreshFromStoreRenderer()
+            })
+        let store = StoreOrderDetailsRendererStore(sections: viewModel.dataSource.storeSections(), actions: actions)
+        storeRendererStore = store
+
+        let hostingController = UIHostingController(rootView: StoreOrderDetailsScreen(store: store))
+        hostingController.view.backgroundColor = .clear
+        addChild(hostingController)
+        stackView.addArrangedSubview(hostingController.view)
+        hostingController.didMove(toParent: self)
+    }
+
+    func refreshFromStoreRenderer() async {
+        ServiceLocator.analytics.track(.orderDetailPulledToRefresh)
+        await withCheckedContinuation { continuation in
+            syncEverything {
+                NotificationCenter.default.post(name: .ordersBadgeReloadRequired, object: nil)
+                continuation.resume()
+            }
+        }
+    }
+}
+
+extension OrderDetailsViewController {
+    /// Strings that the Store Design System renderer reuses.
+    enum SharedLocalization {
+        static let copyAction = NSLocalizedString("Copy", comment: "Copy address text button title — should be one word and as short as possible.")
+        static let createShippingLabelAction = NSLocalizedString("Create Shipping Label",
+                                                                 comment: "Option to create new shipping label from the action " +
+                                                                 "sheet on Products section of Order Details screen")
+        static let productsMoreMenuAccessibilityLabel = NSLocalizedString(
+            "orderDetails.products.moreMenu.accessibilityLabel",
+            value: "More options",
+            comment: "Accessibility label for the button that opens the menu on the Products section of the Order Details screen")
+    }
+}
 
 // MARK: - Sections
 //
@@ -392,7 +470,11 @@ private extension OrderDetailsViewController {
     @objc private func editButtonTapped() {
         switch viewModel.editButtonBehaviour {
         case .enabled:
-            editOrder()
+            let hasMultipleShippingLines = viewModel.order.shippingLines.count > 1
+            let hasMultipleFeeLines = viewModel.order.fees.count > 1
+            ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTapped(hasMultipleShippingLines: hasMultipleShippingLines,
+                                                                                                 hasMultipleFeeLines: hasMultipleFeeLines))
+            loadOrderForEditing()
         case .showNoticeForCurrencyConflict:
             viewModel.showNoticeForEditingWithCurrencyConflict(in: self)
             ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTappedWhileDisabledForCurrencyConflict())
@@ -401,20 +483,35 @@ private extension OrderDetailsViewController {
         }
     }
 
+    private func loadOrderForEditing() {
+        showTopLoader()
+        loadForEditingTask?.cancel()
+        loadForEditingTask = Task { @MainActor [weak self, viewModel] in
+            let result = await Result { try await viewModel.loadOrderForEditing() }
+            guard let self else { return }
+            hideTopLoader()
+            guard !Task.isCancelled, viewIfLoaded?.window != nil, presentedViewController == nil else { return }
+            do {
+                let order = try result.get()
+                // A status update may still be in flight, so the status on screen wins unless the store's copy is newer.
+                let isNewer = order.dateModified > viewModel.order.dateModified
+                editOrder(isNewer ? order : order.copy(status: viewModel.order.status))
+            } catch {
+                DDLogError("⛔️ Error loading order for editing: \(error)")
+                OrderDetailsNotices.shared.displayLoadOrderForEditingErrorNotice()
+            }
+        }
+    }
+
     /// Presents the order edit form
     ///
-    private func editOrder() {
-        let viewModel = EditableOrderViewModel(siteID: viewModel.order.siteID,
-                                               flow: .editing(initialOrder: viewModel.order),
+    private func editOrder(_ order: Order) {
+        let viewModel = EditableOrderViewModel(siteID: order.siteID,
+                                               flow: .editing(initialOrder: order),
                                                requestCurrency: viewModel.editOrderRequestCurrency)
         let viewController = OrderFormHostingController(viewModel: viewModel)
         viewController.modalPresentationStyle = .fullScreen
         present(viewController, animated: true)
-
-        let hasMultipleShippingLines = self.viewModel.order.shippingLines.count > 1
-        let hasMultipleFeeLines = self.viewModel.order.fees.count > 1
-        ServiceLocator.analytics.track(event: WooAnalyticsEvent.Orders.orderEditButtonTapped(hasMultipleShippingLines: hasMultipleShippingLines,
-                                                                                             hasMultipleFeeLines: hasMultipleFeeLines))
     }
 }
 
@@ -645,7 +742,7 @@ private extension OrderDetailsViewController {
         actionSheet.view.tintColor = .text
 
         actionSheet.addCancelActionWithTitle(Localization.ProductsMoreMenu.cancelAction)
-        actionSheet.addDefaultActionWithTitle(Localization.ProductsMoreMenu.createShippingLabelAction) { [weak self] _ in
+        actionSheet.addDefaultActionWithTitle(SharedLocalization.createShippingLabelAction) { [weak self] _ in
             self?.navigateToCreateShippingLabelForm()
         }
 
@@ -863,8 +960,7 @@ extension OrderDetailsViewController: UITableViewDelegate {
             return UISwipeActionsConfiguration(actions: [])
         }
 
-        let copyActionTitle = NSLocalizedString("Copy", comment: "Copy address text button title — should be one word and as short as possible.")
-        let copyAction = UIContextualAction(style: .normal, title: copyActionTitle) { [weak self] _, _, success in
+        let copyAction = UIContextualAction(style: .normal, title: SharedLocalization.copyAction) { [weak self] _, _, success in
             self?.viewModel.dataSource.copyText(at: indexPath)
             success(true)
         }
@@ -1079,9 +1175,6 @@ private extension OrderDetailsViewController {
 
         enum ProductsMoreMenu {
             static let cancelAction = NSLocalizedString("Cancel", comment: "Cancel the more menu action sheet on Products section")
-            static let createShippingLabelAction = NSLocalizedString("Create Shipping Label",
-                                                                     comment: "Option to create new shipping label from the action " +
-                                                                     "sheet on Products section of Order Details screen")
         }
 
         enum ShippingLabelMoreMenu {

@@ -89,6 +89,8 @@ extension Color {
         StoreColorToken(name: "storeTintLayerPrimaryContainerOpacity16", color: .storeTintLayerPrimaryContainerOpacity16),
         StoreColorToken(name: "storeTintLayerPrimaryContainerOpacity24", color: .storeTintLayerPrimaryContainerOpacity24),
         StoreColorToken(name: "storeAccentRed", color: .storeAccentRed),
+        StoreColorToken(name: "storeChartSeries1", color: .storeChartSeries1),
+        StoreColorToken(name: "storeChartSeries2", color: .storeChartSeries2),
         StoreColorToken(name: "storePaletteWhite", color: .storePaletteWhite),
         StoreColorToken(name: "storePaletteBlack", color: .storePaletteBlack),
         StoreColorToken(name: "storePaletteBlue20", color: .storePaletteBlue20),

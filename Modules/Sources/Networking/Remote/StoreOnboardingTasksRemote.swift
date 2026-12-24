@@ -1,6 +1,6 @@
 import Foundation
 
-public protocol StoreOnboardingTasksRemoteProtocol {
+public protocol StoreOnboardingTasksRemoteProtocol: Sendable {
     func loadOnboardingTasks(siteID: Int64) async throws -> [StoreOnboardingTask]
 }
 

@@ -185,3 +185,12 @@ private extension POSSettingsPaymentMethodsCard {
         )
     }
 }
+
+#if DEBUG
+#Preview {
+    POSSettingsPaymentMethodsCard(viewModel: POSSettingsPreviewController().paymentsViewModel,
+                                  approvalHandler: POSManagerOverrideHandler(session: MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)))
+        .posPadding(\.medium)
+        .background(Color.posSurface)
+}
+#endif

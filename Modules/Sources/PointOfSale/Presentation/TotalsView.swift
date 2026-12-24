@@ -14,6 +14,7 @@ struct TotalsView: View {
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
     var onOpenPaymentSettings: () -> Void = {}
+    var isCoveredBySettings = false
 
     /// Used together with .matchedGeometryEffect to synchronize the animations of shimmeringLineView and text fields.
     /// This makes SwiftUI treat these views as a single entity in the context of animation.
@@ -959,7 +960,9 @@ private extension TotalsView {
     }
 
     var checkoutImpression: POSCheckoutImpression? {
-        guard posModel.orderStage == .finalizing,
+        // Checkout stays active behind Settings, where the cashier can't see the choices change.
+        guard !isCoveredBySettings,
+              posModel.orderStage == .finalizing,
               paymentModel.paymentState.activePaymentMethod == .card,
               !paymentModel.paymentState.isSuccess,
               let paymentChoices,

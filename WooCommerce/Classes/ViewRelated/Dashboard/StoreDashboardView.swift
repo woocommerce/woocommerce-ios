@@ -56,7 +56,15 @@ struct StoreDashboardView: View {
         .navigationTitle(Localization.title)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                if let url = viewModel.siteURLToShare {
+                if viewModel.showsRedesignedAnalyticsCards {
+                    Button {
+                        actions.analyticsHubButtonTapped?()
+                    } label: {
+                        StoreIcon.ChartSimple.regular.image(size: .largeIncreased)
+                    }
+                    .accessibilityLabel(Localization.analyticsHubButtonLabel)
+                    .accessibilityIdentifier("dashboard-analytics-hub-button")
+                } else if let url = viewModel.siteURLToShare {
                     ShareStoreButton(url: url, onTap: viewModel.trackShareStoreButtonTapped)
                 }
             }
@@ -180,9 +188,30 @@ private extension StoreDashboardView {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    func analyticsSettingsMenu(showsOrderDateType: Bool, accessibilityPrefix: String) -> StoreAnalyticsSettingsMenu {
+        StoreAnalyticsSettingsMenu(showsOrderDateType: showsOrderDateType,
+                                   updateMode: viewModel.analyticsImportUpdateMode,
+                                   orderDateType: viewModel.analyticsOrderDateType,
+                                   isSaving: viewModel.isSavingAnalyticsSettings,
+                                   onSelectUpdateMode: { mode in Task { await viewModel.saveAnalyticsImportUpdateMode(mode) } },
+                                   onSelectOrderDateType: { type in Task { await viewModel.saveAnalyticsOrderDateType(type) } },
+                                   accessibilityPrefix: accessibilityPrefix)
+    }
+
     @ViewBuilder
     func dashboardCard(for card: DashboardCard) -> some View {
         switch card.type {
+        case .performance where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsPerformanceCard(timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                          timeRange: $viewModel.analyticsTimeRange,
+                                          settingsMenu: analyticsSettingsMenu(showsOrderDateType: true, accessibilityPrefix: "performance"))
+        case .topPerformers where viewModel.showsRedesignedAnalyticsCards:
+            StoreAnalyticsTopPerformersCard(viewModel: viewModel.topPerformersViewModel,
+                                            timeRangeOptions: viewModel.analyticsTimeRangeOptions,
+                                            timeRange: $viewModel.analyticsTimeRange,
+                                            settingsMenu: analyticsSettingsMenu(showsOrderDateType: false,
+                                                                                accessibilityPrefix: "top-performers"),
+                                            onViewAllAnalytics: { actions.viewAllAnalyticsTapped?($0, $1, $2) })
         case .onboarding:
             StoreOnboardingDashboardCard(
                 viewModel: viewModel.storeOnboardingViewModel,

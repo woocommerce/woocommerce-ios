@@ -131,6 +131,90 @@ final class FormattableAmountTextFieldViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.formattedAmount, "€\(newInput)")
     }
 
+    func test_reset_when_amount_was_preset_then_formattedAmount_keeps_previous_amount() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+        let presetFormattedAmount = viewModel.formattedAmount
+
+        // When
+        viewModel.reset()
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "")
+        XCTAssertEqual(viewModel.formattedAmount, presetFormattedAmount)
+        XCTAssertNotEqual(viewModel.formattedAmount, "$0.00")
+    }
+
+    func test_clearAmountAndPlaceholder_when_amount_was_preset_then_formattedAmount_shows_placeholder() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+
+        // When
+        viewModel.clearAmountAndPlaceholder()
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "")
+        XCTAssertEqual(viewModel.formattedAmount, "$0.00")
+    }
+
+    func test_updateAmount_when_typing_after_clearAmountAndPlaceholder_then_starts_a_new_amount() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(35)
+        viewModel.clearAmountAndPlaceholder()
+
+        // When
+        viewModel.updateAmount("12")
+
+        // Then
+        XCTAssertEqual(viewModel.amount, "12")
+        XCTAssertEqual(viewModel.formattedAmount, "$12")
+    }
+
+    func test_formattedAmountAroundCursor_when_symbol_is_on_the_left_then_cursor_is_after_the_number() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+
+        // When
+        viewModel.updateAmount("12.5")
+
+        // Then
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.before, "$12.5")
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.after, "")
+    }
+
+    func test_formattedAmountAroundCursor_when_symbol_is_on_the_right_then_cursor_is_between_the_number_and_the_symbol() {
+        // Given
+        let storeSettings = CurrencySettings(currencyCode: .GBP,
+                                             currencyPosition: .rightSpace,
+                                             thousandSeparator: ",",
+                                             decimalSeparator: ".",
+                                             numberOfDecimals: 2)
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: storeSettings)
+
+        // When
+        viewModel.updateAmount("12.5")
+
+        // Then
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.before, "12.5")
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.after, "\u{00a0}£")
+    }
+
+    func test_formattedAmountAroundCursor_when_amount_is_reset_then_cursor_is_before_the_previous_amount() {
+        // Given
+        let viewModel = FormattableAmountTextFieldViewModel(locale: usLocale, storeCurrencySettings: usStoreSettings)
+        viewModel.presetAmount(12.23)
+
+        // When
+        viewModel.reset()
+
+        // Then
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.before, "")
+        XCTAssertEqual(viewModel.formattedAmountAroundCursor.after, "$12.23")
+    }
+
     @MainActor
     func test_focus_when_focus_is_cleared_before_async_request_runs_then_does_not_refocus_text_field() {
         // Given
@@ -222,6 +306,39 @@ final class FormattableAmountTextFieldViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(focusState.isFocused)
+    }
+
+    @MainActor
+    func test_textFieldDidChangeSelection_when_insertion_point_moves_then_returns_it_to_the_end() throws {
+        // Given
+        let textField = UITextField()
+        textField.text = "12.50"
+        let coordinator = FocusableHiddenInputTextField.Coordinator(parent: makeFocusableHiddenInputTextField(focusState: FocusState()))
+        textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.beginningOfDocument)
+
+        // When
+        coordinator.textFieldDidChangeSelection(textField)
+
+        // Then
+        let selection = try XCTUnwrap(textField.selectedTextRange)
+        XCTAssertEqual(textField.offset(from: textField.beginningOfDocument, to: selection.start), 5)
+    }
+
+    @MainActor
+    func test_textFieldDidChangeSelection_when_text_is_selected_then_collapses_the_selection_to_the_end() throws {
+        // Given
+        let textField = UITextField()
+        textField.text = "12.50"
+        let coordinator = FocusableHiddenInputTextField.Coordinator(parent: makeFocusableHiddenInputTextField(focusState: FocusState()))
+        textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
+
+        // When
+        coordinator.textFieldDidChangeSelection(textField)
+
+        // Then
+        let selection = try XCTUnwrap(textField.selectedTextRange)
+        XCTAssertTrue(selection.isEmpty)
+        XCTAssertEqual(textField.offset(from: textField.beginningOfDocument, to: selection.start), 5)
     }
 
     @MainActor

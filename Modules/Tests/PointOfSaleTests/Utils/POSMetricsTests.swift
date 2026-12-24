@@ -41,6 +41,20 @@ struct POSMetricsTests {
         #expect(metrics.statusIllustrationSize == 60)
     }
 
+    @Test(arguments: [
+        (POSMetrics.compact, 500, false, 190),
+        (.regular, 500, false, 244),
+        (.compact, 150, false, 150),
+        (.compact, 10, false, 96),
+        (.compact, 10, true, 64)
+    ] as [(POSMetrics, CGFloat, Bool, CGFloat)])
+    func test_onboardingGuideVideoThumbnailHeight_then_fits_available_height_within_limits(
+        metrics: POSMetrics, availableHeight: CGFloat, isVerticallyCompact: Bool, expected: CGFloat
+    ) {
+        #expect(metrics.onboardingGuideVideoThumbnailHeight(availableHeight: availableHeight,
+                                                            isVerticallyCompact: isVerticallyCompact) == expected)
+    }
+
     @Test func test_statusIconSize_when_regular_then_is_160_full_screen_and_80_dialog() {
         // Given / When
         let metrics = POSMetrics.metrics(for: .regular)
@@ -57,6 +71,29 @@ struct POSMetricsTests {
         // Then
         #expect(metrics.statusIconSize.fullScreen == 120)
         #expect(metrics.statusIconSize.dialog == 60)
+    }
+
+    @Test(arguments: [(false, CGFloat(32)), (true, 16)])
+    func test_modalCardPadding_when_regular_metrics_then_is_32_except_in_compact_width(isCompactWidth: Bool, expectedPadding: CGFloat) {
+        // Given
+        let metrics = POSMetrics.metrics(for: .regular)
+
+        // When
+        let padding = metrics.modalCardPadding(isCompactWidth: isCompactWidth)
+
+        // Then
+        #expect(padding == expectedPadding)
+    }
+
+    @Test func test_modalCardPadding_when_phone_metrics_then_keeps_the_dialog_padding() {
+        // Given
+        let metrics = POSMetrics.metrics(for: .compact)
+
+        // When
+        let padding = metrics.modalCardPadding(isCompactWidth: true)
+
+        // Then
+        #expect(padding == 12)
     }
 
     @Test func test_posMetrics_environment_value_follows_layout_scale() {

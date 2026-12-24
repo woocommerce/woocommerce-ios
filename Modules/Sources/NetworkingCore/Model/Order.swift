@@ -38,10 +38,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
     public let paymentURL: URL?
     public let chargeID: String?
 
-    /// Payment status metadata from the `_payment_status` order metadata key.
-    /// Used by the Bookings feature to determine payment status badges.
-    public let paymentStatusMetadata: String?
-
     /// Fulfillment status from the `_fulfillment_status` order metadata key.
     /// Used by CIAB to determine order fulfillment state.
     /// Returns `.unknown` for non-CIAB sites or orders without the meta key.
@@ -57,6 +53,11 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
     public let taxes: [OrderTaxLine]
 
     public let customFields: [MetaData]
+
+    /// Fields added with the Additional Checkout Fields API, ordered by group (billing, shipping, contact, order).
+    /// Only the single-order fetch requests them.
+    ///
+    public let additionalCheckoutFields: [OrderAdditionalCheckoutField]
 
     /// Subscription ID if this is a subscription renewal order (Subscriptions extension only)
     ///
@@ -87,6 +88,14 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         return SalesChannel(rawValue: createdVia)
     }
 
+    /// Additional checkout fields in the given groups, in the order the groups are passed.
+    ///
+    public func additionalCheckoutFields(in groups: [OrderAdditionalCheckoutField.Group]) -> [OrderAdditionalCheckoutField] {
+        groups.flatMap { group in
+            additionalCheckoutFields.filter { $0.group == group }
+        }
+    }
+
     /// Order struct initializer.
     ///
     public init(siteID: Int64,
@@ -115,7 +124,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                 paymentMethodTitle: String,
                 paymentURL: URL?,
                 chargeID: String?,
-                paymentStatusMetadata: String? = nil,
                 fulfillmentStatus: OrderFulfillmentStatus = .unknown,
                 items: [OrderItem],
                 billingAddress: Address?,
@@ -126,6 +134,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                 fees: [OrderFeeLine],
                 taxes: [OrderTaxLine],
                 customFields: [MetaData],
+                additionalCheckoutFields: [OrderAdditionalCheckoutField] = [],
                 renewalSubscriptionID: String?,
                 appliedGiftCards: [OrderGiftCard],
                 attributionInfo: OrderAttributionInfo?,
@@ -162,7 +171,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         self.paymentMethodTitle = paymentMethodTitle
         self.paymentURL = paymentURL
         self.chargeID = chargeID
-        self.paymentStatusMetadata = paymentStatusMetadata
 
         self.fulfillmentStatus = fulfillmentStatus
 
@@ -176,6 +184,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         self.taxes = taxes
 
         self.customFields = customFields
+        self.additionalCheckoutFields = additionalCheckoutFields
         self.renewalSubscriptionID = renewalSubscriptionID
         self.appliedGiftCards = appliedGiftCards
         self.attributionInfo = attributionInfo
@@ -228,8 +237,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
         var chargeID: String? = nil
         chargeID = allOrderMetaData?.first(where: { $0.key == "_charge_id" })?.value.stringValue
 
-        let paymentStatusMetadata = allOrderMetaData?.first(where: { $0.key == "_payment_status" })?.value.stringValue
-
         let fulfillmentStatus: OrderFulfillmentStatus = {
             guard let rawValue = allOrderMetaData?
                 .first(where: { $0.key == "_fulfillment_status" })?
@@ -268,6 +275,9 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
 
         // Filter out metadata if the key is prefixed with an underscore (internal meta keys)
         let customFields = allOrderMetaData?.filter({ !$0.key.hasPrefix("_") }) ?? []
+
+        let additionalCheckoutFields = container.failsafeDecodeIfPresent(OrderAdditionalCheckoutFieldsResponse.self,
+                                                                         forKey: .additionalCheckoutFields)?.fields ?? []
 
         // Subscriptions extension
         let renewalSubscriptionID = allOrderMetaData?.first(where: { $0.key == "_subscription_renewal" })?.value.stringValue
@@ -318,7 +328,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   paymentMethodTitle: paymentMethodTitle,
                   paymentURL: paymentURL,
                   chargeID: chargeID,
-                  paymentStatusMetadata: paymentStatusMetadata,
                   fulfillmentStatus: fulfillmentStatus,
                   items: items,
                   billingAddress: billingAddress,
@@ -329,6 +338,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   fees: fees,
                   taxes: taxes,
                   customFields: customFields,
+                  additionalCheckoutFields: additionalCheckoutFields,
                   renewalSubscriptionID: renewalSubscriptionID,
                   appliedGiftCards: appliedGiftCards,
                   attributionInfo: attributionInfo,
@@ -363,7 +373,6 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   paymentMethodTitle: "",
                   paymentURL: nil,
                   chargeID: nil,
-                  paymentStatusMetadata: nil,
                   fulfillmentStatus: .unknown,
                   items: [],
                   billingAddress: nil,
@@ -374,6 +383,7 @@ public struct Order: Decodable, Sendable, GeneratedCopiable, GeneratedFakeable {
                   fees: [],
                   taxes: [],
                   customFields: [],
+                  additionalCheckoutFields: [],
                   renewalSubscriptionID: nil,
                   appliedGiftCards: [],
                   attributionInfo: nil,
@@ -429,6 +439,7 @@ internal extension Order {
         case giftCards          = "gift_cards"
         case shippingLabels     = "shipping_labels"
         case createdVia         = "created_via"
+        case additionalCheckoutFields = "additional_checkout_fields"
     }
 }
 
@@ -474,7 +485,8 @@ extension Order: Equatable {
             lhs.attributionInfo == rhs.attributionInfo &&
             lhs.shippingLabels == rhs.shippingLabels &&
             lhs.fulfillmentStatus == rhs.fulfillmentStatus &&
-            lhs.fulfillments == rhs.fulfillments
+            lhs.fulfillments == rhs.fulfillments &&
+            lhs.additionalCheckoutFields == rhs.additionalCheckoutFields
     }
 }
 

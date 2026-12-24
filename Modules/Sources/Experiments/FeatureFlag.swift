@@ -10,41 +10,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case updateOrderOptimistically
 
-    // MARK: - Performance Monitoring
-    //
-    // These flags are not transient. That is, they are not here to help us rollout a feature,
-    // but to serve a safety switches to granularly turn off performance monitoring if it looks
-    // like we are consuming too many events.
-
-    /// Whether to enable performance monitoring.
-    ///
-    case performanceMonitoring
-
-    /// Whether to enable performance monitoring for Core Data operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringCoreData
-
-    /// Whether to enable performance monitoring for file IO operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringFileIO
-
-    /// Whether to enable performance monitoring for networking operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringNetworking
-
-    /// Whether to enable performance monitoring for user interaction events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringUserInteraction
-
-    /// Whether to enable performance monitoring for `UIViewController` life-cycle events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`.
-    case performanceMonitoringViewController
-
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
     case pointOfSale
@@ -52,10 +17,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Supports uploading product images in background
     ///
     case backgroundProductImageUpload
-
-    /// Legacy Bookings tab flag.
-    ///
-    case ciabBookings
 
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
@@ -85,16 +46,15 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Legacy booking reschedule entry point flag.
-    ///
-    case ciabBookingReschedule
-
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
 
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
+
+    /// Enables the Store Design System renderer for the Order Details screen.
+    case storeDesignSystemOrderDetails
 
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the
@@ -111,4 +71,8 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Enables editing product images from the image viewer, starting with on-device background removal.
     ///
     case productImageEditor
+
+    /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
+    ///
+    case pointOfSaleParkedCarts
 }

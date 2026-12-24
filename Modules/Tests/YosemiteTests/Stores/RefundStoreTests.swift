@@ -378,6 +378,7 @@ class RefundStoreTests: XCTestCase {
     /// This translates effectively into: Ensure that performing update OPs that don't really change anything, do not
     /// end up causing UI refresh OPs in the main thread.
     ///
+    @MainActor
     func testInnocuousRefundUpdateOperationsPerformedInBackgroundDoNotTriggerUpsertEventsInTheMainThread() {
         // Stack
         let viewContext = storageManager.persistentContainer.viewContext
@@ -622,6 +623,7 @@ private extension RefundStoreTests {
         ShippingLine(shippingID: 189,
                      methodTitle: "Flat rate",
                      methodID: "flat_rate",
+                     instanceID: "1",
                      total: "-7.00",
                      totalTax: "-0.62",
                      taxes: [.init(taxID: 1, subtotal: "", total: "-0.62")])

@@ -56,6 +56,46 @@ struct OrdersSplitViewWrapperControllerTests {
         #expect(secondaryNavigationController.navigationBar.items?.contains(where: { $0 === detailViewController.navigationItem }) == false)
     }
 
+    @Test func test_showOrderList_when_order_details_are_on_top_in_collapsed_layout_then_pops_to_order_list() throws {
+        // Given
+        let viewController = OrdersSplitViewWrapperController(siteID: 123)
+        viewController.loadViewIfNeeded()
+        let splitViewController = try #require(viewController.children.first as? WooSplitViewController)
+        let primaryNavigationController = try #require(
+            splitViewController.viewController(for: .primary) as? UINavigationController
+        )
+        viewController.presentDetails(for: 456, siteID: 123)
+        _ = splitViewController.splitViewController(splitViewController, topColumnForCollapsingToProposedTopColumn: .secondary)
+        splitViewController.splitViewControllerDidCollapse(splitViewController)
+        #expect(primaryNavigationController.topViewController is OrderLoaderViewController)
+
+        // When
+        viewController.showOrderList()
+
+        // Then
+        #expect(primaryNavigationController.viewControllers.count == 1)
+        #expect(primaryNavigationController.topViewController is OrdersRootViewController)
+    }
+
+    @Test func test_showOrderList_when_a_screen_refuses_to_pop_then_keeps_that_screen_on_top() throws {
+        // Given
+        let viewController = OrdersSplitViewWrapperController(siteID: 123)
+        viewController.loadViewIfNeeded()
+        let splitViewController = try #require(viewController.children.first as? WooSplitViewController)
+        let primaryNavigationController = try #require(
+            splitViewController.viewController(for: .primary) as? UINavigationController
+        )
+        let screenWithUnsavedChanges = NonPoppableViewController()
+        primaryNavigationController.pushViewController(screenWithUnsavedChanges, animated: false)
+        primaryNavigationController.pushViewController(UIViewController(), animated: false)
+
+        // When
+        viewController.showOrderList()
+
+        // Then
+        #expect(primaryNavigationController.topViewController === screenWithUnsavedChanges)
+    }
+
     @Test func collapsing_split_view_moves_content_between_navigation_bars_without_shared_items() {
         // Given
         let splitViewController = UISplitViewController(style: .doubleColumn)
@@ -155,6 +195,13 @@ struct OrdersSplitViewWrapperControllerTests {
         #expect(primaryNavigationController.lastPushAnimation == true)
         #expect(primaryNavigationController.viewControllers == [rootViewController, detailViewController])
         #expect(sut.navigationItemsHaveSingleOwners())
+    }
+}
+
+/// Refuses to pop, mimicking a screen with unsaved changes.
+private final class NonPoppableViewController: UIViewController {
+    override func shouldPopOnBackButton() -> Bool {
+        false
     }
 }
 

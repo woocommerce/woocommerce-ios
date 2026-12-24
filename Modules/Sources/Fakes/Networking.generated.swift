@@ -341,54 +341,6 @@ extension Networking.BlazeTargetTopic {
         )
     }
 }
-extension Networking.Booking {
-    /// Returns a "ready to use" type filled with fake values.
-    ///
-    public static func fake() -> Networking.Booking {
-        .init(
-            siteID: .fake(),
-            bookingID: .fake(),
-            allDay: .fake(),
-            cost: .fake(),
-            customerID: .fake(),
-            userID: .fake(),
-            dateCreated: .fake(),
-            dateModified: .fake(),
-            endDate: .fake(),
-            googleCalendarEventID: .fake(),
-            orderID: .fake(),
-            orderItemID: .fake(),
-            parentID: .fake(),
-            productID: .fake(),
-            resourceID: .fake(),
-            startDate: .fake(),
-            statusKey: .fake(),
-            attendanceStatusKey: .fake(),
-            localTimezone: .fake(),
-            currency: .fake(),
-            orderInfo: .fake(),
-            note: .fake()
-        )
-    }
-}
-extension Networking.BookingResource {
-    /// Returns a "ready to use" type filled with fake values.
-    ///
-    public static func fake() -> Networking.BookingResource {
-        .init(
-            siteID: .fake(),
-            resourceID: .fake(),
-            name: .fake(),
-            quantity: .fake(),
-            role: .fake(),
-            email: .fake(),
-            phoneNumber: .fake(),
-            imageID: .fake(),
-            imageURL: .fake(),
-            description: .fake()
-        )
-    }
-}
 extension Networking.CompositeComponentOptionType {
     /// Returns a "ready to use" type filled with fake values.
     ///
@@ -969,10 +921,7 @@ extension Networking.Product {
             maxAllowedQuantity: .fake(),
             groupOfQuantity: .fake(),
             combineVariationQuantities: .fake(),
-            customFields: .fake(),
-            bookingDuration: .fake(),
-            bookingDurationUnit: .fake(),
-            bookingResourceIDs: .fake()
+            customFields: .fake()
         )
     }
 }
@@ -1776,6 +1725,35 @@ extension Networking.ShippingLabelStoreOptions {
         )
     }
 }
+extension Networking.ShippingZone {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> Networking.ShippingZone {
+        .init(
+            siteID: .fake(),
+            zoneID: .fake(),
+            name: .fake(),
+            order: .fake(),
+            methods: .fake()
+        )
+    }
+}
+extension Networking.ShippingZoneMethod {
+    /// Returns a "ready to use" type filled with fake values.
+    ///
+    public static func fake() -> Networking.ShippingZoneMethod {
+        .init(
+            siteID: .fake(),
+            zoneID: .fake(),
+            instanceID: .fake(),
+            methodID: .fake(),
+            title: .fake(),
+            order: .fake(),
+            enabled: .fake(),
+            cost: .fake()
+        )
+    }
+}
 extension Networking.SiteAPI {
     /// Returns a "ready to use" type filled with fake values.
     ///
@@ -1783,8 +1761,7 @@ extension Networking.SiteAPI {
         .init(
             siteID: .fake(),
             namespaces: .fake(),
-            applicationPasswordAvailable: .fake(),
-            routes: .fake()
+            applicationPasswordAvailable: .fake()
         )
     }
 }

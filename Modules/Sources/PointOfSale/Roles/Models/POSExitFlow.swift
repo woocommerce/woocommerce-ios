@@ -17,8 +17,8 @@ final class POSExitFlow {
 
     private enum Stage {
         case idle
-        case confirming(Confirmation)
-        case dismissing(Confirmation)
+        case confirming(Confirmation, onExit: (() -> Void)?)
+        case dismissing(Confirmation, onExit: (() -> Void)?)
         case authorizing(Confirmation)
         case exited
     }
@@ -27,13 +27,13 @@ final class POSExitFlow {
     private var stage: Stage = .idle
 
     var confirmation: Confirmation? {
-        guard case .confirming(let request) = stage else { return nil }
+        guard case .confirming(let request, _) = stage else { return nil }
         return request
     }
 
-    func request(session: POSAccessSession) {
+    func request(session: POSAccessSession, onExit: (() -> Void)? = nil) {
         guard let request = makeRequest(session: session) else { return }
-        stage = .confirming(request)
+        stage = .confirming(request, onExit: onExit)
     }
 
     func requestWithoutConfirmation(session: POSAccessSession, reason: String, onExit: @escaping () -> Void) {
@@ -53,8 +53,8 @@ final class POSExitFlow {
     }
 
     func confirm(_ request: Confirmation) {
-        guard confirmation == request else { return }
-        stage = .dismissing(request)
+        guard case .confirming(let pending, let onExit) = stage, pending == request else { return }
+        stage = .dismissing(request, onExit: onExit)
     }
 
     func cancelConfirmation() {
@@ -66,9 +66,9 @@ final class POSExitFlow {
                                session: POSAccessSession,
                                reason: String,
                                onExit: @escaping () -> Void) {
-        guard case .dismissing(let pending) = stage, pending == request else { return }
+        guard case .dismissing(let pending, let requestedExit) = stage, pending == request else { return }
         // Wait for the shared dialog's removal before presenting approval in the same modal host.
-        authorize(request, session: session, reason: reason, onExit: onExit)
+        authorize(request, session: session, reason: reason, onExit: requestedExit ?? onExit)
     }
 
     private func authorize(_ request: Confirmation, session: POSAccessSession, reason: String, onExit: @escaping () -> Void) {

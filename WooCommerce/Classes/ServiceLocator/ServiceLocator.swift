@@ -70,7 +70,8 @@ final class ServiceLocator {
 
     /// Push Notifications Manager
     ///
-    private static var _pushNotesManager: PushNotesManager = PushNotificationsManager()
+    // AppDelegate initializes this service synchronously in willFinishLaunching.
+    private static var _pushNotesManager: PushNotesManager = MainActor.assumeIsolated { PushNotificationsManager() }
 
     /// Shipping Settings
     ///
@@ -112,9 +113,7 @@ final class ServiceLocator {
 
     /// Crash Logging Stack
     ///
-    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack(
-        featureFlagService: featureFlagService
-    )
+    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack()
 
     /// Support for external Card Readers
     ///

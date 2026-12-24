@@ -9,17 +9,10 @@ struct PointOfSaleBarcodeScannerBarcodeView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
-            VStack(alignment: .center, spacing: metrics.spacing.small) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+            Text(instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
 
             Image(barcode.imageName, bundle: .module)
                 .resizable()
@@ -30,6 +23,7 @@ struct PointOfSaleBarcodeScannerBarcodeView: View {
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
                 .accessibilityLabel(Localization.barcodeImageAccesibilityLabel)
         }
+        .posModalStepTitle(title)
     }
 }
 
@@ -203,6 +197,8 @@ private extension PointOfSaleBarcodeScannerSetupCompleteView {
 
 struct PointOfSaleBarcodeScannerErrorView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
@@ -219,7 +215,7 @@ struct PointOfSaleBarcodeScannerErrorView: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .padding(metrics.spacing.xLarge)
+        .padding(horizontalSizeClass == .compact ? metrics.padding.xLarge : metrics.padding.none)
     }
 
     private enum Localization {

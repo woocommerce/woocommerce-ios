@@ -41,6 +41,7 @@ public class MockStoresManager: StoresManager {
     private let googleAdsActionHandler: MockGoogleAdsActionHandler
     private let justInTimeMessageActionHandler: MockJustInTimeMessageActionHandler
     private let shippingMethodActionHandler: MockShippingMethodActionHandler
+    private let shippingZoneActionHandler: MockShippingZoneActionHandler
     private let wooShippingActionHandler: MockWooShippingActionHandler
     private let couponActionHandler: MockCouponActionHandler
     private let supportChatActionHandler: MockSupportChatActionHandler
@@ -78,6 +79,7 @@ public class MockStoresManager: StoresManager {
         googleAdsActionHandler = MockGoogleAdsActionHandler(objectGraph: objectGraph, storageManager: storageManager)
         justInTimeMessageActionHandler = MockJustInTimeMessageActionHandler(objectGraph: objectGraph, storageManager: storageManager)
         shippingMethodActionHandler = MockShippingMethodActionHandler(objectGraph: objectGraph, storageManager: storageManager)
+        shippingZoneActionHandler = MockShippingZoneActionHandler(objectGraph: objectGraph, storageManager: storageManager)
         wooShippingActionHandler = MockWooShippingActionHandler(objectGraph: objectGraph, storageManager: storageManager)
         couponActionHandler = MockCouponActionHandler(objectGraph: objectGraph, storageManager: storageManager)
         supportChatActionHandler = MockSupportChatActionHandler(objectGraph: objectGraph, storageManager: storageManager)
@@ -161,6 +163,8 @@ public class MockStoresManager: StoresManager {
             justInTimeMessageActionHandler.handle(action: action)
         case let action as ShippingMethodAction:
             shippingMethodActionHandler.handle(action: action)
+        case let action as ShippingZoneAction:
+            shippingZoneActionHandler.handle(action: action)
         case let action as WooShippingAction:
             wooShippingActionHandler.handle(action: action)
         case let action as CouponAction:
@@ -169,8 +173,9 @@ public class MockStoresManager: StoresManager {
             supportChatActionHandler.handle(action: action)
         case let action as FeatureFlagAction:
             switch action {
-            case let .isRemoteFeatureFlagEnabled(_, _, _, completion):
-                completion(true)
+            case let .isRemoteFeatureFlagEnabled(flag, defaultValue, _, completion):
+                // The redesign shows placeholder cards, so screenshots keep the current ones until it ships.
+                MainActor.assumeIsolated { completion(flag == .analyticsCardsRedesign ? defaultValue : true) }
             case let .loadRemoteFeatureFlagsInEffect(completion):
                 completion(nil)
             }
@@ -180,7 +185,7 @@ public class MockStoresManager: StoresManager {
                 // No onboarding tasks: the mocked store reads as fully set up, so the dashboard
                 // onboarding card stays out of screenshots. Without this the dashboard's reload
                 // dispatches an unhandled action and the mock asserts, crashing the app.
-                completion(.success([]))
+                MainActor.assumeIsolated { completion(.success([])) }
             }
         default:
             let message = "⚠️ [MockStoresManager] Unhandled action type: \(action.identifier) \(String(describing: action))"
@@ -220,12 +225,11 @@ public class MockStoresManager: StoresManager {
     @discardableResult
     public func synchronizeEntities(preservingSelectedSite: Bool = false, onCompletion: (() -> Void)?) -> StoresManager {
         if let siteID = sessionManager.defaultStoreID {
-            Task {
-                await synchronizeGeneralSiteSettings(siteID: siteID)
-                await synchronizeSystemPlugins(siteID: siteID)
-                await loadPaymentGatewayAccounts(siteID: siteID)
-                await MainActor.run {
-                    onCompletion?()
+            settingActionHandler.synchronizeGeneralSiteSettings(siteID: siteID) { [self] _ in
+                systemStatusActionHandler.synchronizeSystemPlugins(siteID: siteID) { [self] _ in
+                    cardPresentPaymentActionHandler.loadAccounts(siteID: siteID) { _ in
+                        onCompletion?()
+                    }
                 }
             }
         } else {
@@ -290,36 +294,6 @@ public class MockStoresManager: StoresManager {
     }
 
     public var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? {
-        get { nil }
-        set { }
-    }
-}
-
-private extension MockStoresManager {
-    func synchronizeGeneralSiteSettings(siteID: Int64) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let action = SettingAction.synchronizeGeneralSiteSettings(siteID: siteID) { _ in
-                continuation.resume(returning: ())
-            }
-            dispatch(action)
-        }
-    }
-
-    func synchronizeSystemPlugins(siteID: Int64) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let action = SystemStatusAction.synchronizeSystemInformation(siteID: siteID) { _ in
-                continuation.resume(returning: ())
-            }
-            dispatch(action)
-        }
-    }
-
-    func loadPaymentGatewayAccounts(siteID: Int64) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let action = CardPresentPaymentAction.loadAccounts(siteID: siteID) { _ in
-                continuation.resume(returning: ())
-            }
-            dispatch(action)
-        }
+        nil
     }
 }

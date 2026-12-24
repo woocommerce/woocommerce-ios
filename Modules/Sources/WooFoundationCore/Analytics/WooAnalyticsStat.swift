@@ -132,6 +132,7 @@ public enum WooAnalyticsStat: String {
     case dashboardNewOrdersButtonTapped = "dashboard_unfulfilled_orders_button_tapped"
     case dashboardShareStoreButtonTapped = "dashboard_share_your_store_button_tapped"
     case dashboardSeeMoreAnalyticsTapped = "dashboard_see_more_analytics_tapped"
+    case dashboardAnalyticsHubButtonTapped = "dashboard_analytics_hub_button_tapped"
 
     // MARK: Dashboard Data/Action Events
     //
@@ -849,6 +850,8 @@ public enum WooAnalyticsStat: String {
     case productImageSettingsAddImagesSourceTapped = "product_image_settings_add_images_source_tapped"
     case productImageSettingsDeleteImageButtonTapped = "product_image_settings_delete_image_button_tapped"
     case productImageRemoveBackgroundButtonTapped = "product_image_remove_background_button_tapped"
+    case productImageRemoveBackgroundCompleted = "product_image_remove_background_completed"
+    case productImageEditorToolSelected = "product_image_editor_tool_selected"
     case productImageRemoveBackgroundSaveButtonTapped = "product_image_remove_background_save_button_tapped"
     case productImageRemoveBackgroundDiscarded = "product_image_remove_background_discarded"
     case productImageRemoveBackgroundError = "product_image_remove_background_error"
@@ -1122,10 +1125,6 @@ public enum WooAnalyticsStat: String {
     case jetpackInstallFailed = "jetpack_install_failed"
     case jetpackInstallInWPAdminButtonTapped = "jetpack_install_in_wpadmin_button_tapped"
     case jetpackInstallContactSupportButtonTapped = "jetpack_install_contact_support_button_tapped"
-
-    // MARK: - Bookings (error events only — other booking events use EventHorizon codegen)
-    case bookingListFailedToFetchBookings = "booking_list_failed_to_fetch_bookings"
-    case bookingListFailedToUpdateBookingDetails = "booking_list_failed_to_update_booking_details"
 
     // MARK: Hub Menu
     //
@@ -1446,6 +1445,13 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleOnboardingStartSellingTapped = "pos_onboarding_start_selling_tapped"
     case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
     case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
+
+    // MARK: POS parked carts
+    case pointOfSaleParkCartTapped = "pos_park_cart_tapped"
+    case pointOfSaleCartParked = "pos_cart_parked"
+    case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
+    case pointOfSaleParkedCartDeleted = "pos_parked_cart_deleted"
+    case pointOfSaleParkedCartsMenuItemTapped = "pos_parked_carts_menu_item_tapped"
 
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"

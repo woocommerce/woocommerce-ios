@@ -5,6 +5,7 @@ import WooFoundation
 typealias Shipment = WooShippingSplitShipmentsViewModel.Shipment
 
 /// ViewModel for `WooShippingSplitShipmentsDetailView`
+@MainActor
 final class WooShippingSplitShipmentsViewModel: ObservableObject {
     private let order: Order
     private let stores: StoresManager
@@ -317,7 +318,6 @@ final class WooShippingSplitShipmentsViewModel: ObservableObject {
         movingCompletionMessage = nil
     }
 
-    @MainActor
     func saveShipmentInfo() async throws {
         isSavingShipmentInfo = true
         defer {
@@ -684,7 +684,6 @@ extension WooShippingSplitShipmentsViewModel {
     }
 
     @discardableResult
-    @MainActor
     private func updateShipment() async throws -> WooShippingShipments {
         let shipmentIdsToUpdate: [String: Int] = {
             var indicesMap: [String: Int] = [:]

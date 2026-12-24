@@ -235,6 +235,15 @@ custom_rules:
     included: Modules/Sources/PointOfSale/.*\.swift
     severity: error
 
+  pos_authenticated_store_page:
+    name: "POS authenticated store page"
+    regex: '\bWCAuthenticatedWebView\b'
+    match_kinds: [identifier, typeidentifier]
+    included: '(Modules/Sources/PointOfSale|WooCommerce/Classes/POS)/.*\.swift$'
+    excluded: 'WooCommerce/Classes/POS/Adaptors/POSServiceLocatorAdaptor\.swift$'
+    message: "Use posExternalViews.createAuthenticatedWebView so POS checks access when the page opens and when it returns."
+    severity: warning
+
   pos_modal_presentation:
     name: "POS Modal Presentation"
     # `.alert(` counts only as a modifier at the start of a line; enum cases such as `.alert(.foundReader(...))` are not presentations.
@@ -248,11 +257,12 @@ custom_rules:
 
   pos_dialog_presentation:
     name: "POS Dialog Presentation"
-    regex: 'compactStyle:\s*\.dialog\b'
-    message: "Present a POS dialog with `posDialog`, which only takes a title, a message, actions and a close action."
+    regex: '(compactStyle|style):\s*(POSModalStyle)?\.dialog\b'
+    message: "Present a POS dialog with `posDialog` or `posQuestionDialog`, which only take a title, a message and actions."
     included: Modules/Sources/PointOfSale/.*\.swift
     excluded:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDialog\.swift
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSQuestionDialog\.swift
     severity: error
 
   pos_status_icon_assets:
@@ -264,6 +274,18 @@ custom_rules:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSSuccessIcon\.swift
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSErrorXMark\.swift
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSErrorExclamationMark\.swift
+    severity: error
+
+  pos_shared_divider:
+    name: "POS Shared Divider"
+    regex: '\bDivider\b'
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "In POS, use `POSDivider` instead of SwiftUI `Divider`, so every separator uses the POS outline color."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    excluded:
+      - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDivider\.swift
     severity: error
 
   swiftui_localization:

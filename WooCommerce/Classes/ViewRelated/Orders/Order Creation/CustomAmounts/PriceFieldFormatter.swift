@@ -12,6 +12,18 @@ class PriceFieldFormatter {
         return amountWithSymbol
     }
 
+    /// `formattedAmount` split right after the number, where the next typed digit will appear.
+    ///
+    var formattedAmountAroundCursor: (before: String, after: String) {
+        switch storeCurrencySettings.currencyPosition {
+        case .left, .leftSpace:
+            return (formattedAmount, "")
+        case .right, .rightSpace:
+            let symbolLength = setCurrencySymbol(to: "").count
+            return (String(formattedAmount.dropLast(symbolLength)), String(formattedAmount.suffix(symbolLength)))
+        }
+    }
+
     var numericTextSeparators: Set<Character> {
         BidirectionalText.numericSeparators(including: [
             storeCurrencySettings.sanitizedDecimalSeparator,
@@ -107,6 +119,13 @@ class PriceFieldFormatter {
         amount = formatSanitizedAmount(sanitizer.formatDecimal(decimal))
         amountWithSymbol = setCurrencySymbol(to: amount)
         return amount
+    }
+
+    /// Clears the amount so `formattedAmount` shows the placeholder again.
+    ///
+    func reset() {
+        amount = ""
+        amountWithSymbol = ""
     }
 }
 

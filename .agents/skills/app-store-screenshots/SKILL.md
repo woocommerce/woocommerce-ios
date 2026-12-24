@@ -8,9 +8,9 @@ Use the Xcode version in `.xcode-version` with the existing `WooCommerceScreensh
 
 ## 1. Confirm scope
 
-Confirm changes to devices, languages, screens or view configurations, retaining prior decisions. Use the Fastfile and `fastlane/screenshots.json` for defaults. Capture-only requests stop after visual review. Upload requires explicit approval for the reviewed batch.
+Defaults come from the Fastfile and `fastlane/screenshots.json`; confirm any change to devices, languages, screens or view configurations, keeping earlier decisions. Capture-only requests stop after visual review. Upload requires explicit approval for the reviewed batch.
 
-The screenshot target sets `shouldShowPOS` to `true` for iPad and `false` for iPhone and Duo, through `SCREENSHOTS_SHOW_POS` and `ProcessConfiguration.shouldShowPOS`. Revisit this setting and the scenes when phone POS screenshots are supported.
+The screenshot target sets `shouldShowPOS` to `true` for iPad and `false` for iPhone and Duo, through `SCREENSHOTS_SHOW_POS` and `ProcessConfiguration.shouldShowPOS`.
 
 ## 2. Capture and review
 
@@ -22,7 +22,7 @@ For direct runs, use Snapshot's `prepare_directories_for_launch` to prepare lang
 
 Compose with `BUNDLE_WITH=screenshots bundle exec fastlane create_promo_screenshots force:true commit:false push:false`. For a subset, set `PROMOSS_CONFIG_FILE` to a temporary config containing only the selected devices and entries. Preserve accepted outputs before replacing or retrying a subset.
 
-Normalize generated promotional PNGs to opaque 8-bit RGB. Validate locale/display recognition with the pinned Fastlane loader, counts/order against the selected config, and dimensions against [Apple's specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications). Inspect every new image for text, appearance, framing and crop. Show a gallery grouped by locale/device, compare with the previous set and report issues before proceeding.
+Normalize generated promotional PNGs to opaque 8-bit RGB. Validate locale/display recognition with the pinned Fastlane loader, counts/order against the selected config, and dimensions against [Apple's specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications). Inspect every new image for text, appearance, framing and crop. Show a gallery grouped by locale and device, compared with the previous set, with the issues found.
 
 ## 3. Prepare the complete upload batch
 
@@ -40,7 +40,7 @@ Record the draft's state and release mode, and the live screenshot inventory bef
 
 ## 5. Ask before upload
 
-Show the reviewed gallery, complete batch summary and target draft, then ask whether the user wants to proceed with upload. Wait for explicit approval before uploading. If this exact reviewed batch already has approval, do not ask again.
+Show the reviewed gallery, the complete batch summary and the target draft, and upload only after explicit approval of this exact batch. An approval already given for it stands.
 
 For screenshots-only uploads, use the pinned `Deliver::UploadScreenshots` component with the prepared batch, `overwrite_screenshots: true` and `edit_live: false`. It uses `get_edit_app_store_version`; confirm this resolves to the agreed draft immediately before upload. Keep text metadata, binaries, review submission and release outside this operation.
 

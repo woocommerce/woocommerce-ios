@@ -832,6 +832,35 @@ final class AuthenticationManagerTests: XCTestCase {
                        Array(repeating: WooAnalyticsStat.loginMalformedAppLoginLink.rawValue, count: links.count))
     }
 
+    func test_handleAuthenticationUrl_when_app_login_link_is_refused_then_tracked_url_keeps_only_the_store_address() async throws {
+        // Given
+        let analyticsProvider = MockAnalyticsProvider()
+        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        manager.displayAuthenticatorIfLoggedOut = { [navigationController] in navigationController }
+        // siteUrl is https://merchant:hunter2@store.example
+        let link = "woocommerce://app-login?siteUrl=https%3A%2F%2Fmerchant%3Ahunter2%40store.example" +
+            "&wpcomEmail=owner%40store.example&username=shopadmin&token=abc123&flow="
+        let url = try XCTUnwrap(URL(string: link))
+
+        // When
+        let handled = await manager.handleAuthenticationUrl(url, options: [:], rootViewController: navigationController)
+
+        // Then
+        XCTAssertFalse(handled)
+        let trackedURL = try XCTUnwrap(analyticsProvider.receivedProperties.first?["url"] as? String)
+        let trackedItems = try XCTUnwrap(URLComponents(string: trackedURL)?.queryItems)
+        XCTAssertEqual(trackedItems, [
+            URLQueryItem(name: "siteUrl", value: "https://REDACTED@store.example"),
+            URLQueryItem(name: "wpcomEmail", value: "REDACTED"),
+            URLQueryItem(name: "username", value: "REDACTED"),
+            URLQueryItem(name: "token", value: "REDACTED"),
+            URLQueryItem(name: "flow", value: "")
+        ])
+        for secret in ["merchant", "hunter2", "owner", "shopadmin", "abc123"] {
+            XCTAssertFalse(trackedURL.contains(secret), secret)
+        }
+    }
+
     func test_troubleshootSite_tracks_site_discovery_event() throws {
         // Given
         let navigationController = UINavigationController()

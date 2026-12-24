@@ -243,7 +243,7 @@ class AuthenticationManager: Authentication {
         }
 
         showLoginURLFailure(rootViewController: rootViewController)
-        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
+        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url))
         return false
     }
 

@@ -16,9 +16,13 @@ struct OrderCustomerSection: View {
     let safeAreaInsets: EdgeInsets
 
     @State private var showAddressForm: Bool = false
+    @State private var showAccountSelector: Bool = false
 
     var body: some View {
         OrderCustomerSectionContent(viewModel: viewModel.customerDataViewModel,
+                                    customerAccount: viewModel.customerAccount,
+                                    onChangeAccount: { showAccountSelector = true },
+                                    onRemoveAccount: viewModel.removeCustomerAccountFromOrder,
                                     showAddressForm: $showAddressForm,
                                     safeAreaInsets: safeAreaInsets)
             .sheet(isPresented: $showAddressForm) {
@@ -45,6 +49,15 @@ struct OrderCustomerSection: View {
                     viewModel.resetAddressForm()
                 }
             }
+            .sheet(isPresented: $showAccountSelector) {
+                CustomerSelectorView(
+                    siteID: viewModel.siteID,
+                    configuration: .configurationForChangingOrderCustomerAccount,
+                    addressFormViewModel: addressFormViewModel) { customer in
+                    viewModel.addCustomerAddressToOrder(customer: customer)
+                }
+                .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+            }
     }
 }
 
@@ -59,7 +72,21 @@ private extension CustomerSelectorViewController.Configuration {
         analyticsSource: .orderForm
     )
 
+    static let configurationForChangingOrderCustomerAccount = CustomerSelectorViewController.Configuration(
+        title: OrderCustomerLocalization.changeAccountTitle,
+        disallowSelectingGuest: false,
+        disallowCreatingCustomer: true,
+        showGuestLabel: false,
+        shouldTrackCustomerAdded: true,
+        isModal: true,
+        analyticsSource: .orderForm
+    )
+
     enum OrderCustomerLocalization {
+        static let changeAccountTitle = NSLocalizedString(
+            "configurationForChangingOrderCustomerAccount.changeAccountTitle",
+            value: "Change customer",
+            comment: "Title of the screen to select a different customer for an order.")
         static let customerSelectorTitle = NSLocalizedString(
             "configurationForOrderCustomerSection.customerSelectorTitle",
             value: "Add customer details",
@@ -72,6 +99,12 @@ private struct OrderCustomerSectionContent: View {
 
     /// View model to drive the view content
     var viewModel: EditableOrderViewModel.CustomerDataViewModel
+
+    /// Store account linked to the order, `nil` for guest orders
+    var customerAccount: OrderCustomerAccount?
+
+    var onChangeAccount: () -> Void = {}
+    var onRemoveAccount: () -> Void = {}
 
     @Binding var showAddressForm: Bool
 
@@ -117,6 +150,9 @@ private struct OrderCustomerSectionContent: View {
 
     private var customerDataView: some View {
         Group {
+            OrderCustomerAccountView(account: customerAccount, onChange: onChangeAccount, onRemove: onRemoveAccount)
+            Divider()
+                .padding(.leading)
             addressDetails(title: Localization.billingTitle, formattedAddress: viewModel.billingAddressFormatted)
             Divider()
                 .padding(.leading)

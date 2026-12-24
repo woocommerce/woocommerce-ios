@@ -2357,6 +2357,109 @@ final class EditableOrderViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.customerNavigationScreen == .selector)
     }
 
+    func test_customerNavigationScreen_when_order_has_account_without_addresses_then_shows_the_form() {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        let customer = Customer.fake().copy(customerID: 16, billing: .empty, shipping: .empty)
+
+        // When
+        viewModel.addCustomerAddressToOrder(customer: customer)
+
+        // Then
+        XCTAssertTrue(viewModel.customerDataViewModel.isDataAvailable)
+        XCTAssertTrue(viewModel.customerNavigationScreen == .form)
+    }
+
+    func test_customerAccount_when_order_is_guest_then_is_nil() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID, orderID: 1, customerID: 0, billingAddress: sampleAddress1())
+
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // Then
+        XCTAssertNil(viewModel.customerAccount)
+    }
+
+    func test_customerAccount_when_order_has_account_then_shows_name_and_email_of_the_account() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID, orderID: 1, customerID: 16, billingAddress: sampleAddress1())
+        mockCustomerRetrieval(.success(Customer.fake().copy(customerID: 16, email: "ana@example.com", firstName: "Ana", lastName: "Diaz")))
+
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // Then
+        XCTAssertEqual(viewModel.customerAccount?.customerID, 16)
+        XCTAssertEqual(viewModel.customerAccount?.description, "Ana Diaz\nana@example.com")
+    }
+
+    func test_customerAccount_when_account_cannot_be_retrieved_then_shows_customer_id() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID, orderID: 1, customerID: 16, billingAddress: sampleAddress1())
+        mockCustomerRetrieval(.failure(NSError(domain: "test", code: 0)))
+
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // Then
+        XCTAssertEqual(viewModel.customerAccount?.description, "Customer #16")
+    }
+
+    func test_customerAccount_when_address_form_is_saved_with_new_details_then_still_shows_the_account() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID, orderID: 1, customerID: 16, billingAddress: sampleAddress1(), shippingAddress: sampleAddress1())
+        mockCustomerRetrieval(.success(Customer.fake().copy(customerID: 16, email: "ana@example.com", firstName: "Ana", lastName: "Diaz")))
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // When
+        viewModel.addressFormViewModel.fields.firstName = "Berta"
+        viewModel.addressFormViewModel.saveAddress(onFinish: { _ in })
+
+        // Then
+        XCTAssertTrue(viewModel.customerDataViewModel.fullName?.contains("Berta") == true)
+        XCTAssertEqual(viewModel.customerAccount?.description, "Ana Diaz\nana@example.com")
+    }
+
+    func test_removeCustomerAccountFromOrder_then_syncs_order_without_account_and_keeps_addresses() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID,
+                                      orderID: 1,
+                                      customerID: 16,
+                                      billingAddress: sampleAddress1(),
+                                      shippingAddress: sampleAddress2())
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // When
+        let update: (order: Order, fields: [OrderUpdateField]) = waitFor { promise in
+            self.stores.whenReceivingAction(ofType: OrderAction.self) { action in
+                guard case let .updateOrder(_, order, _, fields, _, onCompletion) = action else { return }
+                onCompletion(.success(order))
+                promise((order, fields))
+            }
+            viewModel.removeCustomerAccountFromOrder()
+        }
+
+        // Then
+        XCTAssertNil(viewModel.customerAccount)
+        XCTAssertEqual(update.order.customerID, 0)
+        XCTAssertTrue(update.fields.contains(.customerID))
+        XCTAssertEqual(update.order.billingAddress, sampleAddress1())
+        XCTAssertEqual(update.order.shippingAddress, sampleAddress2())
+    }
+
+    func test_addCustomerAddressToOrder_when_order_has_another_account_then_replaces_the_account() {
+        // Given
+        let order = Order.fake().copy(siteID: sampleSiteID, orderID: 1, customerID: 16, billingAddress: sampleAddress1())
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, flow: .editing(initialOrder: order), stores: stores, storageManager: storageManager)
+
+        // When
+        viewModel.addCustomerAddressToOrder(customer: Customer.fake().copy(customerID: 20, billing: sampleAddress2(), shipping: sampleAddress2()))
+
+        // Then
+        XCTAssertEqual(viewModel.customerAccount?.customerID, 20)
+    }
+
     func test_resetAddressForm_discards_pending_address_field_changes() {
         // Given
         let featureFlagService = MockFeatureFlagService()
@@ -4296,6 +4399,13 @@ private extension EditableOrderViewModelTests {
 }
 
 private extension EditableOrderViewModelTests {
+    func mockCustomerRetrieval(_ result: Result<Customer, Error>) {
+        stores.whenReceivingAction(ofType: CustomerAction.self) { action in
+            guard case let .retrieveCustomer(_, _, onCompletion) = action else { return }
+            onCompletion(result)
+        }
+    }
+
     func sampleAddress1() -> Address {
         return Address(firstName: "Johnny",
                        lastName: "Appleseed",

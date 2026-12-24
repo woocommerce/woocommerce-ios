@@ -69,7 +69,7 @@ final class POSSettingsLocalCatalogViewModel {
 
     func setAllowFullSyncOnCellular(_ allowed: Bool, approvalHandler: POSManagerOverrideHandler) {
         guard allowed != allowFullSyncOnCellular else { return }
-        approvalHandler.gate(.manageStoreSettings, reason: Localization.cellularSyncApprovalReason) { _ in
+        approvalHandler.gate(.manageStoreSettings, reason: Localization.cellularSyncApprovalReason(allowing: allowed)) { _ in
             self.allowFullSyncOnCellular = allowed
         }
     }
@@ -180,10 +180,20 @@ private extension POSSettingsLocalCatalogViewModel {
 
 private extension POSSettingsLocalCatalogViewModel {
     enum Localization {
-        static let cellularSyncApprovalReason = NSLocalizedString(
-            "posSettingsLocalCatalogViewModel.cellularSync.approvalReason",
-            value: "Changing cellular data usage requires approval",
-            comment: "Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data."
+        static func cellularSyncApprovalReason(allowing allowed: Bool) -> String {
+            allowed ? allowCellularSyncApprovalReason : turnOffCellularSyncApprovalReason
+        }
+
+        static let allowCellularSyncApprovalReason = NSLocalizedString(
+            "posSettingsLocalCatalogViewModel.cellularSync.allow.approvalDescription",
+            value: "Enter the Admin PIN to allow full catalog sync over cellular data.",
+            comment: "Message in the PIN approval prompt when allowing POS to sync the full catalog using cellular data."
+        )
+
+        static let turnOffCellularSyncApprovalReason = NSLocalizedString(
+            "posSettingsLocalCatalogViewModel.cellularSync.turnOff.approvalDescription",
+            value: "Enter the Admin PIN to turn off full catalog sync over cellular data.",
+            comment: "Message in the PIN approval prompt when stopping POS from syncing the full catalog using cellular data."
         )
 
         static let catalogSizeFormat = NSLocalizedString(

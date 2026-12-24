@@ -121,6 +121,7 @@ final class OrderSearchUICommand: SearchUICommand {
     }
 
     func didSelectSearchResult(model: Order, from viewController: UIViewController, reloadData: () -> Void, updateActionButton: () -> Void) {
+        viewController.view.endEditing(true)
         onSelectSearchResult(model, viewController)
     }
 

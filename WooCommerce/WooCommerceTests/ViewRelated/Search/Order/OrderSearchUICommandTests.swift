@@ -161,6 +161,24 @@ final class OrderSearchUICommandTests: XCTestCase {
         XCTAssertEqual(selectedOrder, order)
     }
 
+    func test_didSelectSearchResult_when_called_then_ends_editing_before_invoking_onSelectSearchResult() {
+        // Given
+        let order = Order.fake()
+        let view = EndEditingSpyView()
+        let viewController = UIViewController()
+        viewController.view = view
+        var endEditingForceWhenOrderWasSelected: Bool?
+        let command = OrderSearchUICommand(siteID: siteID, onSelectSearchResult: { _, _ in
+            endEditingForceWhenOrderWasSelected = view.endEditingForce
+        }, storageManager: storageManager)
+
+        // When
+        command.didSelectSearchResult(model: order, from: viewController, reloadData: {}, updateActionButton: {})
+
+        // Then
+        XCTAssertEqual(endEditingForceWhenOrderWasSelected, true)
+    }
+
     private func insertOrderStatuses() {
         let statuses: [OrderStatusEnum] = [.pending, .processing, .onHold, .completed, .cancelled, .failed, .custom("aCustomStatus")]
         statuses.forEach { status in
@@ -176,5 +194,14 @@ final class OrderSearchUICommandTests: XCTestCase {
             orderStatus.slug = slug ?? name
             orderStatus.siteID = siteID
         }, completion: nil, on: .main)
+    }
+}
+
+private final class EndEditingSpyView: UIView {
+    private(set) var endEditingForce: Bool?
+
+    override func endEditing(_ force: Bool) -> Bool {
+        endEditingForce = force
+        return super.endEditing(force)
     }
 }

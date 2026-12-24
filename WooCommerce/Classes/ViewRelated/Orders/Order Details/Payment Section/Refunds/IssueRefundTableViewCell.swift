@@ -42,7 +42,7 @@ private extension IssueRefundTableViewCell {
 }
 
 // MARK: Localization
-private extension IssueRefundTableViewCell {
+extension IssueRefundTableViewCell {
     enum Localization {
         static let buttonTitle = NSLocalizedString("Issue Refund", comment: "Text on the button that starts a new refund process")
     }

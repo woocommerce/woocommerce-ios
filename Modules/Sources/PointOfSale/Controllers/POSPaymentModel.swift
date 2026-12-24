@@ -597,17 +597,27 @@ extension POSPaymentModel {
         guard paymentState.card.canStopWithoutPayment else { return }
         // Stops queued starts only. Card events must still arrive until the cancel succeeds.
         startPaymentGeneration += 1
+        var isPaymentStillPreparing = false
         do {
             try await cardPresentPaymentService.cancelPayment()
         } catch CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent) {
-            // Nothing reached the reader yet, so there is nothing to stop.
+            // Nothing reached the reader yet, but a running payment task can still reach it.
+            isPaymentStillPreparing = true
         } catch {
             DDLogError("🃏 [CardPayment] cancelPayment after turning cards off failed: \(error)")
             return
         }
         guard !isCardPaymentEnabled(), paymentState.activePaymentMethod == .card, paymentState.card.canStopWithoutPayment else { return }
+        if isPaymentStillPreparing {
+            cancelCardPaymentTask()
+        }
         stopCardPaymentStart()
         showCheckoutWithoutCardPayment()
+    }
+
+    /// Not async, so that this calls the `cancelPayment()` that ends the payment task. The async one only cancels on the reader.
+    private func cancelCardPaymentTask() {
+        cardPresentPaymentService.cancelPayment()
     }
 
     private func stopCardPaymentStart() {
@@ -738,8 +748,12 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
-            // When this check fails, collection continues: the card flow reloads the order and stops if it cannot.
-            if (try? await finishEarlierScanToPayPayment(for: paymentOrder.order)) == true { return }
+            do {
+                if try await finishEarlierScanToPayPayment(for: paymentOrder.order) { return }
+            } catch {
+                // Collection continues: the card flow reloads the order and stops if it cannot.
+                DDLogError("🃏 [CardPayment] check for an earlier Scan to Pay payment failed: \(error)")
+            }
             guard startPaymentGeneration == generation, isCardPaymentEnabled() else { return }
             try await collectPayment(for: paymentOrder.order, using: method)
         } catch {

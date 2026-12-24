@@ -3,6 +3,7 @@ import XCTest
 
 /// Mock for `FeatureFlagRemote`.
 ///
+@MainActor
 final class MockFeatureFlagRemote {
     /// The results to return in `loadAllFeatureFlags`.
     private var loadAllFeatureFlagsResult: Result<[RemoteFeatureFlag: Bool], Error>?

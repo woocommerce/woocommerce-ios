@@ -2,6 +2,7 @@ import XCTest
 @testable import WooCommerce
 import enum Yosemite.SubscriptionPeriod
 
+@MainActor
 final class ProductSubscriptionPeriodPickerUseCaseTests: XCTestCase {
 
     func test_numberOfComponents_in_pickerView_is_correct() {

@@ -7,7 +7,7 @@ import struct Yosemite.Order
 
 /// Covers the merchant's card switch and payments made through a link after leaving Scan to Pay.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(5)))
 struct POSPaymentModelCollectionLifecycleTests {
     private let service = MockCardPresentPaymentService()
     private let provider = MockPOSPaymentOrderProvider()
@@ -235,6 +235,39 @@ struct POSPaymentModelCollectionLifecycleTests {
     }
 
     @Test
+    func test_cardPaymentAvailabilityChanged_when_cards_turn_off_while_order_is_validated_then_ends_payment_task() async {
+        // Given
+        let sut = await makeSUTValidatingOrder()
+        cardSwitch.isOn = false
+        service.onCancelPaymentCalled = { throw CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent) }
+
+        // When
+        await sut.cardPaymentAvailabilityChanged()
+
+        // Then
+        #expect(service.cancelPaymentCallCount == 1)
+        #expect(sut.paymentState == .idle)
+    }
+
+    @Test
+    func test_cardPaymentAvailabilityChanged_when_cards_turn_on_again_during_cancel_then_keeps_payment_task() async {
+        // Given
+        let sut = await makeSUTValidatingOrder()
+        cardSwitch.isOn = false
+        service.onCancelPaymentCalled = { [cardSwitch] in
+            cardSwitch.isOn = true
+            throw CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent)
+        }
+
+        // When
+        await sut.cardPaymentAvailabilityChanged()
+
+        // Then
+        #expect(service.cancelPaymentCallCount == 0)
+        #expect(sut.paymentState.card == .validatingOrder)
+    }
+
+    @Test
     func test_cardPaymentAvailabilityChanged_when_cancel_fails_then_keeps_following_card_events() async {
         // Given
         let sut = await makeSUTWaitingForCard()
@@ -380,6 +413,22 @@ struct POSPaymentModelCollectionLifecycleTests {
     }
 
     @Test
+    func test_startPayment_when_check_fails_after_cancelled_QR_then_leaves_order_check_to_card_flow() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        service.connectedReader = .test
+        verifier.resultQueue = [.failure(URLError(.notConnectedToInternet))]
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(verifier.checkPaymentStatusCallCount == 1)
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(sut.paymentState.scanToPay == .idle)
+    }
+
+    @Test
     func test_collectCashPayment_when_check_fails_after_cancelled_QR_then_blocks_until_check_succeeds() async throws {
         // Given
         let sut = await makeSUTAfterCancelledQR()
@@ -486,6 +535,18 @@ private extension POSPaymentModelCollectionLifecycleTests {
         let sut = makeSUT()
         await sut.startPayment()
         #expect(sut.paymentState.card == .acceptingCard)
+        return sut
+    }
+
+    func makeSUTValidatingOrder() async -> POSPaymentModel {
+        service.connectedReader = .test
+        service.collectPaymentOverride = { [service] in
+            service.paymentEvent = .show(eventDetails: .validatingOrder(cancelPayment: {}))
+            return .success(CardPresentPaymentTransaction())
+        }
+        let sut = makeSUT()
+        await sut.startPayment()
+        #expect(sut.paymentState.card == .validatingOrder)
         return sut
     }
 

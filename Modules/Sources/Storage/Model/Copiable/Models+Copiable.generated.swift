@@ -121,6 +121,7 @@ extension Storage.GeneralStoreSettings {
         areSimplePaymentTaxesEnabled: CopiableProp<Bool> = .copy,
         preferredInPersonPaymentGateway: NullableCopiableProp<String> = .copy,
         skippedCashOnDeliveryOnboardingStep: CopiableProp<Bool> = .copy,
+        isInPersonPaymentsSetupNoticeDismissed: CopiableProp<Bool> = .copy,
         lastSelectedStatsTimeRange: CopiableProp<String> = .copy,
         customStatsTimeRange: CopiableProp<String> = .copy,
         firstInPersonPaymentsTransactionsByReaderType: CopiableProp<[CardReaderType: Date]> = .copy,
@@ -151,6 +152,7 @@ extension Storage.GeneralStoreSettings {
         let areSimplePaymentTaxesEnabled = areSimplePaymentTaxesEnabled ?? self.areSimplePaymentTaxesEnabled
         let preferredInPersonPaymentGateway = preferredInPersonPaymentGateway ?? self.preferredInPersonPaymentGateway
         let skippedCashOnDeliveryOnboardingStep = skippedCashOnDeliveryOnboardingStep ?? self.skippedCashOnDeliveryOnboardingStep
+        let isInPersonPaymentsSetupNoticeDismissed = isInPersonPaymentsSetupNoticeDismissed ?? self.isInPersonPaymentsSetupNoticeDismissed
         let lastSelectedStatsTimeRange = lastSelectedStatsTimeRange ?? self.lastSelectedStatsTimeRange
         let customStatsTimeRange = customStatsTimeRange ?? self.customStatsTimeRange
         let firstInPersonPaymentsTransactionsByReaderType = firstInPersonPaymentsTransactionsByReaderType ?? self.firstInPersonPaymentsTransactionsByReaderType
@@ -182,6 +184,7 @@ extension Storage.GeneralStoreSettings {
             areSimplePaymentTaxesEnabled: areSimplePaymentTaxesEnabled,
             preferredInPersonPaymentGateway: preferredInPersonPaymentGateway,
             skippedCashOnDeliveryOnboardingStep: skippedCashOnDeliveryOnboardingStep,
+            isInPersonPaymentsSetupNoticeDismissed: isInPersonPaymentsSetupNoticeDismissed,
             lastSelectedStatsTimeRange: lastSelectedStatsTimeRange,
             customStatsTimeRange: customStatsTimeRange,
             firstInPersonPaymentsTransactionsByReaderType: firstInPersonPaymentsTransactionsByReaderType,

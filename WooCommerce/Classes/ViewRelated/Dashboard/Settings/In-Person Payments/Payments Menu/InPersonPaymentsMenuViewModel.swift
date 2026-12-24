@@ -92,6 +92,10 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 
     private var cancellables: Set<AnyCancellable> = []
 
+    private var isSetupNoticeDismissed = false
+    private var isOnboardingCompleted = false
+    private var lastKnownPaymentPlugins: TapToPayBadgePromotionChecker.PaymentPlugins?
+
     init(siteID: Int64,
          dependencies: Dependencies,
          payInPersonToggleViewModel: InPersonPaymentsCashOnDeliveryToggleRowViewModelProtocol = InPersonPaymentsCashOnDeliveryToggleRowViewModel()) {
@@ -103,15 +107,18 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
                                                             stores: dependencies.stores,
                                                             settings: dependencies.siteSettings)
         cardPresentPaymentsConfiguration = countryRecovery.configuration
+        dependencies.stores.dispatch(AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { [weak self] isDismissed in
+            self?.isSetupNoticeDismissed = isDismissed
+        })
         countryRecovery.objectWillChange.sink { [weak self] in
             self?.objectWillChange.send()
         }.store(in: &cancellables)
         countryRecovery.$configuration.dropFirst().sink { [weak self] configuration in
             guard let self else { return }
             cardPresentPaymentsConfiguration = configuration
-            onboardingUseCase.revalidateAfterCountryChange()
+            onboardingUseCase.revalidateCachedState()
             // Apply the new state immediately, before the debounced observation.
-            refreshAfterNewOnboardingState(onboardingUseCase.state)
+            refreshOnboarding(paymentPlugins: dependencies.tapToPayBadgePromotionChecker.paymentPlugins)
             runCardPresentPaymentsOnboardingIfPossible()
             updateCardReadersSection()
             Task { @MainActor in await self.updateTapToPaySection() }
@@ -185,7 +192,11 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
     }
 
     func manageCardReadersTapped() {
-        presentManageCardReaders = true
+        if isOnboardingCompleted {
+            presentManageCardReaders = true
+        } else if !shouldDisableManageCardReaders {
+            shouldShowOnboarding = true
+        }
         analytics.track(.paymentsMenuManageCardReadersTapped)
     }
 
@@ -232,11 +243,12 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 private extension InPersonPaymentsMenuViewModel {
     func observeOnboardingChanges() {
         onboardingUseCase.statePublisher
-            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .removeDuplicates()
-            .sink(receiveValue: { [weak self] state in
-                self?.refreshAfterNewOnboardingState(state)
-        }).store(in: &cancellables)
+            .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
+            .combineLatest(dependencies.tapToPayBadgePromotionChecker.$paymentPlugins)
+            .sink { [weak self] _, paymentPlugins in
+                self?.refreshOnboarding(paymentPlugins: paymentPlugins)
+            }.store(in: &cancellables)
     }
 
     func runCardPresentPaymentsOnboardingIfPossible() {
@@ -252,9 +264,31 @@ private extension InPersonPaymentsMenuViewModel {
         onboardingUseCase.refreshIfNecessary()
     }
 
-    func refreshAfterNewOnboardingState(_ state: CardPresentPaymentOnboardingState) {
+    func refreshOnboarding(paymentPlugins: TapToPayBadgePromotionChecker.PaymentPlugins?) {
         guard cardPresentPaymentsConfiguration.isSupportedCountry else { return }
+        let noPaymentPlugins = paymentPlugins == .absent(siteID)
+        // A reinstalled plugin can still have an account from its previous installation in storage.
+        switch onboardingUseCase.state {
+        case .pluginNotInstalled where paymentPlugins == .installed(siteID):
+            onboardingUseCase.refresh()
+        case .loading, .noConnectionError, .countryNotSupported, .pluginNotInstalled:
+            break
+        case .genericError where lastKnownPaymentPlugins != .installed(siteID):
+            break
+        default:
+            if noPaymentPlugins {
+                onboardingUseCase.revalidateCachedState()
+            }
+        }
+        lastKnownPaymentPlugins = paymentPlugins ?? lastKnownPaymentPlugins
+        let state = onboardingUseCase.state
         guard state != .loading else {
+            if !noPaymentPlugins, !isOnboardingCompleted {
+                shouldDisableManageCardReaders = true
+                if cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
+                    cardPresentPaymentsOnboardingNotice = onboardingNotice
+                }
+            }
             backgroundOnboardingInProgress = true
             return
         }
@@ -265,6 +299,7 @@ private extension InPersonPaymentsMenuViewModel {
             shouldShowOnboarding = false
             updateManagePaymentGatewaysRow(pluginState: newPluginState)
             shouldDisableManageCardReaders = false
+            isOnboardingCompleted = true
         case .selectPlugin(true):
             // Selected plugin was cleared manually (e.g by tapping in this view on the plugin selection row)
             // No need to show the onboarding notice in this case.
@@ -281,6 +316,13 @@ private extension InPersonPaymentsMenuViewModel {
                 .countryNotSupportedStripe(plugin: let plugin, countryCode: _):
             updateForIncompleteOnboarding(selectedPlugin: plugin)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
+        case .pluginNotInstalled where noPaymentPlugins:
+            updateForIncompleteOnboarding(selectedPlugin: nil)
+            if isSetupNoticeDismissed {
+                hideDismissedSetupNotice()
+            } else {
+                cardPresentPaymentsOnboardingNotice = dismissibleOnboardingNotice
+            }
         default:
             updateForIncompleteOnboarding(selectedPlugin: nil)
             cardPresentPaymentsOnboardingNotice = onboardingNotice
@@ -303,6 +345,7 @@ private extension InPersonPaymentsMenuViewModel {
         shouldShowPaymentOptionsSection = false
         shouldShowManagePaymentGatewaysRow = false
         shouldDisableManageCardReaders = true
+        isOnboardingCompleted = false
         selectedPaymentGatewayName = plugin?.pluginName
         selectedPaymentGatewayPlugin = plugin
     }
@@ -326,6 +369,36 @@ private extension InPersonPaymentsMenuViewModel {
                 self?.analytics.track(.paymentsMenuOnboardingErrorTapped)
                 self?.shouldShowOnboarding = true
             })
+    }
+
+    var dismissibleOnboardingNotice: PermanentNotice {
+        var notice = onboardingNotice
+        notice.dismissHandler = { [weak self] in
+            self?.dismissSetupNotice()
+        }
+        return notice
+    }
+
+    func dismissSetupNotice() {
+        guard dependencies.tapToPayBadgePromotionChecker.paymentPlugins == .absent(siteID),
+              cardPresentPaymentsOnboardingNotice?.dismissHandler != nil else { return }
+        let action = AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: siteID) { [weak self] result in
+            guard let self, case .success = result else {
+                return
+            }
+            isSetupNoticeDismissed = true
+            if dependencies.tapToPayBadgePromotionChecker.paymentPlugins == .absent(siteID),
+               cardPresentPaymentsOnboardingNotice?.dismissHandler != nil {
+                hideDismissedSetupNotice()
+            }
+            dependencies.tapToPayBadgePromotionChecker.refreshBadgeVisibility()
+        }
+        dependencies.stores.dispatch(action)
+    }
+
+    func hideDismissedSetupNotice() {
+        cardPresentPaymentsOnboardingNotice = nil
+        shouldDisableManageCardReaders = false
     }
 }
 

@@ -6,22 +6,25 @@ struct POSPaymentChoicesTests {
 
     @Test(arguments: [
         // Reader on
-        LayoutCase(name: "T1", card: .connected, enabled: [.cash, .scanToPay, .markAsPaid],
+        LayoutCase(name: "Reader connected, three other methods", card: .connected, enabled: [.cash, .scanToPay, .markAsPaid],
                    prompt: .readerConnected, direct: [.cash], other: [.scanToPay, .markAsPaid]),
-        LayoutCase(name: "T2", card: .disconnected, enabled: [.cash, .scanToPay, .markAsPaid],
+        LayoutCase(name: "Reader disconnected, three other methods", card: .disconnected, enabled: [.cash, .scanToPay, .markAsPaid],
                    prompt: .readerDisconnected, direct: [.cash], other: [.scanToPay, .markAsPaid]),
-        LayoutCase(name: "T3", card: .connected, enabled: [], prompt: .readerConnected, direct: [], other: []),
-        LayoutCase(name: "T4", card: .disconnected, enabled: [], prompt: .readerDisconnected, direct: [], other: [], showsConnect: true),
+        LayoutCase(name: "Reader connected, no other methods", card: .connected, enabled: [], prompt: .readerConnected, direct: [], other: []),
+        LayoutCase(name: "Reader disconnected, no other methods", card: .disconnected, enabled: [],
+                   prompt: .readerDisconnected, direct: [], other: [], showsConnect: true),
         // Reader off
-        LayoutCase(name: "T5", card: nil, enabled: [.cash, .scanToPay, .markAsPaid], prompt: nil, direct: [.cash], other: [.scanToPay, .markAsPaid]),
-        LayoutCase(name: "T6", card: nil, enabled: [.cash, .scanToPay], prompt: nil, direct: [.cash, .scanToPay], other: []),
-        LayoutCase(name: "T7", card: nil, enabled: [.markAsPaid], prompt: nil, direct: [.markAsPaid], other: []),
-        LayoutCase(name: "T8", card: nil, enabled: [.cash], prompt: nil, direct: [.cash], other: []),
-        LayoutCase(name: "T9", card: nil, enabled: [.scanToPay], prompt: nil, direct: [.scanToPay], other: []),
+        LayoutCase(name: "Cards off, three methods", card: nil, enabled: [.cash, .scanToPay, .markAsPaid],
+                   prompt: nil, direct: [.cash], other: [.scanToPay, .markAsPaid]),
+        LayoutCase(name: "Cards off, Cash and Scan to Pay", card: nil, enabled: [.cash, .scanToPay],
+                   prompt: nil, direct: [.cash, .scanToPay], other: []),
+        LayoutCase(name: "Cards off, only Mark as paid", card: nil, enabled: [.markAsPaid], prompt: nil, direct: [.markAsPaid], other: []),
+        LayoutCase(name: "Cards off, only Cash", card: nil, enabled: [.cash], prompt: nil, direct: [.cash], other: []),
+        LayoutCase(name: "Cards off, only Scan to Pay", card: nil, enabled: [.scanToPay], prompt: nil, direct: [.scanToPay], other: []),
         // Custom order
-        LayoutCase(name: "Scan first", card: nil, enabled: [.scanToPay, .cash, .markAsPaid],
+        LayoutCase(name: "Cards off, Scan to Pay first", card: nil, enabled: [.scanToPay, .cash, .markAsPaid],
                    prompt: nil, direct: [.scanToPay], other: [.cash, .markAsPaid]),
-        LayoutCase(name: "Mark first", card: .connected, enabled: [.markAsPaid, .cash],
+        LayoutCase(name: "Reader connected, Mark as paid first", card: .connected, enabled: [.markAsPaid, .cash],
                    prompt: .readerConnected, direct: [.markAsPaid, .cash], other: [])
     ])
     fileprivate func test_init_when_methods_are_available_then_matches_checkout_layout(layout: LayoutCase) throws {

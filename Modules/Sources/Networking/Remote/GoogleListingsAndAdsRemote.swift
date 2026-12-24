@@ -2,7 +2,7 @@ import Foundation
 
 /// Interface for remote requests to Google Listings & Ads plugin.
 ///
-public protocol GoogleListingsAndAdsRemoteProtocol {
+public protocol GoogleListingsAndAdsRemoteProtocol: Sendable {
     /// Check Google ads connection for the given site.
     ///
     func checkConnection(for siteID: Int64) async throws -> GoogleAdsConnection
@@ -96,7 +96,7 @@ public final class GoogleListingsAndAdsRemote: Remote, GoogleListingsAndAdsRemot
 public extension GoogleListingsAndAdsRemote {
     /// Stats total fields for Google analytics reports
     ///
-    enum StatsField: String, CaseIterable {
+    enum StatsField: String, CaseIterable, Sendable {
         case sales
         case spend
         case clicks

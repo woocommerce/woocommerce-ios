@@ -466,7 +466,7 @@ final class SessionManagerTests: XCTestCase {
         let sut = SessionManager(defaults: defaults, keychainServiceName: Settings.keychainServiceName)
 
         // When
-        let flow = PendingAuthFlowStorage.StoredFlow(flow: .jetpackSetup, timestamp: Date())
+        let flow = PendingAuthFlowStorage.StoredFlow(flow: .jetpackSetup(requestedAccount: "test@example.com"), timestamp: Date())
         defaults[.pendingMagicLinkFlow] = try? JSONEncoder().encode(flow)
 
         // Then

@@ -12,6 +12,7 @@
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]
 - [*] Orders: The orders list no longer fails to load when an order has a tax line saved by older Stripe Tax versions. [https://github.com/woocommerce/woocommerce-ios/pull/18666]
+- [*] Point of Sale: On iPhone, the prompt that asks for the Admin PIN now opens as a bottom sheet, and its texts are clearer on iPhone and iPad. [https://github.com/woocommerce/woocommerce-ios/pull/18731]
 - [*] Point of Sale: On iPad in portrait, the Orders title no longer breaks across two lines or moves while orders load. [https://github.com/woocommerce/woocommerce-ios/pull/18685]
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]

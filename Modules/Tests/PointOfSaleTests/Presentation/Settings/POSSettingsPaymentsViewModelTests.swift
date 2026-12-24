@@ -52,8 +52,13 @@ struct POSSettingsPaymentsViewModelTests {
 
     // MARK: - Payment methods
 
-    @Test(arguments: [POSPaymentMethodSetting.card, .nonCard(.cash), .nonCard(.scanToPay), .nonCard(.markAsPaid)])
-    func test_setMethod_when_operator_is_admin_then_saves_and_tracks_without_approval(method: POSPaymentMethodSetting) throws {
+    @Test(arguments: [
+        (POSPaymentMethodSetting.card, "card"),
+        (.nonCard(.cash), "cash"),
+        (.nonCard(.scanToPay), "scan_to_pay"),
+        (.nonCard(.markAsPaid), "mark_as_paid")
+    ])
+    func test_setMethod_when_operator_is_admin_then_saves_and_tracks_without_approval(method: POSPaymentMethodSetting, trackedMethod: String) throws {
         // Given
         let sut = makeSUT()
         let handler = makeHandler(role: .admin)
@@ -70,6 +75,7 @@ struct POSSettingsPaymentsViewModelTests {
         #expect(analytics.events.count == 1)
         #expect(event.eventName == "payment_methods_changed")
         #expect(event.properties["action"] as? String == "disable")
+        #expect(event.properties["method"] as? String == trackedMethod)
         #expect(event.properties["enabled_before"] as? String == "true")
         #expect(event.properties["enabled_after"] as? String == "false")
         #expect(event.properties["settings_order"] as? String == "cash,scan_to_pay,mark_as_paid")

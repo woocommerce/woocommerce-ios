@@ -139,7 +139,9 @@ private extension POSOtherPaymentMethodsSheet {
         /// POSMetrics token — it sizes the icon column, not a semantic gap.
         static let iconFrameWidth: CGFloat = 28
     }
+}
 
+extension POSOtherPaymentMethodsSheet {
     enum Localization {
         static let title = NSLocalizedString(
             "pos.otherPaymentMethods.sheet.title",

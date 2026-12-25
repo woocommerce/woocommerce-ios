@@ -77,6 +77,10 @@ extension WooAnalyticsEvent {
             static let mode = "mode"
             static let isTaxable = "is_taxable"
             static let enabled = "enabled"
+            static let method = "method"
+            static let enabledBefore = "enabled_before"
+            static let enabledAfter = "enabled_after"
+            static let settingsOrder = "settings_order"
         }
 
         /// Source of the event where the event is triggered
@@ -824,6 +828,37 @@ extension WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .pointOfSalePaymentSuccessSoundToggled, properties: [
                 Key.enabled: String(isEnabled)
             ])
+        }
+
+        enum PaymentMethodsChange: String {
+            case enable
+            case disable
+            case reorder
+        }
+
+        /// `settings_order` lists the methods that can be reordered, including the ones that are turned off.
+        static func paymentMethodsChanged(action: PaymentMethodsChange,
+                                          method: POSPaymentMethodSetting,
+                                          from previous: POSPaymentMethodPreferences,
+                                          to updated: POSPaymentMethodPreferences) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSalePaymentMethodsChanged, properties: [
+                Key.action: action.rawValue,
+                Key.method: method.analyticsValue,
+                Key.enabledBefore: String(previous.isEnabled(method)),
+                Key.enabledAfter: String(updated.isEnabled(method)),
+                Key.settingsOrder: updated.nonCardMethodOrder.map { POSPaymentMethodSetting.nonCard($0).analyticsValue }.joined(separator: ",")
+            ])
+        }
+    }
+}
+
+private extension POSPaymentMethodSetting {
+    var analyticsValue: String {
+        switch self {
+        case .card: "card"
+        case .nonCard(.cash): "cash"
+        case .nonCard(.scanToPay): "scan_to_pay"
+        case .nonCard(.markAsPaid): "mark_as_paid"
         }
     }
 }

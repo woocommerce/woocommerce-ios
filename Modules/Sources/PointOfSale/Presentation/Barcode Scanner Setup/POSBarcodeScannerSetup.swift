@@ -97,7 +97,7 @@ struct POSBarcodeScannerSetup: View {
     }
 
     private var centeredCurrentContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Spacer()
             currentContent
             Spacer()

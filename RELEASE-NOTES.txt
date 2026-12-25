@@ -4,6 +4,7 @@
 26.4
 -----
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
+- [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
 - [*] Analytics: Comparisons for custom date ranges now include the last day of the previous period, so the percentage changes are correct. [https://github.com/woocommerce/woocommerce-ios/pull/18703]
 - [Internal] Removed the unused Bookings feature, including its stored data (Core Data model 141). Bookable products in the product list and order creation are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18675]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
@@ -44,7 +45,9 @@
 - [Internal] Point of Sale: Pagination state for coupons, products and orders now changes only on the main actor, which removes a data race that could crash the app while coupons load. [https://github.com/woocommerce/woocommerce-ios/pull/18688]
 - [*] Orders: Fixed a rounding issue that could change an order's total by a penny or two when editing it on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
 - [*] Point of Sale: The onboarding guide now shows the video of a sale on its first step. [https://github.com/woocommerce/woocommerce-ios/pull/18724]
+- [*] Login: Store login links with a malformed store address are now refused, and login screens show the store address in one consistent format. [https://github.com/woocommerce/woocommerce-ios/pull/18730]
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
+- [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
 
 
 26.3

@@ -46,7 +46,7 @@ private struct CardWaveProgressView: View {
             }
         }
         .offset(x: xOffset)
-        .frame(width: 130, height: 115)
+        .frame(width: Constants.cardSize.width, height: Constants.cardSize.height)
         .background() {
             Constants.cardColor
                 .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -90,6 +90,7 @@ private extension CardWaveProgressView {
     }
 
     enum Constants {
+        static let cardSize = CGSize(width: 130, height: 115)
         static let activeWaveColor = Color.withColorStudio(name: .wooCommercePurple, shade: .shade50)
         static let inactiveWaveColor = Color.withColorStudio(name: .wooCommercePurple, shade: .shade40)
         static let cardColor = Color.withColorStudio(name: .wooCommercePurple, shade: .shade5)

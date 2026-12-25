@@ -2,7 +2,6 @@ import SwiftUI
 
 struct POSLockScreenView: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.posPINRecovery) private var pinRecovery
@@ -89,7 +88,7 @@ private extension POSLockScreenView {
 
     func layoutConfiguration(viewportSize: CGSize) -> POSLockScreenLayout {
         POSLockScreenLayout(viewportSize: viewportSize,
-                            preferredKeySize: layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize,
+                            preferredKeySize: metrics.pinKeySize,
                             titleHeight: titleHeight,
                             illustrationHeight: POSLockIllustration.size,
                             // Reserve the two-line wait message so keys do not resize when feedback replaces the dots.
@@ -114,7 +113,7 @@ private extension POSLockScreenView {
                         .font(.posBodyMediumRegular(underline: true))
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
                         .posPadding(.horizontal, \.medium)
-                        .frame(minWidth: Constants.minimumTapTargetSize, minHeight: Constants.minimumTapTargetSize)
+                        .frame(minWidth: POSMetrics.minimumTapTargetSize, minHeight: POSMetrics.minimumTapTargetSize)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.posPlain)
@@ -190,9 +189,6 @@ private extension POSLockScreenView {
     }
 
     enum Constants {
-        static let minimumTapTargetSize: CGFloat = 44
-        static let regularKeySize: CGFloat = 90
-        static let compactKeySize: CGFloat = 72
         static let statusLineCount: CGFloat = 2
         static let coordinateSpace = "posLockScreen"
     }

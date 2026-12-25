@@ -9,7 +9,7 @@ struct POSRefundItemRow: View {
     @ScaledMetric private var scale: CGFloat = 1.0
 
     private var imageSize: CGFloat {
-        min(Constants.imageSize * scale, Constants.maximumImageSize)
+        min(metrics.rowImageSize * scale, metrics.rowImageSize * Constants.maximumImageSizeMultiplier)
     }
 
     var body: some View {
@@ -87,8 +87,7 @@ struct POSRefundItemRow: View {
 
 private extension POSRefundItemRow {
     enum Constants {
-        static let imageSize: CGFloat = 56
-        static let maximumImageSize: CGFloat = imageSize * 2
+        static let maximumImageSizeMultiplier: CGFloat = 2
     }
 
     enum Localization {

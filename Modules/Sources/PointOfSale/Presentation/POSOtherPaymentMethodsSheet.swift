@@ -12,9 +12,8 @@ struct POSOtherPaymentMethodsSheet: View {
     /// False while Bluetooth is already active for this payment.
     var isCardReaderEnabled: Bool = true
     let onCardReader: () -> Void
-    var isScanToPayAvailable: Bool = false
+    var hasOtherPaymentMethodsAvailable: Bool = false
     var onScanToPay: (() -> Void)?
-    var isMarkOrderAsPaidAvailable: Bool = false
     var onMarkOrderAsPaid: (() -> Void)?
 
     var body: some View {
@@ -70,7 +69,7 @@ struct POSOtherPaymentMethodsSheet: View {
                 }
             }
 
-            if isScanToPayAvailable, let onScanToPay {
+            if hasOtherPaymentMethodsAvailable, let onScanToPay {
                 row(systemImage: "qrcode",
                     title: Localization.scanToPayTitle,
                     subtitle: Localization.scanToPaySubtitle,
@@ -80,7 +79,7 @@ struct POSOtherPaymentMethodsSheet: View {
                 }
             }
 
-            if isMarkOrderAsPaidAvailable, let onMarkOrderAsPaid {
+            if hasOtherPaymentMethodsAvailable, let onMarkOrderAsPaid {
                 row(systemImage: "checkmark.circle",
                     title: Localization.markAsPaidTitle,
                     subtitle: Localization.markAsPaidSubtitle,
@@ -210,9 +209,8 @@ private extension POSOtherPaymentMethodsSheet {
         isTapToPayAvailable: true,
         onTapToPay: {},
         onCardReader: {},
-        isScanToPayAvailable: true,
+        hasOtherPaymentMethodsAvailable: true,
         onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
         onMarkOrderAsPaid: {}
     )
 }
@@ -221,9 +219,8 @@ private extension POSOtherPaymentMethodsSheet {
     POSOtherPaymentMethodsSheet(
         isCardReaderEnabled: false,
         onCardReader: {},
-        isScanToPayAvailable: true,
+        hasOtherPaymentMethodsAvailable: true,
         onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
         onMarkOrderAsPaid: {}
     )
 }
@@ -232,9 +229,8 @@ private extension POSOtherPaymentMethodsSheet {
     POSOtherPaymentMethodsSheet(
         isCardReaderAvailable: false,
         onCardReader: {},
-        isScanToPayAvailable: true,
+        hasOtherPaymentMethodsAvailable: true,
         onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
         onMarkOrderAsPaid: {}
     )
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import protocol WooFoundation.Analytics
+import class WordPressAuthenticator.WordPressAuthenticator
 
 /// Hosting controller that wraps the `SiteCredentialLoginView`.
 final class SiteCredentialLoginHostingViewController: UIHostingController<SiteCredentialLoginView> {
@@ -72,7 +73,7 @@ struct SiteCredentialLoginView: View {
     private var descriptionAttributedString: NSAttributedString {
         let font: UIFont = .body
         let boldFont: UIFont = font.bold
-        let siteName = viewModel.siteURL.trimHTTPScheme()
+        let siteName = WordPressAuthenticator.displaySiteAddress(for: viewModel.siteURL)
         let description = connectionOnly ? Localization.connectDescription : Localization.installDescription
 
         let attributedString = NSMutableAttributedString(

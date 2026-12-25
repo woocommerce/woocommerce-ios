@@ -113,7 +113,7 @@ private extension POSLockScreenView {
                         .font(.posBodyMediumRegular(underline: true))
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
                         .posPadding(.horizontal, \.medium)
-                        .frame(minWidth: Constants.minimumTapTargetSize, minHeight: Constants.minimumTapTargetSize)
+                        .frame(minWidth: POSMetrics.minimumTapTargetSize, minHeight: POSMetrics.minimumTapTargetSize)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.posPlain)
@@ -189,7 +189,6 @@ private extension POSLockScreenView {
     }
 
     enum Constants {
-        static let minimumTapTargetSize: CGFloat = 44
         static let statusLineCount: CGFloat = 2
         static let coordinateSpace = "posLockScreen"
     }

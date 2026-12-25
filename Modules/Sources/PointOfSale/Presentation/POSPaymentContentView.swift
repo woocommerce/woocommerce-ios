@@ -183,7 +183,7 @@ struct POSPaymentContentView: View {
             }
             .if(horizontalSizeClass != .compact) {
                 $0
-                    .frame(minWidth: Constants.totalsFieldsIdealWidth)
+                    .frame(minWidth: POSMetrics.totalsMinWidth)
                     .fixedSize(horizontal: true, vertical: false)
             }
             Spacer()
@@ -230,10 +230,6 @@ struct POSPaymentContentView: View {
 // MARK: - Localization
 
 private extension POSPaymentContentView {
-    enum Constants {
-        static let totalsFieldsIdealWidth: CGFloat = 382
-    }
-
     enum Localization {
         static let subtotal = NSLocalizedString(
             "pointOfSale.paymentContent.subtotal",
@@ -346,7 +342,7 @@ struct POSPaymentLoadingView: View {
         VStack(alignment: .center, spacing: metrics.spacing.xLarge) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
-                .frame(width: 160, height: 160)
+                .frame(width: POSMetrics.loadingIndicatorSize, height: POSMetrics.loadingIndicatorSize)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
                 .renderedIf(!dynamicTypeSize.isAccessibilitySize)
 

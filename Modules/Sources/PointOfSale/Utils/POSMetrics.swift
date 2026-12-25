@@ -50,6 +50,13 @@ struct POSMetrics: Equatable {
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
 
+    static let minimumTapTargetSize: CGFloat = 44
+
+    static let totalsMinWidth: CGFloat = 382
+
+    /// Fits the default `POSProgressViewStyle` ring, whose stroke extends past its own frame.
+    static let loadingIndicatorSize: CGFloat = 160
+
     static let regular = POSMetrics(spacing: .regular,
                                     padding: .regular,
                                     statusIconSize: .regular,

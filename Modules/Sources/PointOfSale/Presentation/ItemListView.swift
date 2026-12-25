@@ -379,9 +379,9 @@ struct ItemListView: View {
 private extension ItemListView {
     @ViewBuilder
     var headerView: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(items: headerViewItems, trailingContent: {
-                HStack {
+                HStack(spacing: metrics.spacing.small) {
                     if isSearching {
                         POSSearchField(
                             searchTerm: $searchTerm,

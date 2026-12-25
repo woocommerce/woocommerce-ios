@@ -102,24 +102,19 @@ struct POSSystemStatusServiceTests {
         }
     }
 
-    @Test func initialization_retains_app_password_state_owner() {
+    @Test func test_loadCachedWooCommercePlugin_when_no_remote_check_has_run_then_reads_stored_plugin() throws {
         // Given
-        var stateOwner: TestAppPasswordStateOwner? = TestAppPasswordStateOwner()
-        weak let weakStateOwner = stateOwner
-        let service = POSSystemStatusService(network: network,
-                                             storageManager: storageManager,
-                                             appPasswordSupportStateOwner: stateOwner)
+        let plugin = createWCPlugin(version: "10.5.0", active: false)
+        storageManager.insertSampleSystemPlugin(readOnlySystemPlugin: plugin)
 
         // When
-        stateOwner = nil
+        let cached = try #require(sut.loadCachedWooCommercePlugin(siteID: sampleSiteID))
 
         // Then
-        #expect(weakStateOwner != nil)
-        withExtendedLifetime(service) {}
+        #expect(cached.version == plugin.version)
+        #expect(!cached.active)
     }
 }
-
-private final class TestAppPasswordStateOwner {}
 
 private extension POSSystemStatusServiceTests {
     func createWCPlugin(version: String = "5.8.0", active: Bool = true) -> Yosemite.SystemPlugin {

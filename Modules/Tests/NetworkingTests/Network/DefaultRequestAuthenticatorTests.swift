@@ -220,6 +220,113 @@ final class DefaultRequestAuthenticatorTests: XCTestCase {
         XCTAssertTrue(authorizationValue.hasPrefix("Basic"))
     }
 
+    func test_authenticate_when_request_goes_to_WordPressCom_API_then_attaches_WPCOM_token() throws {
+        // Given
+        let authenticator = DefaultRequestAuthenticator(credentials: Credentials(authToken: "secret"))
+        let urls = [
+            "https://public-api.wordpress.com/rest/v1.1/me",
+            "https://PUBLIC-API.WordPress.com:443/rest/v1.1/me"
+        ]
+
+        for url in urls {
+            // When
+            let updatedRequest = try authenticator.authenticate(URLRequest(url: XCTUnwrap(URL(string: url))))
+
+            // Then
+            XCTAssertEqual(updatedRequest.value(forHTTPHeaderField: "Authorization"), "Bearer secret", url)
+        }
+    }
+
+    func test_authenticate_when_request_origin_differs_from_WordPressCom_API_then_does_not_attach_WPCOM_token() throws {
+        // Given
+        let authenticator = DefaultRequestAuthenticator(credentials: Credentials(authToken: "secret"))
+        let urls = [
+            "http://public-api.wordpress.com/rest/v1.1/me",
+            "https://public-api.wordpress.com:8443/rest/v1.1/me",
+            "https://public-api.wordpress.com.store.example/rest/v1.1/me",
+            "https://public-api.wordpress.com@store.example/rest/v1.1/me",
+            "https://wordpress.com/rest/v1.1/me",
+            "https://store.example/public-api.wordpress.com"
+        ]
+
+        for url in urls {
+            // When
+            let updatedRequest = try authenticator.authenticate(URLRequest(url: XCTUnwrap(URL(string: url))))
+
+            // Then
+            XCTAssertNil(updatedRequest.value(forHTTPHeaderField: "Authorization"), url)
+        }
+    }
+
+    func test_authenticate_when_WordPressCom_API_base_URL_is_overridden_then_attaches_WPCOM_token_to_that_origin_only() throws {
+        // Given
+        let authenticator = DefaultRequestAuthenticator(credentials: Credentials(authToken: "secret"), wordpressApiBaseURL: "http://localhost:8282/")
+        let mockedAPIURL = try XCTUnwrap(URL(string: "http://localhost:8282/rest/v1.1/me"))
+        let otherURLs = [
+            "http://localhost:8080/rest/v1.1/me",
+            "https://public-api.wordpress.com/rest/v1.1/me"
+        ]
+
+        // When
+        let mockedAPIRequest = try authenticator.authenticate(URLRequest(url: mockedAPIURL))
+
+        // Then
+        XCTAssertEqual(mockedAPIRequest.value(forHTTPHeaderField: "Authorization"), "Bearer secret")
+        for url in otherURLs {
+            let updatedRequest = try authenticator.authenticate(URLRequest(url: XCTUnwrap(URL(string: url))))
+            XCTAssertNil(updatedRequest.value(forHTTPHeaderField: "Authorization"), url)
+        }
+    }
+
+    func test_authenticate_when_selected_site_address_has_non_ASCII_character_then_does_not_attach_WPCOM_token() throws {
+        for siteAddress in ["https://store.example/tienda-ñ", "https://bücher.example"] {
+            // Given
+            let authenticator = wpcomAuthenticator(selectedSiteAddress: siteAddress)
+            let request = try directOrdersRequest(siteAddress: siteAddress)
+
+            // When
+            let updatedRequest = try authenticator.authenticate(request)
+
+            // Then
+            XCTAssertNotEqual(updatedRequest.url?.host(), "public-api.wordpress.com", siteAddress)
+            XCTAssertNil(updatedRequest.value(forHTTPHeaderField: "Authorization"), siteAddress)
+        }
+    }
+
+    func test_authenticate_when_cached_REST_API_root_has_character_to_encode_then_does_not_attach_WPCOM_token() throws {
+        // Given
+        let siteAddress = "https://store.example"
+        let root = "https://store.example/wp-json/|/"
+        WordPressRESTAPIRootCache.shared.setRoot(root, for: siteAddress)
+        addTeardownBlock {
+            WordPressRESTAPIRootCache.shared.removeRoot(root, for: siteAddress)
+        }
+        let authenticator = wpcomAuthenticator(selectedSiteAddress: siteAddress)
+        let request = try directOrdersRequest(siteAddress: siteAddress)
+
+        // When
+        let updatedRequest = try authenticator.authenticate(request)
+
+        // Then
+        XCTAssertEqual(updatedRequest.url?.absoluteString, "https://store.example/wp-json/%7C/wc/v3/orders")
+        XCTAssertNil(updatedRequest.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    func test_authenticate_when_wpcom_credentials_have_no_selected_site_then_does_not_attach_WPCOM_token_to_REST_request() throws {
+        // Given
+        let siteAddress = "https://store.example"
+        let credentials: Credentials = .wpcom(username: "username", authToken: "secret", siteAddress: siteAddress)
+        let authenticator = DefaultRequestAuthenticator(credentials: credentials)
+        let restRequest = RESTRequest(siteURL: siteAddress, method: .post, path: "/jetpack/v4/remote_provision")
+
+        // When
+        let updatedRequest = try authenticator.authenticate(try restRequest.asURLRequest())
+
+        // Then
+        XCTAssertEqual(updatedRequest.url?.absoluteString, "https://store.example/wp-json/jetpack/v4/remote_provision")
+        XCTAssertNil(updatedRequest.value(forHTTPHeaderField: "Authorization"))
+    }
+
     func test_shouldRetry_returns_true_for_REST_request() throws {
         // Given
         let siteURL = "https://test.com/"
@@ -269,8 +376,21 @@ final class DefaultRequestAuthenticatorTests: XCTestCase {
     }
 }
 
-/// MOCK: application password use case
-///
+private extension DefaultRequestAuthenticatorTests {
+    func wpcomAuthenticator(selectedSiteAddress: String) -> DefaultRequestAuthenticator {
+        let credentials: Credentials = .wpcom(username: "username", authToken: "secret", siteAddress: "https://wordpress.com")
+        let selectedSite = JetpackSite(siteID: 123, siteAddress: selectedSiteAddress, applicationPasswordAvailable: true)
+        let useCase = MockApplicationPasswordUseCase(mockApplicationPassword: applicationPassword)
+        return DefaultRequestAuthenticator(credentials: credentials, selectedSite: selectedSite, applicationPasswordUseCase: useCase)
+    }
+
+    /// The request that `AlamofireNetwork` sends to a site that supports direct requests.
+    func directOrdersRequest(siteAddress: String) throws -> URLRequest {
+        let jetpackRequest = JetpackRequest(wooApiVersion: .mark3, method: .get, siteID: 123, path: "orders", availableAsRESTRequest: true)
+        return try RequestConverter(siteAddress: siteAddress).convert(jetpackRequest).asURLRequest()
+    }
+}
+
 private final class MockApplicationPasswordUseCase: ApplicationPasswordUseCase {
     var mockApplicationPassword: ApplicationPassword?
     let mockGeneratedPassword: ApplicationPassword?

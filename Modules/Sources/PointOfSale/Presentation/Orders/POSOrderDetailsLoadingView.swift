@@ -32,14 +32,14 @@ struct POSOrderDetailsLoadingView: View {
     // MARK: - Shimmer Components
 
     private var shimmeringHeaderLeadingContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             POSPlaceholderText(.redactedPlaceholder(length: 5), font: .posHeadingBold)
             Spacer()
         }
     }
 
     private var shimmeringHeaderTrailingContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Spacer()
             POSPlaceholderText(.redactedPlaceholder(length: 6), font: .posBodyMediumBold)
                 // Match the Email receipt button's extra-small content padding.
@@ -88,7 +88,7 @@ struct POSOrderDetailsLoadingView: View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             Rectangle()
                 .fill(Color.posOnSurfaceVariantLowest.opacity(POSLoadingPlaceholderStyle.imageBaseOpacity))
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .shimmering(gradient: POSLoadingPlaceholderStyle.shimmerGradient)
 
@@ -130,7 +130,7 @@ struct POSOrderDetailsLoadingView: View {
 
     @ViewBuilder
     private func shimmeringTotalsRow(titleFont: POSFontStyle = .posBodyMediumRegular()) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             POSPlaceholderText(.redactedPlaceholder(length: 7), font: titleFont)
 
             Spacer()
@@ -144,11 +144,6 @@ struct POSOrderDetailsLoadingView: View {
         POSDivider()
             .padding(.vertical, metrics.spacing.small)
     }
-}
-
-private enum Constants {
-    // Matches the loaded order details product image.
-    static let productImageSize: CGFloat = 56
 }
 
 private enum Localization {

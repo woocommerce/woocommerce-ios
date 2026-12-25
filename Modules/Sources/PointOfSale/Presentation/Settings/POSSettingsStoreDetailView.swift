@@ -92,7 +92,7 @@ struct POSSettingsStoreDetailView: View {
     private var receiptSectionHeaderView: some View {
         ZStack {
             cardBackgroundColor
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Text(Localization.receiptInformation)
                     .font(.posBodyLargeBold)
                     .foregroundColor(.posOnSurface)

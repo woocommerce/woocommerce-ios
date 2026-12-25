@@ -288,6 +288,17 @@ custom_rules:
       - Modules/Sources/PointOfSale/Presentation/Reusable Views/POSDivider\.swift
     severity: error
 
+  pos_stack_spacing:
+    name: "POS Stack Spacing"
+    regex: '\b(Lazy)?[HV]Stack(Layout)?(\.init)?\s*(\{|\((?!([^()]|\(([^()]|\([^()]*\))*\))*?\bspacing\s*+:\s*+(?!nil\b)))'
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "In POS, give each stack an explicit `spacing` from `POSMetrics` (`metrics.spacing.small`). The SwiftUI default changes with the neighboring views. Next to a `Spacer` use `metrics.spacing.none`."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    severity: error
+
   swiftui_localization:
     name: "SwiftUI Localization"
     regex: 'LocalizedStringKey'

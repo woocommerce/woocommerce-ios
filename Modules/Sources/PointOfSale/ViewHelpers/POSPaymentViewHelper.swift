@@ -4,6 +4,7 @@ import SwiftUI
 /// Shared view helper methods used by both cart (TotalsView) and bookings (POSPaymentContentView) payment flows.
 struct POSPaymentViewHelper {
     func paymentBackgroundColor(for paymentState: PointOfSalePaymentState) -> Color {
+        guard paymentState.freeOrder != .completed else { return .posSurfaceBright }
         switch paymentState.activePaymentMethod {
         case .cash:
             switch paymentState.cash {
@@ -57,6 +58,7 @@ struct POSPaymentViewHelper {
     }
 
     func shouldShowTotalsFields(for paymentState: PointOfSalePaymentState) -> Bool {
+        guard paymentState.freeOrder != .completed else { return false }
         switch paymentState.activePaymentMethod {
         case .cash, .scanToPay, .markAsPaid:
             return false
@@ -106,6 +108,7 @@ struct POSPaymentViewHelper {
     }
 
     func shouldApplyPadding(paymentState: PointOfSalePaymentState) -> Bool {
+        guard paymentState.freeOrder != .completed else { return false }
         switch paymentState.activePaymentMethod {
         case .cash, .scanToPay, .markAsPaid:
             return false

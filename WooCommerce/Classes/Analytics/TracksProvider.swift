@@ -336,6 +336,7 @@ private extension TracksProvider {
             WooAnalyticsStat.pointOfSaleCheckoutCashPaymentTapped,
             WooAnalyticsStat.pointOfSaleCashPaymentTapped,
             WooAnalyticsStat.pointOfSaleCashPaymentFailed,
+            WooAnalyticsStat.pointOfSaleCheckoutPaymentMethodsShown,
             WooAnalyticsStat.pointOfSaleOtherPaymentMethodsTapped,
             WooAnalyticsStat.pointOfSaleCheckoutScanToPayPaymentTapped,
             WooAnalyticsStat.pointOfSaleScanToPayPaymentTapped,

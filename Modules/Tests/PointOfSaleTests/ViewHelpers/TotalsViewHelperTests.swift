@@ -5,6 +5,65 @@ import struct Yosemite.POSCustomAmount
 import enum Yosemite.CardReaderServiceError
 
 struct TotalsViewHelperTests {
+    // MARK: - Merchant payment choices
+
+    @Test(arguments: [CardPresentPaymentReaderConnectionStatus.disconnected, .connected(.init(name: "", batteryLevel: nil))])
+    func test_bottomControlState_when_cards_are_off_then_shows_methods_with_any_reader_state(status: CardPresentPaymentReaderConnectionStatus) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: nil, alternateCardRail: nil, nonCardMethods: [.scanToPay]))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, status: status) == .choices(choices))
+    }
+
+    @Test(arguments: [PointOfSaleCardPaymentState.cardInserted, .processingPayment, .paymentError])
+    func test_bottomControlState_when_cards_turn_off_after_a_card_was_read_then_hides_methods(card: PointOfSaleCardPaymentState) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: nil, alternateCardRail: nil, nonCardMethods: [.cash]))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .init(card: card, cash: .idle)) == .hidden)
+    }
+
+    @Test func test_bottomControlState_when_connected_reader_is_the_only_method_then_shows_no_buttons() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .readerConnected, alternateCardRail: nil, nonCardMethods: []))
+        let connected = CardPresentPaymentReaderConnectionStatus.connected(.init(name: "", batteryLevel: nil))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .init(card: .acceptingCard, cash: .idle), status: connected) == .hidden)
+    }
+
+    @Test func test_bottomControlState_when_reader_is_required_and_disconnected_then_shows_connect_button() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .readerDisconnected, alternateCardRail: nil, nonCardMethods: []))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle) == .choices(choices))
+    }
+
+    @Test func test_bottomControlState_when_free_order_completes_then_hides_button_only_after_completion() {
+        // Given
+        var processing = PointOfSalePaymentState.idle
+        processing.freeOrder = .processing
+        var completed = PointOfSalePaymentState.idle
+        completed.freeOrder = .completed
+
+        // When / Then
+        #expect(choicesState(.completeFreeOrder, paymentState: processing) == .choices(.completeFreeOrder))
+        #expect(choicesState(.completeFreeOrder, paymentState: completed) == .hidden)
+    }
+
+    private func choicesState(_ choices: POSPaymentChoices,
+                              paymentState: PointOfSalePaymentState,
+                              status: CardPresentPaymentReaderConnectionStatus = .disconnected) -> TotalsViewHelper.BottomControlState {
+        TotalsViewHelper().bottomControlState(choices: choices,
+                                              orderState: .loaded(.init(cartTotal: "10", orderTotal: "10", taxTotal: "0", orderTotalDecimal: 10)),
+                                              paymentState: paymentState,
+                                              cardReaderConnectionStatus: status)
+    }
+
+    // MARK: - Existing layout
 
     @Test(arguments: [
         (PointOfSaleCardPaymentState.validatingOrderError),

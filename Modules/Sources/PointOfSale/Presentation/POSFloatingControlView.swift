@@ -81,7 +81,11 @@ struct POSFloatingControlView: View {
 
 private extension POSFloatingControlView {
     var shouldShowReaderStatus: Bool {
-        switch posModel.tapToPayAvailabilityController?.state {
+        if featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods),
+           !posModel.settingsController.paymentMethodPreferences.preferences.isCardEnabled {
+            return false
+        }
+        return switch posModel.tapToPayAvailabilityController?.state {
         case .unavailable, nil: true
         case .available, .unknown: false
         }

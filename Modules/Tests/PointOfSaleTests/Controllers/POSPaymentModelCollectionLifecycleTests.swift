@@ -303,6 +303,7 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(completionCount == 1)
         #expect(sut.paymentState.freeOrder == .completed)
         #expect(sut.paymentState.isSuccess)
+        #expect(sut.paymentState.shownFullScreen)
         #expect(!service.collectPaymentWasCalled)
         #expect(!cashHandler.completeCashPaymentCalled)
         #expect(!markAsPaidHandler.markOrderAsPaidCalled)

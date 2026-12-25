@@ -50,7 +50,7 @@ private extension POSSettingsPaymentMethodsCard {
     func row(for method: POSNonCardPaymentMethod) -> some View {
         HStack(spacing: metrics.spacing.small) {
             handle(for: method)
-            toggleRow(.nonCard(method), title: method.settingsTitle, subtitle: method.settingsSubtitle)
+            toggleRow(.nonCard(method), title: method.title, subtitle: method.subtitle)
         }
         .background(Color.posSurfaceContainerLowest)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { rowHeights[method] = $0 }
@@ -86,7 +86,7 @@ private extension POSSettingsPaymentMethodsCard {
                     move(method, to: targetIndex(of: method, translation: value.translation.height))
                 })
             .accessibilityElement()
-            .accessibilityLabel(String.localizedStringWithFormat(Localization.handleLabelFormat, method.settingsTitle))
+            .accessibilityLabel(String.localizedStringWithFormat(Localization.handleLabelFormat, method.title))
             .accessibilityActions {
                 if let index = order.firstIndex(of: method) {
                     if index > 0 {
@@ -140,24 +140,6 @@ enum POSReorderCalculator {
     }
 }
 
-private extension POSNonCardPaymentMethod {
-    var settingsTitle: String {
-        switch self {
-        case .cash: TotalsView.SharedLocalization.cashPaymentTitle
-        case .scanToPay: POSOtherPaymentMethodsSheet.Localization.scanToPayTitle
-        case .markAsPaid: POSOtherPaymentMethodsSheet.Localization.markAsPaidTitle
-        }
-    }
-
-    var settingsSubtitle: String {
-        switch self {
-        case .cash: POSSettingsPaymentMethodsCard.Localization.cashSubtitle
-        case .scanToPay: POSOtherPaymentMethodsSheet.Localization.scanToPaySubtitle
-        case .markAsPaid: POSOtherPaymentMethodsSheet.Localization.markAsPaidSubtitle
-        }
-    }
-}
-
 private extension POSSettingsPaymentMethodsCard {
     enum Constants {
         static let handleWidth: CGFloat = 28
@@ -179,11 +161,6 @@ private extension POSSettingsPaymentMethodsCard {
             "posSettingsPaymentMethodsCard.card.subtitle",
             value: "Accept cards with Tap to Pay or a connected reader.",
             comment: "Description of the switch that turns card payments on or off in Point of Sale."
-        )
-        static let cashSubtitle = NSLocalizedString(
-            "posSettingsPaymentMethodsCard.cash.subtitle",
-            value: "Accept cash payments and record change.",
-            comment: "Description of the switch that turns cash payments on or off in Point of Sale."
         )
         static let saveError = NSLocalizedString(
             "posSettingsPaymentMethodsCard.saveError",

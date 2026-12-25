@@ -10,6 +10,8 @@ struct TotalsViewHelper {
         case cashAndOtherMethods
         case readerAndOtherMethods
         case readerAndCash
+        /// The merchant's payment methods, in their order.
+        case choices(POSPaymentChoices)
     }
 
     func shouldShowReconnectingMessage(readerConnectionStatus: CardPresentPaymentReaderConnectionStatus,
@@ -117,6 +119,28 @@ struct TotalsViewHelper {
                                                        isReaderDisconnected: isReaderDisconnected))
     }
 
+    func bottomControlState(choices: POSPaymentChoices,
+                            orderState: PointOfSaleOrderState,
+                            paymentState: PointOfSalePaymentState,
+                            cardReaderConnectionStatus: CardPresentPaymentReaderConnectionStatus) -> BottomControlState {
+        guard paymentState.activePaymentMethod == .card, !paymentState.isSuccess else { return .hidden }
+
+        switch choices {
+        case .completeFreeOrder:
+            return paymentState.card.canStopWithoutPayment ? .choices(choices) : .hidden
+        case .noMethodsAvailable:
+            return paymentState.allowsSecondaryPaymentMethod ? .choices(choices) : .hidden
+        case .methods(let options) where options.cardPrompt == nil:
+            // The reader has no part in checkout, so its connection does not matter. A card that was already read still does.
+            return paymentState.allowsSecondaryPaymentMethod ? .choices(choices) : .hidden
+        case .methods(let options):
+            guard options.showsConnectReaderButton || options.directMethods.isNotEmpty else { return .hidden }
+            return shouldShowCollectCashPaymentButton(orderState: orderState,
+                                                      paymentState: paymentState,
+                                                      cardReaderConnectionStatus: cardReaderConnectionStatus) ? .choices(choices) : .hidden
+        }
+    }
+
     private func checkoutPaymentMethods(tapToPayAvailabilityState: POSTapToPayAvailabilityState?,
                                         isReaderDisconnected: Bool) -> [POSCheckoutPaymentMethod] {
         var methods: [POSCheckoutPaymentMethod] = []
@@ -134,7 +158,7 @@ struct TotalsViewHelper {
         switch bottomControlState {
         case .readerAndOtherMethods, .readerAndCash:
             return false
-        case .hidden, .checkoutMethods, .cashAndOtherMethods:
+        case .hidden, .checkoutMethods, .cashAndOtherMethods, .choices:
             return true
         }
     }

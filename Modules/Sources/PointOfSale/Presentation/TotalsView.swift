@@ -13,6 +13,8 @@ struct TotalsView: View {
     @Environment(\.floatingControlAreaSize) private var floatingControlAreaSize: CGSize
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
+    var onOpenPaymentSettings: () -> Void = {}
+    var isCoveredBySettings = false
 
     /// Used together with .matchedGeometryEffect to synchronize the animations of shimmeringLineView and text fields.
     /// This makes SwiftUI treat these views as a single entity in the context of animation.
@@ -32,6 +34,9 @@ struct TotalsView: View {
     /// double-tap can't kick off two payment flows.
     @State private var paymentStartGate = POSPaymentStartGate()
 
+    @State private var impressionTracker = POSCheckoutImpressionTracker()
+    @State private var didFailToCompleteFreeOrder = false
+
     private var isStartingPayment: Bool {
         paymentStartGate.isClosed(isCardStartPending: paymentModel.isCardPaymentStartPending)
     }
@@ -50,10 +55,12 @@ struct TotalsView: View {
         let markAsPaid: PointOfSaleMarkAsPaidState = paymentModel.paymentState.markAsPaid == .confirming
             || paymentModel.paymentState.markAsPaid == .processing
             ? .idle : paymentModel.paymentState.markAsPaid
-        return PointOfSalePaymentState(card: paymentModel.paymentState.card,
-                                       cash: cash,
-                                       scanToPay: scanToPay,
-                                       markAsPaid: markAsPaid)
+        var state = PointOfSalePaymentState(card: paymentModel.paymentState.card,
+                                            cash: cash,
+                                            scanToPay: scanToPay,
+                                            markAsPaid: markAsPaid)
+        state.freeOrder = paymentModel.paymentState.freeOrder
+        return state
     }
 
     private var shouldShowTotalsFields: Bool {
@@ -89,8 +96,12 @@ struct TotalsView: View {
                                 cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
                                 connectCardReaderAction: paymentModel.connectCardReader,
                                 cancelReconnectionAction: posModel.cancelReconnection,
+                                readerDisconnectedInstruction: readerDisconnectedInstruction,
                                 paymentMessageNamespace: paymentMessageNamespace
                             )
+                        } else if let checkoutMessage {
+                            POSCheckoutMessageView(message: checkoutMessage, showsFreeOrderError: didFailToCompleteFreeOrder)
+                                .transition(.opacity)
                         } else if useTapToPayHeroLayout {
                             POSTapToPayHeroView()
                         } else if isShowingPaymentView {
@@ -104,11 +115,12 @@ struct TotalsView: View {
                                 cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
                                 connectCardReaderAction: paymentModel.connectCardReader,
                                 cancelReconnectionAction: posModel.cancelReconnection,
+                                readerDisconnectedInstruction: readerDisconnectedInstruction,
                                 paymentMessageNamespace: paymentMessageNamespace
                             )
                         }
 
-                        if (useTapToPayHeroLayout || isShowingPaymentView) && isShowingTotalsFields {
+                        if (checkoutMessage != nil || useTapToPayHeroLayout || isShowingPaymentView) && isShowingTotalsFields {
                             Spacer()
                         }
 
@@ -202,10 +214,18 @@ struct TotalsView: View {
                 onCardReader: {
                     startCardPayment(with: .bluetoothReader)
                 },
-                hasOtherPaymentMethodsAvailable: hasOtherPaymentMethodsAvailable,
-                onScanToPay: handleScanToPaySelected,
-                onMarkOrderAsPaid: handleMarkAsPaidSelected
+                methods: otherMethodsInSheet,
+                onSelectMethod: { startPayment(with: $0, source: paymentChoices == nil ? nil : .sheet) }
             )
+        }
+        .onChange(of: checkoutImpression, initial: true) { _, impression in
+            guard let impression, impressionTracker.shouldTrack(impression) else { return }
+            analytics.track(event: .PointOfSale.checkoutPaymentMethodsShown(impression))
+        }
+        .onChange(of: posModel.orderStage) { _, stage in
+            guard stage == .building else { return }
+            impressionTracker.reset()
+            didFailToCompleteFreeOrder = false
         }
     }
 
@@ -274,6 +294,7 @@ private extension TotalsView {
             cardPresentPaymentInlineMessage: paymentModel.cardPresentPaymentInlineMessage,
             connectCardReaderAction: paymentModel.connectCardReader,
             cancelReconnectionAction: posModel.cancelReconnection,
+            readerDisconnectedInstruction: readerDisconnectedInstruction,
             paymentMessageNamespace: paymentMessageNamespace
         )
     }
@@ -403,6 +424,14 @@ private struct MaxHeightProposalLayout: Layout {
 /// Shared with the order details totals and the payments settings, so they use the same labels.
 extension TotalsView {
     enum SharedLocalization {
+        static let otherPaymentMethods = NSLocalizedString(
+            "pos.totalsView.otherPaymentMethods.button.title",
+            value: "Other payment methods",
+            comment: "Title for the Point of Sale checkout button that opens additional payment methods, such as Scan to Pay or Mark order as paid.")
+        static let connectCardReader = NSLocalizedString(
+            "pos.totalsView.connectCardReader.button.title.1",
+            value: "Connect card reader",
+            comment: "Title for the primary Point of Sale checkout button that starts the card reader connection flow.")
         static let cashPaymentTitle = NSLocalizedString(
             "pos.totalsView.cash.button.title",
             value: "Cash payment",
@@ -452,14 +481,6 @@ private extension TotalsView {
             "pos.totalsView.discountTotal2",
             value: "Discount total",
             comment: "Title for discount total amount field")
-        static let connectCardReaderButtonTitle = NSLocalizedString(
-            "pos.totalsView.connectCardReader.button.title.1",
-            value: "Connect card reader",
-            comment: "Title for the primary Point of Sale checkout button that starts the card reader connection flow.")
-        static let otherPaymentMethodsButtonTitle = NSLocalizedString(
-            "pos.totalsView.otherPaymentMethods.button.title",
-            value: "Other payment methods",
-            comment: "Title for the Point of Sale checkout button that opens additional payment methods, such as Scan to Pay or Mark order as paid.")
         static let orderMismatchTitle = NSLocalizedString(
             "pos.totalsView.orderMismatch.error.title",
             value: "Couldn't check out",
@@ -659,6 +680,7 @@ private struct PaymentViewContent: View {
     let cardPresentPaymentInlineMessage: PointOfSaleCardPresentPaymentMessageType?
     let connectCardReaderAction: () -> Void
     let cancelReconnectionAction: () -> Void
+    let readerDisconnectedInstruction: String?
     let paymentMessageNamespace: Namespace.ID
 
     private let viewHelper = POSPaymentViewHelper()
@@ -678,7 +700,10 @@ private struct PaymentViewContent: View {
     }
 
     @ViewBuilder private var paymentView: some View {
-        if paymentState.cash == .paymentSuccess, case .loaded(let total) = orderState {
+        if paymentState.freeOrder == .completed {
+            PointOfSaleCardPresentPaymentInLineMessage(messageType: .paymentSuccess(viewModel: .freeOrder),
+                                                       animation: .init(namespace: paymentMessageNamespace))
+        } else if paymentState.cash == .paymentSuccess, case .loaded(let total) = orderState {
             PointOfSaleCardPresentPaymentInLineMessage(
                 messageType: .paymentSuccess(
                     viewModel: .init(formattedOrderTotal: total.orderTotal,
@@ -704,6 +729,7 @@ private struct PaymentViewContent: View {
                 cardPresentPaymentInlineMessage: cardPresentPaymentInlineMessage,
                 connectCardReaderAction: connectCardReaderAction,
                 cancelReconnectionAction: cancelReconnectionAction,
+                readerDisconnectedInstruction: readerDisconnectedInstruction,
                 messageNamespace: paymentMessageNamespace)
         }
     }
@@ -807,6 +833,13 @@ private extension TotalsView {
                 methods: methods,
                 onSelect: handlePaymentMethodSelection
             )
+        case .choices(let choices):
+            bottomStrip {
+                POSPaymentChoicesButtons(choices: choices,
+                                         isCompletingFreeOrder: paymentModel.paymentState.freeOrder == .processing,
+                                         isDisabled: isStartingPayment,
+                                         onAction: handlePaymentChoicesAction)
+            }
         case .hidden:
             EmptyView()
         }
@@ -827,7 +860,13 @@ private extension TotalsView {
     }
 
     var bottomControlState: TotalsViewHelper.BottomControlState {
-        totalsViewHelper.bottomControlState(
+        if let paymentChoices {
+            return totalsViewHelper.bottomControlState(choices: paymentChoices,
+                                                       orderState: posModel.orderState,
+                                                       paymentState: displayPaymentState,
+                                                       cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus)
+        }
+        return totalsViewHelper.bottomControlState(
             orderState: posModel.orderState,
             paymentState: displayPaymentState,
             cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
@@ -842,6 +881,74 @@ private extension TotalsView {
         featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
     }
 
+    /// The merchant's payment choices for the current order. Nil on phones and with Tap to Pay, which keep the existing layout.
+    var paymentChoices: POSPaymentChoices? {
+        guard hasOtherPaymentMethodsAvailable,
+              horizontalSizeClass != .compact,
+              isTapToPayUnavailable,
+              case .loaded(let totals) = posModel.orderState else {
+            return nil
+        }
+        let isReaderConnected = switch paymentModel.cardReaderConnectionStatus {
+        case .connected, .reconnecting: true
+        case .disconnected, .disconnecting, .cancellingConnection: false
+        }
+        return POSPaymentChoices(isZeroTotal: totals.orderTotalDecimal.isZero,
+                                 preferences: paymentMethodPreferences,
+                                 eligibleNonCardMethods: Set(POSNonCardPaymentMethod.allCases),
+                                 cardState: POSCardCollectionState(supportedRails: [.bluetoothReader],
+                                                                   selectedRail: .bluetoothReader,
+                                                                   isReaderConnected: isReaderConnected))
+    }
+
+    var isTapToPayUnavailable: Bool {
+        switch posModel.tapToPayAvailabilityController?.state {
+        case .unavailable, nil: true
+        case .available, .unknown: false
+        }
+    }
+
+    var paymentMethodPreferences: POSPaymentMethodPreferences {
+        posModel.settingsController.paymentMethodPreferences.preferences
+    }
+
+    var paymentOptions: POSPaymentOptions? {
+        guard case .methods(let options) = paymentChoices else { return nil }
+        return options
+    }
+
+    var checkoutMessage: POSCheckoutMessage? {
+        guard case .choices(let choices) = bottomControlState else { return nil }
+        return POSCheckoutMessage(choices: choices)
+    }
+
+    var readerDisconnectedInstruction: String? {
+        guard let paymentOptions else { return nil }
+        return paymentOptions.directMethods.isEmpty
+            ? POSCheckoutMessage.Localization.connectReader
+            : POSCheckoutMessage.Localization.chooseDifferentMethod
+    }
+
+    var checkoutImpression: POSCheckoutImpression? {
+        // Checkout stays active behind Settings, where the cashier can't see the choices change.
+        guard !isCoveredBySettings,
+              posModel.orderStage == .finalizing,
+              paymentModel.paymentState.activePaymentMethod == .card,
+              !paymentModel.paymentState.isSuccess,
+              let paymentChoices,
+              let orderID = posModel.orderID else {
+            return nil
+        }
+        return POSCheckoutImpression(orderID: orderID, choices: paymentChoices, preferences: paymentMethodPreferences)
+    }
+
+    var otherMethodsInSheet: [POSNonCardPaymentMethod] {
+        if let paymentOptions {
+            return paymentOptions.otherMethods
+        }
+        return hasOtherPaymentMethodsAvailable ? [.scanToPay, .markAsPaid] : []
+    }
+
     var isTapToPayRowAvailableInOtherMethodsSheet: Bool {
         posModel.tapToPayAvailabilityController?.state.isAvailable == true
     }
@@ -852,7 +959,8 @@ private extension TotalsView {
     }
 
     var isCardReaderRowAvailableInOtherMethodsSheet: Bool {
-        totalsViewHelper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: bottomControlState)
+        // The reader connects from its own area next to the cart instead.
+        paymentChoices == nil && totalsViewHelper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: bottomControlState)
     }
 
     /// Card reader is disabled only while Bluetooth is the active payment method.
@@ -883,24 +991,56 @@ private extension TotalsView {
     }
 
     func handleCashPaymentTapped() {
-        startPayment {
-            paymentModel.startCashPayment()
-        }
+        startPayment(with: .cash, source: nil)
     }
 
     func handleOtherPaymentMethodsTapped() {
+        if let paymentOptions, let orderID = posModel.orderID {
+            analytics.track(event: .PointOfSale.otherPaymentMethodsTapped(orderID: orderID, sheetMethods: paymentOptions.otherMethods))
+        }
         isShowingOtherPaymentMethodsSheet = true
     }
 
-    func handleScanToPaySelected() {
+    func startPayment(with method: POSNonCardPaymentMethod, source: POSPaymentSelectionSource?) {
         startPayment {
-            await paymentModel.startScanToPayPayment()
+            switch method {
+            case .cash:
+                paymentModel.startCashPayment(source: source)
+            case .scanToPay:
+                await paymentModel.startScanToPayPayment(source: source)
+            case .markAsPaid:
+                paymentModel.startMarkAsPaidPayment(source: source)
+            }
         }
     }
 
-    func handleMarkAsPaidSelected() {
+    func handlePaymentChoicesAction(_ action: POSPaymentChoicesButtons.Action) {
+        switch action {
+        case .connectReader:
+            handlePaymentMethodSelection(.cardReader)
+        case .pay(let method, let source):
+            startPayment(with: method, source: source)
+        case .showOtherMethods:
+            handleOtherPaymentMethodsTapped()
+        case .completeFreeOrder:
+            completeFreeOrder()
+        case .openPaymentSettings:
+            onOpenPaymentSettings()
+        case .backToCart:
+            analytics.track(.pointOfSaleBackToCartTapped)
+            posModel.addMoreToCart()
+        }
+    }
+
+    func completeFreeOrder() {
+        didFailToCompleteFreeOrder = false
         startPayment {
-            paymentModel.startMarkAsPaidPayment()
+            do {
+                try await paymentModel.completeFreeOrder()
+            } catch {
+                DDLogError("⛔️ [FreeOrder] failed to complete the order: \(error)")
+                didFailToCompleteFreeOrder = true
+            }
         }
     }
 
@@ -930,7 +1070,7 @@ private extension TotalsView {
         Button {
             handlePaymentMethodSelection(.cardReader)
         } label: {
-            Text(Localization.connectCardReaderButtonTitle)
+            Text(SharedLocalization.connectCardReader)
                 .font(POSFontStyle.posBodyLargeBold)
         }
         .buttonStyle(POSFilledButtonStyle(size: .normal))
@@ -955,7 +1095,7 @@ private extension TotalsView {
     @ViewBuilder
     func otherPaymentMethodsButton(lineLimit: Int? = nil) -> some View {
         Button(action: handleOtherPaymentMethodsTapped) {
-            Text(Localization.otherPaymentMethodsButtonTitle)
+            Text(SharedLocalization.otherPaymentMethods)
                 .font(secondaryPaymentButtonFont)
                 .lineLimit(lineLimit)
                 .fixedSize(horizontal: lineLimit != nil, vertical: false)

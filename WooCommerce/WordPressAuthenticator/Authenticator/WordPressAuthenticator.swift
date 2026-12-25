@@ -533,7 +533,7 @@ import WordPressUI
     ///
     /// - Returns: The address without its scheme, or the whole text when it has no host.
     ///
-    class func displaySiteAddress(for siteAddress: String) -> String {
+    public class func displaySiteAddress(for siteAddress: String) -> String {
         // `baseSiteURL` only helps with text that has no scheme yet. It encodes the host with its
         // own rules, so an address that already parses is read as it is.
         guard let components = webAddressComponents(siteAddress) ?? webAddressComponents(baseSiteURL(string: siteAddress)),

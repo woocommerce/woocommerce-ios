@@ -6,6 +6,11 @@ enum StoreOrderDetailsRowContent {
     case summary(SummaryTableViewCellViewModel)
     case product(ProductDetailsCellViewModel, addOns: [OrderItemProductAddOn])
     case customAmount(OrderDetailsCustomAmountCellViewModel)
+    case ledger([OrderPaymentDetailsViewModel.LedgerLine])
+    case paymentLine(OrderDetailsDataSource.PaymentLine)
+    case refund(OrderDetailsDataSource.PaymentLine)
+    case receiptLink(OrderDetailsDataSource.PaymentLine)
+    case editableText(EditableText)
     case button(ActionButton)
     case navigation(Navigation)
     case titleValue(TitleValue)
@@ -21,6 +26,17 @@ enum StoreOrderDetailsRowContent {
 
         let title: String
         let style: Style
+        var accessibilityIdentifier: String?
+        let action: OrderDetailsDataSource.CellActionType
+    }
+
+    /// Text with an edit button, or an add button while there is nothing to edit.
+    struct EditableText {
+        var title: String?
+        var lines: [String] = []
+        let isEditable: Bool
+        let editAccessibilityLabel: String
+        let addTitle: String
         let action: OrderDetailsDataSource.CellActionType
     }
 
@@ -112,6 +128,44 @@ private extension OrderDetailsDataSource {
             }
         case .markCompleteButton(let style, _):
             return .button(.init(title: Titles.markComplete, style: style == .primary ? .primary : .secondary, action: .markComplete))
+        case .payment:
+            return .ledger(OrderPaymentDetailsViewModel(order: order).ledgerLines)
+        case .customerPaid, .netAmount:
+            return paymentLine(for: row, at: indexPath).map { .paymentLine($0) }
+        case .refund:
+            return paymentLine(for: row, at: indexPath).map { .refund($0) }
+        case .seeReceipt:
+            return paymentLine(for: row, at: indexPath).map { .receiptLink($0) }
+        case .collectCardPaymentButton:
+            return .button(.init(title: Titles.collectPayment,
+                                 style: .primary,
+                                 accessibilityIdentifier: "order-details-collect-payment-button",
+                                 action: .collectPayment))
+        case .issueRefundButton:
+            return .button(.init(title: IssueRefundTableViewCell.Localization.buttonTitle,
+                                 style: .secondary,
+                                 accessibilityIdentifier: "order-details-issue-refund-button",
+                                 action: .issueRefund))
+        case .customerNote:
+            return .editableText(.init(title: quotedCustomerNote == nil ? nil : Title.customerNote,
+                                       lines: [quotedCustomerNote].compactMap { $0 },
+                                       isEditable: quotedCustomerNote != nil,
+                                       editAccessibilityLabel: Accessibility.updateCustomerNote,
+                                       addTitle: Titles.addCustomerNote,
+                                       action: .editCustomerNote))
+        case .shippingAddress:
+            let content = shippingAddressContent
+            return .editableText(.init(title: content.title,
+                                       lines: [content.name, content.address].compactMap { $0 }.filter(\.isNotEmpty),
+                                       isEditable: content.hasAddress,
+                                       editAccessibilityLabel: Accessibility.updateShippingAddress,
+                                       addTitle: Titles.addShippingAddress,
+                                       action: .editShippingAddress))
+        case .billingDetail:
+            return .navigation(.init(title: Footer.showBilling,
+                                     showsDisclosureIndicator: true,
+                                     accessibilityLabel: Accessibility.billingLabel,
+                                     accessibilityHint: Accessibility.billingHint))
         case .customFields:
             return .navigation(.init(title: Title.customFields,
                                      showsDisclosureIndicator: false,

@@ -534,15 +534,8 @@ private extension OrderDetailsDataSource {
         cell.selectionStyle = .default
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View Billing Information",
-            comment: "Accessibility label for the 'View Billing Information' button"
-        )
-
-        cell.accessibilityHint = NSLocalizedString(
-            "Show the billing details for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
-        )
+        cell.accessibilityLabel = Accessibility.billingLabel
+        cell.accessibilityHint = Accessibility.billingHint
     }
 
     private func configureNewNote(cell: LargeHeightLeftImageTableViewCell) {
@@ -615,14 +608,8 @@ private extension OrderDetailsDataSource {
         cell.updateFootnoteText(paymentViewModel.refundSummary)
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "View refund details",
-            comment: "Accessibility label for the 'View details' refund button"
-        )
-        cell.accessibilityHint = NSLocalizedString(
-            "Show refund details for this order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view refund detail information."
-        )
+        cell.accessibilityLabel = Accessibility.refundDetailsLabel
+        cell.accessibilityHint = Accessibility.refundDetailsHint
     }
 
     private func configureNetAmount(cell: TwoColumnHeadlineFootnoteTableViewCell) {
@@ -1831,6 +1818,22 @@ extension OrderDetailsDataSource {
         static let refundedProductsHint = NSLocalizedString(
             "Show a list of refunded order items for this order.",
             comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
+        )
+        static let billingLabel = NSLocalizedString(
+            "View Billing Information",
+            comment: "Accessibility label for the 'View Billing Information' button"
+        )
+        static let billingHint = NSLocalizedString(
+            "Show the billing details for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view billing information."
+        )
+        static let refundDetailsLabel = NSLocalizedString(
+            "View refund details",
+            comment: "Accessibility label for the 'View details' refund button"
+        )
+        static let refundDetailsHint = NSLocalizedString(
+            "Show refund details for this order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to view refund detail information."
         )
         static let trashOrderLabel = NSLocalizedString(
             "orderDetailsDataSource.trashOrder.accessibilityLabel",

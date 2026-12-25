@@ -303,6 +303,239 @@ struct StoreOrderDetailsSectionsTests {
     }
 
     @Test
+    func test_storeSections_when_order_has_fees_and_gift_cards_then_ledger_has_the_visible_lines_and_ends_with_the_total() throws {
+        // Given
+        let order = MockOrders().orderWithFeesAndGiftCards()
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let content = try #require(storeContent(for: .payment, in: dataSource))
+
+        // Then
+        guard case .ledger(let lines) = content else {
+            Issue.record("Expected a ledger row")
+            return
+        }
+        let viewModel = OrderPaymentDetailsViewModel(order: order)
+        typealias Titles = LedgerTableViewCell.Titles
+        // The mock order has a discount without a coupon, and no products or shipping cost.
+        #expect(lines.map(\.title) == [nil, Titles.feesLabel, Titles.taxesLabel, viewModel.giftCardsText, Titles.totalLabel])
+        #expect(lines.map(\.amount) == ["-$30.00", viewModel.feesValue, "$1.20", viewModel.giftCardsValue, "$31.20"])
+        #expect(lines.map(\.isTotal) == [false, false, false, false, true])
+    }
+
+    @Test
+    func test_storeSections_when_order_is_paid_then_paid_row_shows_the_amount_and_payment_summary() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .customerPaid, in: dataSource))
+
+        // Then
+        guard case .paymentLine(let line) = content else {
+            Issue.record("Expected a payment line row")
+            return
+        }
+        #expect(line.title == OrderDetailsDataSource.Titles.paidByCustomer)
+        #expect(line.amount == "$31.20")
+        #expect(line.footnote?.contains("Credit Card (Stripe)") == true)
+        #expect(!line.isLink)
+    }
+
+    @Test
+    func test_storeSections_when_order_has_refunds_then_maps_each_refund_to_a_link_followed_by_the_net_payment() throws {
+        // Given
+        let condensedRefunds = [OrderRefundCondensed(refundID: 5, reason: nil, total: "-4.00"),
+                                OrderRefundCondensed(refundID: 3, reason: nil, total: "-1.20")]
+        let order = MockOrders().makeOrder(items: MockOrders().sampleOrderItems(), refunds: condensedRefunds)
+        let refunds = condensedRefunds.map { Refund.fake().copy(refundID: $0.refundID, orderID: order.orderID, siteID: order.siteID) }
+        storageManager.performAndSave({ storage in
+            for refund in refunds {
+                storage.insertNewObject(ofType: StorageRefund.self).update(with: refund)
+            }
+        }, completion: {}, on: .main)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let sections = dataSource.storeSections()
+
+        // Then
+        let rows = try #require(sections.first { dataSource.sections[$0.id].category == .payment }?.rows)
+        let refundLines: [OrderDetailsDataSource.PaymentLine] = rows.compactMap { row in
+            guard case .refund(let line) = row.content else {
+                return nil
+            }
+            return line
+        }
+        // Refunds are listed from the oldest to the newest.
+        #expect(refundLines.map(\.amount) == ["-$1.20", "-$4.00"])
+        #expect(refundLines.allSatisfy { $0.title == OrderDetailsDataSource.Titles.refunded && $0.isLink })
+        #expect(refundLines.allSatisfy { $0.footnote?.isEmpty == false })
+        guard case .paymentLine(let netAmount) = storeContent(for: .netAmount, in: dataSource) else {
+            Issue.record("Expected a net payment row")
+            return
+        }
+        #expect(netAmount.title == OrderDetailsDataSource.Titles.netAmount)
+        #expect(netAmount.amount == "$26.00")
+        #expect(netAmount.footnote == nil)
+    }
+
+    @Test
+    func test_storeSections_when_order_is_eligible_for_backend_receipt_then_payment_section_has_the_receipt_link() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems()) { $0.isEligibleForBackendReceipt = true }
+
+        // When
+        let content = try #require(storeContent(for: .seeReceipt, in: dataSource))
+
+        // Then
+        guard case .receiptLink(let line) = content else {
+            Issue.record("Expected a receipt link row")
+            return
+        }
+        #expect(line.title == OrderDetailsDataSource.Titles.seeReceipt)
+        #expect(line.amount == nil)
+        #expect(line.isLink)
+    }
+
+    @Test
+    func test_storeSections_when_order_is_unpaid_then_payment_section_has_the_collect_payment_button() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().unpaidOrder())
+
+        // When
+        let content = try #require(storeContent(for: .collectCardPaymentButton, in: dataSource))
+
+        // Then
+        guard case .button(let button) = content, case .collectPayment = button.action else {
+            Issue.record("Expected a button row with the collect payment action")
+            return
+        }
+        #expect(button.title == OrderDetailsDataSource.Titles.collectPayment)
+        #expect(button.style == .primary)
+        #expect(button.accessibilityIdentifier == "order-details-collect-payment-button")
+    }
+
+    @Test
+    func test_storeSections_when_paid_order_can_be_refunded_then_payment_section_has_the_issue_refund_button() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .issueRefundButton, in: dataSource))
+
+        // Then
+        guard case .button(let button) = content, case .issueRefund = button.action else {
+            Issue.record("Expected a button row with the issue refund action")
+            return
+        }
+        #expect(button.title == IssueRefundTableViewCell.Localization.buttonTitle)
+        #expect(button.style == .secondary)
+        #expect(button.accessibilityIdentifier == "order-details-issue-refund-button")
+    }
+
+    @Test
+    func test_storeSections_when_order_has_customer_note_then_customer_note_row_is_quoted_and_editable() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems().copy(customerNote: "Leave at the door"))
+
+        // When
+        let content = try #require(storeContent(for: .customerNote, in: dataSource))
+
+        // Then
+        guard case .editableText(let text) = content, case .editCustomerNote = text.action else {
+            Issue.record("Expected an editable text row with the edit customer note action")
+            return
+        }
+        #expect(text.title == OrderDetailsDataSource.Title.customerNote)
+        #expect(text.lines == ["Leave at the door".quoted])
+        #expect(text.isEditable)
+        #expect(text.editAccessibilityLabel == OrderDetailsDataSource.Accessibility.updateCustomerNote)
+    }
+
+    @Test
+    func test_storeSections_when_order_has_no_customer_note_then_customer_note_row_offers_adding_one() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .customerNote, in: dataSource))
+
+        // Then
+        guard case .editableText(let text) = content else {
+            Issue.record("Expected an editable text row")
+            return
+        }
+        #expect(text.title == nil)
+        #expect(text.lines.isEmpty)
+        #expect(!text.isEditable)
+        #expect(text.addTitle == OrderDetailsDataSource.Titles.addCustomerNote)
+    }
+
+    @Test
+    func test_storeSections_when_order_has_shipping_address_then_shipping_row_shows_name_and_address_and_is_editable() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let content = try #require(storeContent(for: .shippingAddress, in: dataSource))
+
+        // Then
+        guard case .editableText(let text) = content, case .editShippingAddress = text.action else {
+            Issue.record("Expected an editable text row with the edit shipping address action")
+            return
+        }
+        let address = try #require(order.shippingAddress)
+        #expect(text.title == OrderDetailsDataSource.Title.shippingAddress)
+        #expect(text.lines == [address.fullNameWithCompany, address.formattedPostalAddressWithPhone])
+        #expect(text.isEditable)
+        #expect(text.editAccessibilityLabel == OrderDetailsDataSource.Accessibility.updateShippingAddress)
+    }
+
+    @Test
+    func test_storeSections_when_shipping_address_is_empty_then_shipping_row_offers_adding_one() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems().copy(shippingAddress: Address.empty)
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let content = try #require(storeContent(for: .shippingAddress, in: dataSource))
+
+        // Then
+        guard case .editableText(let text) = content else {
+            Issue.record("Expected an editable text row")
+            return
+        }
+        #expect(text.title == nil)
+        #expect(text.lines.isEmpty)
+        #expect(!text.isEditable)
+        #expect(text.addTitle == OrderDetailsDataSource.Titles.addShippingAddress)
+    }
+
+    @Test
+    func test_storeSections_when_sections_are_loaded_then_billing_row_opens_the_billing_information() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .billingDetail, in: dataSource))
+
+        // Then
+        guard case .navigation(let navigation) = content else {
+            Issue.record("Expected a navigation row")
+            return
+        }
+        #expect(navigation.title == OrderDetailsDataSource.Footer.showBilling)
+        #expect(navigation.showsDisclosureIndicator)
+        #expect(navigation.accessibilityLabel == OrderDetailsDataSource.Accessibility.billingLabel)
+        #expect(navigation.accessibilityHint == OrderDetailsDataSource.Accessibility.billingHint)
+    }
+
+    @Test
     func test_storeSections_when_sections_are_loaded_then_last_section_has_the_trash_row() {
         // Given
         let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
@@ -346,6 +579,16 @@ private extension StoreOrderDetailsSectionsTests {
         dataSource.configureResultsControllers { }
         dataSource.reloadSections()
         return dataSource
+    }
+
+    /// The shipping address row only shows for an order with a product that is not virtual.
+    func insertShippableProducts(for order: Order) {
+        let products = order.items.map { Product.fake().copy(siteID: order.siteID, productID: $0.productID, virtual: false) }
+        storageManager.performAndSave({ storage in
+            for product in products {
+                storage.insertNewObject(ofType: StorageProduct.self).update(with: product)
+            }
+        }, completion: {}, on: .main)
     }
 
     /// The content of the first Store Design System row that comes from the given table row.

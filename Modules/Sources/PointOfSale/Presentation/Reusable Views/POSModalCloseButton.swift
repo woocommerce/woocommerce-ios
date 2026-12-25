@@ -38,7 +38,7 @@ struct POSModalCloseButton: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: 0) {
             Spacer()
             button
         }

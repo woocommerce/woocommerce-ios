@@ -87,7 +87,7 @@ private extension POSTapToPayHeroPayButton {
 
 #if DEBUG
 #Preview("Idle") {
-    VStack {
+    VStack(spacing: POSMetrics.regular.spacing.small) {
         POSTapToPayHeroView()
         POSTapToPayHeroPayButton(onPayTapped: {})
     }
@@ -95,7 +95,7 @@ private extension POSTapToPayHeroPayButton {
 }
 
 #Preview("Tapped (loading)") {
-    VStack {
+    VStack(spacing: POSMetrics.regular.spacing.small) {
         POSTapToPayHeroView()
         POSTapToPayHeroPayButton(onPayTapped: {}, isPayDisabled: true)
     }

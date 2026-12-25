@@ -45,7 +45,7 @@ private extension POSRefundReaderDisconnectedView {
     }
 
     var regularHeaderView: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Button(action: onBack) {
                 Text(Image(systemName: "chevron.backward"))
                     .font(.posButtonSymbolLarge)

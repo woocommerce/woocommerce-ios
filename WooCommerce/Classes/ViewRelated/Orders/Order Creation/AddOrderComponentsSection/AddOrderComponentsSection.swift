@@ -97,6 +97,9 @@ private extension AddOrderComponentsSection {
                     shouldShowGoToCouponsAlert = true
                 }, onCouponSelected: { coupon in
                     viewModel.addNewCouponLineClosure(coupon)
+                    // The row hosting this sheet is hidden while the order has a coupon. Without the reset,
+                    // the sheet reopens when the row returns, such as after an invalid coupon is removed.
+                    shouldShowAddCouponLineDetails = false
                 })
                 .ignoresSafeArea(.container, edges: .bottom)
                 .navigationTitle(Localization.addCoupon)

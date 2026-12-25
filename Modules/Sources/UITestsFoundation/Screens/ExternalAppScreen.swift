@@ -16,7 +16,7 @@ public final class ExternalAppScreen {
         )
     ]
 
-    public func openUniversalLink(linkedScreen: String) throws {
+    public func openUniversalLink(linkedScreen: String, launchArguments: [String]) throws {
         guard let universalLink = universalLinks[linkedScreen] else {
             throw NSError(domain: "UI Test", code: 0, userInfo: [NSLocalizedDescriptionKey: "Universal link not found for key: \(linkedScreen)"])
         }
@@ -25,31 +25,16 @@ public final class ExternalAppScreen {
         }
 
         let app = XCUIApplication()
-        for attempt in 1...Constants.maximumOpenAttempts {
-            XCUIDevice.shared.system.open(url)
-            let destinationElement = universalLink.destinationElement(app)
-            if destinationElement.waitForExistence(timeout: Constants.destinationWaitTimeout) {
-                return
-            }
+        app.launchArguments = launchArguments
+        app.open(url)
 
-            // Once Woo handled the link, keep waiting for its destination instead of stacking the same route again.
-            if app.state == .runningForeground || destinationElement.exists {
-                if destinationElement.waitForExistence(timeout: Constants.routedDestinationWaitTimeout) {
-                    return
-                }
-                break
-            }
-
-            if attempt < Constants.maximumOpenAttempts {
-                app.activate()
-            }
+        guard universalLink.destinationElement(app).waitForExistence(timeout: Constants.destinationWaitTimeout) else {
+            throw NSError(
+                domain: "UI Test",
+                code: 0,
+                userInfo: [NSLocalizedDescriptionKey: "Universal link did not open \(linkedScreen)"]
+            )
         }
-
-        throw NSError(
-            domain: "UI Test",
-            code: 0,
-            userInfo: [NSLocalizedDescriptionKey: "Universal link did not open \(linkedScreen) after \(Constants.maximumOpenAttempts) attempts"]
-        )
     }
 
     private struct UniversalLink {
@@ -58,8 +43,6 @@ public final class ExternalAppScreen {
     }
 
     private enum Constants {
-        static let maximumOpenAttempts = 3
-        static let destinationWaitTimeout: TimeInterval = 10
-        static let routedDestinationWaitTimeout: TimeInterval = 20
+        static let destinationWaitTimeout: TimeInterval = 30
     }
 }

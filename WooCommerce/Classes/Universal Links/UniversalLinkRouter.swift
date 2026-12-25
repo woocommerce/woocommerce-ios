@@ -35,7 +35,7 @@ struct UniversalLinkRouter {
             return false
         }
 
-        return canHandle(subPath: url.lastPathComponent)
+        return canHandle(subPath: url.lastPathComponent) || matcher.firstRouteMatching(url) != nil
     }
 
     /// Checks if any of the routes can handle the subPath

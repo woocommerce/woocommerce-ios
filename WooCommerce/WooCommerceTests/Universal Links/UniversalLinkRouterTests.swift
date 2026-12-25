@@ -201,6 +201,20 @@ final class UniversalLinkRouterTests: XCTestCase {
         // Then
         XCTAssertFalse(sut.canHandle(url: url))
     }
+
+    func test_canHandle_when_route_path_has_one_or_more_segments_then_returns_true() throws {
+        // Given
+        let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
+        let subPaths = ["", "orders", "orders/details", "orders/create", "payments", "payments/tap-to-pay", "pos/learn-more", "analytics"]
+
+        for subPath in subPaths {
+            // When
+            let url = try XCTUnwrap(makeUrlForTesting(subPath: subPath))
+
+            // Then
+            XCTAssertTrue(sut.canHandle(url: url), subPath)
+        }
+    }
 }
 
 private extension UniversalLinkRouterTests {

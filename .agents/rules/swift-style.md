@@ -16,6 +16,7 @@ SwiftLint (`.swiftlint.yml`, opt-in rules) enforces formatting such as line leng
 
 ## Other
 
+- In `NetworkingCore` and `Networking`, create an `Alamofire.Session` with `StreamableUploadSessionDelegate.makeSession`. A plain `SessionDelegate` traps in debug builds when a response arrives after its session is released, and the crash is reported against whichever test is running then.
 - Use the narrowest access level that works, `private(set)` or `let` for state that others only read, and `final` for classes not designed for subclassing.
 - No `as!` and no force unwrapping.
 - A protocol for a single type ends in `Protocol` (`ProductsRemoteProtocol`). Capability protocols use `-able`, `-ible` or `-ing`.

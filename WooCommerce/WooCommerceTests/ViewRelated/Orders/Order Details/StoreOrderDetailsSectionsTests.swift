@@ -557,6 +557,22 @@ struct StoreOrderDetailsSectionsTests {
     }
 
     @Test
+    func test_storeSections_when_order_has_shipments_then_shipping_lines_come_before_them() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order) { $0.isEligibleForShippingLabelCreation = true }
+
+        // When
+        let categories = dataSource.storeSections().map { dataSource.sections[$0.id].category }
+
+        // Then
+        let shippingLinesIndex = try #require(categories.firstIndex(of: .shippingLines))
+        let shipmentsIndex = try #require(categories.firstIndex(of: .wooShipping))
+        #expect(shippingLinesIndex < shipmentsIndex)
+    }
+
+    @Test
     func test_shipment_content_when_label_is_purchased_then_it_is_the_active_label_and_no_label_can_be_created() {
         // Given
         let shippingLabel = ShippingLabel.fake().copy(shippingLabelID: 134, refund: .some(nil))

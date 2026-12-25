@@ -1451,10 +1451,10 @@ extension OrderDetailsDataSource {
             customFields,
             additionalCheckoutFields,
             refundedProducts,
+            shippingLinesSection,
             wooShippingSection
         ] + shippingLabelSections + [
             subscriptions,
-            shippingLinesSection,
             customerInformation,
             attribution,
             giftCards,

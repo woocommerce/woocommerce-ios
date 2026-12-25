@@ -33,6 +33,10 @@ final class OrderDetailsViewController: UIViewController {
 
     private var activeTopLoaderRequests = 0
     private var hasStartedInitialSync = false
+    private var hasCompletedInitialSync = false
+    private var isCoalescingStoreRendererUpdates = false
+    private var hasPendingStoreRendererUpdate = false
+    private var initialSyncWaiters: [CheckedContinuation<Void, Never>] = []
     private var loadForEditingTask: Task<Void, Never>?
 
     /// Pull To Refresh Support.
@@ -130,6 +134,7 @@ final class OrderDetailsViewController: UIViewController {
 
             self?.refreshControl.isHidden = false
             self?.refreshControl.isEnabled = true
+            self?.initialSyncDidComplete()
         }
     }
 
@@ -194,6 +199,7 @@ private extension OrderDetailsViewController {
 
         // This details table is one of the Orders panes adapted for Liquid Glass; registering it lets
         // the native tab bar underlap this screen without changing unrelated tab roots.
+        // The hosted Store Design System scroll view takes the tab bar inset from the safe area.
         if !usesStoreRenderer {
             setContentScrollView(tableView, for: .bottom)
         }
@@ -328,10 +334,27 @@ private extension OrderDetailsViewController {
     /// Reloads the tableView's data, assuming the view has been loaded.
     ///
     func reloadTableViewData() {
-        if let storeRendererStore {
+        guard let storeRendererStore else {
+            return tableView.reloadData()
+        }
+        // Each order note asks for a reload when its text is ready. The first request rebuilds the sections at once;
+        // the requests that follow in the same main queue pass share one more rebuild.
+        guard !isCoalescingStoreRendererUpdates else {
+            hasPendingStoreRendererUpdate = true
+            return
+        }
+        isCoalescingStoreRendererUpdates = true
+        storeRendererStore.update(sections: viewModel.dataSource.storeSections())
+        DispatchQueue.main.async { [weak self] in
+            guard let self else {
+                return
+            }
+            isCoalescingStoreRendererUpdates = false
+            guard hasPendingStoreRendererUpdate else {
+                return
+            }
+            hasPendingStoreRendererUpdate = false
             storeRendererStore.update(sections: viewModel.dataSource.storeSections())
-        } else {
-            tableView.reloadData()
         }
     }
 
@@ -375,6 +398,9 @@ private extension OrderDetailsViewController {
             onCellAction: { [weak self] type, indexPath in
                 self?.handleCellAction(type, at: indexPath)
             },
+            onCopy: { [weak self] indexPath in
+                self?.viewModel.dataSource.copyText(at: indexPath)
+            },
             menuActions: { [weak self] menu in
                 self?.menuActions(for: menu) ?? []
             },
@@ -391,7 +417,19 @@ private extension OrderDetailsViewController {
         hostingController.didMove(toParent: self)
     }
 
+    func initialSyncDidComplete() {
+        hasCompletedInitialSync = true
+        initialSyncWaiters.forEach { $0.resume() }
+        initialSyncWaiters = []
+    }
+
     func refreshFromStoreRenderer() async {
+        // The legacy table has no refresh control until the first sync ends. A pull before that waits
+        // for the sync that is already running instead of starting a second one.
+        guard hasCompletedInitialSync else {
+            await withCheckedContinuation { initialSyncWaiters.append($0) }
+            return
+        }
         ServiceLocator.analytics.track(.orderDetailPulledToRefresh)
         await withCheckedContinuation { continuation in
             syncEverything {
@@ -1065,6 +1103,23 @@ private extension OrderDetailsViewController {
             return [MenuAction(title: SharedLocalization.createShippingLabelAction) { [weak self] in
                 self?.navigateToCreateShippingLabelForm()
             }]
+        case .tracking(let indexPath):
+            guard let tracking = viewModel.dataSource.orderTracking(at: indexPath) else {
+                return []
+            }
+            var actions = [MenuAction(title: TrackingAction.copyTrackingNumber) { [weak self] in
+                self?.viewModel.dataSource.copyText(at: indexPath)
+            }]
+            if tracking.trackingURL?.isEmpty == false {
+                actions.append(MenuAction(title: TrackingAction.trackShipment) { [weak self] in
+                    self?.openTrackingDetails(tracking)
+                })
+            }
+            actions.append(MenuAction(title: TrackingAction.deleteTracking, isDestructive: true) { [weak self] in
+                ServiceLocator.analytics.track(.orderDetailTrackingDeleteButtonTapped)
+                self?.deleteTracking(tracking)
+            })
+            return actions
         case .shippingLabel(let shippingLabel):
             var actions: [MenuAction] = []
             if shippingLabel.isRefundable {

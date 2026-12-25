@@ -7,6 +7,18 @@ struct StoreOrderDetailsRowView: View {
     let store: StoreOrderDetailsRendererStore
 
     var body: some View {
+        if row.canCopy {
+            content.contextMenu {
+                Button(OrderDetailsViewController.SharedLocalization.copyAction) {
+                    store.actions.onCopy(row.indexPath)
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         switch row.content {
         case .summary(let viewModel):
             StoreOrderDetailsSummaryRow(viewModel: viewModel) {
@@ -75,6 +87,20 @@ struct StoreOrderDetailsRowView: View {
         case .footnoteLink(let title, let accessibilityHint):
             StoreOrderDetailsFootnoteLinkRow(title: title, action: select)
                 .accessibilityHint(accessibilityHint)
+        case .tracking(let provider, let number, let shipmentDate):
+            StoreOrderDetailsTrackingRow(provider: provider,
+                                         number: number,
+                                         shipmentDate: shipmentDate,
+                                         menuActions: store.actions.menuActions(.tracking(row.indexPath)))
+        case .add(let add):
+            StoreOrderDetailsAddButton(title: add.title, action: select)
+                .accessibilityLabel(add.accessibilityLabel)
+                .accessibilityHint(add.accessibilityHint)
+                .accessibilityIdentifier(add.accessibilityIdentifier ?? "")
+        case .noteHeader(let date):
+            StoreOrderDetailsNoteHeaderRow(date: date)
+        case .note(let heading, let contents):
+            StoreOrderDetailsNoteRow(heading: heading, contents: contents)
         case .trash:
             Button(action: select) {
                 Text(OrderDetailsDataSource.Titles.trashOrder)

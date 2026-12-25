@@ -23,6 +23,35 @@ struct StoreOrderDetailsMenuButton: View {
     }
 }
 
+struct StoreOrderDetailsTrackingRow: View {
+    let provider: String?
+    let number: String
+    let shipmentDate: String
+    let menuActions: [OrderDetailsDataSource.MenuAction]
+
+    var body: some View {
+        HStack(spacing: StoreSpacing.s5) {
+            VStack(alignment: .leading, spacing: StoreSpacing.s1) {
+                if let provider, provider.isNotEmpty {
+                    Text(provider)
+                        .storeTextStyle(.bodyMedium)
+                }
+                Text(number)
+                    .storeTextStyle(.bodyLarge.strong)
+                Text(shipmentDate)
+                    .storeTextStyle(.bodyMedium)
+            }
+            .foregroundStyle(Color.storeOnSurface)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            StoreOrderDetailsMenuButton(actions: menuActions)
+        }
+        .padding(.leading, StorePadding.p7)
+        .padding(.trailing, StorePadding.p4)
+        .padding(.vertical, StorePadding.p5)
+    }
+}
+
 struct StoreOrderDetailsIconTextRow: View {
     let content: StoreOrderDetailsRowContent.IconText
     let menuActions: [OrderDetailsDataSource.MenuAction]
@@ -170,6 +199,7 @@ extension OrderDetailsDataSource {
     /// A menu on a row or a section header. The view controller builds its actions.
     enum Menu: Equatable {
         case products
+        case tracking(IndexPath)
         case shippingLabel(ShippingLabel)
         case shippingLabelTracking(ShippingLabel)
     }
@@ -215,5 +245,15 @@ extension OrderDetailsDataSource {
         let refundedAmount = currencyFormatter.formatAmount(Decimal(shippingLabel.refundableAmount), with: shippingLabel.currency) ?? ""
         let dateRequested = refund.dateRequested.toString(dateStyle: .medium, timeStyle: .short)
         return (title, String.localizedStringWithFormat(Title.shippingLabelRefundedDetailsFormat, refundedAmount, dateRequested))
+    }
+
+    func trackingContent(at indexPath: IndexPath) -> (provider: String?, number: String, shipmentDate: String)? {
+        guard let tracking = orderTracking(at: indexPath) else {
+            return nil
+        }
+        guard let dateShipped = tracking.dateShipped?.toString(dateStyle: .long, timeStyle: .none) else {
+            return (tracking.trackingProvider, tracking.trackingNumber, Titles.trackingNotShipped)
+        }
+        return (tracking.trackingProvider, tracking.trackingNumber, String.localizedStringWithFormat(Titles.trackingShippedFormat, dateShipped))
     }
 }

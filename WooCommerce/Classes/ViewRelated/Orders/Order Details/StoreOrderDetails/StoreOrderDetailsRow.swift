@@ -19,6 +19,10 @@ enum StoreOrderDetailsRowContent {
     case shipment(OrderDetailsShipmentContent)
     case iconText(IconText)
     case footnoteLink(title: String, accessibilityHint: String)
+    case tracking(provider: String?, number: String, shipmentDate: String)
+    case add(OrderDetailsDataSource.AddRow)
+    case noteHeader(String)
+    case note(OrderNoteHeading, contents: String?)
     case trash
 
     struct ActionButton {
@@ -70,6 +74,8 @@ struct StoreOrderDetailsRow: Identifiable {
     /// The data source position, which the shared routing still keys on.
     let indexPath: IndexPath
     let content: StoreOrderDetailsRowContent
+    /// The legacy table offers copying these rows through a swipe action.
+    var canCopy = false
 
     var id: IndexPath { indexPath }
 }
@@ -100,7 +106,7 @@ extension OrderDetailsDataSource {
                 guard let content = storeRowContent(for: row, at: indexPath) else {
                     return nil
                 }
-                return StoreOrderDetailsRow(indexPath: indexPath, content: content)
+                return StoreOrderDetailsRow(indexPath: indexPath, content: content, canCopy: checkIfCopyingIsAllowed(for: indexPath))
             }
             return StoreOrderDetailsSection(id: sectionIndex,
                                             header: storeHeader(for: section, at: sectionIndex),
@@ -230,8 +236,20 @@ private extension OrderDetailsDataSource {
                                      showsDisclosureIndicator: true,
                                      accessibilityLabel: content.accessibilityLabel,
                                      accessibilityHint: content.accessibilityHint ?? ""))
-        case .tracking, .trackingAdd, .addOrderNote, .orderNoteHeader, .orderNote:
-            return nil
+        case .tracking:
+            return trackingContent(at: indexPath).map { .tracking(provider: $0.provider, number: $0.number, shipmentDate: $0.shipmentDate) }
+        case .trackingAdd, .addOrderNote:
+            return addRow(for: row).map { .add($0) }
+        case .orderNoteHeader:
+            return noteHeaderText(at: indexPath).map { .noteHeader($0) }
+        case .orderNote:
+            return orderNoteContent(at: indexPath).map {
+                .note(OrderNoteHeading(isCustomerNote: $0.note.isCustomerNote,
+                                       isSystemAuthor: $0.note.isSystemAuthor,
+                                       author: $0.note.author,
+                                       dateCreated: $0.time),
+                      contents: $0.contents)
+            }
         case .trashOrder:
             return .trash
         case .attributionOrigin, .attributionSourceType, .attributionCampaign, .attributionSource, .attributionMedium,

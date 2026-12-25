@@ -34,26 +34,9 @@ struct StoreOrderDetailsEditableTextRow: View {
                 .padding(.trailing, text.isEditable ? StorePadding.p4 : StorePadding.p7)
             }
             if !text.isEditable {
-                addButton
+                StoreOrderDetailsAddButton(title: text.addTitle, action: onEdit)
             }
         }
-    }
-
-    private var addButton: some View {
-        Button(action: onEdit) {
-            HStack(spacing: StoreSpacing.s5) {
-                StoreIcon.Plus.regular.image(size: .largeIncreased)
-                    .accessibilityHidden(true)
-                Text(text.addTitle)
-                    .storeTextStyle(.bodyLarge)
-            }
-            .foregroundStyle(Color.storePrimary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, StorePadding.p7)
-            .padding(.vertical, StorePadding.p5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 

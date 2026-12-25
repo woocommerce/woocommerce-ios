@@ -209,7 +209,7 @@ final class OrderDetailsDataSource: NSObject {
         return OrderDetailsResultsControllers(order: self.order, storageManager: self.storageManager)
     }()
 
-    private lazy var orderNoteAsyncDictionary: AsyncDictionary<Int64, String> = {
+    private(set) lazy var orderNoteAsyncDictionary: AsyncDictionary<Int64, String> = {
         return AsyncDictionary()
     }()
 
@@ -543,15 +543,8 @@ private extension OrderDetailsDataSource {
         cell.configure(image: Icons.plusImage, text: Titles.addNoteText, textColor: .textLink)
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "Add a note",
-            comment: "Accessibility label for the 'Add a note' button"
-        )
-
-        cell.accessibilityHint = NSLocalizedString(
-            "Composes a new order note.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to create a new order note."
-        )
+        cell.accessibilityLabel = Accessibility.addNoteLabel
+        cell.accessibilityHint = Accessibility.addNoteHint
         cell.accessibilityIdentifier = "order-details-add-note-button"
     }
 
@@ -844,32 +837,19 @@ private extension OrderDetailsDataSource {
         }
 
         if let dateShipped = tracking.dateShipped?.toString(dateStyle: .long, timeStyle: .none) {
-            cell.bottomText = String.localizedStringWithFormat(
-                NSLocalizedString("Shipped %@",
-                                  comment: "Date an item was shipped"),
-                dateShipped)
+            cell.bottomText = String.localizedStringWithFormat(Titles.trackingShippedFormat, dateShipped)
         } else {
-            cell.bottomText = NSLocalizedString("Not shipped yet",
-                                                comment: "Order details > tracking. " +
-                " This is where the shipping date would normally display.")
+            cell.bottomText = Titles.trackingNotShipped
         }
     }
 
     private func configureNewTracking(cell: LargeHeightLeftImageTableViewCell) {
-        let cellTextContent = NSLocalizedString("Add Tracking", comment: "Add Tracking row label")
         cell.imageView?.tintColor = .accent
-        cell.configure(image: Icons.plusImage, text: cellTextContent, textColor: .textLink)
+        cell.configure(image: Icons.plusImage, text: Titles.addTracking, textColor: .textLink)
 
         cell.accessibilityTraits = .button
-        cell.accessibilityLabel = NSLocalizedString(
-            "Add a tracking",
-            comment: "Accessibility label for the 'Add a tracking' button"
-        )
-
-        cell.accessibilityHint = NSLocalizedString(
-            "Adds tracking to an order.",
-            comment: "VoiceOver accessibility hint, informing the user that the button can be used to add tracking to an order. Should end with a period."
-        )
+        cell.accessibilityLabel = Accessibility.addTrackingLabel
+        cell.accessibilityHint = Accessibility.addTrackingHint
     }
 
     private func configureShippingAddress(cell: CustomerInfoTableViewCell) {
@@ -1699,6 +1679,12 @@ extension OrderDetailsDataSource {
                                                           comment: "Title for the button to add the Shipping Address in Order Details")
         static let addNoteText = NSLocalizedString("Add a note",
                                                    comment: "Button text for adding a new order note")
+        static let addTracking = NSLocalizedString("Add Tracking", comment: "Add Tracking row label")
+        static let trackingShippedFormat = NSLocalizedString("Shipped %@",
+                                                             comment: "Date an item was shipped")
+        static let trackingNotShipped = NSLocalizedString("Not shipped yet",
+                                                          comment: "Order details > tracking. " +
+            " This is where the shipping date would normally display.")
         static let paidByCustomer = NSLocalizedString("Paid",
                                                       comment: "The title for the customer payment cell")
         static let refunded = NSLocalizedString("Refunded",
@@ -1819,6 +1805,22 @@ extension OrderDetailsDataSource {
         static let refundDetailsHint = NSLocalizedString(
             "Show refund details for this order.",
             comment: "VoiceOver accessibility hint, informing the user that the button can be used to view refund detail information."
+        )
+        static let addNoteLabel = NSLocalizedString(
+            "Add a note",
+            comment: "Accessibility label for the 'Add a note' button"
+        )
+        static let addNoteHint = NSLocalizedString(
+            "Composes a new order note.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to create a new order note."
+        )
+        static let addTrackingLabel = NSLocalizedString(
+            "Add a tracking",
+            comment: "Accessibility label for the 'Add a tracking' button"
+        )
+        static let addTrackingHint = NSLocalizedString(
+            "Adds tracking to an order.",
+            comment: "VoiceOver accessibility hint, informing the user that the button can be used to add tracking to an order. Should end with a period."
         )
         static let shippingLabelDetailLabel = NSLocalizedString(
             "View Shipment Details",

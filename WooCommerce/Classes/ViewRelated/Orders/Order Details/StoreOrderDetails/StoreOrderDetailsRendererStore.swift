@@ -8,6 +8,7 @@ final class StoreOrderDetailsRendererStore {
     struct Actions {
         var onRowSelected: (IndexPath) -> Void = { _ in }
         var onCellAction: (OrderDetailsDataSource.CellActionType, IndexPath?) -> Void = { _, _ in }
+        var onCopy: (IndexPath) -> Void = { _ in }
         var menuActions: (OrderDetailsDataSource.Menu) -> [OrderDetailsDataSource.MenuAction] = { _ in [] }
         var onRefresh: () async -> Void = {}
     }

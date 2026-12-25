@@ -58,23 +58,44 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
-    func test_store_renderer_when_order_changes_then_shows_the_new_status() throws {
+    func test_store_renderer_when_order_changes_then_shows_the_new_status() async throws {
         // Given
         let order = MockOrders().makeOrder(status: .processing)
         let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
         _ = try XCTUnwrap(viewController.view)
         viewController.viewWillAppear(false)
         let store = try XCTUnwrap(viewController.storeRendererStore)
+        // Reloads in the same main queue pass as the appearance are coalesced, so the change below starts a new pass.
+        await mainQueueTurn()
 
         // When
         viewModel.update(order: order.copy(status: .completed))
         viewModel.reloadSections()
 
         // Then
-        guard case .summary(let summaryViewModel) = store.sections.first?.rows.first?.content else {
-            return XCTFail("Expected a summary row")
-        }
-        XCTAssertEqual(summaryViewModel.presentation.style, .completed)
+        XCTAssertEqual(summaryStyle(in: store), .completed)
+    }
+
+    @MainActor
+    func test_store_renderer_when_reloads_arrive_in_a_burst_then_rebuilds_once_for_the_first_and_once_for_the_rest() async throws {
+        // Given
+        let order = MockOrders().makeOrder(status: .processing)
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+        await mainQueueTurn()
+
+        // When
+        viewModel.update(order: order.copy(status: .onHold))
+        viewModel.reloadSections()
+        viewModel.update(order: order.copy(status: .completed))
+        viewModel.reloadSections()
+        viewModel.reloadSections()
+
+        // Then
+        XCTAssertEqual(summaryStyle(in: store), .onHold)
+        await mainQueueTurn()
+        XCTAssertEqual(summaryStyle(in: store), .completed)
     }
 
     @MainActor
@@ -121,6 +142,43 @@ final class OrderDetailsViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func test_store_renderer_when_tracking_menu_is_requested_then_offers_copy_track_and_destructive_delete() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let (viewModel, viewController) = makeViewController(order: order, usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        viewModel.dataSource.orderTracking = [ShipmentTracking(siteID: order.siteID,
+                                                               orderID: order.orderID,
+                                                               trackingID: "b1",
+                                                               trackingNumber: "1Z-TRACK",
+                                                               trackingProvider: "UPS",
+                                                               trackingURL: "ups.com/track",
+                                                               dateShipped: nil)]
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let actions = store.actions.menuActions(.tracking(IndexPath(row: 0, section: 0)))
+
+        // Then
+        XCTAssertEqual(actions.map(\.title), ["Copy Tracking Number", "Track Shipment", "Delete Tracking"])
+        XCTAssertEqual(actions.map(\.isDestructive), [false, false, true])
+    }
+
+    @MainActor
+    func test_store_renderer_when_tracking_is_gone_then_its_menu_has_no_actions() throws {
+        // Given
+        let (_, viewController) = makeViewController(order: MockOrders().sampleOrderWithItems(), usesStoreRenderer: true)
+        _ = try XCTUnwrap(viewController.view)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let actions = store.actions.menuActions(.tracking(IndexPath(row: 0, section: 0)))
+
+        // Then
+        XCTAssertTrue(actions.isEmpty)
+    }
+
+    @MainActor
     func test_store_renderer_when_shipping_label_menus_are_requested_then_offer_the_same_actions_as_the_action_sheets() throws {
         // Given
         let shippingLabel = ShippingLabel.fake().copy(carrierID: "usps",
@@ -141,6 +199,53 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         XCTAssertEqual(productsActions.map(\.title), ["Create Shipping Label"])
         XCTAssertEqual(labelActions.map(\.title), ["Request a Refund", "Print Customs Form"])
         XCTAssertEqual(trackingActions.map(\.title), ["Copy tracking number", "Track shipment"])
+    }
+
+    @MainActor
+    func test_store_renderer_when_refreshed_before_the_first_sync_ends_then_waits_for_it_without_syncing_again() async throws {
+        // Given
+        final class SyncRecorder {
+            var completions: [(Order?, Error?) -> Void] = []
+            var isRefreshFinished = false
+        }
+        let recorder = SyncRecorder()
+        let order = Order.fake()
+        let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
+        storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
+            if case let .retrieveOrder(_, _, onCompletion) = action {
+                recorder.completions.append(onCompletion)
+            }
+        }
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(storesManager)
+        defer { ServiceLocator.setStores(originalStores) }
+        let viewModel = OrderDetailsViewModel(order: order,
+                                              stores: storesManager,
+                                              storageManager: MockStorageManager(),
+                                              receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        let viewController = OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: true)
+        viewController.loadViewIfNeeded()
+        viewController.viewWillAppear(false)
+        let store = try XCTUnwrap(viewController.storeRendererStore)
+
+        // When
+        let refresh = Task { @MainActor in
+            await store.actions.onRefresh()
+            recorder.isRefreshFinished = true
+        }
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        // Then
+        XCTAssertEqual(recorder.completions.count, 1)
+        XCTAssertFalse(recorder.isRefreshFinished)
+
+        // When
+        recorder.completions.forEach { $0(order, nil) }
+        await refresh.value
+
+        // Then
+        XCTAssertTrue(recorder.isRefreshFinished)
+        XCTAssertEqual(recorder.completions.count, 1)
     }
 
     @MainActor
@@ -366,6 +471,23 @@ private extension OrderDetailsViewControllerTests {
                                               stores: OrderDetailStoreManagerFactory.createManager(order: order),
                                               storageManager: MockStorageManager())
         return (viewModel, OrderDetailsViewController(viewModel: viewModel, usesStoreRenderer: usesStoreRenderer))
+    }
+
+    @MainActor
+    func mainQueueTurn() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    @MainActor
+    func summaryStyle(in store: StoreOrderDetailsRendererStore) -> OrderStatusEnum? {
+        guard case .summary(let summaryViewModel) = store.sections.first?.rows.first?.content else {
+            return nil
+        }
+        return summaryViewModel.presentation.style
     }
 
     // TestKit's `until` leaves the main actor, which strict concurrency flags; this wait stays on it.

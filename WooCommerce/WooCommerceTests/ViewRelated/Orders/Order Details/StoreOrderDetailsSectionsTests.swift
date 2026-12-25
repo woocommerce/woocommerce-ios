@@ -640,6 +640,114 @@ struct StoreOrderDetailsSectionsTests {
     }
 
     @Test
+    func test_storeSections_when_order_has_shipment_tracking_then_tracking_row_shows_it_and_can_be_copied() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        let tracking = ShipmentTracking(siteID: order.siteID,
+                                        orderID: order.orderID,
+                                        trackingID: "b1",
+                                        trackingNumber: "1Z-TRACK",
+                                        trackingProvider: "UPS",
+                                        trackingURL: nil,
+                                        dateShipped: nil)
+        storageManager.performAndSave({ storage in
+            storage.insertNewObject(ofType: StorageShipmentTracking.self).update(with: tracking)
+        }, completion: {}, on: .main)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let row = try #require(dataSource.storeSections().flatMap(\.rows).first { dataSource.rowAtIndexPath($0.indexPath) == .tracking })
+
+        // Then
+        guard case .tracking(let provider, let number, let shipmentDate) = row.content else {
+            Issue.record("Expected a tracking row")
+            return
+        }
+        #expect(provider == "UPS")
+        #expect(number == "1Z-TRACK")
+        #expect(shipmentDate == "Not shipped yet")
+        #expect(row.canCopy)
+    }
+
+    @Test
+    func test_storeSections_when_tracking_can_be_added_then_add_tracking_row_has_its_title_and_accessibility() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems()) { $0.trackingIsReachable = true }
+
+        // When
+        let content = try #require(storeContent(for: .trackingAdd, in: dataSource))
+
+        // Then
+        guard case .add(let add) = content else {
+            Issue.record("Expected an add row")
+            return
+        }
+        #expect(add.title == OrderDetailsDataSource.Titles.addTracking)
+        #expect(add.accessibilityLabel == OrderDetailsDataSource.Accessibility.addTrackingLabel)
+        #expect(add.accessibilityHint == OrderDetailsDataSource.Accessibility.addTrackingHint)
+        #expect(add.accessibilityIdentifier == nil)
+    }
+
+    @Test
+    func test_storeSections_when_sections_are_loaded_then_add_note_row_keeps_the_identifier_that_ui_tests_use() throws {
+        // Given
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())
+
+        // When
+        let content = try #require(storeContent(for: .addOrderNote, in: dataSource))
+
+        // Then
+        guard case .add(let add) = content else {
+            Issue.record("Expected an add row")
+            return
+        }
+        #expect(add.title == OrderDetailsDataSource.Titles.addNoteText)
+        #expect(add.accessibilityIdentifier == "order-details-add-note-button")
+    }
+
+    @Test
+    func test_storeSections_when_order_has_notes_then_notes_follow_a_date_row_and_say_who_can_read_them() throws {
+        // Given
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems()) {
+            $0.orderNotes = [OrderNote(noteID: 1, dateCreated: date, note: "Sent", isCustomerNote: true, author: "Ana"),
+                             OrderNote(noteID: 2, dateCreated: date, note: "Paid", isCustomerNote: false, author: "system")]
+        }
+        let section = try #require(dataSource.storeSections().first { dataSource.sections[$0.id].category == .notes })
+
+        // Then
+        #expect(section.rows.count == 4)
+        guard case .add = section.rows[0].content,
+              case .noteHeader(let header) = section.rows[1].content,
+              case .note(let customerHeading, _) = section.rows[2].content,
+              case .note(let systemHeading, _) = section.rows[3].content else {
+            Issue.record("Expected the add row, a date row and two notes")
+            return
+        }
+        #expect(header == date.toStringInSiteTimeZone(dateStyle: .medium, timeStyle: .none))
+        let time = date.toStringInSiteTimeZone(dateStyle: .none, timeStyle: .short)
+        #expect(customerHeading.kind == .customer)
+        #expect(customerHeading.text == "\(time) - Ana (To Customer)")
+        #expect(customerHeading.accessibilityLabel == "\(time), Ana, note to customer")
+        #expect(systemHeading.kind == .system)
+        #expect(systemHeading.text == "\(time) - system (System)")
+    }
+
+    @Test
+    func test_storeSections_when_order_has_shipping_address_then_only_that_row_can_be_copied() throws {
+        // Given
+        let order = MockOrders().sampleOrderWithItems()
+        insertShippableProducts(for: order)
+        let dataSource = makeDataSource(order: order)
+
+        // When
+        let copyableRows = dataSource.storeSections().flatMap(\.rows).filter(\.canCopy)
+
+        // Then
+        #expect(copyableRows.map { dataSource.rowAtIndexPath($0.indexPath) } == [.shippingAddress])
+    }
+
+    @Test
     func test_storeSections_when_sections_are_loaded_then_last_section_has_the_trash_row() {
         // Given
         let dataSource = makeDataSource(order: MockOrders().sampleOrderWithItems())

@@ -13,6 +13,9 @@ final class OrdersTests: XCTestCase {
     private func launchAndLogIn() throws {
         let app = XCUIApplication()
         app.launchArguments = ["logout-at-launch", "disable-animations", "mocked-wpcom-api", "-ui_testing"]
+        if let designSystem = ProcessInfo.processInfo.environment["ORDERS_TEST_STORE_DESIGN_SYSTEM_ORDER_DETAILS"] {
+            app.launchArguments += ["-com.woocommerce.featureflag.override.storeDesignSystemOrderDetails", designSystem]
+        }
         app.launch()
         try LoginFlow.login()
     }
@@ -23,12 +26,17 @@ final class OrdersTests: XCTestCase {
         try launchAndLogIn()
         let orders = try GetMocks.readOrdersData()
 
-        try TabNavComponent().goToOrdersScreen()
+        let orderScreen = try TabNavComponent().goToOrdersScreen()
             .verifyOrdersScreenLoaded()
             .verifyOrdersList(orders: orders)
             .tapOrder(byOrderNumber: orders[0].number)
             .verifySingleOrder(order: orders[0])
-            .goBackToOrdersScreen()
+
+        if let designSystem = ProcessInfo.processInfo.environment["ORDERS_TEST_STORE_DESIGN_SYSTEM_ORDER_DETAILS"] {
+            XCTAssertEqual(XCUIApplication().scrollViews["order-details-table-view"].exists, designSystem == "YES")
+        }
+
+        try orderScreen.goBackToOrdersScreen()
             .verifyOrdersScreenLoaded()
     }
 

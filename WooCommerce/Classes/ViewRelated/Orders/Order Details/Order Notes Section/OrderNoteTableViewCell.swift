@@ -90,24 +90,15 @@ private extension OrderNoteTableViewCell {
         let dateOfCreation = dateCreated ?? ""
         if isCustomerNote {
             iconButton.backgroundColor = .primary
-            let template =
-                NSLocalizedString("%1$@ - %2$@ (To Customer)",
-                                  comment: "Labels an order note. The user know it's visible to the customer. Reads like 05:30 PM - username (To Customer)")
-            statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.text = String.localizedStringWithFormat(Localization.customerNoteHeading, dateOfCreation, theAuthor)
             accessibilityLabel = String.localizedStringWithFormat(Localization.customerNoteAccessibilityLabel, dateOfCreation, theAuthor)
         } else if isSystemAuthor {
             iconButton.backgroundColor = .listSmallIcon
-            let template =
-                NSLocalizedString("%1$@ - %2$@ (System)",
-                                  comment: "Labels an order note. The user know it's a system status message. Reads like 05:30 PM - username (System)")
-            statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.text = String.localizedStringWithFormat(Localization.systemNoteHeading, dateOfCreation, theAuthor)
             accessibilityLabel = String.localizedStringWithFormat(Localization.systemNoteAccessibilityLabel, dateOfCreation, theAuthor)
         } else {
             iconButton.backgroundColor = .textSubtle
-            let template =
-                NSLocalizedString("%1$@ - %2$@ (Private)",
-                                  comment: "Labels an order note. The user know it's not visible to the customer. Reads like 05:30 PM - username (Private)")
-            statusLabel.text = String.localizedStringWithFormat(template, dateOfCreation, theAuthor)
+            statusLabel.text = String.localizedStringWithFormat(Localization.privateNoteHeading, dateOfCreation, theAuthor)
             accessibilityLabel = String.localizedStringWithFormat(Localization.privateNoteAccessibilityLabel, dateOfCreation, theAuthor)
         }
     }
@@ -153,8 +144,17 @@ private extension OrderNoteTableViewCell {
     }
 }
 
-private extension OrderNoteTableViewCell {
+extension OrderNoteTableViewCell {
     enum Localization {
+        static let customerNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (To Customer)",
+                              comment: "Labels an order note. The user know it's visible to the customer. Reads like 05:30 PM - username (To Customer)")
+        static let systemNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (System)",
+                              comment: "Labels an order note. The user know it's a system status message. Reads like 05:30 PM - username (System)")
+        static let privateNoteHeading =
+            NSLocalizedString("%1$@ - %2$@ (Private)",
+                              comment: "Labels an order note. The user know it's not visible to the customer. Reads like 05:30 PM - username (Private)")
         static let customerNoteAccessibilityLabel = NSLocalizedString(
             "orderNoteTableViewCell.accessibilityLabel.customerNote",
             value: "%1$@, %2$@, note to customer",

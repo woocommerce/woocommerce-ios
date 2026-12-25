@@ -61,7 +61,7 @@ struct TotalsView: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             switch posModel.orderState {
             case .loaded where isShowingPaymentStatusScreen:
                 VStack(spacing: 0) {
@@ -75,7 +75,7 @@ struct TotalsView: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { checkoutHeight = $0 }
             case .idle, .syncing, .loaded:
                 VStack(spacing: 0) {
-                    VStack(alignment: .center) {
+                    VStack(alignment: .center, spacing: metrics.spacing.none) {
                         Spacer()
 
                         if shouldPrioritizePaymentViewOverHero {
@@ -412,8 +412,6 @@ extension TotalsView {
 
 private extension TotalsView {
     enum Constants {
-        static let pricesIdealWidth: CGFloat = 382
-
         /// With very large text the payment buttons would cover the whole screen.
         /// Above this share of the checkout height they scroll, so the totals stay visible.
         static let bottomControlsMaxHeightRatio: CGFloat = 0.5
@@ -489,7 +487,7 @@ private struct TotalsFieldsContent: View {
     static let matchedGeometryId: String = "pos_totals_view_matched_geometry_id"
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
             switch orderState {
             case .idle, .syncing, .error:
@@ -508,7 +506,7 @@ private struct TotalsFieldsContent: View {
 
     @ViewBuilder func totalsFields(orderTotals: PointOfSaleOrderTotals?) -> some View {
         let totalsLoading = orderTotals == nil
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             SubtotalFieldView(
                 title: TotalsView.Localization.subtotal,
                 formattedPrice: orderTotals?.cartTotal,
@@ -558,7 +556,7 @@ private struct TotalsFieldsContent: View {
         .if(horizontalSizeClass != .compact) { content in
             ViewThatFits(in: .horizontal) {
                 content
-                    .frame(minWidth: TotalsView.Constants.pricesIdealWidth)
+                    .frame(minWidth: POSMetrics.totalsMinWidth)
                     .fixedSize(horizontal: true, vertical: false)
                 content.frame(maxWidth: .infinity)
             }

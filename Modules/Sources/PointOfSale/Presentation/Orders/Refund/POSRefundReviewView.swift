@@ -64,7 +64,7 @@ private extension POSRefundReviewView {
 
     var refundTotalSection: some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Text(Localization.refundTotalLabel)
                     .font(.posBodyLargeBold)
                     .foregroundColor(.posOnSurface)
@@ -82,7 +82,7 @@ private extension POSRefundReviewView {
     var refundReasonSection: some View {
         Button(action: onAddReason) {
             VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                HStack {
+                HStack(spacing: metrics.spacing.none) {
                     Text(Localization.refundReasonLabel)
                         .font(.posBodyLargeBold)
                         .foregroundColor(.posOnSurface)
@@ -110,7 +110,7 @@ private extension POSRefundReviewView {
     }
 
     func summaryRow(label: String, value: String, labelColor: Color, valueColor: Color) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(label)
                 .font(.posBodyMediumRegular())
                 .foregroundColor(labelColor)

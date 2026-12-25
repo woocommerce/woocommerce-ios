@@ -88,7 +88,7 @@ struct POSOrderDetailsLoadingView: View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             Rectangle()
                 .fill(Color.posOnSurfaceVariantLowest.opacity(POSLoadingPlaceholderStyle.imageBaseOpacity))
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .shimmering(gradient: POSLoadingPlaceholderStyle.shimmerGradient)
 
@@ -144,11 +144,6 @@ struct POSOrderDetailsLoadingView: View {
         POSDivider()
             .padding(.vertical, metrics.spacing.small)
     }
-}
-
-private enum Constants {
-    // Matches the loaded order details product image.
-    static let productImageSize: CGFloat = 56
 }
 
 private enum Localization {

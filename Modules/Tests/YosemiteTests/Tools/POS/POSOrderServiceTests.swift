@@ -399,6 +399,21 @@ struct POSOrderServiceTests {
     }
 
     @Test
+    func completeFreeOrder_updates_only_status() async throws {
+        // Given
+        let order = OrderFactory.newOrder(currency: .USD)
+
+        // When
+        _ = try await sut.completeFreeOrder(order: order)
+
+        // Then
+        let updatedOrder = try #require(mockOrdersRemote.spyUpdatePOSOrder)
+        #expect(updatedOrder.status == .completed)
+        #expect(updatedOrder.paymentMethodID == order.paymentMethodID)
+        #expect(mockOrdersRemote.spyUpdatePOSOrderFields == [.status])
+    }
+
+    @Test
     func recordScanToPayPaymentMethod_updates_only_payment_method_title() async throws {
         // Given
         let order = OrderFactory.newOrder(currency: .USD)

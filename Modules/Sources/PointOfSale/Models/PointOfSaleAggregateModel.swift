@@ -178,6 +178,7 @@ protocol PointOfSaleAggregateModelProtocol {
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
          customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences(),
          isPOSLocked: @escaping @MainActor () -> Bool = { false },
+         isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true },
          parkedCartsController: POSParkedCartsControllerProtocol? = nil) {
         self.entryPointController = entryPointController
         self.purchasableItemsController = itemsController
@@ -212,6 +213,7 @@ protocol PointOfSaleAggregateModelProtocol {
             scanToPayHandler: POSCartScanToPayHandler(orderController: orderController),
             scanToPayVerifier: POSCartScanToPayVerifier(orderController: orderController),
             markAsPaidHandler: POSCartMarkAsPaidHandler(orderController: orderController),
+            freeOrderHandler: { try await orderController.completeFreeOrder() },
             receiptSender: receiptSender,
             receiptPrinter: receiptPrinter,
             configuration: .cart(
@@ -226,10 +228,12 @@ protocol PointOfSaleAggregateModelProtocol {
             preferredConnectionMethod: preferredConnectionMethod,
             cardPaymentSelectionMode: cardPaymentSelectionMode,
             paymentState: paymentState,
-            isPOSLocked: isPOSLocked)
+            isPOSLocked: isPOSLocked,
+            isCardPaymentEnabled: isCardPaymentEnabled)
         weakSelf = self
 
         setupReaderReconnectionObservation()
+        observeCardPaymentAvailability(isCardPaymentEnabled)
         setupPaymentSuccessObservation()
         subscribeToCartProductUpdates()
         performInitialSyncIfNeeded()
@@ -623,6 +627,19 @@ extension PointOfSaleAggregateModel {
 
     func trackCardPaymentsOnboardingShown() {
         paymentModel.trackCardPaymentsOnboardingShown()
+    }
+
+    private func observeCardPaymentAvailability(_ isCardPaymentEnabled: @escaping @MainActor () -> Bool) {
+        withObservationTracking {
+            _ = isCardPaymentEnabled()
+        } onChange: { [weak self] in
+            // `onChange` runs before the new value is set.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                observeCardPaymentAvailability(isCardPaymentEnabled)
+                await paymentModel.cardPaymentAvailabilityChanged()
+            }
+        }
     }
 
     private func setupReaderReconnectionObservation() {

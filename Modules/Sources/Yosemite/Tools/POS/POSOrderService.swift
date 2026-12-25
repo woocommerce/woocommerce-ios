@@ -23,6 +23,9 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// distinguish it from cash and card-present payments. Returns the updated order from the server.
     @discardableResult
     func markOrderAsCompletedManually(order: Order) async throws -> Order
+    /// Completes an order with a zero total. Sends only the status, so the order gets no payment method.
+    /// Returns the updated order from the server.
+    func completeFreeOrder(order: Order) async throws -> Order
     /// Promotes an `autoDraft` order to `.pending` so the WC backend will populate `paymentURL`
     /// (the order becomes payable via the gateway's customer-facing checkout page). Used by the
     /// Scan to Pay flow to obtain a QR-encodeable URL for the order. Idempotent: if the order
@@ -254,6 +257,19 @@ public final class POSOrderService: POSOrderServiceProtocol {
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
                 fields: fieldsToUpdate
+            )
+        } catch {
+            throw POSOrderServiceError.updateOrderFailed
+        }
+    }
+
+    public func completeFreeOrder(order: Order) async throws -> Order {
+        do {
+            return try await ordersRemote.updatePOSOrder(
+                siteID: siteID,
+                order: order.copy(status: .completed),
+                cashPaymentChangeDueAmount: nil,
+                fields: [.status]
             )
         } catch {
             throw POSOrderServiceError.updateOrderFailed

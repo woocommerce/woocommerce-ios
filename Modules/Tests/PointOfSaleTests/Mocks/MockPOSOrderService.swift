@@ -32,6 +32,8 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var markOrderAsCompletedManuallyWasCalled = false
         var spyMarkOrderAsCompletedManuallyOrder: Order?
 
+        var spyCompleteFreeOrder: Order?
+
         var promoteOrderToPendingWasCalled = false
         var spyPromoteOrderToPendingOrder: Order?
         var promoteOrderToPendingOverride: Order?
@@ -160,6 +162,15 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         let (result, updatedOrder) = state.withLock {
             $0.markOrderAsCompletedManuallyWasCalled = true
             $0.spyMarkOrderAsCompletedManuallyOrder = order
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
+        }
+        try result.get()
+        return updatedOrder ?? order
+    }
+
+    func completeFreeOrder(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
+            $0.spyCompleteFreeOrder = order
             return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()

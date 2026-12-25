@@ -33,6 +33,10 @@ class PointOfSalePreviewOrderController: PointOfSaleOrderControllerProtocol {
         orderState.order ?? OrderFactory.newOrder(currency: .USD)
     }
 
+    func completeFreeOrder() async throws -> Order {
+        orderState.order ?? OrderFactory.newOrder(currency: .USD)
+    }
+
     func confirmScanToPayPayment() async throws -> Order? { nil }
 
     func recordScanToPayPaymentMethod() async -> Order? { nil }

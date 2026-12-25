@@ -15,9 +15,9 @@ struct PointOfSaleLoadingView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
-            VStack(alignment: .center) {
+            VStack(alignment: .center, spacing: metrics.spacing.none) {
                 Spacer()
                 ProgressView()
                     .progressViewStyle(POSProgressViewStyle())
@@ -30,7 +30,7 @@ struct PointOfSaleLoadingView: View {
                         Text(progressText)
                             .font(.posBodyMediumRegular())
                             .foregroundStyle(Color.posOnSurfaceVariantLowest)
-                            .padding(.top, metrics.spacing.small)
+                            .padding(.top, metrics.spacing.large)
                     }
                     Spacer()
                     VStack(spacing: metrics.spacing.medium) {

@@ -21,7 +21,7 @@ struct POSErrorExclamationMark: View {
 }
 
 #Preview {
-    HStack {
+    HStack(spacing: POSMetrics.regular.spacing.small) {
         POSErrorExclamationMark(size: .inline(.small))
         POSErrorExclamationMark(size: .inline(.medium))
         POSErrorExclamationMark(size: .dialog)

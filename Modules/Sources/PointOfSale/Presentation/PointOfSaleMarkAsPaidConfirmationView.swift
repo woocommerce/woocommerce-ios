@@ -96,11 +96,15 @@ struct PointOfSaleMarkAsPaidConfirmationView: View {
             .frame(maxWidth: .infinity)
         }
         .padding(metrics.padding.large)
-        .frame(maxWidth: 480)
+        .frame(maxWidth: Constants.maxContentWidth)
     }
 }
 
 private extension PointOfSaleMarkAsPaidConfirmationView {
+    enum Constants {
+        static let maxContentWidth: CGFloat = 480
+    }
+
     enum Localization {
         static let title = NSLocalizedString(
             "pointOfSale.markAsPaid.confirmation.title",

@@ -12,6 +12,7 @@ struct POSMetricsTests {
         #expect(metrics.padding.xxLarge == 40)
         #expect(metrics.productCardSize == 112)
         #expect(metrics.checkboxSize == 32)
+        #expect(metrics.pinKeySize == 90)
         #expect(metrics.rowImageSize == 56)
     }
 
@@ -24,6 +25,7 @@ struct POSMetricsTests {
         #expect(metrics.padding.xxLarge == 24)
         #expect(metrics.productCardSize == 96)
         #expect(metrics.checkboxSize == 24)
+        #expect(metrics.pinKeySize == 72)
         #expect(metrics.rowImageSize == 52)
     }
 

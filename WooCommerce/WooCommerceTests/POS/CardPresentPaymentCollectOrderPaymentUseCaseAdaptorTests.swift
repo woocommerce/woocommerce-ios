@@ -175,7 +175,7 @@ private extension CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
         let preflightController = MockCardPresentPaymentPreflightController()
         let paymentTask = await withCheckedContinuation { continuation in
             let task = adaptor.collectPaymentTask(
-                for: order,
+                for: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
                 using: .bluetooth,
                 siteID: 123,
                 preflightController: preflightController,

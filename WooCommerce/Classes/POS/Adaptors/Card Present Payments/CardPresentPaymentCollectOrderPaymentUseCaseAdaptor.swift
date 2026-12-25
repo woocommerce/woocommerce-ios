@@ -4,7 +4,6 @@ import PointOfSale
 import WooFoundation
 import Combine
 import os
-import struct Yosemite.Order
 import struct Yosemite.CardPresentPaymentsConfiguration
 import protocol Yosemite.StoresManager
 import enum Yosemite.CardPresentPaymentAction
@@ -35,7 +34,7 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
             .assign(to: &$latestPaymentEvent)
     }
 
-    func collectPaymentTask(for order: Order,
+    func collectPaymentTask(for order: CardPaymentOrder,
                             using connectionMethod: CardReaderConnectionMethod,
                             siteID: Int64,
                             preflightController: CardPresentPaymentPreflightControllerProtocol,
@@ -44,7 +43,7 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
                             paymentEventSubject: any Subject<CardPresentPaymentEvent, Never>,
                             channel: PaymentChannel) -> Task<CardPresentPaymentAdaptedCollectOrderPaymentResult, Error> {
         return Task {
-            guard let formattedAmount = currencyFormatter.formatAmount(order.total, with: order.currency) else {
+            guard let formattedAmount = currencyFormatter.formatAmount(order.order.total, with: order.order.currency) else {
                 throw CardPresentPaymentServiceError.invalidAmount
             }
 

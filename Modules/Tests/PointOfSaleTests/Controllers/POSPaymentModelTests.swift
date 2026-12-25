@@ -328,6 +328,99 @@ struct POSPaymentModelTests {
         #expect(service.spyCollectPaymentMethods == [.tapToPay])
     }
 
+    // MARK: - Order fetch before Tap to Pay
+
+    @MainActor
+    private final class FetchRecorder {
+        var canSkipFetch: [Bool] = []
+    }
+
+    @MainActor
+    private func makeTapToPayController(service: MockCardPresentPaymentService,
+                                        recorder: FetchRecorder,
+                                        selectionMode: POSCardPaymentSelectionMode = .large) -> POSPaymentModel {
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(orderID: 456, status: .autoDraft, total: "10.00")
+        provider.totalDecimalToReturn = 10
+        service.collectPaymentOverride = { [weak service] in
+            recorder.canSkipFetch.append(service?.spyCardPaymentOrders.last?.canSkipFetch() == true)
+            return .cancellation
+        }
+        return makePaymentController(cardPresentPaymentService: service,
+                                     orderProvider: provider,
+                                     preferredConnectionMethod: .tapToPay,
+                                     cardPaymentSelectionMode: selectionMode)
+    }
+
+    @MainActor
+    private func connectTapToPay(_ sut: POSPaymentModel, service: MockCardPresentPaymentService) async {
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        service.connectReaderOverride = { [weak service] in
+            service?.connectedReader = reader
+            return .connected(reader)
+        }
+        sut.connectTapToPayReader()
+        await waitUntil(.tapToPay) { sut.lastConnectedMethod }
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.compact, .large]) @MainActor
+    func test_start_card_payment_when_tap_to_pay_is_connected_for_new_order_then_only_first_attempt_can_skip_fetch(
+        selectionMode: POSCardPaymentSelectionMode) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let sut = makeTapToPayController(service: service, recorder: recorder, selectionMode: selectionMode)
+        await connectTapToPay(sut, service: service)
+        await sut.startPayment(orderCreatedAt: .now)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.cancelThenCollectPayment()
+
+        // Then
+        #expect(recorder.canSkipFetch == [true, false])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_tap_to_pay_connects_after_tap_then_requires_fetch() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        service.connectReaderOverride = { .connected(reader) }
+        let sut = makeTapToPayController(service: service, recorder: recorder)
+        await sut.startPayment(orderCreatedAt: .now)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.paymentStartConnectTask?.value
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            service.connectedReader = reader
+        }
+
+        // Then
+        #expect(recorder.canSkipFetch == [false])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_returning_from_cash_to_tap_to_pay_then_requires_fetch() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let sut = makeTapToPayController(service: service, recorder: recorder)
+        await connectTapToPay(sut, service: service)
+        await sut.startPayment(orderCreatedAt: .now)
+        sut.startCashPayment()
+        await sut.cancelCashPayment()
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+
+        // Then
+        #expect(recorder.canSkipFetch == [false])
+    }
+
     @Test @MainActor
     func test_reset_records_a_successful_connection_that_finishes_after_checkout_leaves() async {
         // Given

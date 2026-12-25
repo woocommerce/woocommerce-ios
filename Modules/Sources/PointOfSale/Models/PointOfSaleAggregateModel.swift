@@ -654,6 +654,7 @@ extension PointOfSaleAggregateModel {
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
+        let orderCreatedAt = ContinuousClock.now
 
         guard checkoutGeneration == currentCheckoutGeneration else {
             return
@@ -667,7 +668,11 @@ extension PointOfSaleAggregateModel {
         }
 
         triggerIncrementalSyncIfPriceChanged()
-        await paymentModel.startPayment()
+        if case .success(.newOrder) = syncOrderResult {
+            await paymentModel.startPayment(orderCreatedAt: orderCreatedAt)
+        } else {
+            await paymentModel.startPayment()
+        }
     }
 
     /// Triggers an incremental catalog sync if the order response indicates product prices have changed.

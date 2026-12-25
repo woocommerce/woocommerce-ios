@@ -43,7 +43,9 @@ final class CardPresentPaymentServiceUITestMock: CardPresentPaymentFacade {
         // No-op for UI tests.
     }
 
-    func collectPayment(for order: Order, using connectionMethod: CardReaderConnectionMethod, channel: PaymentChannel) async throws -> CardPresentPaymentResult {
+    func collectPayment(for order: CardPaymentOrder,
+                        using connectionMethod: CardReaderConnectionMethod,
+                        channel: PaymentChannel) async throws -> CardPresentPaymentResult {
         paymentEventSubject.send(.show(eventDetails: .validatingOrder(cancelPayment: {})))
         try await Task.sleep(nanoseconds: 100_000_000)
 

@@ -6,6 +6,7 @@ import WooFoundation
 import Experiments
 
 import protocol Storage.StorageManagerType
+import struct PointOfSale.CardPaymentOrder
 
 /// ViewModel for the `PaymentsMethodsView`
 ///
@@ -80,6 +81,9 @@ final class PaymentMethodsViewModel: ObservableObject {
     let total: String
 
     let channel: PaymentChannel
+
+    private let orderReceivedAt: ContinuousClock.Instant?
+    private var selectedPaymentMethodsCount = 0
 
     /// Transmits notice presentation intents.
     ///
@@ -179,6 +183,7 @@ final class PaymentMethodsViewModel: ObservableObject {
          formattedTotal: String,
          flow: WooAnalyticsEvent.PaymentsFlow.Flow,
          channel: PaymentChannel,
+         orderReceivedAt: ContinuousClock.Instant? = nil,
          dependencies: Dependencies = Dependencies()) {
         self.siteID = siteID
         self.orderID = orderID
@@ -187,6 +192,7 @@ final class PaymentMethodsViewModel: ObservableObject {
         self.formattedTotal = formattedTotal
         self.flow = flow
         self.channel = channel
+        self.orderReceivedAt = orderReceivedAt
         self.orderDurationRecorder = dependencies.orderDurationRecorder
         presentNoticeSubject = dependencies.presentNoticeSubject
         cardPresentPaymentsOnboardingPresenter = dependencies.cardPresentPaymentsOnboardingPresenter
@@ -280,7 +286,7 @@ final class PaymentMethodsViewModel: ObservableObject {
                                                                         BluetoothCardReaderPaymentAlertsProvider,
                                                                         CardPresentPaymentAlertsPresenter>(
             siteID: self.siteID,
-            order: order,
+            order: cardPaymentOrder(for: order),
             formattedAmount: self.formattedTotal,
             rootViewController: rootViewController,
             configuration: cardPresentPaymentsConfiguration,
@@ -331,6 +337,14 @@ final class PaymentMethodsViewModel: ObservableObject {
                 // Tracks completion
                 self?.trackFlowCompleted(method: .card, cardReaderType: discoveryMethod.analyticsCardReaderType)
             })
+    }
+
+    @MainActor
+    func cardPaymentOrder(for order: Order) -> CardPaymentOrder {
+        let receivedAt = order.total == total ? orderReceivedAt : nil
+        return CardPaymentOrder(order: order, receivedAt: receivedAt, isFirstAttempt: { [weak self] in
+            self?.selectedPaymentMethodsCount == 1
+        })
     }
 
     /// Tracks the collect by cash intention.
@@ -617,6 +631,7 @@ private extension PaymentMethodsViewModel {
     ///
     func trackCollectIntention(method: WooAnalyticsEvent.PaymentsFlow.PaymentMethod,
                                cardReaderType: WooAnalyticsEvent.PaymentsFlow.CardReaderType?) {
+        selectedPaymentMethodsCount += 1
 
         analytics.track(event: WooAnalyticsEvent.PaymentsFlow.paymentsFlowCollect(flow: flow,
                                                                                   method: method,

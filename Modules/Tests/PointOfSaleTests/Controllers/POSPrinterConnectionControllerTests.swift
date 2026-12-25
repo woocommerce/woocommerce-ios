@@ -103,6 +103,65 @@ struct POSPrinterConnectionControllerTests {
         #expect(sut.discoveryState == .discoveryFailed)
     }
 
+    @Test func test_startDiscovery_when_discover_fails_at_once_then_keeps_searching_for_the_minimum_duration() async {
+        // Given
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        var sleeps = sleeper.calls.makeAsyncIterator()
+        let service = MockReceiptPrinterService()
+        service.discoverError = PrinterTestError()
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        let minimum = await sleeps.next(isolation: MainActor.shared)
+        await yieldToDiscovery()
+
+        // Then
+        #expect(minimum == .seconds(1))
+        #expect(sut.discoveryState == .searching)
+        #expect(sut.isDiscovering)
+        sleeper.resumeNext()
+        await wait(on: sut, until: { sut.discoveryState == .discoveryFailed })
+        #expect(!sut.isDiscovering)
+    }
+
+    @Test func test_startDiscovery_when_scan_ends_with_no_devices_at_once_then_keeps_searching_for_the_minimum_duration() async {
+        // Given
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        var sleeps = sleeper.calls.makeAsyncIterator()
+        let service = MockReceiptPrinterService()
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        _ = await sleeps.next(isolation: MainActor.shared)
+        await yieldToDiscovery()
+
+        // Then
+        #expect(sut.discoveryState == .searching)
+        sleeper.resumeNext()
+        await wait(on: sut, until: { sut.discoveryState == .noPrintersFound })
+    }
+
+    @Test func test_startDiscovery_when_printer_found_then_shows_it_without_waiting_for_the_minimum_duration() async {
+        // Given
+        let device = PrinterDevice(id: "1", name: "Star TSP100")
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device]
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .foundOne(device))
+    }
+
     @Test func test_connect_when_succeeds_then_isConnected_and_name_are_set() async {
         // Given
         let device = PrinterDevice(id: "1", name: "Star TSP100")
@@ -541,11 +600,13 @@ private extension POSPrinterConnectionControllerTests {
     func makeSubscribedController(
         service: MockReceiptPrinterService,
         analytics: MockPOSAnalytics = MockPOSAnalytics(),
-        bluetoothAuthorizationProvider: MockBluetoothAuthorizationProvider = MockBluetoothAuthorizationProvider()
+        bluetoothAuthorizationProvider: MockBluetoothAuthorizationProvider = MockBluetoothAuthorizationProvider(),
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { _ in }
     ) async -> POSPrinterConnectionController {
         let controller = POSPrinterConnectionController(service: service,
                                                         analytics: analytics,
-                                                        bluetoothAuthorizationProvider: bluetoothAuthorizationProvider)
+                                                        bluetoothAuthorizationProvider: bluetoothAuthorizationProvider,
+                                                        sleep: sleep)
         await withCheckedContinuation { continuation in
             service.onConnectionStatusSubscribed = {
                 continuation.resume()
@@ -559,6 +620,13 @@ private extension POSPrinterConnectionControllerTests {
     /// cancels the test, so a missing event fails the expectations that follow instead of hanging.
     func waitForEvents(_ analytics: MockPOSAnalytics, count: Int) async {
         while analytics.events.count < count, !Task.isCancelled {
+            await Task.yield()
+        }
+    }
+
+    /// Lets the discovery task read the stream's end and reach the minimum search wait.
+    func yieldToDiscovery() async {
+        for _ in 0..<10 {
             await Task.yield()
         }
     }

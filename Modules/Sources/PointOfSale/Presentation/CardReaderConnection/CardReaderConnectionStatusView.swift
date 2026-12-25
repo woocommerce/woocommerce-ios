@@ -204,7 +204,7 @@ private extension CardReaderConnectionStatusView {
     VStack {
         CardReaderConnectionStatusView()
             .background(Color.posSurfaceContainerLow)
-            .frame(height: 80)
+            .frame(height: 80) // swiftlint:disable:this pos_hardcoded_frame_size
             .environment(POSPreviewHelpers.makePreviewAggregateModel())
     }
 }

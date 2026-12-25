@@ -79,7 +79,7 @@ struct POSPrinterSetupModal: View {
     private var stepContent: some View {
         let step = POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
         if isFullScreenFlow {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Spacer()
                 step
                 Spacer()

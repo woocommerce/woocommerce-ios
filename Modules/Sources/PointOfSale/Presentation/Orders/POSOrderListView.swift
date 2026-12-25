@@ -262,7 +262,7 @@ private struct POSOrderRowView: View {
 
     @ViewBuilder
     private var orderHeaderRow: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Text(POSOrderListView.Localization.orderTitle(order.number))
                 .font(.posBodySmallBold())
                 .foregroundStyle(Color.posOnSurface)
@@ -314,7 +314,7 @@ private struct POSGhostOrderRowView: View {
         // Accessibility sizes use a shorter unit, so the number and amount stay apart.
         let unit = isAccessibilitySize ? 3 : 7
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 POSPlaceholderText(.redactedPlaceholder(length: unit), font: .posBodySmallBold())
                 Spacer()
                 POSPlaceholderText(.redactedPlaceholder(length: unit), font: .posBodySmallRegular())

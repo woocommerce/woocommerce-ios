@@ -201,7 +201,7 @@ private extension CardReaderConnectionStatusView {
 #if DEBUG
 
 #Preview {
-    VStack {
+    VStack(spacing: POSMetrics.regular.spacing.none) {
         CardReaderConnectionStatusView()
             .background(Color.posSurfaceContainerLow)
             .frame(height: 80)

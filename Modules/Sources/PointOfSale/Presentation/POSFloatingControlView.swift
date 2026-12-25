@@ -2,6 +2,7 @@ import SwiftUI
 import struct WooFoundation.WooAnalyticsEvent
 
 struct POSFloatingControlView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posBackgroundAppearance) var backgroundAppearance
     @Environment(\.posFeatureFlags) private var featureFlags
     @Environment(\.posAccessSession) private var session
@@ -37,11 +38,11 @@ struct POSFloatingControlView: View {
 
     var body: some View {
         let paymentModel = posModel.paymentModel
-        HStack {
+        HStack(spacing: metrics.spacing.small) {
             POSMenu {
                 menuOptions(paymentModel: paymentModel)
             } label: {
-                VStack {
+                VStack(spacing: metrics.spacing.none) {
                     Spacer()
                     Image(systemName: "ellipsis")
                         .font(.posBodyLargeBold)

@@ -126,7 +126,7 @@ private extension CouponCardView {
 #if DEBUG
 #Preview("Coupon states") {
     VStack(spacing: POSMetrics.regular.spacing.medium) {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Active Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -137,7 +137,7 @@ private extension CouponCardView {
             ))
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Applied Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -148,7 +148,7 @@ private extension CouponCardView {
             ), isApplied: true)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Expired Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)

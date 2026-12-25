@@ -71,7 +71,7 @@ struct PointOfSaleCardPresentPaymentOptionalReaderUpdateInProgressPreviewView: V
     @Namespace var namespace
 
     var body: some View {
-        VStack {
+        VStack(spacing: POSMetrics.regular.spacing.none) {
             Button("Open view") {
                 showsSheet = true
             }

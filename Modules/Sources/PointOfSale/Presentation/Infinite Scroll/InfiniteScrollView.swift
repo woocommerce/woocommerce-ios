@@ -84,7 +84,7 @@ private struct PreviewWrapper: View {
             },
             content: {
                 ForEach(items, id: \.name) { item in
-                    HStack {
+                    HStack(spacing: POSMetrics.regular.spacing.none) {
                         Text(item.name)
                             .font(.title)
                         Spacer()

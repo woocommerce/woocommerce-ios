@@ -18,6 +18,28 @@ struct StoreOrderDetailsRowView: View {
             }
         case .customAmount(let viewModel):
             StoreOrderDetailsCustomAmountRow(viewModel: viewModel)
+        case .ledger(let lines):
+            StoreOrderDetailsLedgerRow(lines: lines)
+        case .paymentLine(let line):
+            StoreOrderDetailsPaymentLineRow(line: line)
+        case .refund(let line):
+            Button(action: select) {
+                StoreOrderDetailsPaymentLineRow(line: line)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(OrderDetailsDataSource.Accessibility.refundDetailsLabel)
+            .accessibilityHint(OrderDetailsDataSource.Accessibility.refundDetailsHint)
+        case .receiptLink(let line):
+            Button(action: select) {
+                StoreOrderDetailsPaymentLineRow(line: line, isLoading: store.isLoadingReceipt)
+            }
+            .buttonStyle(.plain)
+            .disabled(store.isLoadingReceipt)
+            .accessibilityIdentifier("order-details-see-receipt-button")
+        case .editableText(let text):
+            StoreOrderDetailsEditableTextRow(text: text) {
+                store.actions.onCellAction(text.action, row.indexPath)
+            }
         case .button(let button):
             StoreButton(button.title,
                         variant: button.style == .primary ? .filled : .outlined,
@@ -27,6 +49,7 @@ struct StoreOrderDetailsRowView: View {
             }
             .padding(.horizontal, StorePadding.p7)
             .padding(.vertical, StorePadding.p4)
+            .accessibilityIdentifier(button.accessibilityIdentifier ?? "")
         case .navigation(let navigation):
             StoreCell(navigation.title, showsDisclosureIndicator: navigation.showsDisclosureIndicator, action: select)
                 .accessibilityLabel(navigation.accessibilityLabel)
@@ -102,15 +125,10 @@ private struct StoreOrderDetailsSummaryRow: View {
                     Color.clear
                         .frame(width: StoreSize.minimumTapTarget, height: StoreSpacing.s0)
                         .overlay {
-                            Button(action: onEditStatus) {
-                                StoreIcon.Pen.regular.image(size: .largeIncreased)
-                                    .foregroundStyle(Color.storePrimary)
-                                    .frame(minWidth: StoreSize.minimumTapTarget, minHeight: StoreSize.minimumTapTarget)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityLabel(SummaryTableViewCell.Localization.updateStatusLabel)
-                            .accessibilityHint(SummaryTableViewCell.Localization.updateStatusHint)
-                            .accessibilityIdentifier("order-status-\(viewModel.presentation.style.rawValue)")
+                            StoreOrderDetailsEditButton(action: onEditStatus)
+                                .accessibilityLabel(SummaryTableViewCell.Localization.updateStatusLabel)
+                                .accessibilityHint(SummaryTableViewCell.Localization.updateStatusHint)
+                                .accessibilityIdentifier("order-status-\(viewModel.presentation.style.rawValue)")
                         }
                 }
             }

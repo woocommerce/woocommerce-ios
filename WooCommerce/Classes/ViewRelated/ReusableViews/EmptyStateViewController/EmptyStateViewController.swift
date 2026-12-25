@@ -159,6 +159,12 @@ final class EmptyStateViewController: UIViewController, @MainActor KeyboardFrame
 
         keyboardFrameObserver.startObservingKeyboardFrame(sendInitialEvent: true)
 
+        // Hides the image on a vertical size class change, which `willTransition` misses when the keyboard is
+        // already shown in a sheet, leaving the message behind the keyboard.
+        registerForTraitChanges([UITraitVerticalSizeClass.self]) { (self: Self, _) in
+            self.updateImageVisibilityUsing(traits: self.traitCollection)
+        }
+
         if let configuration {
             configure(configuration)
         }

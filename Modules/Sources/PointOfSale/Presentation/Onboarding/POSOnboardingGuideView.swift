@@ -8,6 +8,7 @@ struct POSOnboardingGuideView: View {
     @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State var currentPage = 0
+    @State private var pageHeight: CGFloat = 0
     @State private var isShowingVideo = false
     @State private var videoPlayer = POSOnboardingVideoPlayer(embedURL: POSConstants.URLs.pointOfSaleOnboardingVideo(isPhone: Self.isPhone).asURL())
 
@@ -18,13 +19,13 @@ struct POSOnboardingGuideView: View {
         VStack(spacing: metrics.spacing.none) {
             TabView(selection: $currentPage) {
                 ForEach(steps.indices, id: \.self) { index in
-                    POSOnboardingGuideStepView(step: steps[index],
-                                               onLearnMore: index == steps.indices.last ? { learnMore() } : nil)
+                    POSOnboardingGuideStepView(step: steps[index], pageHeight: pageHeight, onPlayVideo: playVideo)
                         .scrollVerticallyIfNeeded()
                         .tag(index)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
 
             POSPageIndicator(pageCount: steps.count,
                              currentPage: $currentPage,
@@ -41,11 +42,14 @@ struct POSOnboardingGuideView: View {
                 .buttonStyle(POSFilledButtonStyle(size: .normal))
                 .accessibilityIdentifier("pos-onboarding-guide-start-selling-button")
 
-                Button(Localization.exit) {
+                Button {
                     model.exitTapped(on: currentStep)
                     onExit()
+                } label: {
+                    Text(Localization.exit)
+                        .foregroundStyle(Color.posPrimary)
                 }
-                .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+                .buttonStyle(POSTextButtonStyle(size: .normal))
                 .accessibilityIdentifier("pos-onboarding-guide-exit-button")
             }
             .posStatusButtonsWidth(addsHorizontalPadding: false)
@@ -59,14 +63,11 @@ struct POSOnboardingGuideView: View {
             POSOnboardingVideoView(player: videoPlayer)
         }
         .onAppear {
+            videoPlayer.preload()
             model.stepViewed(currentStep)
         }
         .onChange(of: currentPage) {
             model.stepViewed(currentStep)
-            // From step 2, so merchants who leave on step 1 never load YouTube, and it's ready by the last step.
-            if currentPage > 0 {
-                videoPlayer.preload()
-            }
         }
     }
 
@@ -76,7 +77,7 @@ struct POSOnboardingGuideView: View {
 
     private var currentStep: POSOnboardingGuideStep { steps[currentPage] }
 
-    private func learnMore() {
+    private func playVideo() {
         model.videoTapped(on: currentStep)
         isShowingVideo = true
     }
@@ -86,8 +87,18 @@ private struct POSOnboardingGuideStepView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
+    @State private var textHeight: CGFloat = 0
+
     let step: POSOnboardingGuideStep
-    let onLearnMore: (() -> Void)?
+    let pageHeight: CGFloat
+    let onPlayVideo: () -> Void
+
+    /// On short screens the thumbnail shrinks, so the button below the text stays visible without scrolling.
+    private var videoThumbnailHeight: CGFloat {
+        let availableHeight = pageHeight - textHeight - metrics.spacing.xxLarge - 2 * metrics.padding.medium
+        return metrics.onboardingGuideVideoThumbnailHeight(availableHeight: availableHeight,
+                                                           isVerticallyCompact: verticalSizeClass == .compact)
+    }
 
     private var illustrationHeight: CGFloat {
         metrics.onboardingGuideIllustrationHeight(isVerticallyCompact: verticalSizeClass == .compact)
@@ -96,10 +107,15 @@ private struct POSOnboardingGuideStepView: View {
 
     var body: some View {
         VStack(spacing: metrics.spacing.xxLarge) {
-            step.illustration.decorativeImage
-                .resizable()
-                .scaledToFit()
-                .frame(height: illustrationHeight)
+            if step.hasVideo {
+                POSOnboardingGuideVideoThumbnail(image: step.illustration, action: onPlayVideo)
+                    .frame(maxHeight: videoThumbnailHeight)
+            } else {
+                step.illustration.decorativeImage
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: illustrationHeight)
+            }
 
             VStack(spacing: metrics.spacing.xxLarge) {
                 VStack(spacing: metrics.spacing.large) {
@@ -117,11 +133,12 @@ private struct POSOnboardingGuideStepView: View {
                 // instead of letting the page scroll.
                 .fixedSize(horizontal: false, vertical: true)
 
-                if let onLearnMore {
-                    POSOnboardingGuideLearnMoreButton(action: onLearnMore)
+                if step.hasVideo {
+                    POSOnboardingGuideSeeHowItWorksButton(action: onPlayVideo)
                 }
             }
             .frame(minHeight: textMinHeight, alignment: .top)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { textHeight = $0 }
             .posPadding(.horizontal, \.xxLarge)
         }
         .onboardingGuideContentWidth(isRegularScale: metrics == .regular)
@@ -142,8 +159,25 @@ private extension View {
     }
 }
 
+private struct POSOnboardingGuideVideoThumbnail: View {
+    let image: PointOfSaleAssets
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            image.decorativeImage
+                .resizable()
+                .scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.large.value))
+        }
+        .buttonStyle(.posPlain)
+        // The button below the text does the same.
+        .accessibilityHidden(true)
+    }
+}
+
 /// Opens a video of a sale.
-private struct POSOnboardingGuideLearnMoreButton: View {
+private struct POSOnboardingGuideSeeHowItWorksButton: View {
     @Environment(\.posMetrics) private var metrics
 
     let action: () -> Void
@@ -156,28 +190,28 @@ private struct POSOnboardingGuideLearnMoreButton: View {
                     .accessibilityHidden(true)
                 Text(Localization.title)
             }
-            .font(.posBodyLargeRegular())
+            .font(.posBodySmallBold())
             .foregroundStyle(Color.posPrimary)
-            // The link is a single line of text, so this grows its tap area to about 44 points tall.
-            .padding(metrics.padding.medium)
+            // The button is a single line of text, so this grows its tap area to at least 44 points tall.
+            .padding(metrics.padding.large)
             .contentShape(Rectangle())
         }
         .buttonStyle(.posPlain)
-        // Keeps the link where it was: only the tap area grows.
-        .padding(-metrics.padding.medium)
+        // Doesn't affect the layout: only the tap area grows.
+        .padding(-metrics.padding.large)
         .accessibilityLabel(Localization.accessibilityLabel)
     }
 
     private enum Localization {
         static let title = NSLocalizedString(
-            "pos.onboardingGuide.learnMore.title",
-            value: "Learn more",
-            comment: "Link on the last step of the POS onboarding guide that opens a video of a sale."
+            "pos.onboardingGuide.seeHowItWorks.title",
+            value: "See how it works",
+            comment: "Button on the first step of the POS onboarding guide that opens a video of a sale."
         )
         static let accessibilityLabel = NSLocalizedString(
-            "pos.onboardingGuide.learnMore.accessibilityLabel",
-            value: "Learn more: watch a video of a sale",
-            comment: "Accessibility label of the Learn more link on the last step of the POS onboarding guide. It opens a video of a sale."
+            "pos.onboardingGuide.seeHowItWorks.accessibilityLabel",
+            value: "See how it works: watch a video of a sale",
+            comment: "Accessibility label of the See how it works button on the first step of the POS onboarding guide. It opens a video of a sale."
         )
     }
 }
@@ -206,7 +240,7 @@ private func onboardingGuidePreview(page: Int) -> some View {
                                                           preferences: POSOnboardingGuidePreferences(),
                                                           analytics: EmptyPOSAnalytics()),
                            onExit: {})
-        // POS provides this at its root; Learn more's full screen cover needs it.
+        // POS provides this at its root; the video's full screen cover needs it.
         .environmentObject(POSFullScreenCoverManager())
         .posPreviewSmallestPhone()
 }
@@ -221,7 +255,7 @@ private func onboardingGuidePreview(page: Int) -> some View {
 }
 
 #Preview("Accessibility text") {
-    onboardingGuidePreview(page: 2)
+    onboardingGuidePreview(page: 0)
         .dynamicTypeSize(.accessibility3)
 }
 #endif

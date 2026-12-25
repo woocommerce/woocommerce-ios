@@ -30,5 +30,5 @@ public enum JetpackConnectionAction: Action {
                             network: Network,
                             completion: @Sendable (Result<Void, Error>) -> Void)
     /// Fetches the WPCom account with the given network
-    case loadWPComAccount(network: Network, onCompletion: @Sendable (Account?) -> Void)
+    case loadWPComAccount(network: Network, onCompletion: @Sendable (Result<Account, Error>) -> Void)
 }

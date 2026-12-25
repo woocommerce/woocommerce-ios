@@ -47,6 +47,9 @@ public enum WooAnalyticsStat: String {
     case loginMagicLinkExited = "login_magic_link_exited"
     case loginMagicLinkFailed = "login_magic_link_failed"
     case loginMagicLinkOpened = "login_magic_link_opened"
+    case loginMagicLinkInterceptScreenViewed = "login_magic_link_intercept_screen_viewed"
+    case loginMagicLinkAccountConfirmationShown = "login_magic_link_account_confirmation_shown"
+    case loginMagicLinkInterceptRetryTapped = "login_magic_link_intercept_retry_tapped"
     case loginMagicLinkRequested = "login_magic_link_requested"
     case loginMagicLinkSucceeded = "login_magic_link_succeeded"
     case loginOnboardingShown = "login_onboarding_shown"
@@ -1520,6 +1523,7 @@ extension WooAnalyticsStat {
         case .signedIn, .logout, .involuntaryLogout, .openedLogin, .loginFailed,
              .loginAutoFillCredentialsFilled, .loginAutoFillCredentialsUpdated, .loginEmailFormViewed, .loginMagicLinkOpenEmailClientViewed,
              .loginMagicLinkRequestFormViewed, .loginMagicLinkExited, .loginMagicLinkFailed, .loginMagicLinkOpened,
+             .loginMagicLinkInterceptScreenViewed, .loginMagicLinkAccountConfirmationShown, .loginMagicLinkInterceptRetryTapped,
              .loginMagicLinkRequested, .loginMagicLinkSucceeded, .loginPasswordFormViewed, .loginURLFormViewed,
              .loginURLHelpScreenViewed, .loginUsernamePasswordFormViewed, .loginTwoFactorFormViewed, .loginEpilogueViewed,
              .loginProloguePaged, .loginPrologueViewed,

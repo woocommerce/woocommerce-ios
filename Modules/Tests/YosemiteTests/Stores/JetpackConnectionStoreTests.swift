@@ -308,7 +308,7 @@ final class JetpackConnectionStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "me", filename: "me")
 
         // When
-        let result: Account? = try await waitForCompletion { promise in
+        let result: Result<Account, Error> = try await waitForCompletion { promise in
             let setupAction = JetpackConnectionAction.loadWPComAccount(network: self.network) { account in
                 promise(account)
             }
@@ -316,18 +316,18 @@ final class JetpackConnectionStoreTests: XCTestCase {
         }
 
         // Then
-        assertEqual("apiexamples", result?.username)
-        assertEqual("example@example.blog", result?.email)
+        assertEqual("apiexamples", try result.get().username)
+        assertEqual("example@example.blog", try result.get().email)
     }
 
     @MainActor
-    func test_loadWPComAccount_returns_nil_upon_error() async throws {
+    func test_loadWPComAccount_returns_failure_upon_error() async throws {
         // Given
         let store = JetpackConnectionStore(dispatcher: dispatcher)
         network.simulateError(requestUrlSuffix: "me", error: NetworkError.notFound())
 
         // When
-        let result: Account? = try await waitForCompletion { promise in
+        let result: Result<Account, Error> = try await waitForCompletion { promise in
             let setupAction = JetpackConnectionAction.loadWPComAccount(network: self.network) { account in
                 promise(account)
             }
@@ -335,7 +335,7 @@ final class JetpackConnectionStoreTests: XCTestCase {
         }
 
         // Then
-        XCTAssertNil(result)
+        XCTAssertTrue(result.isFailure)
     }
 
     @MainActor

@@ -45,6 +45,7 @@
 - [*] Orders: Fixed a rounding issue that could change an order's total by a penny or two when editing it on stores with prices entered including tax. [https://github.com/woocommerce/woocommerce-ios/pull/18677]
 - [*] Point of Sale: The onboarding guide now shows the video of a sale on its first step. [https://github.com/woocommerce/woocommerce-ios/pull/18724]
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
+- [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 
 
 26.3

@@ -41,7 +41,7 @@ FIREBASE_TESTERS_GROUP = 'woocommerce-ios---prototype-builds'
 pull_request_number = ENV['BUILDKITE_PULL_REQUEST']&.then { |n| n == 'false' ? nil : Integer(n) }
 
 BUILDKITE_RELEASE_PIPELINE = 'release-builds.yml'
-IOS_LOCALES = %w[ar-SA de-DE en-US es-ES fr-FR he id it ja ko nl-NL pt-BR ru sv tr zh-Hans zh-Hant].freeze
+IOS_LOCALES = %w[ar-SA de-DE en-US es-ES fr-FR he id it ja ko nl-NL pl pt-BR ru sv tr vi zh-Hans zh-Hant].freeze
 SCREENSHOTS_SCHEME = 'WooCommerceScreenshots'
 SCREENSHOT_DEVICES = [
   'iPhone 17 Pro Max',
@@ -145,10 +145,12 @@ GLOTPRESS_TO_LPROJ_APP_LOCALE_CODES = {
   'ja' => 'ja',         # Japanese
   'ko' => 'ko',         # Korean
   'nl' => 'nl',         # Dutch
+  'pl' => 'pl',         # Polish
   'pt-br' => 'pt-BR',   # Portuguese (Brazil)
   'ru' => 'ru',         # Russian
   'sv' => 'sv',         # Swedish
   'tr' => 'tr',         # Turkish
+  'vi' => 'vi',         # Vietnamese
   'zh-cn' => 'zh-Hans', # Chinese (China)
   'zh-tw' => 'zh-Hant'  # Chinese (Taiwan)
 }.freeze
@@ -167,10 +169,12 @@ GLOTPRESS_TO_ASC_METADATA_LOCALE_CODES = {
   'ja' => 'ja',
   'ko' => 'ko',
   'nl' => 'nl-NL',
+  'pl' => 'pl',
   'pt-br' => 'pt-BR',
   'ru' => 'ru',
   'sv' => 'sv',
   'tr' => 'tr',
+  'vi' => 'vi',
   'zh-cn' => 'zh-Hans',
   'zh-tw' => 'zh-Hant'
 }.freeze
@@ -834,6 +838,7 @@ platform :ios do
     UI.message('Checking app strings translation status...')
     check_translation_progress(
       glotpress_url: GLOTPRESS_APP_STRINGS_PROJECT_URL,
+      language_codes: GLOTPRESS_TO_LPROJ_APP_LOCALE_CODES.keys,
       abort_on_violations: false
     )
   end
@@ -842,6 +847,7 @@ platform :ios do
     UI.message('Checking release notes strings translation status...')
     check_translation_progress(
       glotpress_url: GLOTPRESS_APP_STORE_METADATA_PROJECT_URL,
+      language_codes: GLOTPRESS_TO_ASC_METADATA_LOCALE_CODES.keys,
       abort_on_violations: false
     )
   end

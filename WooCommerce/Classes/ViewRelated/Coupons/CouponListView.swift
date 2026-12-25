@@ -11,7 +11,8 @@ struct CouponListView: UIViewControllerRepresentable {
         let viewController = CouponListViewController(siteID: siteID,
                                                       emptyStateActionTitle: emptyStateActionTitle,
                                                       emptyStateAction: emptyStateAction,
-                                                      onCouponSelected: onCouponSelected)
+                                                      onCouponSelected: onCouponSelected,
+                                                      isSearchEnabled: true)
         return viewController
     }
 

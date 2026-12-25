@@ -5,7 +5,6 @@ import protocol Storage.StorageManagerType
 import Experiments
 import UIKit
 import WooFoundation
-import enum Networking.DotcomError
 
 /// Encapsulates the item type an order can have, products or variations
 ///
@@ -2566,20 +2565,16 @@ extension EditableOrderViewModel {
         /// This is needed because old stores error when sending empty emails.
         ///
         private static func isEmailError(_ error: Error, order: Order) -> Bool {
-            switch error as? DotcomError {
-            case .unknown(code: "rest_invalid_param", let message?, _):
-                return message.contains("billing") && order.billingAddress?.hasEmailAddress == false
-            default:
+            guard let details = RemoteErrorDetails(error: error),
+                  details.code == "rest_invalid_param",
+                  let message = details.message else {
                 return false
             }
+            return message.contains("billing") && order.billingAddress?.hasEmailAddress == false
         }
 
         private static func isCouponsError(_ error: Error) -> Bool {
-            if case .unknown(code: "woocommerce_rest_invalid_coupon", _, _) = error as? DotcomError {
-                return true
-            }
-
-            return false
+            CouponsError(underlyingError: error) != nil
         }
 
         private static func giftCardErrorNotice(from error: Error) -> Notice? {

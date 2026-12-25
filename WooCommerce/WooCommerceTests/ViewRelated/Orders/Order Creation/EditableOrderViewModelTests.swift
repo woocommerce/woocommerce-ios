@@ -418,6 +418,71 @@ final class EditableOrderViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.fixedNotice?.message, NSLocalizedString("Sorry, this coupon is not applicable to selected products.", comment: ""))
     }
 
+    func test_fixedNotice_when_order_sync_fails_because_of_coupons_over_REST_then_shows_coupon_error_notice() async {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        let body = #"{"code":"woocommerce_rest_invalid_coupon","message":"Coupon is not valid.","data":{"status":400}}"#
+        let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(body.utf8))
+
+        // When
+        let _: Notice = await waitForAsync { promise in
+            viewModel.$fixedNotice.compactMap { $0 }.first()
+                .sink { promise($0) }
+                .store(in: &self.subscriptions)
+            self.stores.whenReceivingAction(ofType: OrderAction.self) { action in
+                switch action {
+                case let .createOrder(_, _, _, onCompletion):
+                    onCompletion(.failure(error))
+                default:
+                    XCTFail("Received unsupported action: \(action)")
+                }
+            }
+
+            // When remote sync is triggered
+            viewModel.shippingLineViewModel.saveShippingLine(.fake())
+        }
+
+        // Then
+        XCTAssertEqual(viewModel.fixedNotice?.title, NSLocalizedString("Unable to add coupon.", comment: ""))
+        XCTAssertEqual(viewModel.fixedNotice?.message, NSLocalizedString("Sorry, this coupon is not applicable to selected products.", comment: ""))
+    }
+
+    func test_createOrderErrorNotice_when_billing_error_is_returned_through_Jetpack_tunnel_then_shows_customer_details_notice() {
+        // Given
+        let error = DotcomError.unknown(code: "rest_invalid_param", message: "Invalid parameter(s): billing", data: nil)
+
+        // When
+        let notice = EditableOrderViewModel.NoticeFactory.createOrderErrorNotice(error, order: .fake().copy(billingAddress: Address.fake()))
+
+        // Then
+        XCTAssertEqual(notice.title, NSLocalizedString("Unable to set customer details.", comment: ""))
+    }
+
+    func test_createOrderErrorNotice_when_billing_error_is_returned_over_REST_then_shows_customer_details_notice() {
+        // Given
+        let body = #"{"code":"rest_invalid_param","message":"Invalid parameter(s): billing","data":{"status":400}}"#
+        let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(body.utf8))
+
+        // When
+        let notice = EditableOrderViewModel.NoticeFactory.createOrderErrorNotice(error, order: .fake().copy(billingAddress: Address.fake()))
+
+        // Then
+        XCTAssertEqual(notice.title, NSLocalizedString("Unable to set customer details.", comment: ""))
+    }
+
+    func test_createOrderErrorNotice_when_billing_error_is_returned_over_REST_and_order_has_billing_email_then_shows_generic_notice() {
+        // Given
+        let body = #"{"code":"rest_invalid_param","message":"Invalid parameter(s): billing","data":{"status":400}}"#
+        let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(body.utf8))
+        let order = Order.fake().copy(billingAddress: Address.fake().copy(email: "merchant@example.com"))
+
+        // When
+        let notice = EditableOrderViewModel.NoticeFactory.createOrderErrorNotice(error, order: order)
+
+        // Then
+        XCTAssertEqual(notice.title, NSLocalizedString("Unable to create new order", comment: ""))
+    }
+
     func test_view_model_clears_error_notice_when_order_is_syncing() {
         // Given
         let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)

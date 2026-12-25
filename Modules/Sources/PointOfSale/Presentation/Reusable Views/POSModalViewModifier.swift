@@ -158,14 +158,14 @@ private extension POSRootModalViewModifier {
             modalManager.getContent()
                 .environment(\.posModalParentSize, parentSize)
                 .environment(\.posModalDismissAction, { modalManager.dismiss() })
+                .posModalHeader(sheetHeader, dismissAction: dismissActionIfAllowed)
                 .environment(\.posModalCompactStyle, activeCompactStyle)
-                .posModalHeader(sheetHeader, dismissAction: nil)
                 .environment(\.posHeaderTopPadding, nil)
                 .padding(metrics.bottomSheetContentInsets(hasHeader: sheetHeader != .none))
                 // The home indicator area is already enough space under the content.
                 .padding(.bottom, bottomSafeArea > 0 ? metrics.padding.none : metrics.padding.xxLarge)
                 .frame(maxWidth: .infinity)
-                // No close button, so VoiceOver closes the sheet with the escape gesture.
+                // Not every sheet has a close button, so VoiceOver can also close it with the escape gesture.
                 .accessibilityElement(children: .contain)
                 .accessibilityAction(.escape, dismissInteractively)
                 .overlay(alignment: .top) {
@@ -188,6 +188,8 @@ private extension POSRootModalViewModifier {
             .offset(y: bottomSheetDragOffset)
             .gesture(bottomSheetDismissGesture)
         }
+        // The title arrives after the first layout, so without this it skips the slide and shows ahead of the sheet.
+        .geometryGroup()
         .zIndex(1)
         .transition(.move(edge: .bottom))
     }

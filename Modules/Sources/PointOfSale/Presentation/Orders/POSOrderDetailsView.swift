@@ -872,8 +872,8 @@ private enum Localization {
 
     static func refundOverrideDescription(_ orderNumber: String) -> String {
         let format = NSLocalizedString(
-            "pos.orderDetailsView.refundOverride.description",
-            value: "Refunding Order #%1$@ requires approval",
+            "pos.orderDetailsView.refundApproval.description",
+            value: "Enter the Admin PIN to issue a refund for order #%1$@.",
             comment: "Message shown in the manager-override PIN prompt when a staff member without the "
                 + "issue-refunds permission tries to start a refund. %1$@ is the order number."
         )

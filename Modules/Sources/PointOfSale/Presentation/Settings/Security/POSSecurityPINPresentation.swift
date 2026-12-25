@@ -17,6 +17,7 @@ final class POSSecurityPINPresentation {
             }
         }
 
+        @MainActor
         var modalStyle: POSModalStyle {
             switch self {
             case .approval: .pinApproval

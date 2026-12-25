@@ -60,6 +60,7 @@ struct POSModalStyleTests {
         #expect(frame.height == nil)
     }
 
+    @MainActor
     @Test func test_presets_then_follow_design_system_size_and_height() {
         // Then
         #expect(POSModalStyle.pinApproval.size == .small)
@@ -76,6 +77,15 @@ struct POSModalStyleTests {
         #expect(POSModalStyle.receiptPrinterSetup.size == .medium)
         #expect(POSModalStyle.barcodeScannerSetup.height == .hug)
         #expect(POSModalStyle.receiptPrinterSetup.height == .hug)
+    }
+
+    @Test(arguments: [(UIUserInterfaceIdiom.phone, POSModalCompactStyle.bottomSheet), (.pad, .fullScreen())])
+    func test_pinApproval_when_compact_then_is_a_bottom_sheet_only_on_phone(idiom: UIUserInterfaceIdiom, expectedStyle: POSModalCompactStyle) {
+        // When
+        let style = POSModalStyle.pinApproval(for: idiom)
+
+        // Then
+        #expect(style == POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: expectedStyle))
     }
 
     @MainActor

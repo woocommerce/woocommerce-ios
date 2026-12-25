@@ -393,7 +393,7 @@ private extension SiteCredentialsViewController {
                 comment: "Instructions for logging in to WordPress.com using username and password."
             )
         } else {
-            let displayURL = sanitizedSiteAddress(siteAddress: loginFields.siteAddress)
+            let displayURL = WordPressAuthenticator.displaySiteAddress(for: loginFields.siteAddress)
             text = String.localizedStringWithFormat(WordPressAuthenticator.shared.displayStrings.siteCredentialInstructions, displayURL)
         }
         cell.configureLabel(text: text, style: .body)
@@ -909,16 +909,6 @@ private extension SiteCredentialsViewController {
 /// Implementation methods copied from LoginSelfHostedViewController.
 ///
 extension SiteCredentialsViewController {
-    /// Sanitize and format the site address we show to users.
-    ///
-    @objc func sanitizedSiteAddress(siteAddress: String) -> String {
-        let baseSiteUrl = WordPressAuthenticator.baseSiteURL(string: siteAddress) as NSString
-        if let str = baseSiteUrl.components(separatedBy: "://").last {
-            return str
-        }
-        return siteAddress
-    }
-
     /// Validates what is entered in the various form fields and, if valid,
     /// proceeds with the submit action.
     ///

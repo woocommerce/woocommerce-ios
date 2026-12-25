@@ -1,5 +1,6 @@
 import SwiftUI
 import struct WooFoundation.ScrollableVStack
+import class WordPressAuthenticator.WordPressAuthenticator
 
 /// View to be displayed when the Jetpack connection flow is dismissed.
 /// This screen is used only in the Jetpack setup flow for non-JCP sites.
@@ -46,7 +47,7 @@ struct JetpackSetupInterruptedView: View {
                         .frame(width: Constants.faviconSize * scale, height: Constants.faviconSize * scale)
                         .scaledToFit()
 
-                        Text(siteURL.trimHTTPScheme())
+                        Text(WordPressAuthenticator.displaySiteAddress(for: siteURL))
                             .bodyStyle()
                             .multilineTextAlignment(.leading)
                     }

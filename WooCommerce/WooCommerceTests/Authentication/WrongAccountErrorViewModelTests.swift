@@ -29,6 +29,34 @@ final class WrongAccountErrorViewModelTests: XCTestCase {
         XCTAssertEqual(image, Expectations.image)
     }
 
+    func test_text_when_site_address_has_a_port_and_path_then_both_are_shown() {
+        // Given
+        let viewModel = WrongAccountErrorViewModel(siteURL: "https://Example.com:8443/shop/",
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   onJetpackSetupCompletion: { _, _ in })
+
+        // When
+        let text = viewModel.text.string
+
+        // Then
+        XCTAssertTrue(text.contains(" example.com:8443/shop "), "Unexpected text: \(text)")
+    }
+
+    func test_text_when_site_address_is_missing_then_placeholder_is_shown_unchanged() {
+        // Given
+        let viewModel = WrongAccountErrorViewModel(siteURL: nil,
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   onJetpackSetupCompletion: { _, _ in })
+
+        // When
+        let text = viewModel.text.string
+
+        // Then
+        XCTAssertTrue(text.contains(" your site "), "Unexpected text: \(text)")
+    }
+
     func test_viewmodel_provides_expected_title_for_auxiliary_button() {
         // Given
         let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,

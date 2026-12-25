@@ -488,7 +488,7 @@ extension View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             },
             bottomContent: {
-                HStack {
+                HStack(spacing: POSMetrics.regular.spacing.none) {
                     Button("Print Receipt") {}
                         .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                     Spacer()

@@ -25,7 +25,7 @@ struct POSErrorXMark: View {
 }
 
 #Preview {
-    HStack {
+    HStack(spacing: POSMetrics.regular.spacing.small) {
         POSErrorXMark(size: .inline(.small))
         POSErrorXMark(size: .inline(.medium))
         POSErrorXMark(size: .dialog)

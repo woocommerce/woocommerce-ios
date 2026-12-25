@@ -41,18 +41,14 @@ public final class MagicLinkRequestStorage {
         return request
     }
 
-    public func save(account: String, siteAddress: String?) {
+    func save(account: String, siteAddress: String?) {
         let request = MagicLinkRequest(account: account, siteAddress: siteAddress, timestamp: now())
         userDefaults.set(try? JSONEncoder().encode(request), forKey: storageKey)
     }
 
     /// Returns the saved request and clears it; nil if none or expired.
     func consume() -> MagicLinkRequest? {
-        defer { clear() }
+        defer { userDefaults.removeObject(forKey: storageKey) }
         return current
-    }
-
-    func clear() {
-        userDefaults.removeObject(forKey: storageKey)
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 import Kingfisher
 import StoreDesignSystem
 import Yosemite
+import enum WooFoundation.BidirectionalText
 import struct WooFoundation.ScrollableVStack
 
 /// Full-screen check of a WordPress.com login link: shows the account the link is for and asks the merchant to confirm it.
@@ -32,7 +33,7 @@ struct MagicLinkLoginContentView: View {
 
     var body: some View {
         VStack(spacing: StoreSpacing.s6) {
-            ScrollableVStack(padding: StorePadding.p6) {
+            ScrollableVStack(padding: StorePadding.p6, spacing: StoreSpacing.s6) {
                 content
             }
             VStack(spacing: StoreSpacing.s4) {
@@ -60,32 +61,24 @@ struct MagicLinkLoginContentView: View {
     private var content: some View {
         switch state {
         case .checking:
-            VStack(spacing: StoreSpacing.s6) {
-                ProgressView()
-                message(title: Localization.checkingTitle)
-            }
+            ProgressView()
+            heading(Localization.checkingTitle)
         case let .confirmation(account):
+            heading(Localization.confirmationTitle)
             // At accessibility sizes the card would fall below the visible area, so it comes before the explanation.
-            VStack(spacing: StoreSpacing.s6) {
-                heading(Localization.confirmationTitle)
-                if dynamicTypeSize.isAccessibilitySize {
-                    AccountCard(account: account)
-                    paragraph(Localization.confirmationBody)
-                } else {
-                    paragraph(Localization.confirmationBody)
-                    AccountCard(account: account)
-                }
+            if dynamicTypeSize.isAccessibilitySize {
+                AccountCard(account: account)
+                paragraph(Localization.confirmationBody)
+            } else {
+                paragraph(Localization.confirmationBody)
+                AccountCard(account: account)
             }
         case .expired:
-            VStack(spacing: StoreSpacing.s6) {
-                warningIcon
-                message(title: Localization.expiredTitle, body: Localization.expiredBody)
-            }
+            warningIcon
+            message(title: Localization.expiredTitle, body: Localization.expiredBody)
         case .failed:
-            VStack(spacing: StoreSpacing.s6) {
-                warningIcon
-                message(title: Localization.failedTitle, body: Localization.failedBody)
-            }
+            warningIcon
+            message(title: Localization.failedTitle, body: Localization.failedBody)
         }
     }
 
@@ -98,12 +91,10 @@ struct MagicLinkLoginContentView: View {
             .accessibilityHidden(true)
     }
 
-    private func message(title: String, body: String? = nil) -> some View {
+    private func message(title: String, body: String) -> some View {
         VStack(spacing: StoreSpacing.s4) {
             heading(title)
-            if let body {
-                paragraph(body)
-            }
+            paragraph(body)
         }
     }
 
@@ -142,7 +133,7 @@ private struct AccountCard: View {
 
             VStack(alignment: .leading, spacing: StoreSpacing.s1) {
                 // Email and usernames are left-to-right in every language, so they are isolated from the surrounding text direction.
-                Text(isolatedLTR(primaryLine))
+                Text(BidirectionalText.isolateLeftToRight(primaryLine))
                     .storeTextStyle(.bodyLarge.strong)
                     .foregroundStyle(Color.storeOnSurface)
                     .fixedSize(horizontal: false, vertical: true)
@@ -152,7 +143,7 @@ private struct AccountCard: View {
                         .foregroundStyle(Color.storeOnSurfaceVariant)
                 }
                 if let username = usernameLine {
-                    Text(isolatedLTR(username))
+                    Text(BidirectionalText.isolateLeftToRight(username))
                         .storeTextStyle(.bodyMedium)
                         .foregroundStyle(Color.storeOnSurfaceVariant)
                 }
@@ -192,10 +183,6 @@ private struct AccountCard: View {
 
     private func isSame(_ first: String, _ second: String) -> Bool {
         first.caseInsensitiveCompare(second) == .orderedSame
-    }
-
-    private func isolatedLTR(_ text: String) -> String {
-        "\u{2066}" + text + "\u{2069}"
     }
 
     private enum Constants {

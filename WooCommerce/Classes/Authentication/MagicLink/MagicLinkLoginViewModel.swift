@@ -97,21 +97,16 @@ final class MagicLinkLoginViewModel {
         case .failure(let error):
             state = Self.isExpiredLink(error) ? .expired : .failed
         case .success(let account):
-            guard let request, account.matches(requestedAccount: request.account) else {
-                return showConfirmation(for: account)
+            if let request, account.matches(requestedAccount: request.account) {
+                isRequestedAccount = true
+                // A request dated in the future (the clock changed) asks instead of signing in.
+                if (0..<Constants.autoLoginInterval).contains(now().timeIntervalSince(request.timestamp)) {
+                    return signIn()
+                }
             }
-            isRequestedAccount = true
-            // A request dated in the future (the clock changed) asks instead of signing in.
-            if (0..<Constants.autoLoginInterval).contains(now().timeIntervalSince(request.timestamp)) {
-                return signIn()
-            }
-            showConfirmation(for: account)
+            state = .confirmation(account)
+            analytics.track(.loginMagicLinkAccountConfirmationShown)
         }
-    }
-
-    private func showConfirmation(for account: Account) {
-        state = .confirmation(account)
-        analytics.track(.loginMagicLinkAccountConfirmationShown)
     }
 
     private func signIn() {

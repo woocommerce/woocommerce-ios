@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Orders: Opening an order that has an item with a negative quantity no longer crashes the app. [https://github.com/woocommerce/woocommerce-ios/pull/18737]
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
 - [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
 - [*] Analytics: Comparisons for custom date ranges now include the last day of the previous period, so the percentage changes are correct. [https://github.com/woocommerce/woocommerce-ios/pull/18703]

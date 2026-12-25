@@ -4,6 +4,7 @@
 26.4
 -----
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
+- [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
 - [*] Analytics: Comparisons for custom date ranges now include the last day of the previous period, so the percentage changes are correct. [https://github.com/woocommerce/woocommerce-ios/pull/18703]
 - [Internal] Removed the unused Bookings feature, including its stored data (Core Data model 141). Bookable products in the product list and order creation are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18675]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]

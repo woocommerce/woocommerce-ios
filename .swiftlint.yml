@@ -215,6 +215,15 @@ custom_rules:
     included: Modules/Sources/PointOfSale/.*\.swift
     severity: error
 
+  pos_hardcoded_frame_size:
+    name: "POS Hardcoded Frame Size"
+    regex: '\.frame\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\()*?[:?]\s*-?(?:0?\.[0-9]*[1-9][0-9]*|[1-9][0-9]*(?:\.[0-9]+)?)\s*(?:[,:)]|/[*/])'
+    message: "In POS, use a shared size from `POSMetrics` (`metrics.rowImageSize`) so it can adapt on phone, or a named constant for a one-off limit. Do not use numbers in `frame`."
+    included: Modules/Sources/PointOfSale/.*\.swift
+    excluded:
+      - Modules/Sources/PointOfSale/Presentation/Settings/Security/POSGuidedAccessIllustration\.swift
+    severity: error
+
   pos_menu_presentation:
     name: "POS Menu Presentation"
     regex: '\bMenu\b'

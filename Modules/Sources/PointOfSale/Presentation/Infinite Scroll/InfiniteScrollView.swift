@@ -92,7 +92,7 @@ private struct PreviewWrapper: View {
                     .posPadding(\.medium)
                 }
             })
-        .frame(height: 400)
+        .frame(height: 400) // swiftlint:disable:this pos_hardcoded_frame_size
     }
 }
 

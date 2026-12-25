@@ -24,6 +24,7 @@ paths:
 ## UI
 
 - Spacing and padding come from `POSMetrics`, which adapts to phone: `@Environment(\.posMetrics) private var metrics`, then `metrics.spacing.medium`, `metrics.padding.medium` or `.posPadding(\.medium)`. Previews use `POSMetrics.regular`. The `pos_metrics_spacing` SwiftLint rule fails numeric or default padding and spacing. `pos_stack_spacing` fails a stack without `spacing`: use `metrics.spacing.none` next to a `Spacer`, where the SwiftUI default is 0.
+- Sizes that several views share are `POSMetrics` tokens (`metrics.rowImageSize`). A one-off limit is a named constant in its view. The `pos_hardcoded_frame_size` SwiftLint rule fails numbers in `.frame(...)`; previews disable it inline.
 - Fonts come from `POSFontStyle` (`.font(.posBodyMediumBold)`) and colors from `Color+POSColorPalette` (`.posPrimary`, `.posSurface`, `.posError`). No system fonts or hardcoded values.
 - Add `#Preview` blocks that show the iPad layout. Build their state with `POSPreviewHelpers.makePreviewAggregateModel(...)` from `Utils/PreviewHelpers.swift`, whose mock controllers and services are `#if DEBUG`.
 

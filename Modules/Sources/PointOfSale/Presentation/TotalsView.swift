@@ -412,8 +412,6 @@ extension TotalsView {
 
 private extension TotalsView {
     enum Constants {
-        static let pricesIdealWidth: CGFloat = 382
-
         /// With very large text the payment buttons would cover the whole screen.
         /// Above this share of the checkout height they scroll, so the totals stay visible.
         static let bottomControlsMaxHeightRatio: CGFloat = 0.5
@@ -558,7 +556,7 @@ private struct TotalsFieldsContent: View {
         .if(horizontalSizeClass != .compact) { content in
             ViewThatFits(in: .horizontal) {
                 content
-                    .frame(minWidth: TotalsView.Constants.pricesIdealWidth)
+                    .frame(minWidth: POSMetrics.totalsMinWidth)
                     .fixedSize(horizontal: true, vertical: false)
                 content.frame(maxWidth: .infinity)
             }

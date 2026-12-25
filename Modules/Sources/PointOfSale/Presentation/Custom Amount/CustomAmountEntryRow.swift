@@ -79,13 +79,13 @@ private extension CustomAmountEntryRow {
 #Preview("iPad") {
     CustomAmountEntryRow(onTap: {})
         .posPadding(\.medium)
-        .frame(maxWidth: 320)
+        .frame(maxWidth: 320) // swiftlint:disable:this pos_hardcoded_frame_size
 }
 
 #Preview("iPad — Accessibility XL") {
     CustomAmountEntryRow(onTap: {})
         .posPadding(\.medium)
-        .frame(maxWidth: 320)
+        .frame(maxWidth: 320) // swiftlint:disable:this pos_hardcoded_frame_size
         .dynamicTypeSize(.accessibility3)
 }
 #endif

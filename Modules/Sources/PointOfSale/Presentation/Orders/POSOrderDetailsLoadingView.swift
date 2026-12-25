@@ -32,14 +32,14 @@ struct POSOrderDetailsLoadingView: View {
     // MARK: - Shimmer Components
 
     private var shimmeringHeaderLeadingContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             POSPlaceholderText(.redactedPlaceholder(length: 5), font: .posHeadingBold)
             Spacer()
         }
     }
 
     private var shimmeringHeaderTrailingContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Spacer()
             POSPlaceholderText(.redactedPlaceholder(length: 6), font: .posBodyMediumBold)
                 // Match the Email receipt button's extra-small content padding.
@@ -130,7 +130,7 @@ struct POSOrderDetailsLoadingView: View {
 
     @ViewBuilder
     private func shimmeringTotalsRow(titleFont: POSFontStyle = .posBodyMediumRegular()) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             POSPlaceholderText(.redactedPlaceholder(length: 7), font: titleFont)
 
             Spacer()

@@ -61,7 +61,7 @@ struct TotalsView: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             switch posModel.orderState {
             case .loaded where isShowingPaymentStatusScreen:
                 VStack(spacing: 0) {
@@ -75,7 +75,7 @@ struct TotalsView: View {
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { checkoutHeight = $0 }
             case .idle, .syncing, .loaded:
                 VStack(spacing: 0) {
-                    VStack(alignment: .center) {
+                    VStack(alignment: .center, spacing: metrics.spacing.none) {
                         Spacer()
 
                         if shouldPrioritizePaymentViewOverHero {
@@ -487,7 +487,7 @@ private struct TotalsFieldsContent: View {
     static let matchedGeometryId: String = "pos_totals_view_matched_geometry_id"
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
             switch orderState {
             case .idle, .syncing, .error:
@@ -506,7 +506,7 @@ private struct TotalsFieldsContent: View {
 
     @ViewBuilder func totalsFields(orderTotals: PointOfSaleOrderTotals?) -> some View {
         let totalsLoading = orderTotals == nil
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             SubtotalFieldView(
                 title: TotalsView.Localization.subtotal,
                 formattedPrice: orderTotals?.cartTotal,

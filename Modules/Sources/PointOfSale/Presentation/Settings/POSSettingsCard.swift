@@ -52,7 +52,7 @@ struct POSSettingsCard: View {
 
 #if DEBUG
 #Preview {
-    VStack {
+    VStack(spacing: POSMetrics.regular.spacing.small) {
         POSSettingsCard(
             title: "Documentation",
             subtitle: "Learn more about accepting mobile payments",

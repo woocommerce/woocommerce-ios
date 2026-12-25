@@ -142,9 +142,9 @@ struct POSPaymentContentView: View {
 
     @ViewBuilder
     private var totalsFieldsView: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 subtotalRow(
                     title: Localization.subtotal,
                     formattedPrice: formattedSubtotal)

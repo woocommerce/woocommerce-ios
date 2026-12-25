@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import Testing
 import enum Yosemite.CardReaderServiceError
-import struct Yosemite.Order
+import struct NetworkingCore.Order
 @testable import PointOfSale
 
 /// Covers the merchant's card switch and payments made through a link after leaving Scan to Pay.

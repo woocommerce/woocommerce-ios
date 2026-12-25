@@ -66,6 +66,15 @@ struct StoreOrderDetailsRowView: View {
             StoreOrderDetailsSubscriptionRow(viewModel: viewModel)
         case .shippingLine(let viewModel):
             StoreOrderDetailsShippingLineRow(viewModel: viewModel, isFirst: row.indexPath.row == 0)
+        case .shipment(let shipment):
+            StoreOrderDetailsShipmentRow(content: shipment, index: row.indexPath.row) { action in
+                store.actions.onCellAction(action, row.indexPath)
+            }
+        case .iconText(let iconText):
+            StoreOrderDetailsIconTextRow(content: iconText, menuActions: iconText.menu.map(store.actions.menuActions) ?? [])
+        case .footnoteLink(let title, let accessibilityHint):
+            StoreOrderDetailsFootnoteLinkRow(title: title, action: select)
+                .accessibilityHint(accessibilityHint)
         case .trash:
             Button(action: select) {
                 Text(OrderDetailsDataSource.Titles.trashOrder)

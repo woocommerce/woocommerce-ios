@@ -142,6 +142,9 @@ private extension OrderDetailsShipmentDetailsView {
         static let checkColor = Color(light: .withColorStudio(name: .green, shade: .shade70),
                                       dark: .withColorStudio(name: .green, shade: .shade50))
     }
+}
+
+extension OrderDetailsShipmentDetailsView {
     enum Localization {
         static let shipmentFormat = NSLocalizedString(
             "orderDetailsShipmentDetailsView.title",

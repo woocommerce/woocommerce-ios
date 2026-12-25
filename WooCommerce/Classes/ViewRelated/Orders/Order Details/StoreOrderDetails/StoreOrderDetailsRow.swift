@@ -16,6 +16,9 @@ enum StoreOrderDetailsRowContent {
     case titleValue(TitleValue)
     case subscription(OrderSubscriptionTableViewCellViewModel)
     case shippingLine(ShippingLineRowViewModel)
+    case shipment(OrderDetailsShipmentContent)
+    case iconText(IconText)
+    case footnoteLink(title: String, accessibilityHint: String)
     case trash
 
     struct ActionButton {
@@ -46,12 +49,20 @@ enum StoreOrderDetailsRowContent {
         let showsDisclosureIndicator: Bool
         let accessibilityLabel: String
         let accessibilityHint: String
+        var showsSeparator = true
     }
 
     struct TitleValue {
         let title: String
         let value: String
         var isValueStrong = false
+    }
+
+    /// A shipping label row: a shipment icon, a title and text under it.
+    struct IconText {
+        let title: String
+        let text: String
+        var menu: OrderDetailsDataSource.Menu?
     }
 }
 
@@ -69,8 +80,8 @@ struct StoreOrderDetailsSection: Identifiable {
         case caption(String)
         /// Title on the section surface.
         case title(String)
-        /// Title on the section surface with a menu that offers creating a shipping label.
-        case titleWithCreateShippingLabelMenu(String)
+        /// Title on the section surface with a menu.
+        case titleWithMenu(String, OrderDetailsDataSource.Menu)
     }
 
     /// The data source section index.
@@ -81,7 +92,7 @@ struct StoreOrderDetailsSection: Identifiable {
 
 extension OrderDetailsDataSource {
     /// Maps the table sections to content for the Store Design System screen.
-    /// Rows that the screen does not render yet are left out, and the rest keep their table index paths.
+    /// Rows whose content is missing are left out, and the rest keep their table index paths.
     func storeSections() -> [StoreOrderDetailsSection] {
         sections.enumerated().map { sectionIndex, section in
             let rows: [StoreOrderDetailsRow] = section.rows.enumerated().compactMap { rowIndex, row in
@@ -92,16 +103,16 @@ extension OrderDetailsDataSource {
                 return StoreOrderDetailsRow(indexPath: indexPath, content: content)
             }
             return StoreOrderDetailsSection(id: sectionIndex,
-                                            header: storeHeader(for: section, isFirst: sectionIndex == 0),
+                                            header: storeHeader(for: section, at: sectionIndex),
                                             rows: rows)
         }
     }
 }
 
 private extension OrderDetailsDataSource {
-    func storeHeader(for section: Section, isFirst: Bool) -> StoreOrderDetailsSection.Header? {
+    func storeHeader(for section: Section, at index: Int) -> StoreOrderDetailsSection.Header? {
         // The legacy table removes the first header.
-        guard !isFirst, let title = section.title, title.isNotEmpty else {
+        guard index > 0, let title = section.title, title.isNotEmpty else {
             return nil
         }
         switch section.headerStyle {
@@ -110,7 +121,10 @@ private extension OrderDetailsDataSource {
         case .primary:
             return .title(title)
         case .actionablePrimary:
-            return section.category == .products ? .titleWithCreateShippingLabelMenu(title) : .title(title)
+            if section.category == .products {
+                return .titleWithMenu(title, .products)
+            }
+            return shippingLabel(at: IndexPath(row: 0, section: index)).map { .titleWithMenu(title, .shippingLabel($0)) } ?? .title(title)
         }
     }
 
@@ -188,9 +202,40 @@ private extension OrderDetailsDataSource {
             return shippingLines[safe: indexPath.row].map {
                 .shippingLine(ShippingLineRowViewModel(shippingLine: $0, currency: order.currency, shippingMethods: siteShippingMethods, editable: false))
             }
+        case .shipmentDetails:
+            return shipmentContent(at: indexPath).map { .shipment($0) }
+        case .shippingLabelProducts:
+            return shippingLabelItemsText(at: indexPath).map {
+                .navigation(.init(title: $0,
+                                  showsDisclosureIndicator: true,
+                                  accessibilityLabel: Accessibility.shippingLabelProductsLabel,
+                                  accessibilityHint: Accessibility.shippingLabelProductsHint,
+                                  showsSeparator: false))
+            }
+        case .shippingLabelReprintButton:
+            return shippingLabel(at: indexPath).map {
+                .button(.init(title: Titles.reprintShippingLabel, style: .secondary, action: .reprintShippingLabel(shippingLabel: $0)))
+            }
+        case .shippingLabelPrintingInfo:
+            return .footnoteLink(title: Title.shippingLabelPrintingInfoAction, accessibilityHint: Accessibility.shippingLabelPrintingInfoHint)
+        case .shippingLabelTrackingNumber:
+            return shippingLabel(at: indexPath).map {
+                .iconText(.init(title: Title.shippingLabelTrackingNumberTitle, text: $0.trackingNumber, menu: .shippingLabelTracking($0)))
+            }
+        case .shippingLabelRefunded:
+            return shippingLabelRefundContent(at: indexPath).map { .iconText(.init(title: $0.title, text: $0.text)) }
+        case .shippingLabelDetail:
+            let content = shippingLabelDetailContent
+            return .navigation(.init(title: content.title,
+                                     showsDisclosureIndicator: true,
+                                     accessibilityLabel: content.accessibilityLabel,
+                                     accessibilityHint: content.accessibilityHint ?? ""))
+        case .tracking, .trackingAdd, .addOrderNote, .orderNoteHeader, .orderNote:
+            return nil
         case .trashOrder:
             return .trash
-        default:
+        case .attributionOrigin, .attributionSourceType, .attributionCampaign, .attributionSource, .attributionMedium,
+                .attributionDeviceType, .attributionSessionPageViews:
             return attributionTitleAndValue(for: row).map { .titleValue(.init(title: $0.title, value: $0.value)) }
         }
     }

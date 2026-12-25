@@ -40,6 +40,10 @@ struct POSMetrics: Equatable {
         return self == .compact ? 120 : 154
     }
 
+    func onboardingGuideVideoThumbnailHeight(availableHeight: CGFloat, isVerticallyCompact: Bool) -> CGFloat {
+        min(max(availableHeight, isVerticallyCompact ? 64 : 96), self == .compact ? 190 : 244)
+    }
+
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
 

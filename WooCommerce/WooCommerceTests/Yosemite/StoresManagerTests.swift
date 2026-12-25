@@ -51,6 +51,8 @@ final class StoresManagerTests: XCTestCase {
         // Assert
         XCTAssertFalse(manager.isAuthenticated)
         XCTAssertFalse(manager.isAuthenticatedWithoutWPCom)
+        XCTAssertNil(manager.posCatalogEligibilityChecker)
+        XCTAssertNil(manager.posCatalogSyncCoordinator)
         XCTAssertEqual(isLoggedInValues, [false])
     }
 
@@ -218,6 +220,24 @@ final class StoresManagerTests: XCTestCase {
         // Then
         XCTAssertFalse(state.isAuthenticatedWithoutWPCom)
         XCTAssertNil(state.siteCredentialsBlogID)
+    }
+
+    func test_authenticate_when_replacing_restored_session_then_replaces_catalog_services() throws {
+        // Given
+        let session = SessionManager.testingInstance
+        session.defaultCredentials = SessionSettings.wpcomCredentials
+        let manager = DefaultStoresManager.testingInstance
+        let restoredChecker = try XCTUnwrap(manager.posCatalogEligibilityChecker as? POSLocalCatalogEligibilityService)
+        let restoredCoordinator = try XCTUnwrap(manager.posCatalogSyncCoordinator as? POSCatalogSyncCoordinator)
+
+        // When
+        manager.authenticate(credentials: SessionSettings.applicationPasswordCredentials)
+
+        // Then
+        let checker = try XCTUnwrap(manager.posCatalogEligibilityChecker as? POSLocalCatalogEligibilityService)
+        let coordinator = try XCTUnwrap(manager.posCatalogSyncCoordinator as? POSCatalogSyncCoordinator)
+        XCTAssertFalse(checker === restoredChecker)
+        XCTAssertFalse(coordinator === restoredCoordinator)
     }
 
     func test_authenticated_state_relaunch_passes_restored_custom_endpoints_to_network_factory() throws {
@@ -409,6 +429,8 @@ final class StoresManagerTests: XCTestCase {
 
         // Assert
         XCTAssertFalse(manager.isAuthenticated)
+        XCTAssertNil(manager.posCatalogEligibilityChecker)
+        XCTAssertNil(manager.posCatalogSyncCoordinator)
         XCTAssertTrue(mockAuthenticationManager.authenticationUIInvoked)
         XCTAssertEqual(isLoggedInValues, [false, true, false])
     }

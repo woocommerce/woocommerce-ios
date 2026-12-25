@@ -86,7 +86,7 @@ struct POSNavigationSplitView<Sidebar: View, Detail: View, DetailPlaceholder: Vi
                 sidebar(sidebarSelection)
             } pushed: { displayedSelection in
                 NavigationStack(path: $detailNavigationPath) {
-                    VStack {
+                    VStack(spacing: 0) {
                         if let displayedSelection {
                             detail(displayedSelection, $detailNavigationPath)
                                 .frame(maxWidth: .infinity)

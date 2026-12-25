@@ -12,12 +12,12 @@ struct POSRefundedProductRowView: View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             if item.isLumpSum {
                 CustomAmountAvatar(name: item.name)
-                    .frame(width: Constants.imageSize, height: Constants.imageSize)
+                    .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                     .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                     .posItemCardImage()
             } else {
-                POSItemImageView(imageSource: item.imageSrc, imageSize: Constants.imageSize, scale: 1)
-                    .frame(width: Constants.imageSize, height: Constants.imageSize)
+                POSItemImageView(imageSource: item.imageSrc, imageSize: metrics.rowImageSize, scale: 1)
+                    .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                     .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                     .posItemCardImage()
             }
@@ -62,10 +62,6 @@ struct POSRefundedProductRowView: View {
             total: item.formattedTotal
         )
     }
-}
-
-private enum Constants {
-    static let imageSize: CGFloat = 56
 }
 
 private enum Localization {

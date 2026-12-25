@@ -202,9 +202,8 @@ struct TotalsView: View {
                 onCardReader: {
                     startCardPayment(with: .bluetoothReader)
                 },
-                isScanToPayAvailable: featureFlags.isFeatureFlagEnabled(.pointOfSaleScanToPay),
+                hasOtherPaymentMethodsAvailable: hasOtherPaymentMethodsAvailable,
                 onScanToPay: handleScanToPaySelected,
-                isMarkOrderAsPaidAvailable: featureFlags.isFeatureFlagEnabled(.pointOfSaleMarkOrderAsPaid),
                 onMarkOrderAsPaid: handleMarkAsPaidSelected
             )
         }
@@ -840,8 +839,7 @@ private extension TotalsView {
     }
 
     var hasOtherPaymentMethodsAvailable: Bool {
-        featureFlags.isFeatureFlagEnabled(.pointOfSaleScanToPay) ||
-        featureFlags.isFeatureFlagEnabled(.pointOfSaleMarkOrderAsPaid)
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
     }
 
     var isTapToPayRowAvailableInOtherMethodsSheet: Bool {

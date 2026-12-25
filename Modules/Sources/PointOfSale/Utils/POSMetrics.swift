@@ -22,6 +22,7 @@ struct POSMetrics: Equatable {
     let productCardSize: CGFloat
     let cartRowSize: CGFloat
     let checkboxSize: CGFloat
+    let rowImageSize: CGFloat
 
     var menuRowMinHeight: CGFloat {
         self == .compact ? 48 : 64
@@ -52,13 +53,15 @@ struct POSMetrics: Equatable {
                                     statusIconSize: .regular,
                                     productCardSize: 112,
                                     cartRowSize: 96,
-                                    checkboxSize: 32)
+                                    checkboxSize: 32,
+                                    rowImageSize: 56)
     static let compact = POSMetrics(spacing: .compact,
                                     padding: .compact,
                                     statusIconSize: .compact,
                                     productCardSize: 96,
                                     cartRowSize: 80,
-                                    checkboxSize: 24)
+                                    checkboxSize: 24,
+                                    rowImageSize: 52)
 
     func modalCardPadding(isCompactWidth: Bool) -> CGFloat {
         isCompactWidth ? padding.medium : padding.xLarge

@@ -12,6 +12,7 @@ struct POSMetricsTests {
         #expect(metrics.padding.xxLarge == 40)
         #expect(metrics.productCardSize == 112)
         #expect(metrics.checkboxSize == 32)
+        #expect(metrics.rowImageSize == 56)
     }
 
     @Test func test_metrics_when_compact_then_uses_phone_values() {
@@ -23,6 +24,7 @@ struct POSMetricsTests {
         #expect(metrics.padding.xxLarge == 24)
         #expect(metrics.productCardSize == 96)
         #expect(metrics.checkboxSize == 24)
+        #expect(metrics.rowImageSize == 52)
     }
 
     @Test func test_statusIllustrationSize_when_regular_then_is_80() {

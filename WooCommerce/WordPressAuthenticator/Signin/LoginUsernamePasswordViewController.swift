@@ -147,7 +147,7 @@ class LoginUsernamePasswordViewController: LoginViewController, NUXKeyboardRespo
     /// Configure the site header to show the BlogDetailsHeaderView
     ///
     func configureBlogDetailHeaderView(siteInfo: WordPressComSiteInfo) {
-        let siteAddress = sanitizedSiteAddress(siteAddress: siteInfo.url)
+        let siteAddress = WordPressAuthenticator.displaySiteAddress(for: siteInfo.url)
         siteHeaderView.title = siteInfo.name
         siteHeaderView.subtitle = NSURL.idnDecodedURL(siteAddress)
         siteHeaderView.subtitleIsHidden = false
@@ -159,21 +159,11 @@ class LoginUsernamePasswordViewController: LoginViewController, NUXKeyboardRespo
     /// Configure the site header to show the site address label.
     ///
     @objc func configureSiteAddressHeader() {
-        siteHeaderView.title = sanitizedSiteAddress(siteAddress: loginFields.siteAddress)
+        siteHeaderView.title = WordPressAuthenticator.displaySiteAddress(for: loginFields.siteAddress)
         siteHeaderView.subtitleIsHidden = true
 
         siteHeaderView.blavatarBorderIsHidden = true
         siteHeaderView.blavatarImage = .linkFieldImage
-    }
-
-    /// Sanitize and format the site address we show to users.
-    ///
-    @objc func sanitizedSiteAddress(siteAddress: String) -> String {
-        let baseSiteUrl = WordPressAuthenticator.baseSiteURL(string: siteAddress) as NSString
-        if let str = baseSiteUrl.components(separatedBy: "://").last {
-            return str
-        }
-        return siteAddress
     }
 
     // MARK: - Instance Methods

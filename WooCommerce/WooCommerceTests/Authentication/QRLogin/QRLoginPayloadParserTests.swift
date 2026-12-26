@@ -122,6 +122,44 @@ struct QRLoginPayloadParserTests {
         #expect(payload == .invalid)
     }
 
+    @Test(arguments: [
+        "https://attacker.example/://mystore.com",
+        "https://attacker.example/#://mystore.com",
+        "https://attacker.example#://mystore.com",
+        "https://attacker.example/?://mystore.com",
+        "https://attacker.example//mystore.com/shop",
+        "https://mystore.com@attacker.example",
+        "https://attacker.example\\://mystore.com",
+        "attacker.example//mystore.com/shop",
+        "ftp://store.example"
+    ])
+    func parse_when_app_login_siteUrl_is_not_a_plain_store_address_then_returns_invalid(siteURL: String) throws {
+        // Given
+        let input = try appLoginLink(siteURL: siteURL)
+
+        // When
+        let payload = parser.parse(input)
+
+        // Then
+        #expect(payload == .invalid)
+    }
+
+    @Test(arguments: [
+        ("https://Store.Example/shop/", "https://store.example/shop"),
+        ("HTTP://store.example:8080/", "http://store.example:8080"),
+        ("https://store.example#", "https://store.example")
+    ])
+    func parse_when_app_login_siteUrl_is_a_store_address_then_returns_it_normalised(siteURL: String, expected: String) throws {
+        // Given
+        let input = try appLoginLink(siteURL: siteURL)
+
+        // When
+        let payload = parser.parse(input)
+
+        // Then
+        #expect(payload == .appLoginUsername(siteURL: expected, username: "user"))
+    }
+
     // MARK: - Self-hosted QR
 
     @Test func parse_when_self_hosted_qr_with_valid_token_then_returns_selfHosted() {
@@ -218,6 +256,28 @@ struct QRLoginPayloadParserTests {
         #expect(payload == .siteURLOnly(siteURL: URL(string: "https://example.com")!))
     }
 
+    @Test func parse_when_qr_login_siteUrl_has_an_empty_path_segment_then_returns_invalid() {
+        // Given
+        let input = "woocommerce://qr-login?siteUrl=https://attacker.example//mystore.com"
+
+        // When
+        let payload = parser.parse(input)
+
+        // Then
+        #expect(payload == .invalid)
+    }
+
+    @Test func parse_when_qr_login_siteUrl_is_a_subdirectory_with_trailing_slash_then_keeps_the_path() throws {
+        // Given
+        let input = "woocommerce://qr-login?siteUrl=https://store.example/shop/"
+
+        // When
+        let payload = parser.parse(input)
+
+        // Then
+        #expect(payload == .siteURLOnly(siteURL: try #require(URL(string: "https://store.example/shop"))))
+    }
+
     // MARK: - WP.com QR
 
     @Test func parse_when_wpcom_qr_with_valid_compound_token_and_encrypted_then_returns_wpCom() {
@@ -308,5 +368,14 @@ struct QRLoginPayloadParserTests {
 
         // Then
         #expect(payload == .invalid)
+    }
+
+    /// Builds the link the way a sender would, with the store address percent-encoded as one query value.
+    private func appLoginLink(siteURL: String) throws -> String {
+        var components = URLComponents()
+        components.scheme = "woocommerce"
+        components.host = "app-login"
+        components.queryItems = [URLQueryItem(name: "siteUrl", value: siteURL), URLQueryItem(name: "username", value: "user")]
+        return try #require(components.string)
     }
 }

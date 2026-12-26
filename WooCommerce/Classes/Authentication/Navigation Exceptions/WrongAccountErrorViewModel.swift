@@ -94,8 +94,9 @@ final class WrongAccountErrorViewModel: ULAccountMismatchViewModel {
         let font: UIFont = .body
         let boldFont: UIFont = font.bold
 
-        let boldSiteAddress = NSAttributedString(string: siteURL.trimHTTPScheme(),
-                                                           attributes: [.font: boldFont])
+        // Without an address, `siteURL` is a placeholder phrase, which is shown as it is.
+        let siteAddress = rawSiteURL.map { WordPressAuthenticator.displaySiteAddress(for: $0) } ?? siteURL
+        let boldSiteAddress = NSAttributedString(string: siteAddress, attributes: [.font: boldFont])
         let message = NSMutableAttributedString(string: Localization.errorMessage)
 
         message.replaceFirstOccurrence(of: "%@", with: boldSiteAddress)

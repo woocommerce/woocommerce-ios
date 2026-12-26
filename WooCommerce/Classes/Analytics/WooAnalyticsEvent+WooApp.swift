@@ -3264,8 +3264,32 @@ extension WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .loginAppLoginLinkSuccess, properties: [Keys.flow.rawValue: flow.rawValue])
         }
 
-        static func appLoginLinkMalformed(url: String) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .loginMalformedAppLoginLink, properties: [Keys.url.rawValue: url])
+        static func appLoginLinkMalformed(url: URL) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .loginMalformedAppLoginLink, properties: [Keys.url.rawValue: redacted(url)])
+        }
+
+        /// The link as analytics may record it. A refused link can carry an email, a username or a
+        /// token, so only the store address keeps its value, and that loses any userinfo.
+        private static func redacted(_ url: URL) -> String {
+            let placeholder = "REDACTED"
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                return placeholder
+            }
+            components.queryItems = components.queryItems?.map { item in
+                guard let value = item.value, value.isEmpty == false else {
+                    return item
+                }
+                guard item.name == "siteUrl" else {
+                    return URLQueryItem(name: item.name, value: placeholder)
+                }
+                guard var siteURL = URLComponents(string: value), siteURL.user != nil || siteURL.password != nil else {
+                    return item
+                }
+                siteURL.user = placeholder
+                siteURL.password = nil
+                return URLQueryItem(name: item.name, value: siteURL.string ?? placeholder)
+            }
+            return components.string ?? placeholder
         }
     }
 }

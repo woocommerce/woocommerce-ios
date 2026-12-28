@@ -100,7 +100,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -148,7 +148,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 switch action {
                 case .updateOrder:
                     promise(viewModel.showLoadingIndicator)
-                case .retrieveOrder:
+                case .refreshOrderIfModified:
                     break
                 default:
                     XCTFail("Unexpected action: \(action)")
@@ -182,7 +182,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 switch action {
                 case let .updateOrder(_, _, _, _, _, onCompletion):
                     onCompletion(.success(.fake()))
-                case let .retrieveOrder(siteID, orderID, _):
+                case let .refreshOrderIfModified(siteID, orderID, _):
                     promise((siteID, orderID))
                 default:
                     XCTFail("Unexpected action: \(action)")
@@ -209,7 +209,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -244,7 +244,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 modifiedOrder = order
                 orderUpdateFields = fields
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -274,7 +274,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -342,7 +342,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -383,7 +383,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -515,7 +515,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.failure(NSError(domain: "", code: 0, userInfo: nil)))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -555,7 +555,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -1454,7 +1454,7 @@ private extension PaymentMethodsViewModelTests {
     var orderRefreshActionCount: Int {
         stores.receivedActions.filter { action in
             switch action as? OrderAction {
-            case .retrieveOrder?, .retrieveOrderRemotely?:
+            case .refreshOrderIfModified?, .retrieveOrderRemotely?:
                 return true
             default:
                 return false

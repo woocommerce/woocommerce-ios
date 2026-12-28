@@ -480,6 +480,27 @@ final class RefundConfirmationViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_noticeMessage_when_the_flow_shows_an_alert_then_returns_nil() {
+        // Given
+        let viewModel = RefundConfirmationViewModel(details: .init(order: .fake(),
+                                                                   charge: nil,
+                                                                   amount: "10",
+                                                                   refundsShipping: false,
+                                                                   refundsFees: false,
+                                                                   items: [],
+                                                                   paymentGateway: nil,
+                                                                   paymentGatewayAccount: nil))
+
+        // When/Then
+        XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.checkFailed))
+        XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.notConfirmed))
+        XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.cardRefundedOrderNotUpdated))
+        XCTAssertNil(viewModel.noticeMessage(for: RefundAPIError.refundSentOrderUpdateFailed))
+        XCTAssertEqual(viewModel.noticeMessage(for: RefundOutcomeError.notRecorded), RefundOutcomeError.notRecorded.errorDescription)
+        XCTAssertNotNil(viewModel.noticeMessage(for: URLError(.timedOut)))
+    }
+
+    @MainActor
     func test_submit_when_card_onboarding_was_left_then_starts_the_refund_again() {
         // Given
         let onboardingPresenter = MockCardPresentPaymentsOnboardingPresenter()

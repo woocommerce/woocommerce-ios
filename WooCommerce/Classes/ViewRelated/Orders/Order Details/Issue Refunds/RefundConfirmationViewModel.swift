@@ -169,6 +169,21 @@ final class RefundConfirmationViewModel {
         })
     }
 
+    /// `nil` when the flow shows an alert for the error instead.
+    func noticeMessage(for error: Error) -> String? {
+        switch error {
+        case RefundAPIError.refundSentOrderUpdateFailed, RefundOutcomeError.cardRefundedOrderNotUpdated,
+            RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
+            return nil
+        case let error as RefundAPIError:
+            return error.errorDescription
+        case let error as RefundOutcomeError:
+            return error.errorDescription
+        default:
+            return Localization.refundError
+        }
+    }
+
     /// Reloads the order and its refunds. The failed request returned no refund to store locally,
     /// so the order details would otherwise list the refund without its amount.
     @MainActor
@@ -390,6 +405,8 @@ extension RefundConfirmationViewModel {
 
 private extension RefundConfirmationViewModel {
     enum Localization {
+        static let refundError = NSLocalizedString("There was an error issuing the refund",
+                                                   comment: "Text of the notice that is displayed while the refund creation fails.")
         static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let recordRefund = NSLocalizedString("orderDetails.refundConfirmation.recordRefund",
                                                    value: "Record refund",

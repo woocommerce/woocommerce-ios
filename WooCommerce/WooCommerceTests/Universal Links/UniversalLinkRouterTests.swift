@@ -202,18 +202,24 @@ final class UniversalLinkRouterTests: XCTestCase {
         XCTAssertFalse(sut.canHandle(url: url))
     }
 
-    func test_canHandle_when_route_path_has_one_or_more_segments_then_returns_true() throws {
+    func test_canHandle_when_last_segment_or_full_path_matches_a_route_then_returns_true() throws {
         // Given
         let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
-        let subPaths = ["", "orders", "orders/details", "orders/create", "payments", "payments/tap-to-pay", "pos/learn-more", "analytics"]
+        let lastSegmentURL = try XCTUnwrap(makeUrlForTesting(subPath: "/orders", includeMobileSegment: false))
+        let fullPathURL = try XCTUnwrap(makeUrlForTesting(subPath: "orders/details"))
 
-        for subPath in subPaths {
-            // When
-            let url = try XCTUnwrap(makeUrlForTesting(subPath: subPath))
+        // Then
+        XCTAssertTrue(sut.canHandle(url: lastSegmentURL))
+        XCTAssertTrue(sut.canHandle(url: fullPathURL))
+    }
 
-            // Then
-            XCTAssertTrue(sut.canHandle(url: url), subPath)
-        }
+    func test_canHandle_when_custom_scheme_url_contains_a_mobile_route_path_then_returns_false() throws {
+        // Given
+        let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
+        let url = try XCTUnwrap(URL(string: "wordpress-oauth-v2://callback/mobile/orders/details"))
+
+        // Then
+        XCTAssertFalse(sut.canHandle(url: url))
     }
 }
 

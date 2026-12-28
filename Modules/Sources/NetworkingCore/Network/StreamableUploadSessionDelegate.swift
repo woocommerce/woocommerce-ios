@@ -14,10 +14,6 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
 
     let uploadStreamProvider = UploadStreamProvider()
 
-    #if DEBUG
-    private weak var owner: Alamofire.Session?
-    #endif
-
     static func makeSession(configuration: URLSessionConfiguration, interceptor: RequestInterceptor?) -> Alamofire.Session {
         let delegate = StreamableUploadSessionDelegate()
         let session = Alamofire.Session(
@@ -50,6 +46,8 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
     }
 
     #if DEBUG
+    private weak var owner: Alamofire.Session?
+
     override func urlSession(
         _ session: URLSession,
         dataTask: URLSessionDataTask,
@@ -57,21 +55,18 @@ final class StreamableUploadSessionDelegate: SessionDelegate, @unchecked Sendabl
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
         guard let owner else {
-            completionHandler(.allow)
-            return
+            return completionHandler(.allow)
         }
-        withExtendedLifetime(owner) {
-            super.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
-        }
+        super.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+        withExtendedLifetime(owner) {}
     }
 
     override func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let owner else {
             return
         }
-        withExtendedLifetime(owner) {
-            super.urlSession(session, dataTask: dataTask, didReceive: data)
-        }
+        super.urlSession(session, dataTask: dataTask, didReceive: data)
+        withExtendedLifetime(owner) {}
     }
     #endif
 }

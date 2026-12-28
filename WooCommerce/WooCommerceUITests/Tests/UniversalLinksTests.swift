@@ -4,8 +4,6 @@ import XCTest
 @MainActor
 final class UniversalLinksTests: XCTestCase {
 
-    private static let launchArguments = ["disable-animations", "mocked-wpcom-api", "-ui_testing"]
-
     override func setUp() {
         continueAfterFailure = false
 
@@ -13,7 +11,7 @@ final class UniversalLinksTests: XCTestCase {
         MainActor.assumeIsolated {
 
             let app = XCUIApplication()
-            app.launchArguments = ["logout-at-launch"] + Self.launchArguments
+            app.launchArguments = ["logout-at-launch", "disable-animations", "mocked-wpcom-api", "-ui_testing"]
             app.launch()
         }
     }
@@ -21,7 +19,7 @@ final class UniversalLinksTests: XCTestCase {
     func test_load_payments_universal_link() throws {
         try LoginFlow.login()
 
-        try ExternalAppScreen().openUniversalLink(linkedScreen: "payments", launchArguments: Self.launchArguments)
+        try ExternalAppScreen().openUniversalLink(linkedScreen: "payments")
         try PaymentsScreen().verifyPaymentsScreenLoaded()
     }
 
@@ -31,7 +29,7 @@ final class UniversalLinksTests: XCTestCase {
             try LoginFlow.login()
             let order = try GetMocks.readSingleOrderData()
 
-            try ExternalAppScreen().openUniversalLink(linkedScreen: "orders", launchArguments: Self.launchArguments)
+            try ExternalAppScreen().openUniversalLink(linkedScreen: "orders")
             try SingleOrderScreen().verifySingleOrder(order: order)
         }
     }

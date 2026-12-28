@@ -62,12 +62,38 @@ public enum WordPressApiError: Error, Decodable, Equatable {
 //
 extension WordPressApiError: CustomStringConvertible {
 
+    /// Does not include the message, because analytics events send this description. `errorDescription` has the message.
+    ///
     public var description: String {
         switch self {
         case .productPurchased:
             return NSLocalizedString(
                 "An order already exists for this receipt",
                 comment: "Error message when an order already exists in the backend for a given receipt")
+        case .transactionReasonInvalid:
+            return description(code: Constants.transactionReasonInvalid)
+        case .unknown(let code, _):
+            return description(code: code)
+        }
+    }
+
+    private func description(code: String) -> String {
+        let messageFormat = NSLocalizedString(
+            "wordPressApiError.unknown.description",
+            value: "WordPress API Error: [%1$@]",
+            comment: "WordPress API (unmapped!) error. %1$@ is the error code."
+        )
+        return String.localizedStringWithFormat(messageFormat, code)
+    }
+}
+
+// MARK: - LocalizedError Conformance
+//
+extension WordPressApiError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .productPurchased:
+            return description
 
         case .transactionReasonInvalid(let message):
             let messageFormat = NSLocalizedString(
@@ -82,13 +108,5 @@ extension WordPressApiError: CustomStringConvertible {
             )
             return String.localizedStringWithFormat(messageFormat, code, message)
         }
-    }
-}
-
-// MARK: - LocalizedError Conformance
-//
-extension WordPressApiError: LocalizedError {
-    public var errorDescription: String? {
-        description
     }
 }

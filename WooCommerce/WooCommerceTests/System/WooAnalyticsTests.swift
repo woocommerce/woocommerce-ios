@@ -9,6 +9,8 @@ import os
 @testable import WordPressAuthenticator
 import enum Networking.DotcomError
 import enum Networking.NetworkError
+import enum NetworkingCore.JetpackConnectionError
+import enum NetworkingCore.WordPressApiError
 
 /// WooAnalytics Unit Tests
 ///
@@ -256,7 +258,9 @@ class WooAnalyticsTests: XCTestCase {
         let errors: [Error] = [
             ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message")),
             OrderStore.GiftCardError.invalid(reason: "private-message"),
-            ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil))
+            ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil)),
+            WordPressApiError.unknown(code: "rest_upload_unknown_error", message: "private-message"),
+            JetpackConnectionError.connectionRequestFailed(error: .unknown(code: "invalid_request", message: "private-message"))
         ]
 
         for error in errors {

@@ -533,6 +533,48 @@ final class AnalyticsHubTimeRangeSelectionTests: XCTestCase {
         XCTAssertEqual(previousRangeDescription, "Dec 2 – 4, 2022")
     }
 
+    func test_when_custom_range_has_several_days_then_previous_range_includes_its_whole_last_day() throws {
+        // Given
+        let start = try XCTUnwrap(startDate(from: "2022-12-05"))
+        let end = try XCTUnwrap(endDate(from: "2022-12-07"))
+        let timeRange = AnalyticsHubTimeRangeSelection(selectionType: .custom(start: start, end: end),
+                                                       timezone: testTimezone,
+                                                       calendar: testCalendar)
+
+        // When
+        let currentTimeRange = try timeRange.unwrapCurrentTimeRange()
+        let previousTimeRange = try timeRange.unwrapPreviousTimeRange()
+
+        // Then
+        XCTAssertEqual(currentTimeRange.start, startDate(from: "2022-12-05"))
+        XCTAssertEqual(currentTimeRange.end, endDate(from: "2022-12-07"))
+
+        XCTAssertEqual(previousTimeRange.start, startDate(from: "2022-12-02"))
+        XCTAssertEqual(previousTimeRange.end, endDate(from: "2022-12-04"))
+        XCTAssertEqual(timeRange.previousRangeDescription, "Dec 2 – 4, 2022")
+    }
+
+    func test_when_custom_range_is_one_day_then_previous_range_is_the_whole_day_before() throws {
+        // Given
+        let start = try XCTUnwrap(startDate(from: "2022-12-05"))
+        let end = try XCTUnwrap(endDate(from: "2022-12-05"))
+        let timeRange = AnalyticsHubTimeRangeSelection(selectionType: .custom(start: start, end: end),
+                                                       timezone: testTimezone,
+                                                       calendar: testCalendar)
+
+        // When
+        let currentTimeRange = try timeRange.unwrapCurrentTimeRange()
+        let previousTimeRange = try timeRange.unwrapPreviousTimeRange()
+
+        // Then
+        XCTAssertEqual(currentTimeRange.start, startDate(from: "2022-12-05"))
+        XCTAssertEqual(currentTimeRange.end, endDate(from: "2022-12-05"))
+
+        XCTAssertEqual(previousTimeRange.start, startDate(from: "2022-12-04"))
+        XCTAssertEqual(previousTimeRange.end, endDate(from: "2022-12-04"))
+        XCTAssertEqual(timeRange.previousRangeDescription, "Dec 4 – 4, 2022")
+    }
+
     private func currentDate(from date: String) -> Date {
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ssZ"

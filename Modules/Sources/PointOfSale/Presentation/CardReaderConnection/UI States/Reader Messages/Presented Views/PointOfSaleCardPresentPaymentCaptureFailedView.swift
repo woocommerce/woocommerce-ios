@@ -37,7 +37,9 @@ struct PointOfSaleCardPresentPaymentCaptureFailedView: View {
         }
         .multilineTextAlignment(.center)
         // The phone bottom sheet pads its content itself.
-        .padding(compactStyle == .bottomSheet ? metrics.padding.none : metrics.padding.xxLarge)
+        .if(compactStyle != .bottomSheet) {
+            $0.posModalCardPadding()
+        }
     }
 }
 

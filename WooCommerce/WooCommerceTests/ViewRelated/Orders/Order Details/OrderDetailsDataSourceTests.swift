@@ -1026,6 +1026,48 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertNil(seeReceiptRow)
     }
 
+    // MARK: - Attribution rows
+
+    func test_attribution_cells_when_order_has_attribution_then_each_shows_its_title_and_value() throws {
+        // Given
+        let attributionInfo = OrderAttributionInfo.fake().copy(sourceType: "utm",
+                                                               campaign: "spring_sale",
+                                                               source: "newsletter",
+                                                               medium: "email",
+                                                               deviceType: "Mobile",
+                                                               sessionPageViews: "5")
+        let (dataSource, tableView, sectionIndex) = try makeDataSourceWithAttributionSection(attributionInfo: attributionInfo)
+
+        // When
+        let titlesAndValues = try dataSource.sections[sectionIndex].rows.indices.map { rowIndex in
+            let cell = dataSource.tableView(tableView, cellForRowAt: IndexPath(row: rowIndex, section: sectionIndex))
+            return labelTexts(in: try XCTUnwrap(cell as? TitleAndValueTableViewCell))
+        }
+
+        // Then
+        typealias Strings = OrderDetailsDataSource.Localization.AttributionInfo
+        XCTAssertEqual(titlesAndValues, [[Strings.origin, attributionInfo.origin],
+                                         [Strings.sourceType, "utm"],
+                                         [Strings.campaign, "spring_sale"],
+                                         [Strings.source, "newsletter"],
+                                         [Strings.medium, "email"],
+                                         [Strings.deviceType, "Mobile"],
+                                         [Strings.sessionPageViews, "5"]])
+    }
+
+    func test_attribution_cells_when_order_has_no_attribution_then_origin_is_unknown() throws {
+        // Given
+        let (dataSource, tableView, sectionIndex) = try makeDataSourceWithAttributionSection(attributionInfo: nil)
+
+        // When
+        let cell = dataSource.tableView(tableView, cellForRowAt: IndexPath(row: 0, section: sectionIndex))
+
+        // Then
+        typealias Strings = OrderDetailsDataSource.Localization.AttributionInfo
+        XCTAssertEqual(dataSource.sections[sectionIndex].rows, [.attributionOrigin])
+        XCTAssertEqual(labelTexts(in: try XCTUnwrap(cell as? TitleAndValueTableViewCell)), [Strings.origin, Strings.unknown])
+    }
+
     // MARK: - Shipping address row
 
     func test_shipping_address_cell_when_address_has_phone_then_address_ends_with_phone_and_edit_is_available() throws {
@@ -1184,6 +1226,45 @@ final class OrderDetailsDataSourceTests: XCTestCase {
         XCTAssertTrue(copiedText.contains("2125550199"))
         XCTAssertEqual(copiedText, shippingAddress.fullNameWithCompanyAddressAndPhone + "\n")
     }
+
+    func test_aggregateOrderItemContent_when_product_is_loaded_then_view_model_uses_item_name_and_product_image() throws {
+        // Given
+        let imageURL = try XCTUnwrap(URL(string: "https://example.com/image.png"))
+        let dataSource = OrderDetailsDataSource(order: makeOrder(),
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        dataSource.products = [OrderDetailsProduct(productID: 100,
+                                                   productTypeKey: "simple",
+                                                   sku: nil,
+                                                   price: "1",
+                                                   virtual: false,
+                                                   imageURL: imageURL,
+                                                   addOns: [])]
+
+        // When
+        let content = try XCTUnwrap(dataSource.aggregateOrderItemContent(at: 0))
+
+        // Then
+        XCTAssertEqual(content.viewModel.name, "Order Item Name")
+        XCTAssertEqual(content.viewModel.imageURL, imageURL)
+        XCTAssertFalse(content.viewModel.hasAddOns)
+        XCTAssertTrue(content.addOns.isEmpty)
+    }
+
+    func test_aggregateOrderItemContent_when_row_is_out_of_range_then_returns_nil() {
+        // Given
+        let dataSource = OrderDetailsDataSource(order: makeOrder(),
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+
+        // When
+        let content = dataSource.aggregateOrderItemContent(at: dataSource.aggregateOrderItems.count)
+
+        // Then
+        XCTAssertNil(content)
+    }
 }
 
 // MARK: - Test Data
@@ -1201,6 +1282,32 @@ private extension OrderDetailsDataSourceTests {
 
     /// Builds a data source whose order has a non-virtual product, so the shipping address row is present.
     ///
+    func makeDataSourceWithAttributionSection(
+        attributionInfo: OrderAttributionInfo?
+    ) throws -> (dataSource: OrderDetailsDataSource, tableView: UITableView, sectionIndex: Int) {
+        let order = MockOrders().sampleOrderWithItems().copy(attributionInfo: .some(attributionInfo))
+        let dataSource = OrderDetailsDataSource(order: order,
+                                                storageManager: storageManager,
+                                                cardPresentPaymentsConfiguration: Mocks.configuration,
+                                                receiptEligibilityUseCase: MockReceiptEligibilityUseCase())
+        dataSource.configureResultsControllers { }
+        dataSource.reloadSections()
+        let tableView = UITableView()
+        tableView.registerNib(for: TitleAndValueTableViewCell.self)
+        let sectionIndex = try XCTUnwrap(dataSource.sections.firstIndex { $0.category == .attribution })
+        return (dataSource, tableView, sectionIndex)
+    }
+
+    /// The title and value labels of the cell, in layout order.
+    func labelTexts(in cell: TitleAndValueTableViewCell) -> [String] {
+        func labels(in view: UIView) -> [UILabel] {
+            view.subviews.flatMap { subview in
+                (subview as? UILabel).map { [$0] } ?? labels(in: subview)
+            }
+        }
+        return labels(in: cell.contentView).compactMap(\.text)
+    }
+
     func makeDataSourceWithShippingRow(
         shippingAddress: Address?,
         additionalCheckoutFields: [OrderAdditionalCheckoutField] = []

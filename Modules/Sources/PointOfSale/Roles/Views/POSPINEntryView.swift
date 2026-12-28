@@ -598,7 +598,7 @@ extension POSPINEntryView {
 
 private extension POSPINEntryView.Style {
     static var previewApproval: Self {
-        .approval(keySize: 72, spacing: POSMetrics.regular.spacing.large)
+        .approval(keySize: POSMetrics.compact.pinKeySize, spacing: POSMetrics.regular.spacing.large)
     }
 }
 

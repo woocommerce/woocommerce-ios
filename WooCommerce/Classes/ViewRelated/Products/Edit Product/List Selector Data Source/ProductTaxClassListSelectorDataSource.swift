@@ -42,7 +42,8 @@ struct ProductTaxClassListSelectorDataSource: PaginatedListSelectorDataSource {
         cell.accessoryType = isSelected(model: model) ? .checkmark: .none
     }
 
-    func sync(pageNumber: Int, pageSize: Int, onCompletion: ((Result<Bool, Error>) -> Void)?) {
+    @MainActor
+    func sync(pageNumber: Int, pageSize: Int, onCompletion: (@MainActor @Sendable (Result<Bool, Error>) -> Void)?) {
         let action = TaxAction.retrieveTaxClasses(siteID: siteID) { _, error in
             if let error {
                 DDLogError("⛔️ Error synchronizing tax classes: \(error)")

@@ -18,23 +18,27 @@ Before you analyze warnings, check the Xcode and Swift versions, language mode, 
 - Do not set `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` on a whole target. On the pinned toolchain it crashes the compiler, Release-Alpha archive optimization and XCTest (`swift_task_deinitOnExecutorMainActorBackDeploy`), and its counts are not comparable. Use explicit `@MainActor`, `nonisolated` and `Sendable`.
 - The toolchain in `.xcode-version` is authoritative. Another local Xcode gives a different warning set; label local counts as local.
 
-Measure the workspace with a fresh DerivedData directory (read the script before you change its settings):
+Read the script before changing its settings. For workspace measurements, leave `STRICT_CONCURRENCY_DERIVED_DATA` unset so the script creates fresh DerivedData and removes it on exit. The script prints the build log path at startup. Copy that log into `"$task_dir"` alongside the JSON.
 
 ```bash
-Scripts/StrictConcurrency/count-warnings.sh /tmp/<task>-before.json
+mkdir -p .agent-artifacts
+task_dir=$(mktemp -d .agent-artifacts/swift6.XXXXXX)
+Scripts/StrictConcurrency/count-warnings.sh "$task_dir/before.json"
 ```
 
-For a smaller scope, use `build-for-testing` on the affected scheme with `SWIFT_STRICT_CONCURRENCY=complete`, and a separate DerivedData directory per configuration. To iterate on one package target in seconds:
+For a smaller scope, select the affected scheme and an available simulator. Check disk space before large builds. Run `build-for-testing` with `SWIFT_STRICT_CONCURRENCY=complete` from the checkout root. Pass `-derivedDataPath "$PWD/DerivedData/strict-before"` for the before build and `-derivedDataPath "$PWD/DerivedData/strict-after"` for the after build. Reuse these folders within the task. Each worktree has its own folders, which are removed with the worktree.
+
+To iterate on one package target in seconds:
 
 ```bash
 PLATFORM=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
 swift build --package-path Modules --target UITestsFoundation \
-  --scratch-path /tmp/<task>-spm --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+  --scratch-path "$PWD/DerivedData/strict-spm" --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
   --triple arm64-apple-ios18.0-simulator -Xswiftc -F -Xswiftc "$PLATFORM/Developer/Library/Frameworks" \
   -Xswiftc -strict-concurrency=complete
 ```
 
-This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` outside the repository, including `.agent-artifacts/`: the app's SwiftLint build phase scans package checkouts there and fails the build.
+This does not compile the Xcode targets that consume the module, so finish with a scheme build before you report. Keep `--scratch-path` under `DerivedData/`, which `.swiftlint.yml` excludes. Avoid other repository paths, including `.agent-artifacts/`. The app's SwiftLint build phase scans package checkouts outside excluded folders, and their violations can fail the build.
 
 Compare before and after with the same scope and settings, by target, repository-relative file and diagnostic text, without line numbers but with occurrence counts. First remove repeated output for the same line and column. An incremental log omits unchanged files, so use a clean build or confirm every measured file compiled. Never use a partial build to measure the workspace or update its baseline. The baseline guard is advisory and counts every Swift warning, including ones already on trunk; check the base result before you blame the change.
 

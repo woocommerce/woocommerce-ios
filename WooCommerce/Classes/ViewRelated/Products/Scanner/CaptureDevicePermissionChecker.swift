@@ -10,8 +10,9 @@ protocol CaptureDevicePermissionChecker {
     /// - Parameters:
     ///   - mediaType: A media type constant, either video or audio.
     ///   - handler: A block to be called once permission is granted or denied, always on the main thread.
+    @MainActor
     func requestAccess(for mediaType: AVMediaType,
-                       completionHandler handler: @escaping (_ isGranted: Bool) -> Void)
+                       completionHandler handler: @escaping @MainActor @Sendable (_ isGranted: Bool) -> Void)
 }
 
 /// An implementation of `CaptureDevicePermissionChecker` protocol using `AVFoundation`.
@@ -20,8 +21,9 @@ struct AVCaptureDevicePermissionChecker: CaptureDevicePermissionChecker {
         AVCaptureDevice.authorizationStatus(for: mediaType)
     }
 
+    @MainActor
     func requestAccess(for mediaType: AVMediaType,
-                       completionHandler handler: @escaping (_ isGranted: Bool) -> Void) {
+                       completionHandler handler: @escaping @MainActor @Sendable (_ isGranted: Bool) -> Void) {
         AVCaptureDevice.requestAccess(for: mediaType) { granted in
             DispatchQueue.main.async {
                 handler(granted)

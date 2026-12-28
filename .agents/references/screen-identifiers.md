@@ -16,7 +16,6 @@ The tab bar is visible on all top-level screens.
 | My Store | `tab-bar-my-store-item` | Dashboard |
 | Orders | `tab-bar-orders-item` | Orders List |
 | Products | `tab-bar-products-item` | Products List |
-| Bookings | `tab-bar-bookings-item` | Bookings List (only if Bookings extension active) |
 | Point of Sale | `tab-bar-pos-item` | POS (only if POS enabled, requires specific launch args) |
 | Menu | `tab-bar-menu-item` | Hub Menu |
 
@@ -122,7 +121,6 @@ Menu items (vary by store configuration):
 | Coupons | `menu-coupons` | Coupons List |
 | Reviews | `menu-reviews` | Reviews List |
 | Customers | `menu-customers` | Customers List |
-| Bookings | `menu-bookings` | Bookings List |
 
 ---
 

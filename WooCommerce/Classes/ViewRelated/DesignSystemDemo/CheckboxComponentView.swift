@@ -6,6 +6,7 @@ struct CheckboxComponentView: View {
     private enum Tone: String, CaseIterable, Identifiable {
         case `default` = "Default"
         case error = "Error"
+        case custom = "Custom"
 
         var id: Self { self }
 
@@ -13,6 +14,7 @@ struct CheckboxComponentView: View {
             switch self {
             case .default: .default
             case .error: .error
+            case .custom: .custom(accent: .storeChartSeries1, onColor: .storeOnPrimary)
             }
         }
     }

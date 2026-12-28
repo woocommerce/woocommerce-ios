@@ -61,7 +61,7 @@ struct POSNoticeView<Content: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: metrics.padding.medium) {
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 Spacer()
                 Text(icon.resizable())
                     .font(.posButtonSymbolLarge)
@@ -85,7 +85,7 @@ struct POSNoticeView<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let onDismiss {
-                VStack {
+                VStack(spacing: metrics.spacing.none) {
                     Button(
                         action: onDismiss,
                         label: {

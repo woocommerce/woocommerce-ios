@@ -28,7 +28,7 @@ struct AnalyticsHubCustomRangeData: AnalyticsHubTimeRangeData {
         self.formattedCurrentRange = currentDateStart?.formatAsRange(with: currentDateEnd, timezone: timezone, calendar: calendar)
 
         self.previousDateStart = previousStart.startOfDay(timezone: timezone)
-        self.previousDateEnd = previousEnd.startOfDay(timezone: timezone)
+        self.previousDateEnd = previousEnd.endOfDay(timezone: timezone)
         self.formattedPreviousRange = previousDateStart?.formatAsRange(with: previousDateEnd, timezone: timezone, calendar: calendar)
     }
 }

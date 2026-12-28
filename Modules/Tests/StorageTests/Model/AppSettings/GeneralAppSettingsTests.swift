@@ -75,6 +75,35 @@ final class GeneralAppSettingsTests: XCTestCase {
         XCTAssertFalse(settings.hasPOSBeenOpenedAtLeastOnce)
     }
 
+    func test_posPaymentMethodSettingsBySite_when_missing_from_saved_settings_then_decodes_as_empty() throws {
+        // Given
+        let encoded = try JSONEncoder().encode(createGeneralAppSettings(knownCardReaders: ["reader"]))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        json.removeValue(forKey: "posPaymentMethodSettingsBySite")
+
+        // When
+        let settings = try JSONDecoder().decode(GeneralAppSettings.self, from: JSONSerialization.data(withJSONObject: json))
+
+        // Then
+        XCTAssertEqual(settings.posPaymentMethodSettingsBySite, [:])
+        XCTAssertEqual(settings.knownCardReaders, ["reader"])
+    }
+
+    func test_replacing_when_payment_method_settings_exist_then_keeps_them() {
+        // Given
+        let paymentSettings: [Int64: POSPaymentMethodSettings] = [1: .init(isCardEnabled: false, methodOrder: ["cash"], disabledMethods: ["cash"])]
+        var settings = createGeneralAppSettings()
+        settings.posPaymentMethodSettingsBySite = paymentSettings
+
+        // When
+        let updated = settings
+            .replacing(feedback: FeedbackSettings(name: .general, status: .dismissed))
+            .replacing(featureAnnouncementSettings: CampaignSettings(dismissedDate: nil, remindAfter: nil), for: .linkedProductsPromo)
+
+        // Then
+        XCTAssertEqual(updated.posPaymentMethodSettingsBySite, paymentSettings)
+    }
+
     func test_updating_properties_to_generalAppSettings_does_not_breaks_decoding() throws {
         // Given
         let installationDate = Date(timeIntervalSince1970: 1630314000) // Mon Aug 30 2021 09:00:00 UTC+0000

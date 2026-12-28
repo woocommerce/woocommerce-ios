@@ -69,7 +69,7 @@ struct POSPrinterSetupModal: View {
                 // Same padding as the other phone flows, so the buttons line up.
                 core.posModalPadding()
             } else {
-                core.posModalCardPadding(metrics.padding.xLarge)
+                core.posModalCardPadding()
             }
         }
         .background(Color.posSurfaceBright)
@@ -77,16 +77,21 @@ struct POSPrinterSetupModal: View {
 
     @ViewBuilder
     private var stepContent: some View {
-        let step = HStack {
-            Spacer()
-            POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
-            Spacer()
-        }
+        let step = POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
         if isFullScreenFlow {
-            step.scrollVerticallyIfNeeded()
+            HStack(spacing: metrics.spacing.none) {
+                Spacer()
+                step
+                Spacer()
+            }
+            .scrollVerticallyIfNeeded()
         } else {
             ScrollView(showsIndicators: false) {
-                step
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
+                    step
+                    Spacer(minLength: metrics.spacing.none)
+                }
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
         }
@@ -149,7 +154,7 @@ private struct POSPrinterSetupContent: View {
         PointOfSaleAssets.printer.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
             .foregroundStyle(Color.posOnSurface)
     }
 
@@ -225,7 +230,6 @@ private struct POSPrinterSetupContent: View {
 // MARK: - Content constants and strings
 private extension POSPrinterSetupContent {
     enum Constants {
-        static let iconSize: CGFloat = 112
         /// The spinner's stroke is centered on its radius, so it overflows the style's frame by
         /// half the line width (default 48). Pad by that amount so the enclosing ScrollView
         /// doesn't clip the donut top and bottom.

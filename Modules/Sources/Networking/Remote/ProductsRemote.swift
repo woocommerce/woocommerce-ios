@@ -51,12 +51,6 @@ public protocol ProductsRemoteProtocol: Sendable {
     func updateProduct(product: Product, completion: @escaping @Sendable (Result<Product, Error>) -> Void)
     func updateProductImages(siteID: Int64, productID: Int64, images: [ProductImage], completion: @escaping @Sendable (Result<Product, Error>) -> Void)
     func updateProducts(siteID: Int64, products: [Product], completion: @escaping @Sendable (Result<[Product], Error>) -> Void)
-    func loadProductIDs(for siteID: Int64,
-                        pageNumber: Int,
-                        pageSize: Int,
-                        productStatus: ProductStatus?,
-                        productType: ProductType?,
-                        completion: @escaping @Sendable (Result<[Int64], Error>) -> Void)
     func loadNumberOfProducts(siteID: Int64) async throws -> Int64
 
     func loadStock(for siteID: Int64,
@@ -642,35 +636,6 @@ public final class ProductsRemote: Remote, ProductsRemoteProtocol, @unchecked Se
         }
     }
 
-    /// Retrieves IDs for all of the `Products` available.
-    ///
-    /// - Parameters:
-    ///     - siteID: Site for which we'll fetch remote products.
-    ///     - pageNumber: Number of page that should be retrieved.
-    ///     - pageSize: Number of products to be retrieved per page.
-    ///     - completion: Closure to be executed upon completion.
-    ///
-    public func loadProductIDs(for siteID: Int64,
-                               pageNumber: Int = Default.pageNumber,
-                               pageSize: Int = Default.pageSize,
-                               productStatus: ProductStatus? = nil,
-                               productType: ProductType? = nil,
-                               completion: @escaping (Result<[Int64], Error>) -> Void) {
-        let parameters = [
-            ParameterKey.page: String(pageNumber),
-            ParameterKey.perPage: String(pageSize),
-            ParameterKey.fields: ParameterKey.id,
-            ParameterKey.productStatus: productStatus?.rawValue ?? "",
-            ParameterKey.productType: productType?.rawValue ?? ""
-        ].filter({ $0.value.isEmpty == false })
-
-        let path = Path.products
-        let request = JetpackRequest(wooApiVersion: .mark3, method: .get, siteID: siteID, path: path, parameters: parameters, availableAsRESTRequest: true)
-        let mapper = ProductIDMapper()
-
-        enqueue(request, mapper: mapper, completion: completion)
-    }
-
     public func loadNumberOfProducts(siteID: Int64) async throws -> Int64 {
         let path = Path.productsTotal
         let request = JetpackRequest(wooApiVersion: .mark3, method: .get, siteID: siteID, path: path, availableAsRESTRequest: true)
@@ -819,7 +784,6 @@ public extension ProductsRemote {
         static let category: String   = "category"
         static let fields: String     = "_fields"
         static let images: String = "images"
-        static let id: String         = "id"
         static let type = "type"
         static let products = "products"
         static let variations = "variations"

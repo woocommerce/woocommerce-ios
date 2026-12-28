@@ -56,7 +56,7 @@ public protocol ApplicationPasswordUseCase {
     ///
     func deletePassword(locally: Bool) async throws
 
-    /// Deletes the password with `uuid` from the site, or this device's password found by name when `uuid` is `nil`.
+    /// Deletes the password with `uuid` from the site, or this device's passwords found by name when `uuid` is `nil`.
     /// The saved password is left as is.
     ///
     func deletePassword(uuid: String?) async throws
@@ -221,7 +221,8 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 
     /// Generates new ApplicationPassword
     ///
-    /// When `duplicateName` error occurs this method will delete the password and try generating again
+    /// When `duplicateName` error occurs this method will delete the password and try generating again.
+    /// Once the new password is saved, this device's other passwords are deleted from the site.
     ///
     /// - Returns: Generated `ApplicationPassword` instance
     ///
@@ -242,6 +243,7 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
 
         // The store may have changed while the password was created, so it's saved for the store it was created for.
         storage.saveApplicationPassword(applicationPassword, for: owner)
+        await deletePasswords(otherThan: applicationPassword.uuid)
         return applicationPassword
     }
 
@@ -255,14 +257,14 @@ public final class DefaultApplicationPasswordUseCase: ApplicationPasswordUseCase
     }
 
     public func deletePassword(uuid: String?) async throws {
-        let uuidToBeDeleted = try await {
-            if let uuid {
-                return uuid
-            } else {
-                return try await self.fetchUUIDForApplicationPassword(applicationPasswordName)
-            }
-        }()
-        try await deleteApplicationPassword(uuidToBeDeleted)
+        if let uuid {
+            return try await deleteApplicationPassword(uuid)
+        }
+        let uuids = try await fetchUUIDsForApplicationPassword(applicationPasswordName)
+        guard !uuids.isEmpty else {
+            throw ApplicationPasswordUseCaseError.unableToFindPasswordUUID
+        }
+        try await deleteApplicationPasswords(uuids)
     }
 }
 
@@ -386,9 +388,41 @@ private extension DefaultApplicationPasswordUseCase {
         }
     }
 
-    /// Get the UUID of the application password
+    /// Deletes this device's passwords other than `uuid` from the site.
     ///
-    func fetchUUIDForApplicationPassword(_ passwordName: String) async throws -> String {
+    /// Since WordPress 6.7, creating a password with a name in use succeeds instead of failing with `duplicateName`,
+    /// so the password it replaces stays on the site unless it's deleted here.
+    /// Failures are only logged, as the new password works either way.
+    ///
+    func deletePasswords(otherThan uuid: String) async {
+        do {
+            let staleUUIDs = try await fetchUUIDsForApplicationPassword(applicationPasswordName).filter { $0 != uuid }
+            try await deleteApplicationPasswords(staleUUIDs)
+        } catch {
+            DDLogWarn("⚠️ Could not delete replaced application passwords: \(error)")
+        }
+    }
+
+    /// Deletes every password in `uuids` from the site, then throws the first failure.
+    /// One failure doesn't stop the others from being deleted.
+    ///
+    func deleteApplicationPasswords(_ uuids: [String]) async throws {
+        var firstError: Error?
+        for uuid in uuids {
+            do {
+                try await deleteApplicationPassword(uuid)
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError {
+            throw firstError
+        }
+    }
+
+    /// Returns the UUIDs of the site's application passwords named `passwordName`.
+    ///
+    func fetchUUIDsForApplicationPassword(_ passwordName: String) async throws -> [String] {
         let request = constructRequest(method: .get, path: Path.applicationPasswords)
 
         await awaitDiscoveryIfNeeded()
@@ -399,11 +433,7 @@ private extension DefaultApplicationPasswordUseCase {
                     do {
                         let mapper = ApplicationPasswordNameAndUUIDMapper()
                         let list = try mapper.map(response: data)
-                        if let item = list.last(where: { $0.name == passwordName }) {
-                            continuation.resume(returning: item.uuid)
-                        } else {
-                            continuation.resume(throwing: ApplicationPasswordUseCaseError.unableToFindPasswordUUID)
-                        }
+                        continuation.resume(returning: list.filter { $0.name == passwordName }.map(\.uuid))
                     } catch {
                         if self.detectUnexpectedResponses, error is DecodingError, let policy = request as? UnexpectedResponseRequest {
                             continuation.resume(throwing: policy.makeError(kind: .unexpectedContent))

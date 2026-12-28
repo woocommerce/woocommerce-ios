@@ -291,6 +291,78 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertNil(storage.applicationPassword)
     }
 
+    // MARK: - Replaced passwords
+
+    @MainActor
+    func test_generateNewPassword_when_site_has_this_devices_earlier_passwords_then_tries_deleting_each_and_returns_new_one() async throws {
+        for firstDeletionFails in [false, true] {
+            // Given
+            let network = MockNetwork(useResponseQueue: true)
+            let storage = MockApplicationPasswordStorage()
+            network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                     filename: "generate-application-password-using-wporg-creds-success")
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                     filename: "get-application-passwords-with-replaced-passwords")
+            simulateDeletions(of: ReplacedPasswords.staleUUIDs, firstFails: firstDeletionFails, on: network)
+            let sut = Self.makeUseCase(network: network, storage: storage)
+
+            // When
+            let password = try await sut.generateNewPassword()
+
+            // Then
+            let message = "firstDeletionFails: \(firstDeletionFails)"
+            XCTAssertEqual(password.uuid, ReplacedPasswords.newUUID, message)
+            XCTAssertEqual(storage.applicationPassword, password, message)
+            XCTAssertEqual(deletedUUIDs(on: network), ReplacedPasswords.staleUUIDs, message)
+        }
+    }
+
+    @MainActor
+    func test_generateNewPassword_when_listing_passwords_fails_then_returns_saved_new_password() async throws {
+        // Given
+        let storage = MockApplicationPasswordStorage()
+        network.simulateResponse(requestUrlSuffix: URLSuffix.userDetails, filename: "user-complete")
+        // Only the creation has a response, so listing the passwords afterwards fails.
+        network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                 filename: "generate-application-password-using-wporg-creds-success")
+        let sut = Self.makeUseCase(network: network, storage: storage)
+
+        // When
+        let password = try await sut.generateNewPassword()
+
+        // Then
+        XCTAssertEqual(password.uuid, ReplacedPasswords.newUUID)
+        XCTAssertEqual(storage.applicationPassword, password)
+        XCTAssertEqual(deletedUUIDs(on: network), [])
+    }
+
+    @MainActor
+    func test_deletePassword_without_uuid_then_tries_deleting_every_password_with_this_name() async throws {
+        let namedUUIDs = ReplacedPasswords.staleUUIDs + [ReplacedPasswords.newUUID]
+        for firstDeletionFails in [false, true] {
+            // Given
+            let network = MockNetwork(useResponseQueue: true)
+            network.simulateResponse(requestUrlSuffix: URLSuffix.applicationPassword,
+                                     filename: "get-application-passwords-with-replaced-passwords")
+            simulateDeletions(of: namedUUIDs, firstFails: firstDeletionFails, on: network)
+            let sut = Self.makeUseCase(network: network)
+
+            // When
+            var failure: Error?
+            do {
+                try await sut.deletePassword(uuid: nil)
+            } catch {
+                failure = error
+            }
+
+            // Then
+            let message = "firstDeletionFails: \(firstDeletionFails)"
+            XCTAssertEqual(failure != nil, firstDeletionFails, message)
+            XCTAssertEqual(deletedUUIDs(on: network), namedUUIDs, message)
+        }
+    }
+
     // MARK: - Validation
 
     @MainActor
@@ -343,5 +415,43 @@ final class DefaultApplicationPasswordUseCaseTests: XCTestCase {
                 return XCTFail("Unexpected error: \(error)")
             }
         }
+    }
+}
+
+private extension DefaultApplicationPasswordUseCaseTests {
+    /// UUIDs in `get-application-passwords-with-replaced-passwords`, which names them all `test-name`.
+    enum ReplacedPasswords {
+        static let staleUUIDs = ["1d3f6b0a-0b9e-4a7e-9a35-2c8f0c6f1a01", "6c2e9d4b-7f1a-4c3e-8b52-9e0d1a2b3c02"]
+        /// The UUID in `generate-application-password-using-wporg-creds-success`.
+        static let newUUID = "8ef68e6b-4670-4cfd-8ca0-456e616bcd5e"
+    }
+
+    /// A use case for a WordPress.com store that names this device's passwords `test-name`.
+    /// Static, so the use case isn't tied to the main-actor test case and its async methods can be called.
+    static func makeUseCase(network: MockNetwork,
+                     storage: MockApplicationPasswordStorage = MockApplicationPasswordStorage()) -> DefaultApplicationPasswordUseCase {
+        DefaultApplicationPasswordUseCase(type: .wpcom(siteID: 123, siteAddress: "https://test.com"),
+                                          network: network,
+                                          passwordName: "test-name",
+                                          storage: storage)
+    }
+
+    func simulateDeletions(of uuids: [String], firstFails: Bool, on network: MockNetwork) {
+        for (index, uuid) in uuids.enumerated() {
+            let suffix = URLSuffix.applicationPassword + "/" + uuid
+            if firstFails && index == 0 {
+                network.simulateError(requestUrlSuffix: suffix,
+                                      error: AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 500)))
+            } else {
+                network.simulateResponse(requestUrlSuffix: suffix, filename: "delete-application-password-success")
+            }
+        }
+    }
+
+    func deletedUUIDs(on network: MockNetwork) -> [String] {
+        network.requestsForResponseData
+            .compactMap { $0 as? JetpackRequest }
+            .filter { $0.method == .delete }
+            .compactMap { $0.path.components(separatedBy: "/").last }
     }
 }

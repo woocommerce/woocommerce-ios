@@ -1967,6 +1967,50 @@ extension AppSettingsStoreTests {
         XCTAssertEqual(returnedRequirement, true)
         XCTAssertEqual(returnedDate, date)
     }
+
+    func test_setInPersonPaymentsSetupNoticeDismissed_persists_dismissal() {
+        // Given
+        var result: Result<Void, Error>?
+
+        // When
+        subject?.onAction(AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: TestConstants.siteID) {
+            result = $0
+        })
+
+        // Then
+        XCTAssertTrue(mockSiteSpecificAppSettingsStoreMethods.storeSettings.isInPersonPaymentsSetupNoticeDismissed)
+        XCTAssertEqual(result?.isSuccess, true)
+    }
+
+    func test_setInPersonPaymentsSetupNoticeDismissed_when_saving_fails_then_returns_failure() {
+        // Given
+        mockSiteSpecificAppSettingsStoreMethods.mockError = NSError(domain: "AppSettingsStoreTests", code: 1)
+        var result: Result<Void, Error>?
+
+        // When
+        subject?.onAction(AppSettingsAction.setInPersonPaymentsSetupNoticeDismissed(siteID: TestConstants.siteID) {
+            result = $0
+        })
+
+        // Then
+        XCTAssertEqual(result?.isFailure, true)
+    }
+
+    func test_getInPersonPaymentsSetupNoticeDismissed_returns_persisted_dismissal() {
+        // Given
+        var dismissals: [Bool] = []
+        let loadDismissal = AppSettingsAction.getInPersonPaymentsSetupNoticeDismissed(siteID: TestConstants.siteID) { isDismissed in
+            dismissals.append(isDismissed)
+        }
+
+        // When
+        subject?.onAction(loadDismissal)
+        mockSiteSpecificAppSettingsStoreMethods.storeSettings = GeneralStoreSettings(isInPersonPaymentsSetupNoticeDismissed: true)
+        subject?.onAction(loadDismissal)
+
+        // Then
+        XCTAssertEqual(dismissals, [false, true])
+    }
 }
 
 // MARK: - Utils

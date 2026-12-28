@@ -76,6 +76,10 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
     ///
     public var isPOSPaymentSuccessSoundEnabled: Bool
 
+    /// POS payment method choices by site ID. Set per store and device in POS Settings → Payments.
+    ///
+    public var posPaymentMethodSettingsBySite: [Int64: POSPaymentMethodSettings]
+
     public init(installationDate: Date?,
                 feedbacks: [FeedbackType: FeedbackSettings],
                 isViewAddOnsSwitchEnabled: Bool,
@@ -91,7 +95,8 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
                 isPOSSurveyPotentialMerchantNotificationScheduled: Bool,
                 isPOSSurveyCurrentMerchantNotificationScheduled: Bool,
                 hasPOSBeenOpenedAtLeastOnce: Bool,
-                isPOSPaymentSuccessSoundEnabled: Bool = true) {
+                isPOSPaymentSuccessSoundEnabled: Bool = true,
+                posPaymentMethodSettingsBySite: [Int64: POSPaymentMethodSettings] = [:]) {
         self.installationDate = installationDate
         self.feedbacks = feedbacks
         self.isViewAddOnsSwitchEnabled = isViewAddOnsSwitchEnabled
@@ -108,6 +113,7 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
         self.isPOSSurveyCurrentMerchantNotificationScheduled = isPOSSurveyCurrentMerchantNotificationScheduled
         self.hasPOSBeenOpenedAtLeastOnce = hasPOSBeenOpenedAtLeastOnce
         self.isPOSPaymentSuccessSoundEnabled = isPOSPaymentSuccessSoundEnabled
+        self.posPaymentMethodSettingsBySite = posPaymentMethodSettingsBySite
     }
 
     public static var `default`: Self {
@@ -160,7 +166,8 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
             isPOSSurveyPotentialMerchantNotificationScheduled: isPOSSurveyPotentialMerchantNotificationScheduled,
             isPOSSurveyCurrentMerchantNotificationScheduled: isPOSSurveyCurrentMerchantNotificationScheduled,
             hasPOSBeenOpenedAtLeastOnce: hasPOSBeenOpenedAtLeastOnce,
-            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled
+            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled,
+            posPaymentMethodSettingsBySite: posPaymentMethodSettingsBySite
         )
     }
 
@@ -186,7 +193,8 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
             isPOSSurveyPotentialMerchantNotificationScheduled: isPOSSurveyPotentialMerchantNotificationScheduled,
             isPOSSurveyCurrentMerchantNotificationScheduled: isPOSSurveyCurrentMerchantNotificationScheduled,
             hasPOSBeenOpenedAtLeastOnce: hasPOSBeenOpenedAtLeastOnce,
-            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled
+            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled,
+            posPaymentMethodSettingsBySite: posPaymentMethodSettingsBySite
         )
     }
 }
@@ -219,6 +227,8 @@ extension GeneralAppSettings {
         self.isPOSSurveyCurrentMerchantNotificationScheduled = try container.decodeIfPresent(Bool.self, forKey: .isPOSSurveyCurrentMerchantNotificationScheduled) ?? false
         self.hasPOSBeenOpenedAtLeastOnce = try container.decodeIfPresent(Bool.self, forKey: .hasPOSBeenOpenedAtLeastOnce) ?? false
         self.isPOSPaymentSuccessSoundEnabled = try container.decodeIfPresent(Bool.self, forKey: .isPOSPaymentSuccessSoundEnabled) ?? true
+        self.posPaymentMethodSettingsBySite = try container.decodeIfPresent([Int64: POSPaymentMethodSettings].self,
+                                                                            forKey: .posPaymentMethodSettingsBySite) ?? [:]
         // Decode new properties with `decodeIfPresent` and provide a default value if necessary.
     }
 }

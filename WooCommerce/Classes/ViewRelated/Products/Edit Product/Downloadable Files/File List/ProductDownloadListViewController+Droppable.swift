@@ -43,17 +43,15 @@ extension ProductDownloadListViewController: UITableViewDropDelegate {
             destinationIndexPath = IndexPath(row: row, section: section)
         }
 
+        let destinationRow = destinationIndexPath.row
         for item in coordinator.items {
             guard let sourceIndexPathRow = item.sourceIndexPath?.row else { continue }
             item.dragItem.itemProvider.loadObject(ofClass: ProductDownloadDragAndDrop.self) { [weak self] object, _ in
-                DispatchQueue.main.async {
-                    if let item = object as? ProductDownloadDragAndDrop {
-                        self?.viewModel.remove(at: sourceIndexPathRow)
-                        self?.viewModel.insert(item, at: destinationIndexPath.row)
-                        tableView.reloadData()
-                    } else {
-                        return
-                    }
+                guard let file = (object as? ProductDownloadDragAndDrop)?.downloadableFile else { return }
+                DispatchQueue.main.async { [weak self] in
+                    self?.viewModel.remove(at: sourceIndexPathRow)
+                    self?.viewModel.insert(ProductDownloadDragAndDrop(downloadableFile: file), at: destinationRow)
+                    tableView.reloadData()
                 }
             }
         }

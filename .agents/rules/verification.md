@@ -9,6 +9,7 @@
 Run agent commands from the task's checkout root. Pass `-derivedDataPath "$PWD/DerivedData"` to direct
 `xcodebuild` builds, tests and matching `-showBuildSettings` queries; Fastlane already uses this folder.
 Keep one build writer per output folder and separate folders between worktrees.
+At the end of the task, list each build output folder you created and its size. Offer to remove these folders and wait for approval before deleting them.
 
 Save logs, screenshots, traces and test results in a unique directory under `.agent-artifacts/` (gitignored)
 and keep them until the task's retention requirements are met. Tool-owned paths such as `fastlane/logs`,

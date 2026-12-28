@@ -48,7 +48,7 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
             okButton
         }
-        .posModalCardPadding(contentPadding)
+        .posModalCardPadding()
         .background(Color.posSurfaceBright)
     }
 
@@ -68,7 +68,7 @@ struct PointOfSaleInformationModal<Content: View>: View {
     }
 
     private var modalContent: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.medium) {
             content
         }
     }
@@ -147,10 +147,6 @@ private struct PointOfSaleInformationModalOutlinedParagraphStyle: ViewModifier {
 private extension PointOfSaleInformationModal {
     var isCompactWidth: Bool {
         horizontalSizeClass == .compact
-    }
-
-    var contentPadding: CGFloat {
-        metrics.padding.xxLarge
     }
 }
 

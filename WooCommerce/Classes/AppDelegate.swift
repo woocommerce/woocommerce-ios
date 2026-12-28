@@ -451,21 +451,18 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 extension AppDelegate {
     func handleAuthenticationUrl(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any], rootViewController: UIViewController) async -> Bool {
         if ServiceLocator.stores.isAuthenticated {
-            let pendingAuthFlowStorage = PendingAuthFlowStorage()
-            let flow = pendingAuthFlowStorage.current
-            pendingAuthFlowStorage.clear()
+            // A woocommerce://qr-login deep link can arrive while signed in —
+            // offer to sign out and start the QR sign-in.
+            if await ServiceLocator.authenticationManager.handleSignedInQRLoginDeepLink(url, rootViewController: rootViewController) {
+                return true
+            }
 
-            switch flow {
+            switch PendingAuthFlowStorage().current {
             case .jetpackSetup:
                 return handleAuthenticationUrlForJetpackSetup(url, rootViewController: rootViewController)
             case .none:
-                // A woocommerce://qr-login deep link can arrive while signed in —
-                // offer to sign out and start the QR sign-in.
-                let handled = await ServiceLocator.authenticationManager.handleSignedInQRLoginDeepLink(url, rootViewController: rootViewController)
-                if handled == false {
-                    DDLogWarn("⚠️ Authentication URL received while signed in was not handled: \(url.scheme ?? "")://\(url.host ?? "")")
-                }
-                return handled
+                DDLogWarn("⚠️ Authentication URL received while signed in was not handled: \(url.scheme ?? "")://\(url.host ?? "")")
+                return false
             }
         } else {
             return await ServiceLocator.authenticationManager.handleAuthenticationUrl(url, options: options, rootViewController: rootViewController)
@@ -492,9 +489,17 @@ extension AppDelegate {
     }
 
     func handleAuthenticationUrlForJetpackSetup(with site: Site, url: URL, rootViewController: UIViewController) -> Bool {
+        guard jetpackSetupCoordinator?.isCheckingMagicLink != true else {
+            DDLogWarn("⚠️ Magic link ignored because another one is still being checked.")
+            return false
+        }
         let coordinator = JetpackSetupCoordinator(site: site, rootViewController: rootViewController)
+        guard coordinator.handleAuthenticationUrl(url) else {
+            // Keep the current coordinator, which may still be setting up Jetpack from an earlier link.
+            return false
+        }
         jetpackSetupCoordinator = coordinator
-        return coordinator.handleAuthenticationUrl(url)
+        return true
     }
 }
 

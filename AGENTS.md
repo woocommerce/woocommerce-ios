@@ -2,6 +2,19 @@
 
 The official WooCommerce mobile client, built by Automattic. A large Swift app: MVVM with Coordinators, SwiftUI and UIKit, Combine, and a Flux-style business logic layer (Yosemite).
 
+## Before you finish a change
+
+When the tests pass, read the whole diff again as a reviewer who wants to reject it. Write an answer to each question that applies in the PR draft. Give the test or the code line that proves each answer. "Looks fine" is not an answer.
+
+- A mistake that you fix: where else is the same mistake? Search for the same pattern in the file and in the repo, and for the same rule in the other flows, such as another store type, payment method or screen. Fix each place that has the same cause. If you leave one, name it in the PR draft and say why.
+- A request that you add, move or repeat: what does the user see when it fails, and how do they try again? What happens when the user goes back, changes the input or repeats the action before the answer arrives? Can it run twice, or leave data on the server that the app forgets?
+- A lock, guard or disabled button that you remove or relax: search for each line that sets a state in which it is now open. List the lines in the PR draft, not only the states. For each line, say which request, payment or save can still run then, also after a retry of a later step and after a cancel. Test each path.
+- A server value that you now use: what happens when it is missing, null or has another type?
+- A view that you hide, add or move: is it also correct in the VoiceOver order and focus?
+- A value that is also in a cache, in storage or on another screen: does each copy get the change?
+
+Fix each problem that your change causes or makes easier to reach. Do not only report it. Then answer the questions again for the fix.
+
 ## Where things are
 
 - `WooCommerce/Classes/` is the app source. App tests are in `WooCommerce/WooCommerceTests/`, with hand-written mocks in `Mocks/`.
@@ -35,7 +48,7 @@ xcodebuild -workspace WooCommerce.xcworkspace -scheme WooCommerce \
   -destination 'platform=iOS Simulator,name=iPhone 16' build
 ```
 
-- Run [local tests](Scripts/AgentTools/README.md) with `/usr/bin/python3 Scripts/AgentTools/suite.py path/to/Tests.swift`. Add `--base HEAD` to check a fix.
+- Run every test you add or change with [`/usr/bin/python3 Scripts/AgentTools/suite.py --base HEAD path/to/Tests.swift`](Scripts/AgentTools/README.md) and leave its cache in `~/Library/Caches/woo-local-tests`. Exit 0 means at least one test failed before the edit or with part of it undone, and all tests pass now. The first run can take a few minutes to compile, so start it in the background on an existing test of the affected code before you read that code.
 - Check Swift changes with `/usr/bin/python3 Scripts/AgentTools/preflight.py --base origin/trunk`. Review each finding.
 - Tests: use `test` instead of `build`, and narrow with `-only-testing:"WooCommerceTests/SomeTestClass"` or `.../SomeTestClass/test_method_name`.
 - When a change stays inside one module, use that module's scheme (`Yosemite`, `PointOfSale`, ...) with `-only-testing:"<Module>Tests/..."`. It builds much faster. Use the `WooCommerce` scheme only when the app target changed.

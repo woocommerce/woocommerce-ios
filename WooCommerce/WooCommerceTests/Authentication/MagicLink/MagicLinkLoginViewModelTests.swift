@@ -101,8 +101,10 @@ struct MagicLinkLoginViewModelTests {
         harness.viewModel.start()
         harness.lookups.complete(with: .failure(error))
 
-        // Then the link is shown as expired
+        // Then the link is shown as expired, and the failure is tracked with its error
         await eventually { harness.viewModel.state == .expired }
+        #expect(harness.analytics.receivedEvents.contains("login_magic_link_fetch_account_failed"))
+        #expect(harness.analytics.receivedProperties.contains { $0["error_domain"] != nil })
     }
 
     @Test func test_retry_when_lookup_failed_then_shows_failed_and_checks_again_on_retry() async {
@@ -111,12 +113,17 @@ struct MagicLinkLoginViewModelTests {
         harness.viewModel.start()
         harness.lookups.complete(with: .failure(NetworkError.unacceptableStatusCode(statusCode: 500)))
         await eventually { harness.viewModel.state == .failed }
+        #expect(harness.analytics.receivedEvents.contains("login_magic_link_fetch_account_failed"))
 
         // When the merchant taps Retry
         harness.viewModel.retry()
 
         // Then the account is looked up again, and the question is shown
         #expect(harness.viewModel.state == .checking)
+        #expect(harness.lookups.count == 2)
+
+        // And another Retry does nothing while that lookup is running
+        harness.viewModel.retry()
         #expect(harness.lookups.count == 2)
         #expect(harness.analytics.receivedEvents.contains("login_magic_link_intercept_retry_tapped"))
         harness.lookups.complete(with: .success(otherAccount))

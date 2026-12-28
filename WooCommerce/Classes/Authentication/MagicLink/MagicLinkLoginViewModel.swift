@@ -63,6 +63,9 @@ final class MagicLinkLoginViewModel {
     }
 
     func retry() {
+        guard state == .failed else {
+            return
+        }
         analytics.track(.loginMagicLinkInterceptRetryTapped)
         state = .checking
         loadAccount()
@@ -96,6 +99,7 @@ final class MagicLinkLoginViewModel {
         switch result {
         case .failure(let error):
             state = Self.isExpiredLink(error) ? .expired : .failed
+            analytics.track(.loginMagicLinkFetchAccountFailed, withError: error)
         case .success(let account):
             if let request, account.matches(requestedAccount: request.account) {
                 isRequestedAccount = true

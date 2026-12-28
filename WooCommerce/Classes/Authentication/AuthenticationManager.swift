@@ -1186,7 +1186,7 @@ private extension AuthenticationManager {
             nil
         }
         analytics.track(event: .Login.siteCredentialFailed(step: .authentication,
-                                                           error: error.underlyingError,
+                                                           error: error.analyticsError,
                                                            challengeType: challengeType))
     }
 

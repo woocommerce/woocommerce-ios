@@ -1479,6 +1479,28 @@ final class AuthenticationManagerTests: XCTestCase {
         XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginSiteCredentialsFailed.rawValue])
     }
 
+    func test_login_failure_when_login_page_has_error_message_then_tracks_error_code_without_the_message() throws {
+        // Given
+        let provider = MockAnalyticsProvider()
+        let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: provider),
+                                            siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+        var receivedError: Error?
+        manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: nil, adminURL: nil,
+                                            endpointUnderVerification: nil, onLoading: { _ in }, onSuccess: { _ in XCTFail("Expected failure") },
+                                            onRecovery: { _ in XCTFail("Unexpected endpoint recovery"); return false },
+                                            onFailure: { error, _, _, _ in receivedError = error })
+
+        // When
+        useCase.fail(with: .loginFailed(message: "private-message"), loginEntryVerified: true)
+
+        // Then
+        XCTAssertEqual(receivedError?.localizedDescription, "private-message")
+        let properties = try XCTUnwrap(provider.receivedProperties.first)
+        XCTAssertEqual(properties["error_code"] as? String, "403")
+        XCTAssertFalse("\(properties)".contains("private-message"), "\(properties)")
+    }
+
     func test_unexpected_login_page_or_nonce_response_when_no_address_is_verified_then_offers_browser_alternative() {
         for stage in [CookieNonceAuthenticationResponseStage.preflight, .nonce] {
             for statusCode: Int? in [nil, 403, 500] {

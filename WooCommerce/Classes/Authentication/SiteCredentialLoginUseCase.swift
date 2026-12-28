@@ -60,6 +60,15 @@ enum SiteCredentialLoginError: LocalizedError {
         }
     }
 
+    /// `underlyingError` without the text of the login page, for analytics.
+    ///
+    var analyticsError: NSError {
+        guard case .loginFailed = self else {
+            return underlyingError
+        }
+        return NSError(domain: Self.errorDomain, code: errorCode, userInfo: [NSLocalizedDescriptionKey: "The login page returned an error message."])
+    }
+
     var errorCode: Int {
         switch self {
         case .unexpectedResponse:

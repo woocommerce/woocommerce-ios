@@ -64,6 +64,14 @@ struct CartView: View {
                     .zIndex(1)
                     .trackSize(size: $headerSize)
 
+                    // In the layout, not an overlay: on a phone one row is about as tall as a notice,
+                    // and the warnings ask the cashier to check the items they would cover.
+                    if hasPersistentNotices {
+                        persistentNotices
+                            .padding(.horizontal, metrics.padding.medium)
+                            .padding(.vertical, metrics.padding.small)
+                    }
+
                     if posModel.isSavingCartBeforeResume {
                         // The current cart is saved before a resumed cart replaces it.
                         ProgressView()
@@ -106,29 +114,15 @@ struct CartView: View {
                     POSParkCartView(onPark: parkCart, onClose: { showParkCart = false })
                         .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
+                // The short-lived "Cart saved" notice stays an overlay: it shows on an empty cart, and in the layout
+                // it would push down items added while it shows, then pull them back up when it hides.
                 .overlay(alignment: .top) {
-                    VStack(spacing: metrics.spacing.small) {
-                        if showCartParkedNotice {
-                            POSCartParkedNotice()
-                        }
-                        if let notice = posModel.resumedCartNotice {
-                            POSResumedCartNoticeView(notice: notice, onDismiss: { posModel.dismissResumedCartNotice() })
-                        }
-                        if posModel.unavailableResumedCouponCodes.isNotEmpty {
-                            POSNoticeView<EmptyView>(
-                                title: String.localizedStringWithFormat(Localization.unavailableCouponsNotice,
-                                                                        posModel.unavailableResumedCouponCodes.joined(separator: ", ")),
-                                icon: Image(systemName: "exclamationmark.triangle"),
-                                style: .alertLowest,
-                                onDismiss: { posModel.dismissUnavailableResumedCouponsNotice() }
-                            )
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                            .accessibilityIdentifier("pos-cart-unavailable-coupons-notice")
-                        }
+                    if showCartParkedNotice {
+                        POSCartParkedNotice()
+                            .padding(metrics.padding.medium)
+                            // Keeps the notice below the header so it does not cover the Park and Clear buttons.
+                            .padding(.top, headerSize.height)
                     }
-                    .padding(metrics.padding.medium)
-                    // Keeps the notices below the header so they do not cover the Park and Clear buttons.
-                    .padding(.top, headerSize.height)
                 }
                 .task(id: posModel.unavailableResumedCouponCodes) {
                     guard posModel.unavailableResumedCouponCodes.isNotEmpty else { return }
@@ -161,6 +155,31 @@ struct CartView: View {
         }
         .ignoresSafeArea(.posBottomRegionsToIgnore(isCompact: horizontalSizeClass == .compact,
                                                  isFullSizeKeyboardVisible: keyboardObserver.isFullSizeKeyboardVisible), edges: .bottom)
+    }
+}
+
+private extension CartView {
+    var hasPersistentNotices: Bool {
+        posModel.resumedCartNotice != nil || posModel.unavailableResumedCouponCodes.isNotEmpty
+    }
+
+    var persistentNotices: some View {
+        VStack(spacing: metrics.spacing.small) {
+            if let notice = posModel.resumedCartNotice {
+                POSResumedCartNoticeView(notice: notice, onDismiss: { posModel.dismissResumedCartNotice() })
+            }
+            if posModel.unavailableResumedCouponCodes.isNotEmpty {
+                POSNoticeView<EmptyView>(
+                    title: String.localizedStringWithFormat(Localization.unavailableCouponsNotice,
+                                                            posModel.unavailableResumedCouponCodes.joined(separator: ", ")),
+                    icon: Image(systemName: "exclamationmark.triangle"),
+                    style: .alertLowest,
+                    onDismiss: { posModel.dismissUnavailableResumedCouponsNotice() }
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("pos-cart-unavailable-coupons-notice")
+            }
+        }
     }
 }
 
@@ -765,6 +784,43 @@ private extension CartView {
         .environment(\.posLayoutScale, .compact)
         .environmentObject(POSModalManager())
         .environmentObject(POSFullScreenCoverManager())
+}
+
+#Preview("Cart with a warning and one item (iPhone)") {
+    CartWithResumeWarningPreview()
+        .environment(\.horizontalSizeClass, .compact)
+        .environment(\.posLayoutScale, .compact)
+}
+
+#Preview("Cart with a warning and one item (iPad portrait)") {
+    CartWithResumeWarningPreview()
+        // swiftlint:disable:next pos_hardcoded_frame_size
+        .frame(width: 280)
+}
+
+/// Resumes a one-item cart whose background step fails, so the cart shows its warning.
+private struct CartWithResumeWarningPreview: View {
+    @State private var posModel: PointOfSaleAggregateModel = {
+        let source = makeParkableCartModel()
+        let controller = POSParkedCartsPreviewController(resumedCart: source.cart, finishResumeError: .alreadyResumed)
+        return POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: controller)
+    }()
+
+    var body: some View {
+        CartView()
+            .environment(posModel)
+            .posRootModal()
+            .environmentObject(POSModalManager())
+            .environmentObject(POSFullScreenCoverManager())
+            .task {
+                guard let cart = POSParkedCartsPreviewController.sampleCarts.first else { return }
+                do {
+                    try await posModel.resumeParkedCart(cart).value
+                } catch {
+                    return
+                }
+            }
+    }
 }
 
 @MainActor

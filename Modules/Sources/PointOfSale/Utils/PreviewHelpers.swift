@@ -907,10 +907,17 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     var listState: POSParkedCartsListState
     var isParking = false
     var deletingCartIDs: Set<Int64>
+    private let resumedCart: Cart
+    private let finishResumeError: POSParkedCartsError?
 
-    init(listState: POSParkedCartsListState = .idle, deletingCartIDs: Set<Int64> = []) {
+    init(listState: POSParkedCartsListState = .idle,
+         deletingCartIDs: Set<Int64> = [],
+         resumedCart: Cart = Cart(),
+         finishResumeError: POSParkedCartsError? = nil) {
         self.listState = listState
         self.deletingCartIDs = deletingCartIDs
+        self.resumedCart = resumedCart
+        self.finishResumeError = finishResumeError
     }
 
     func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {}
@@ -920,10 +927,14 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool { true }
 
     func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
-        POSResumedCart(cart: Cart(), missingCouponCodes: [])
+        POSResumedCart(cart: resumedCart, missingCouponCodes: [])
     }
 
-    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {}
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        if let finishResumeError {
+            throw finishResumeError
+        }
+    }
 
     func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
         // Placeholders only: previews and snapshots have no network for real images.

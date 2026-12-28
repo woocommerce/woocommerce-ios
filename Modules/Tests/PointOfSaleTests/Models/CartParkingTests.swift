@@ -35,21 +35,6 @@ struct CartParkingTests {
         ])
     }
 
-    @Test func test_parkedItemCount_sums_loaded_quantities_and_custom_amounts_but_not_coupons_or_error_rows() {
-        // Given
-        var cart = Cart()
-        cart.purchasableItems = [
-            makeRow(.simpleProduct(makeProduct(id: 1, name: "Hat")), quantity: 3),
-            Cart.PurchasableItem(id: UUID(), title: "Scan failed", subtitle: nil, quantity: 1, state: .error),
-            Cart.PurchasableItem.loading(id: UUID())
-        ]
-        cart.coupons = [makeCouponItem(code: "A")]
-        cart.customAmounts = [POSCustomAmount(name: "Fee", amount: "5.00", isTaxable: true)]
-
-        // When / Then
-        #expect(cart.parkedItemCount == 4)
-    }
-
     @Test func test_fromParkedSnapshot_round_trips_products_variations_coupons_and_custom_amounts() {
         // Given
         let hat = makeProduct(id: 1, name: "Hat")

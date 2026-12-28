@@ -465,8 +465,7 @@ struct PointOfSaleDashboardView: View {
                     }
                     phoneCartWasParked = false
                 }) {
-                    POSParkCartView(itemCount: posModel.cart.parkedItemCount,
-                                    onPark: phoneParkCart,
+                    POSParkCartView(onPark: phoneParkCart,
                                     onClose: { phoneShowingParkCart = false })
                         .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
@@ -574,7 +573,7 @@ struct PointOfSaleDashboardView: View {
                     analytics.track(.pointOfSaleParkedCartsMenuItemTapped)
                     presentParkedCarts()
                 } label: {
-                    Label(POSFloatingControlView.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount),
+                    Label(POSFloatingControlView.parkedCartsTitle,
                           systemImage: "tray.full")
                 }
                 .accessibilityIdentifier("pos-parked-carts-menu-item")

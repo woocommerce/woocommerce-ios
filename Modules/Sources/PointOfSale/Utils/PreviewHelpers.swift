@@ -905,16 +905,12 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     ]
 
     var listState: POSParkedCartsListState
-    var parkedCount: Int?
     var isParking = false
     var deletingCartIDs: Set<Int64>
 
     init(listState: POSParkedCartsListState = .idle, deletingCartIDs: Set<Int64> = []) {
         self.listState = listState
         self.deletingCartIDs = deletingCartIDs
-        if case .loaded(let carts) = listState {
-            parkedCount = carts.count
-        }
     }
 
     func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {}

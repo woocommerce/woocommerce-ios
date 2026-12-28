@@ -6,7 +6,6 @@ import struct Yosemite.POSParkedCart
 @MainActor
 final class MockPOSParkedCartsController: POSParkedCartsControllerProtocol {
     var listState: POSParkedCartsListState = .idle
-    var parkedCount: Int?
     var isParking = false
     var deletingCartIDs: Set<Int64> = []
 

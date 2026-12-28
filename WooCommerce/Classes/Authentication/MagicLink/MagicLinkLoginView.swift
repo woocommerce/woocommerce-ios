@@ -30,6 +30,8 @@ struct MagicLinkLoginContentView: View {
     let onCancel: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    // Large titles grow less than body text, so the icon doesn't push the message off screen at accessibility sizes.
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 88
 
     var body: some View {
         VStack(spacing: StoreSpacing.s6) {
@@ -86,7 +88,7 @@ struct MagicLinkLoginContentView: View {
         Image(systemName: "exclamationmark.triangle")
             .resizable()
             .scaledToFit()
-            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .frame(width: iconSize, height: iconSize)
             .foregroundStyle(Color.storeError)
             .accessibilityHidden(true)
     }
@@ -112,22 +114,21 @@ struct MagicLinkLoginContentView: View {
             .foregroundStyle(Color.storeOnSurfaceVariant)
             .multilineTextAlignment(.center)
     }
-
-    private enum Constants {
-        static let iconSize: CGFloat = 88
-    }
 }
 
 /// The account a link is for: avatar, then the email (or `@username` when there is no email), then the other name.
 private struct AccountCard: View {
     let account: Account
 
+    // Large titles grow less than body text, which leaves room for the email at accessibility sizes.
+    @ScaledMetric(relativeTo: .largeTitle) private var avatarSize = StoreSize.iconContainerSize
+
     var body: some View {
         HStack(alignment: .center, spacing: StoreSpacing.s4) {
             KFImage(account.gravatarUrl.flatMap(URL.init(string:)))
                 .placeholder { Image(uiImage: .gravatarPlaceholderImage).resizable() }
                 .resizable()
-                .frame(width: Constants.avatarSize, height: Constants.avatarSize)
+                .frame(width: avatarSize, height: avatarSize)
                 .clipShape(Circle())
                 .accessibilityHidden(true)
 
@@ -183,10 +184,6 @@ private struct AccountCard: View {
 
     private func isSame(_ first: String, _ second: String) -> Bool {
         first.caseInsensitiveCompare(second) == .orderedSame
-    }
-
-    private enum Constants {
-        static let avatarSize: CGFloat = 48
     }
 }
 

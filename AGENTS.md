@@ -35,6 +35,8 @@ xcodebuild -workspace WooCommerce.xcworkspace -scheme WooCommerce \
   -destination 'platform=iOS Simulator,name=iPhone 16' build
 ```
 
+- Run [local tests](Scripts/AgentTools/README.md) with `/usr/bin/python3 Scripts/AgentTools/suite.py path/to/Tests.swift`. Add `--base HEAD` to check a fix.
+- Check Swift changes with `/usr/bin/python3 Scripts/AgentTools/preflight.py --base origin/trunk`. Review each finding.
 - Tests: use `test` instead of `build`, and narrow with `-only-testing:"WooCommerceTests/SomeTestClass"` or `.../SomeTestClass/test_method_name`.
 - When a change stays inside one module, use that module's scheme (`Yosemite`, `PointOfSale`, ...) with `-only-testing:"<Module>Tests/..."`. It builds much faster. Use the `WooCommerce` scheme only when the app target changed.
 - If `iPhone 16` is not installed: `xcrun simctl list devices available | grep -E "iPhone [0-9]" | tail -5`.

@@ -13,7 +13,7 @@ struct MagicLinkRequester {
             service.requestAuthenticationLink(for: email,
                                               jetpackLogin: jetpackLogin,
                                               success: {
-                MagicLinkSiteAddressStorage.shared.save(siteAddress)
+                MagicLinkRequestStorage.shared.save(account: email, siteAddress: siteAddress)
                 continuation.resume(returning: .success(()))
             }, failure: { error in
                 continuation.resume(returning: .failure(error))

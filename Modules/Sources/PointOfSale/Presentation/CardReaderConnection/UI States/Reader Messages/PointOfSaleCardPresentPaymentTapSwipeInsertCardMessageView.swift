@@ -32,6 +32,10 @@ struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageView: View {
         .onAppear {
             isMessageFocused = true
         }
+        .onChange(of: viewModel.message) { _, message in
+            guard viewModel.retryPrompt != nil else { return }
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 }
 

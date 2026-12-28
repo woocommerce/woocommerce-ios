@@ -565,15 +565,15 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         )
 
         // When
-        readerMessage?(.displayMessage(.retryPrompt("Another card")))
+        readerMessage?(.displayMessage(.retryPrompt(.anotherCard, "Another card")))
         readerMessage?(.waitingForInput(.tap))
         readerMessage = nil
         sut.retryPayment(for: order, onCompletion: { _ in })
-        readerMessage?(.displayMessage(.retryPrompt("Another method")))
+        readerMessage?(.displayMessage(.retryPrompt(.anotherReadMethod, "Another method")))
         readerMessage?(.waitingForInput(.insert))
 
         // Then
-        XCTAssertEqual(messages, [.retryPrompt("Another card"), .retryPrompt("Another method")])
+        XCTAssertEqual(messages, [.retryPrompt(.anotherCard, "Another card"), .retryPrompt(.anotherReadMethod, "Another method")])
         XCTAssertEqual(inputs, [.tap, .insert])
     }
 

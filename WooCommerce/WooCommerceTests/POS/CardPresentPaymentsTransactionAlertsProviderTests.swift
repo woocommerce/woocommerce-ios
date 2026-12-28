@@ -9,14 +9,14 @@ struct CardPresentPaymentsTransactionAlertsProviderTests {
         let provider = CardPresentPaymentsTransactionAlertsProvider()
 
         // When
-        let event = provider.displayReaderMessage(message: .retryPrompt("Another card"))
+        let event = provider.displayReaderMessage(message: .retryPrompt(.anotherCard, "Another card"))
 
         // Then
         guard case .displayReaderMessage(let message) = event else {
             Issue.record("Expected a reader message")
             return
         }
-        #expect(message == .retryPrompt("Another card"))
+        #expect(message == .retryPrompt(.anotherCard, "Another card"))
     }
 
     @Test @MainActor func test_paymentCancellationConfirmation_confirmationDisabled_returnsNil() {

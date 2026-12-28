@@ -17,8 +17,10 @@ extension CardReaderEvent {
             return .removeCardRequested(displayMessage.localizedMessage)
         case .multipleContactlessCardsDetected:
             return .displayMessage(.multipleContactlessCardsDetected(displayMessage.localizedMessage))
-        case .tryAnotherCard, .tryAnotherReadMethod:
-            return .displayMessage(.retryPrompt(displayMessage.localizedMessage))
+        case .tryAnotherCard:
+            return .displayMessage(.retryPrompt(.anotherCard, displayMessage.localizedMessage))
+        case .tryAnotherReadMethod:
+            return .displayMessage(.retryPrompt(.anotherReadMethod, displayMessage.localizedMessage))
         default:
             return .displayMessage(.generic(displayMessage.localizedMessage))
         }

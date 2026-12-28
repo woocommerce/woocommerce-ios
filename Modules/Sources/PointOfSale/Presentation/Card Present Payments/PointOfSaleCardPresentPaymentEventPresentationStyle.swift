@@ -28,8 +28,7 @@ enum PointOfSaleCardPresentPaymentEventPresentationStyle {
     ///   See `TotalsViewModel.observeCardPresentPaymentEvents` for an example.
     @MainActor
     init?(for cardPresentPaymentEventDetails: CardPresentPaymentEventDetails,
-          dependencies: Dependencies,
-          retryPrompt: String? = nil) {
+          dependencies: Dependencies) {
         switch cardPresentPaymentEventDetails {
             /// Connection alerts
         case .scanningForReaders(let endSearch):
@@ -190,7 +189,7 @@ enum PointOfSaleCardPresentPaymentEventPresentationStyle {
         case .tapSwipeOrInsertCard(inputMethods: let inputMethods, cancelPayment: _):
             self = .message(.tapSwipeOrInsertCard(
                 viewModel: PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageViewModel(
-                    inputMethods: inputMethods, retryPrompt: retryPrompt)))
+                    inputMethods: inputMethods)))
         case .cardInserted:
             self = .message(.cardInserted(viewModel: PointOfSaleCardPresentPaymentCardInsertedMessageViewModel()))
         case .paymentSuccess:
@@ -240,6 +239,9 @@ enum PointOfSaleCardPresentPaymentEventPresentationStyle {
 
         case .processing:
             self = .message(.processing(viewModel: PointOfSaleCardPresentPaymentProcessingMessageViewModel()))
+
+        case .displayReaderMessage(.retryPrompt(let prompt, _)):
+            self = .message(.tapSwipeOrInsertCard(viewModel: .init(inputMethods: .none, retryPrompt: prompt)))
 
         case .displayReaderMessage(message: let message):
             self = .message(.displayReaderMessage(

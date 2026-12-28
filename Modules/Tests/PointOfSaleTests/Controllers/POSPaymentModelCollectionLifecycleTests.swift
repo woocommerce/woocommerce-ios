@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import enum Yosemite.CardReaderServiceError
 import struct NetworkingCore.Order
+import enum WooFoundationCore.WooAnalyticsStat
 @testable import PointOfSale
 
 /// Covers the merchant's card switch and payments made through a link after leaving Scan to Pay.
@@ -15,6 +16,7 @@ struct POSPaymentModelCollectionLifecycleTests {
     private let cashHandler = MockPOSCashPaymentHandler()
     private let markAsPaidHandler = MockPOSMarkAsPaidHandler()
     private let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
+    private let analytics = MockPOSAnalytics()
     private let cardSwitch = CardSwitch()
     private let order = Order.fake().copy(orderID: 42, total: "10.00")
 
@@ -304,6 +306,9 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(sut.paymentState.freeOrder == .completed)
         #expect(sut.paymentState.isSuccess)
         #expect(sut.paymentState.shownFullScreen)
+        let completionEvents = analytics.events.filter { $0.eventName == WooAnalyticsStat.pointOfSaleFreeOrderCompleted.rawValue }
+        #expect(completionEvents.count == 1)
+        #expect(completionEvents.first?.properties["order_id"] as? Int64 == 42)
         #expect(!service.collectPaymentWasCalled)
         #expect(!cashHandler.completeCashPaymentCalled)
         #expect(!markAsPaidHandler.markOrderAsPaidCalled)
@@ -337,11 +342,13 @@ struct POSPaymentModelCollectionLifecycleTests {
         // When
         await #expect(throws: URLError.self) { try await sut.completeFreeOrder() }
         let stateAfterFailure = sut.paymentState
+        let tracksFailureAsCompletion = analytics.events.contains { $0.eventName == WooAnalyticsStat.pointOfSaleFreeOrderCompleted.rawValue }
         shouldFail = false
         try await sut.completeFreeOrder()
 
         // Then
         #expect(stateAfterFailure == .idle)
+        #expect(!tracksFailureAsCompletion)
         #expect(sut.paymentState.freeOrder == .completed)
     }
 
@@ -517,7 +524,7 @@ private extension POSPaymentModelCollectionLifecycleTests {
                         freeOrderHandler: freeOrderHandler,
                         receiptSender: MockPOSReceiptSender(),
                         configuration: .cart(onNewOrder: {}, onEditOrder: {}),
-                        analytics: MockPOSAnalytics(),
+                        analytics: analytics,
                         collectOrderPaymentAnalyticsTracker: tracker,
                         celebration: MockPaymentCaptureCelebration(),
                         preferredConnectionMethod: method,

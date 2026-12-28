@@ -34,12 +34,28 @@ extension Error {
         return (self as NSError).domain
     }
 
-    /// Formatted technical details string including error code, domain and the whole response if available.
+    /// Technical details for the merchant's own screen, with the whole response if available.
+    /// For details that leave the device, use `supportTechnicalDetails`.
     var formattedTechnicalDetails: String {
+        technicalDetails(response: networkError?.responseText ?? (self as? DotcomError)?.message)
+    }
+
+    /// Technical details to send to support, with only a short, masked excerpt of the response if available.
+    var supportTechnicalDetails: String {
+        technicalDetails(response: networkError?.responseExcerpt ?? (self as? DotcomError)?.messageExcerpt)
+    }
+}
+
+private extension Error {
+    var networkError: NetworkError? {
+        self as? NetworkError ?? (self as? AFError)?.underlyingError as? NetworkError
+    }
+
+    func technicalDetails(response: String?) -> String {
         let details = "Error Code: \(errorCode.description), Domain: \(errorDomain)\n\(self)"
-        guard let responseText = (self as? NetworkError)?.responseText ?? (self as? DotcomError)?.message else {
+        guard let response else {
             return details
         }
-        return "\(details)\nResponse: \(responseText)"
+        return "\(details)\nResponse: \(response)"
     }
 }

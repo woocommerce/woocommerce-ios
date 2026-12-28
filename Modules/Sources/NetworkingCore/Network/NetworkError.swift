@@ -55,6 +55,11 @@ public enum NetworkError: Error, Equatable {
         response.flatMap { String(data: $0, encoding: .utf8) }
     }
 
+    /// Short, masked excerpt of the response if available. Has no store data other than the error message or the page text.
+    public var responseExcerpt: String? {
+        responseText.flatMap(UnexpectedResponseExcerpt.make)
+    }
+
     /// Content of the `code` field in the response if available
     public var errorCode: String? {
         decodedResponse?.code

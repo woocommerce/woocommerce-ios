@@ -338,7 +338,7 @@ final class SupportDiagnosticsService {
                 case .failure(let error):
                     DDLogError("SupportDiagnostics: ❌ WPCom connection\n\(error)")
                     continuation.resume(returning: Failure(errorMessage: Localization.Error.wpcomConnection,
-                                                           technicalDetails: error.formattedTechnicalDetails))
+                                                           technicalDetails: error.supportTechnicalDetails))
                 }
             }
         }
@@ -357,7 +357,7 @@ final class SupportDiagnosticsService {
                 case .failure(let error):
                     DDLogError("SupportDiagnostics: ❌ Site connection\n\(error)")
                     continuation.resume(returning: Failure(errorMessage: self.errorMessage(for: error),
-                                                           technicalDetails: error.formattedTechnicalDetails))
+                                                           technicalDetails: error.supportTechnicalDetails))
                 }
             }
         }
@@ -370,7 +370,7 @@ final class SupportDiagnosticsService {
             return nil
         } catch {
             DDLogError("SupportDiagnostics: ❌ Site Orders\n\(error)")
-            return Failure(errorMessage: errorMessage(for: error), technicalDetails: error.formattedTechnicalDetails)
+            return Failure(errorMessage: errorMessage(for: error), technicalDetails: error.supportTechnicalDetails)
         }
     }
 
@@ -381,7 +381,7 @@ final class SupportDiagnosticsService {
             return nil
         } catch {
             DDLogError("SupportDiagnostics: ❌ Loading products\n\(error)")
-            return Failure(errorMessage: errorMessage(for: error), technicalDetails: error.formattedTechnicalDetails)
+            return Failure(errorMessage: errorMessage(for: error), technicalDetails: error.supportTechnicalDetails)
         }
     }
 
@@ -407,7 +407,7 @@ final class SupportDiagnosticsService {
                         return
                     }
                     DDLogError("SupportDiagnostics: ❌ Analytics check failed\n\(error)")
-                    let failure = Failure(errorMessage: Localization.Error.analyticsCheckFailed, technicalDetails: error.formattedTechnicalDetails)
+                    let failure = Failure(errorMessage: Localization.Error.analyticsCheckFailed, technicalDetails: error.supportTechnicalDetails)
                     continuation.resume(returning: .failure(test: .analyticsSetting, failure: failure))
                 }
             }
@@ -499,7 +499,7 @@ final class SupportDiagnosticsService {
                                    suggestedAction: .enableOrderNotifications(settings: settings))
                 case .requestFailed(let error):
                     return Failure(errorMessage: Localization.Error.notificationConfigCheckFailed,
-                                   technicalDetails: error.formattedTechnicalDetails)
+                                   technicalDetails: error.supportTechnicalDetails)
                 }
             }
         }

@@ -95,6 +95,29 @@ struct ErrorErrorCodeTests {
         #expect(details.contains(response))
     }
 
+    @Test func test_formattedTechnicalDetails_when_DotcomError_has_message_then_includes_message() {
+        // Given
+        let error: Error = DotcomError.unknown(code: "rest_error", message: "Failed for user@example.com", data: nil)
+
+        // When / Then
+        #expect(error.formattedTechnicalDetails.contains("Failed for user@example.com"))
+        #expect(error.supportTechnicalDetails.contains("Failed for [email]"))
+    }
+
+    @Test func test_supportTechnicalDetails_when_response_has_store_data_then_has_only_the_masked_message() {
+        // Given
+        let response = #"{"code":"rest_error","message":"Failed for user@example.com","data":{"name":"private-name"}}"#
+        let error: Error = NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(response.utf8))
+
+        // When
+        let details = error.supportTechnicalDetails
+
+        // Then
+        #expect(details.contains("Error Code: 500"))
+        #expect(details.contains("rest_error | Failed for [email]"))
+        #expect(!details.contains("private-name"))
+    }
+
     // MARK: - SiteCredentialLoginError Tests
 
     @Test func errorCode_when_SiteCredentialLoginError_invalidCredentials_then_returns_401() {

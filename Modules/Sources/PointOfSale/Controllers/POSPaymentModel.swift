@@ -1622,6 +1622,18 @@ private extension POSPaymentModel {
             return nil
         }
 
+        // The reader sends the retry instruction and supported input methods as separate events.
+        if case .tapSwipeOrInsertCard(let current) = cardPresentPaymentInlineMessage {
+            switch event {
+            case .show(.displayReaderMessage(.retryPrompt(let prompt, _))):
+                return .tapSwipeOrInsertCard(viewModel: .init(inputMethods: current.inputMethods, retryPrompt: prompt))
+            case .show(.tapSwipeOrInsertCard(let methods, _)):
+                return .tapSwipeOrInsertCard(viewModel: .init(inputMethods: methods, retryPrompt: current.retryPrompt))
+            default:
+                break
+            }
+        }
+
         guard case let .show(eventDetails) = event,
               case let .message(messageType) = presentationStyle(for: eventDetails) else {
             return nil

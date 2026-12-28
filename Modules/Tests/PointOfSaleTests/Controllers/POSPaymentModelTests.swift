@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 import Combine
+import enum Yosemite.CardReaderDisplayMessage
+import struct Yosemite.CardReaderInput
 import struct Yosemite.Order
 import struct Yosemite.Address
 import struct Yosemite.ReceiptStoreInformation
@@ -12,6 +14,99 @@ import enum WooFoundationCore.WooAnalyticsStat
 
 @Suite(.timeLimit(.minutes(5)))
 struct POSPaymentModelTests {
+
+    @Test(arguments: [
+        (CardReaderDisplayMessage.RetryPrompt.anotherCard, "Retry with another card", "Retry with another card"),
+        (.anotherReadMethod, "Retry tapping, inserting or swiping your card", "Retry inserting your card")
+    ])
+    @MainActor
+    func test_payment_when_reader_requests_input_again_then_keeps_retry_guidance_until_card_inserted(
+        prompt: CardReaderDisplayMessage.RetryPrompt,
+        expectedMessage: String,
+        insertOnlyMessage: String
+    ) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(prompt, "Reader text")))
+        let initialMessage = sut.cardPresentPaymentInlineMessage
+        #expect(sut.paymentState.card == .acceptingCard)
+        #expect(sut.paymentState.allowsCashPayment)
+
+        // When
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert, .swipe], cancelPayment: {}))
+        let firstInputMessage = sut.cardPresentPaymentInlineMessage
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .insert, cancelPayment: {}))
+
+        // Then
+        guard case .tapSwipeOrInsertCard(let firstInput) = firstInputMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        guard case .tapSwipeOrInsertCard(let initial) = initialMessage else {
+            Issue.record("Expected an immediate retry instruction")
+            return
+        }
+        #expect(initial.title == "Ready for payment")
+        #expect(initial.message == expectedMessage)
+        #expect(firstInput.title == "Ready for payment")
+        #expect(firstInput.message == expectedMessage)
+        #expect(sut.paymentState.card == .acceptingCard)
+        #expect(sut.paymentState.allowsCashPayment)
+        guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        #expect(viewModel.title == "Ready for payment")
+        #expect(viewModel.message == insertOnlyMessage)
+
+        service.paymentEvent = .show(eventDetails: .cardInserted(cancelPayment: {}))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
+
+    @Test(arguments: [
+        (CardReaderInput.tap, "Retry tapping your card"),
+        (CardReaderInput.swipe, "Retry swiping your card"),
+        (CardReaderInput([.tap, .insert]), "Retry tapping or inserting your card"),
+        (CardReaderInput([.tap, .swipe]), "Retry tapping or swiping your card"),
+        (CardReaderInput([.insert, .swipe]), "Retry inserting or swiping your card")
+    ])
+    @MainActor
+    func test_retryMessage_when_reader_limits_input_then_only_lists_available_methods(methods: CardReaderInput, expected: String) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: methods, cancelPayment: {}))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherReadMethod, "Reader text")))
+
+        // Then
+        guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        #expect(viewModel.message == expected)
+    }
+
+    @Test @MainActor
+    func test_payment_when_reader_replaces_retry_guidance_with_a_transient_message_then_restores_normal_input_prompt() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .generic("Remove Card")))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+
+        // Then
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
 
     @Test(arguments: [PointOfSaleCardPaymentState.preparingReader, .acceptingCard, .cardInserted]) @MainActor
     func test_restartCardPaymentAfterUnlock_when_lock_cancelled_card_payment_then_restarts_on_checkout(card: PointOfSaleCardPaymentState) async {
@@ -1588,7 +1683,9 @@ struct POSPaymentModelTests {
         sut.startMarkAsPaidPayment()
         #expect(sut.paymentState.markAsPaid == .confirming)
 
-        // When: a stale acceptingCard event arrives
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+        #expect(sut.paymentState.markAsPaid == .confirming)
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(
             inputMethods: [.tap, .swipe, .insert],
             cancelPayment: {}))
@@ -2722,7 +2819,9 @@ struct POSPaymentModelTests {
         sut.startCashPayment()
         #expect(sut.paymentState.cash == .collectingCash)
 
-        // When: a stale acceptingCard event arrives
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+        #expect(sut.paymentState.cash == .collectingCash)
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(
             inputMethods: [.tap, .swipe, .insert],
             cancelPayment: {}))

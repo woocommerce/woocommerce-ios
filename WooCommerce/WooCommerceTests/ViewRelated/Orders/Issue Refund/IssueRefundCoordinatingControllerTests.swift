@@ -36,6 +36,39 @@ struct IssueRefundCoordinatingControllerTests {
         #expect(alert.actions.count == 2)
     }
 
+    @Test func refund_completion_when_the_order_is_outdated_then_leaves_the_flow_and_shows_the_reason() async throws {
+        // Given
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let sut = IssueRefundCoordinatingController(order: .fake(), refunds: [])
+        host.present(sut, animated: false)
+        let issueRefundViewController = try #require(sut.viewControllers.first as? IssueRefundViewController)
+        issueRefundViewController.onNextAction?(RefundConfirmationViewModel(details: .init(order: .fake(),
+                                                                                           charge: nil,
+                                                                                           amount: "10",
+                                                                                           refundsShipping: false,
+                                                                                           refundsFees: false,
+                                                                                           items: [],
+                                                                                           paymentGateway: nil,
+                                                                                           paymentGatewayAccount: nil)))
+        try await wait { sut.topViewController is RefundConfirmationViewController && sut.transitionCoordinator == nil }
+        let confirmation = try #require(sut.topViewController as? RefundConfirmationViewController)
+
+        // When
+        confirmation.onRefundCreationAction?()
+        confirmation.onRefundCompletion?(RefundOutcomeError.orderOutdated)
+
+        // Then
+        try await wait { host.presentedViewController is UIAlertController }
+        let alert = try #require(host.presentedViewController as? UIAlertController)
+        #expect(alert.title == RefundOutcomeError.orderOutdated.title)
+        #expect(alert.message == RefundOutcomeError.orderOutdated.errorDescription)
+        #expect(alert.actions.count == 1)
+    }
+
     private func wait(for condition: () -> Bool) async throws {
         for _ in 0..<100 where !condition() {
             try await Task.sleep(for: .milliseconds(50))

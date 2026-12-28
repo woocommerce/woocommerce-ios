@@ -174,7 +174,7 @@ final class RefundConfirmationViewModel {
     func noticeMessage(for error: Error) -> String? {
         switch error {
         case RefundAPIError.refundSentOrderUpdateFailed, RefundOutcomeError.cardRefundedOrderNotUpdated,
-            RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
+            RefundOutcomeError.orderOutdated, RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
             return nil
         case let error as RefundAPIError:
             return error.errorDescription

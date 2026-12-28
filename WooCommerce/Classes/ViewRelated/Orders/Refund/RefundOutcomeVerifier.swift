@@ -39,6 +39,10 @@ final class RefundOutcomeVerifier {
                 DDLogError("⛔️ Refund not sent, the order's refunds couldn't be loaded: \(error)")
                 throw RefundOutcomeError.refundsNotLoaded
             }
+            guard attempts.knownRefundIDs.isSubset(of: order.refunds.map(\.refundID)) else {
+                DDLogError("⛔️ Refund not sent, the store has refunds that the order didn't include")
+                throw RefundOutcomeError.orderOutdated
+            }
         case .needsCheck(let unresolved):
             return try await confirmOnStore(refund, for: order, attempts: unresolved)
         case .retryAllowed(let unresolved):

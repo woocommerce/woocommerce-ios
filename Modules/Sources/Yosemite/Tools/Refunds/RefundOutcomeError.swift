@@ -3,6 +3,7 @@ import Foundation
 /// Why a refund can't be reported as done. Unlike `RefundAPIError`, these don't come from a reply of the store.
 public enum RefundOutcomeError: Error, Equatable {
     case refundsNotLoaded
+    case orderOutdated
     case notRecorded
     case checkFailed
     case notConfirmed
@@ -12,7 +13,7 @@ public enum RefundOutcomeError: Error, Equatable {
         switch self {
         case .checkFailed, .notConfirmed:
             return true
-        case .refundsNotLoaded, .notRecorded, .cardRefundedOrderNotUpdated:
+        case .refundsNotLoaded, .orderOutdated, .notRecorded, .cardRefundedOrderNotUpdated:
             return false
         }
     }
@@ -25,6 +26,10 @@ extension RefundOutcomeError: LocalizedError {
             return NSLocalizedString("refundOutcomeError.refundsNotLoaded.title",
                                      value: "Refund not started",
                                      comment: "Title shown when a refund wasn't sent because the order's refunds couldn't be loaded.")
+        case .orderOutdated:
+            return NSLocalizedString("refundOutcomeError.orderOutdated.title",
+                                     value: "Review the order first",
+                                     comment: "Title shown when a refund wasn't sent because the store has refunds that the app didn't show.")
         case .notRecorded:
             return NSLocalizedString("refundOutcomeError.notRecorded.title",
                                      value: "The refund didn't go through",
@@ -50,6 +55,11 @@ extension RefundOutcomeError: LocalizedError {
             return NSLocalizedString("refundOutcomeError.refundsNotLoaded.message",
                                      value: "We couldn't load this order's refunds, so the refund wasn't sent. Please try again.",
                                      comment: "Message shown when a refund wasn't sent because the order's refunds couldn't be loaded.")
+        case .orderOutdated:
+            return NSLocalizedString("refundOutcomeError.orderOutdated.message",
+                                     value: "This order has refunds that the app didn't show, so the new refund wasn't sent. " +
+                                     "Review the order before you refund it.",
+                                     comment: "Message shown when a refund wasn't sent because the store has refunds that the app didn't show.")
         case .notRecorded:
             return NSLocalizedString("refundOutcomeError.notRecorded.message",
                                      value: "Your store has no new refund for this order. You can try again.",

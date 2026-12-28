@@ -22,6 +22,7 @@ struct POSRefundRecoveryTests {
 
     @Test(arguments: [
         (RefundOutcomeError.refundsNotLoaded, POSRefundRecovery.retry),
+        (.orderOutdated, .refreshItems),
         (.notRecorded, .retry),
         (.checkFailed, .checkAgain),
         (.notConfirmed, .checkAgain),

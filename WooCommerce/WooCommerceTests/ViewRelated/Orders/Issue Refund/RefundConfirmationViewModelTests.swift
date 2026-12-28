@@ -306,6 +306,55 @@ final class RefundConfirmationViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_submit_when_the_store_has_a_refund_the_order_does_not_include_then_reloads_order_and_refunds_and_reports_error() {
+        // Given
+        let order = Order.fake().copy(siteID: 1, orderID: 2)
+        let reloadedOrder = order.copy(refunds: [OrderRefundCondensed(refundID: 10, reason: nil, total: "-10.00")])
+        let dispatcher = MockStoresManager(sessionManager: .testingInstance)
+        var createCount = 0
+        var retrievedRefundIDs: [Int64] = []
+        dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
+            switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([Refund.fake().copy(refundID: 10)]))
+            case let .retrieveRefunds(_, _, refundIDs, _, onCompletion):
+                retrievedRefundIDs = refundIDs
+                onCompletion(nil)
+            case .createRefund:
+                createCount += 1
+            default:
+                break
+            }
+        }
+        dispatcher.whenReceivingAction(ofType: OrderAction.self) { action in
+            if case let .retrieveOrderRemotely(_, _, onCompletion) = action {
+                onCompletion(.success(reloadedOrder))
+            }
+        }
+        let viewModel = RefundConfirmationViewModel(details: .init(order: order,
+                                                                   charge: nil,
+                                                                   amount: "10",
+                                                                   refundsShipping: false,
+                                                                   refundsFees: false,
+                                                                   items: [],
+                                                                   paymentGateway: nil,
+                                                                   paymentGatewayAccount: nil),
+                                                    actionProcessor: dispatcher)
+
+        // When
+        let result = waitFor { promise in
+            viewModel.submit(rootViewController: .init(), showInProgressUI: {}) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? RefundOutcomeError, .orderOutdated)
+        XCTAssertEqual(retrievedRefundIDs, [10])
+        XCTAssertEqual(createCount, 0)
+    }
+
+    @MainActor
     func test_view_model_submits_refund_with_automatic_refund_enabled() throws {
         // Given
         let order = MockOrders().empty().copy(paymentMethodID: "stripe", paymentMethodTitle: "Stripe")

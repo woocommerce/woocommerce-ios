@@ -29,6 +29,8 @@ extension RefundOutcomeError: POSRefundFailure {
         switch self {
         case .refundsNotLoaded, .notRecorded:
             return .retry
+        case .orderOutdated:
+            return .refreshItems
         case .checkFailed, .notConfirmed:
             return .checkAgain
         case .cardRefundedOrderNotUpdated:

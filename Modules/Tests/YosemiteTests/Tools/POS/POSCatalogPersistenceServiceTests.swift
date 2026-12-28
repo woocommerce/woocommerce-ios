@@ -982,7 +982,7 @@ struct POSCatalogPersistenceServiceTests {
         #expect(try await search("Large") == [variationEntry])
         #expect(try await search("Outdated").isEmpty)
         #expect(try await search("Hidden").isEmpty)
-        try await db.read { db in
+        try await db.read { [sampleSiteID] db in
             let persistedProduct = try PersistedProduct.fetchOne(db, key: ["siteID": sampleSiteID, "id": 1])
             let productAttributes = try PersistedProductAttribute.fetchAll(db)
             let variationAttributes = try PersistedProductVariationAttribute.fetchAll(db)
@@ -1013,7 +1013,7 @@ struct POSCatalogPersistenceServiceTests {
 
 private extension POSCatalogPersistenceServiceTests {
     func search(_ term: String) async throws -> [POSSearchIndex] {
-        try await db.read { db in
+        try await db.read { [sampleSiteID] db in
             try POSSearchIndexBuilder.search(siteID: sampleSiteID, term: term, in: db)
         }
     }

@@ -15,7 +15,6 @@ enum POSRefundRecovery: Equatable {
     case dismiss
     /// Looks for the refund on the store again, without sending it.
     case checkAgain
-    /// Adds the refund to the order after the card was refunded, without the card reader.
     case updateOrder
 }
 

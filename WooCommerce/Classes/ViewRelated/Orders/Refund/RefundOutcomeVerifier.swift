@@ -15,7 +15,6 @@ final class RefundOutcomeVerifier {
         case idle
         case needsCheck(Attempts)
         case retryAllowed(Attempts)
-        /// The card reader refunded the card, so only the order still needs the refund.
         case cardRefunded(Attempts)
     }
 
@@ -36,7 +35,6 @@ final class RefundOutcomeVerifier {
         return true
     }
 
-    /// Throws when the card reader must not refund the card. Returns the IDs of the refunds that the order has now.
     func checkBeforeCardRefund(of order: Order, charge: WCPayCharge) async throws -> Set<Int64> {
         let currentCharge: WCPayCharge
         let refunds: [Refund]
@@ -58,7 +56,6 @@ final class RefundOutcomeVerifier {
         return Set(refunds.map(\.refundID))
     }
 
-    /// From now on `submit` only records the refund on the order.
     func cardWasRefunded(knownRefundIDs: Set<Int64>) {
         state = .cardRefunded(Attempts(knownRefundIDs: knownRefundIDs))
     }

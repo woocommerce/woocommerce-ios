@@ -154,16 +154,10 @@ struct NetworkErrorResponse: Decodable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.code = try {
-            let errorValue = try container.decodeIfPresent(String.self, forKey: .error)
-            if let errorValue {
-                return errorValue
-            }
-            return try container.decodeIfPresent(String.self, forKey: .code)
-        }()
-        // A non-string `message` must not cost callers `code` and `data`.
+        // A field with an unexpected type, such as an empty array in `data`, must not cost callers the other fields.
+        self.code = (try? container.decodeIfPresent(String.self, forKey: .error)) ?? (try? container.decodeIfPresent(String.self, forKey: .code))
         self.message = try? container.decodeIfPresent(String.self, forKey: .message)
-        self.data = try container.decodeIfPresent([String: AnyDecodable].self, forKey: .data)
+        self.data = try? container.decodeIfPresent([String: AnyDecodable].self, forKey: .data)
     }
 
     /// Coding Keys

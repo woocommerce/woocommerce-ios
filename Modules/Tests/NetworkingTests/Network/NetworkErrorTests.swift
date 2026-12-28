@@ -103,6 +103,24 @@ final class NetworkErrorTests: XCTestCase {
         XCTAssertNil(error.errorMessage)
     }
 
+    func test_errorCode_when_other_fields_have_unexpected_types_then_code_and_message_are_still_available() {
+        // Given
+        let responses = [
+            #"{"code":"rest_error","message":"Failed","data":401}"#,
+            #"{"code":"rest_error","message":"Failed","data":[]}"#,
+            #"{"error":true,"code":"rest_error","message":"Failed"}"#
+        ]
+
+        for response in responses {
+            // When
+            let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(response.utf8))
+
+            // Then
+            XCTAssertEqual(error.errorCode, "rest_error", response)
+            XCTAssertEqual(error.errorMessage, "Failed", response)
+        }
+    }
+
     /// Verifies that provided response data is returned as a String when unacceptableStatusCode
     ///
     func test_description_contains_response_data_as_a_string_when_unacceptableStatusCode_error() throws {

@@ -184,7 +184,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
     func submitRefund(_ refund: Refund,
                       showInProgressUI: @escaping (() -> Void),
                       onCompletion: @escaping (Result<Void, Error>) -> Void) {
-        if let charge = details.charge, charge.requiresCardReaderForRefund {
+        if let charge = details.charge, charge.requiresCardReaderForRefund, !outcomeVerifier.isCardRefunded {
             isPreparingCardPresentRefund = true
             refundLockAction = { [weak self] in
                 self?.cancelReaderPreparation()
@@ -213,9 +213,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
                             guard let self else { return }
                             switch result {
                             case .success:
-                                self.submitRefundToSite(refund: refund) { result in
-                                    onCompletion(result.mapError { _ in RefundOutcomeError.cardRefundedOrderNotUpdated })
-                                }
+                                self.recordRefund(refund, onCompletion: onCompletion)
                             case .failure(let error):
                                 CardPresentPaymentOnboardingStateCache.shared.invalidate()
                                 onCompletion(.failure(error))
@@ -228,14 +226,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
             }
         } else {
             showInProgressUI()
-            Task {
-                do {
-                    try await submitVerifiedRefundToSite(refund: refund)
-                    onCompletion(.success(()))
-                } catch {
-                    onCompletion(.failure(error))
-                }
-            }
+            recordRefund(refund, onCompletion: onCompletion)
         }
     }
 
@@ -386,7 +377,7 @@ private extension RefundSubmissionUseCase {
         refundLockAction = cancelCheck
         alerts.preparingReader(onCancel: cancelCheck)
         Task {
-            let check: Result<Void, Error>
+            let check: Result<Set<Int64>, Error>
             do {
                 check = .success(try await outcomeVerifier.checkBeforeCardRefund(of: order, charge: charge))
             } catch {
@@ -396,11 +387,15 @@ private extension RefundSubmissionUseCase {
             isPreparingCardPresentRefund = false
             refundLockAction = nil
             switch check {
-            case .success:
+            case .success(let knownRefundIDs):
                 collectCardPresentRefund(refundAmount: refundAmount,
                                          charge: charge,
-                                         paymentGatewayAccount: paymentGatewayAccount,
-                                         onCompletion: onCompletion)
+                                         paymentGatewayAccount: paymentGatewayAccount) { [weak self] result in
+                    if case .success = result {
+                        self?.outcomeVerifier.cardWasRefunded(knownRefundIDs: knownRefundIDs)
+                    }
+                    onCompletion(result)
+                }
             case .failure(let error):
                 onCompletion(.failure(error))
             }
@@ -533,6 +528,17 @@ private extension RefundSubmissionUseCase {
                 onCompletion(.failure(error))
             } else {
                 onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+            }
+        }
+    }
+
+    func recordRefund(_ refund: Refund, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+        Task {
+            do {
+                try await submitVerifiedRefundToSite(refund: refund)
+                onCompletion(.success(()))
+            } catch {
+                onCompletion(.failure(error))
             }
         }
     }

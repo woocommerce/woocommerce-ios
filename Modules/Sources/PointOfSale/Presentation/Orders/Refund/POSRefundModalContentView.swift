@@ -256,6 +256,8 @@ struct POSRefundModalContentView: View {
             return Localization.reviewRemainingItemsButton
         case .checkAgain:
             return Localization.checkAgainButton
+        case .updateOrder:
+            return Localization.updateOrderButton
         case .retry, .dismiss:
             return nil
         }
@@ -296,7 +298,7 @@ struct POSRefundModalContentView: View {
             return { modalState = .confirmation(reviewData) }
         case .refreshItems:
             return onRefreshSelection
-        case .checkAgain:
+        case .checkAgain, .updateOrder:
             return { submitRefund(reviewData: reviewData) }
         case .dismiss:
             return nil
@@ -560,6 +562,12 @@ private extension POSRefundModalContentView {
             "pos.refundModalContentView.checkAgainButton",
             value: "Check again",
             comment: "Button that checks again whether the store made the refund. It doesn't send the refund."
+        )
+
+        static let updateOrderButton = NSLocalizedString(
+            "pos.refundModalContentView.updateOrderButton",
+            value: "Update order",
+            comment: "Button that adds a refund to the order after the card reader refunded the card. It doesn't refund the card again."
         )
 
         static let cardPresentCreateErrorTitle = NSLocalizedString(

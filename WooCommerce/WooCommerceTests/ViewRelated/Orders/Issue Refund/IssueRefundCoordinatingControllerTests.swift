@@ -5,7 +5,7 @@ import Yosemite
 
 @MainActor
 struct IssueRefundCoordinatingControllerTests {
-    @Test(arguments: [(RefundOutcomeError.checkFailed, "Check again"), (.notConfirmed, "Check again")])
+    @Test(arguments: [(RefundOutcomeError.checkFailed, "Check again"), (.notConfirmed, "Check again"), (.cardRefundedOrderNotUpdated, "Update order")])
     func refund_completion_when_the_check_ends_while_progress_is_appearing_then_offers_a_safe_next_step(error: RefundOutcomeError, action: String) async throws {
         // Given
         let window = UIWindow(frame: UIScreen.main.bounds)

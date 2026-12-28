@@ -927,6 +927,33 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
     }
 
     @MainActor
+    func test_submitRefund_when_the_order_update_failed_then_next_submission_only_updates_the_order() {
+        // Given
+        let verifier = RefundOutcomeVerifier(stores: stores)
+        mockCardPresentPaymentActions()
+        mockServerSideRefund(result: .failure(URLError(.timedOut)))
+        let first: Result<Void, Error> = waitFor { promise in
+            self.createUseCase(details: self.interacRefundDetails(), outcomeVerifier: verifier)
+                .submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
+        }
+        XCTAssertEqual(first.failure as? RefundOutcomeError, .cardRefundedOrderNotUpdated)
+        mockServerSideRefund(result: .success(()))
+        var showsProgress = false
+
+        // When
+        let second: Result<Void, Error> = waitFor { promise in
+            self.createUseCase(details: self.interacRefundDetails(), outcomeVerifier: verifier)
+                .submitRefund(.fake(), showInProgressUI: { showsProgress = true }, onCompletion: promise)
+        }
+
+        // Then
+        XCTAssertTrue(second.isSuccess)
+        XCTAssertTrue(showsProgress)
+        XCTAssertEqual(readerRefundCount, 1)
+        XCTAssertEqual(createRefundCount, 2)
+    }
+
+    @MainActor
     func test_interruptCardPresentRefundForPOSLock_when_the_card_is_being_checked_then_never_starts_the_reader() {
         // Given
         let useCase = createUseCase(details: interacRefundDetails())

@@ -15,6 +15,8 @@ enum POSRefundRecovery: Equatable {
     case dismiss
     /// Looks for the refund on the store again, without sending it.
     case checkAgain
+    /// Adds the refund to the order after the card was refunded, without the card reader.
+    case updateOrder
 }
 
 protocol POSRefundFailure: LocalizedError {
@@ -33,7 +35,9 @@ extension RefundOutcomeError: POSRefundFailure {
             return .refreshItems
         case .checkFailed, .notConfirmed:
             return .checkAgain
-        case .cardRefundedOrderNotUpdated, .cardRefundNotOnOrder:
+        case .cardRefundedOrderNotUpdated:
+            return .updateOrder
+        case .cardRefundNotOnOrder:
             return .dismiss
         }
     }

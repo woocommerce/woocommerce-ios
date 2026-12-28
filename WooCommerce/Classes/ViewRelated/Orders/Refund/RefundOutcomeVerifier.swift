@@ -15,6 +15,8 @@ final class RefundOutcomeVerifier {
         case idle
         case needsCheck(Attempts)
         case retryAllowed(Attempts)
+        /// The card reader refunded the card, so only the order still needs the refund.
+        case cardRefunded(Attempts)
     }
 
     fileprivate struct Attempts {
@@ -29,8 +31,13 @@ final class RefundOutcomeVerifier {
         self.stores = stores
     }
 
-    /// Throws when the card reader must not refund the card.
-    func checkBeforeCardRefund(of order: Order, charge: WCPayCharge) async throws {
+    var isCardRefunded: Bool {
+        guard case .cardRefunded = state else { return false }
+        return true
+    }
+
+    /// Throws when the card reader must not refund the card. Returns the IDs of the refunds that the order has now.
+    func checkBeforeCardRefund(of order: Order, charge: WCPayCharge) async throws -> Set<Int64> {
         let currentCharge: WCPayCharge
         let refunds: [Refund]
         do {
@@ -48,6 +55,12 @@ final class RefundOutcomeVerifier {
             DDLogError("⛔️ Card not refunded, it has refunds that the store doesn't have")
             throw RefundOutcomeError.cardRefundNotOnOrder
         }
+        return Set(refunds.map(\.refundID))
+    }
+
+    /// From now on `submit` only records the refund on the order.
+    func cardWasRefunded(knownRefundIDs: Set<Int64>) {
+        state = .cardRefunded(Attempts(knownRefundIDs: knownRefundIDs))
     }
 
     /// Never calls `send` while the outcome of an earlier attempt is unknown.
@@ -72,6 +85,8 @@ final class RefundOutcomeVerifier {
             } catch RefundOutcomeError.notRecorded {
                 attempts = unresolved
             }
+        case .cardRefunded(let earlier):
+            return try await recordCardRefund(refund, for: order, attempts: earlier, send: send)
         }
 
         let stateBeforeSending = state
@@ -95,6 +110,39 @@ private extension RefundOutcomeVerifier {
         guard Set(refunds.map(\.refundID)).isSubset(of: order.refunds.map(\.refundID)) else {
             DDLogError("⛔️ Refund not sent, the store has refunds that the order didn't include")
             throw RefundOutcomeError.orderOutdated
+        }
+    }
+
+    func recordCardRefund(_ refund: Refund, for order: Order, attempts: Attempts, send: () async throws -> Void) async throws -> Confirmation {
+        if attempts.sent.isNotEmpty, try await isCardRefundOnStore(refund, for: order, attempts: attempts) {
+            state = .idle
+            return .foundOnStore
+        }
+        var attempts = attempts
+        attempts.sent.append(refund)
+        state = .cardRefunded(attempts)
+        do {
+            try await send()
+        } catch {
+            guard try await isCardRefundOnStore(refund, for: order, attempts: attempts) else {
+                throw RefundOutcomeError.cardRefundedOrderNotUpdated
+            }
+            state = .idle
+            return .foundOnStore
+        }
+        state = .idle
+        return .reply
+    }
+
+    /// Compares only the amount, because WooPayments may record the card refund itself, without items.
+    func isCardRefundOnStore(_ refund: Refund, for order: Order, attempts: Attempts) async throws -> Bool {
+        do {
+            return try await fetchRefunds(of: order).contains {
+                !attempts.knownRefundIDs.contains($0.refundID) && $0.hasSameAmount(as: refund)
+            }
+        } catch {
+            DDLogError("⛔️ Couldn't check if the store has the card refund: \(error)")
+            throw RefundOutcomeError.cardRefundedOrderNotUpdated
         }
     }
 

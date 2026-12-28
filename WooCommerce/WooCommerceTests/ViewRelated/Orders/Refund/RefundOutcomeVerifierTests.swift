@@ -250,13 +250,16 @@ struct RefundOutcomeVerifierTests {
         (1000, "cad", ["10.00", "3.00"]),
         (1000, "jpy", ["1000"])
     ] as [(Int64, String, [String])])
-    func test_checkBeforeCardRefund_when_store_has_all_card_refunds_then_allows_the_refund(onCard: Int64, currency: String, onStore: [String]) async throws {
+    func test_checkBeforeCardRefund_when_store_has_all_card_refunds_then_returns_their_ids(onCard: Int64, currency: String, onStore: [String]) async throws {
         // Given
         store.chargeResult = .success(.fake().copy(amountRefunded: onCard, currency: currency))
         store.fetchResults = [.success(storeRefunds(onStore))]
 
-        // When/Then
-        try await checkBeforeCardRefund(orderRefundIDs: [0, 1])
+        // When
+        let knownIDs = try await checkBeforeCardRefund(orderRefundIDs: [0, 1])
+
+        // Then
+        #expect(knownIDs == Set((0..<onStore.count).map(Int64.init)))
     }
 
     @Test(arguments: [(1000, "cad", []), (2000, "cad", ["10.00"]), (1001, "jpy", ["1000"])] as [(Int64, String, [String])])
@@ -286,6 +289,55 @@ struct RefundOutcomeVerifierTests {
         // When/Then
         await #expect(throws: RefundOutcomeError.refundsNotLoaded) { try await checkBeforeCardRefund(orderRefundIDs: []) }
     }
+
+    @Test(arguments: [URLError(.timedOut), DotcomError.unknown(code: "woocommerce_rest_cannot_create_order_refund", message: nil, data: nil)] as [Error])
+    func test_submit_when_card_was_refunded_and_the_store_has_the_refund_then_confirms(sendError: Error) async throws {
+        // Given
+        let recordedByWooPayments = Refund.fake().copy(refundID: 10, amount: "10.00", isAutomated: false, items: [])
+        store.fetchResults = [.success([refund(id: 9), recordedByWooPayments])]
+        store.sendErrors = [sendError]
+        sut.cardWasRefunded(knownRefundIDs: [9])
+
+        // When
+        let confirmation = try await submit(orderRefundIDs: [9])
+
+        // Then
+        #expect(confirmation == .foundOnStore)
+        #expect(!sut.isCardRefunded)
+    }
+
+    @Test func test_submit_when_card_was_refunded_and_the_store_has_no_refund_then_records_it_on_the_next_attempt() async throws {
+        // Given
+        store.fetchResults = [.success([refund(id: 9)]), .success([refund(id: 9)])]
+        store.sendErrors = [URLError(.timedOut)]
+        sut.cardWasRefunded(knownRefundIDs: [9])
+
+        // When
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit(orderRefundIDs: [9]) }
+        #expect(sut.isCardRefunded)
+        let confirmation = try await submit(orderRefundIDs: [9])
+
+        // Then
+        #expect(confirmation == .reply)
+        #expect(store.sendCount == 2)
+        #expect(!sut.isCardRefunded)
+    }
+
+    @Test func test_submit_when_card_was_refunded_and_the_store_got_the_refund_later_then_does_not_send_it_again() async throws {
+        // Given
+        store.fetchResults = [.failure(URLError(.timedOut)), .failure(URLError(.timedOut)), .success([refund(id: 10)])]
+        store.sendErrors = [URLError(.timedOut)]
+        sut.cardWasRefunded(knownRefundIDs: [])
+
+        // When
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit() }
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit() }
+        let confirmation = try await submit()
+
+        // Then
+        #expect(confirmation == .foundOnStore)
+        #expect(store.sendCount == 1)
+    }
 }
 
 private extension RefundOutcomeVerifierTests {
@@ -312,9 +364,9 @@ private extension RefundOutcomeVerifierTests {
         }
     }
 
-    func checkBeforeCardRefund(orderRefundIDs: [Int64]) async throws {
+    func checkBeforeCardRefund(orderRefundIDs: [Int64]) async throws -> Set<Int64> {
         let order = order.copy(refunds: orderRefundIDs.map { OrderRefundCondensed(refundID: $0, reason: nil, total: "-10.00") })
-        try await sut.checkBeforeCardRefund(of: order, charge: .fake())
+        return try await sut.checkBeforeCardRefund(of: order, charge: .fake())
     }
 
     func storeRefunds(_ amounts: [String]) -> [Refund] {

@@ -189,7 +189,7 @@ private extension POSRefundItemsSelectionView {
                 onRefreshItems()
             }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-        case .dismiss, .checkAgain, nil:
+        case .dismiss, .checkAgain, .updateOrder, nil:
             EmptyView()
         }
     }

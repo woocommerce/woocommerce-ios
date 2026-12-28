@@ -104,7 +104,7 @@ private extension IssueRefundCoordinatingController {
                 self?.dismissIssueRefundFlow(with: .success)
             case let rejection as RefundAPIError where rejection == .refundSentOrderUpdateFailed:
                 self?.dismissIssueRefundFlow(with: .orderUpdateFailed(title: rejection.title, message: rejection.errorDescription))
-            case let outcome as RefundOutcomeError where [.cardRefundedOrderNotUpdated, .cardRefundNotOnOrder, .orderOutdated].contains(outcome):
+            case let outcome as RefundOutcomeError where outcome == .cardRefundNotOnOrder || outcome == .orderOutdated:
                 self?.dismissIssueRefundFlow(with: .orderUpdateFailed(title: outcome.title, message: outcome.errorDescription))
             case let outcome as RefundOutcomeError where outcome.requiresCheck:
                 self?.dismiss(animated: true) {
@@ -146,7 +146,7 @@ private extension IssueRefundCoordinatingController {
             onLeave()
             self?.dismissIssueRefundFlow(with: .cancelled)
         }
-        alert.addDefaultActionWithTitle(Localization.checkAgain) { _ in
+        alert.addDefaultActionWithTitle(outcome == .cardRefundedOrderNotUpdated ? Localization.updateOrder : Localization.checkAgain) { _ in
             onCheckAgain()
         }
         present(alert, animated: true)
@@ -237,6 +237,10 @@ private extension IssueRefundCoordinatingController {
         static let checkAgain = NSLocalizedString("issueRefund.refundOutcomeUnknown.checkAgain",
                                                   value: "Check again",
                                                   comment: "Button that checks again whether the store made the refund. It doesn't send the refund.")
+        static let updateOrder = NSLocalizedString("issueRefund.cardRefundedOrderNotConfirmed.updateOrder",
+                                                   value: "Update order",
+                                                   comment: "Button that adds a refund to the order after the card reader refunded the card. " +
+                                                   "It doesn't refund the card again.")
         static let backToOrder = NSLocalizedString("issueRefund.refundOutcomeUnknown.backToOrder",
                                                    value: "Back to order",
                                                    comment: "Button that leaves the refund flow when it's unknown whether the store made the refund.")

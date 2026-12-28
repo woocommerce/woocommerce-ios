@@ -832,6 +832,42 @@ final class CardPresentPaymentStoreTests: XCTestCase {
         ])
     }
 
+    func test_collectPayment_when_card_is_reinserted_during_site_capture_then_waits_for_removal_without_recapturing() throws {
+        // Given
+        let intent = paymentIntent(collectedPaymentMethod: .cardPresent(details: cardPresentDetails(brand: .visa)))
+        mockCardReaderService.whenCapturingPayment(thenReturn: Just(intent).setFailureType(to: Error.self).eraseToAnyPublisher())
+        mockCardReaderService.whenWaitForInsertedCardToBeRemoved(thenReturn: Just(()))
+        network.simulateResponse(requestUrlSuffix: "payments/orders/\(sampleOrderID)/capture_terminal_payment",
+                                 filename: "wcpay-payment-intent-succeeded")
+        var removedAgain = false
+
+        // When
+        let result: Result<PaymentIntent, Error> = waitFor { [self] promise in
+            let action = CardPresentPaymentAction.collectPayment(
+                siteID: sampleSiteID,
+                orderID: sampleOrderID,
+                parameters: .init(amount: 2.5, currency: "USD", stripeSmallestCurrencyUnitMultiplier: 100),
+                countryCode: .US,
+                terminalPaymentPreparationEnabled: false,
+                onCardReaderMessage: { [self] event in
+                    guard event == .cardRemovedAfterClientSidePaymentCapture else { return }
+                    mockCardReaderService.whenWaitForInsertedCardToBeRemoved(thenReturn: Just(())
+                        .receive(on: DispatchQueue.main)
+                        .handleEvents(receiveOutput: { removedAgain = true }))
+                },
+                onProcessingCompletion: { _ in },
+                onCompletion: { result in
+                    XCTAssertTrue(removedAgain)
+                    promise(result)
+                })
+            cardPresentStore.onAction(action)
+        }
+
+        // Then
+        XCTAssertEqual(try result.get().id, intent.id)
+        XCTAssertEqual(network.requestsForResponseData.count, 1)
+    }
+
     func test_collectPayment_prepares_au_eftpos_payment_before_site_capturePayment() throws {
         // Given
         let intent = paymentIntent(collectedPaymentMethod: .cardPresent(details: cardPresentDetails(brand: .eftposAu)))

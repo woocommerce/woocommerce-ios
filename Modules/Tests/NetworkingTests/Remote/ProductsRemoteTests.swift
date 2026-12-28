@@ -978,62 +978,6 @@ final class ProductsRemoteTests: XCTestCase {
         assertEqual(updatedProducts, sampleProducts)
     }
 
-    // MARK: - Product IDs
-
-    /// Verifies that loadProductIDs properly parses the `products-ids-only` sample response.
-    ///
-    func test_loadProductIDs_properly_returns_parsed_ids() throws {
-        // Given
-        let remote = ProductsRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only")
-
-        // When
-        let result = waitFor { promise in
-            remote.loadProductIDs(for: self.sampleSiteID) { result in
-                promise(result)
-            }
-        }
-
-        // Then
-        let productIDs = try XCTUnwrap(result.get())
-        XCTAssertEqual(productIDs, [3946])
-    }
-
-    /// Verifies that loadProductIDs properly relays Networking Layer errors.
-    ///
-    func test_loadProductIDs_properly_relays_networking_error() {
-        // Given
-        let remote = ProductsRemote(network: network)
-
-        // When
-        let result = waitFor { promise in
-            remote.loadProductIDs(for: self.sampleSiteID) { result in
-                promise(result)
-            }
-        }
-
-        // Then
-        XCTAssertTrue(result.isFailure)
-    }
-
-    func test_loadProductIDs_removes_status_parameter_when_empty() throws {
-        // Given
-        let remote = ProductsRemote(network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only")
-
-        // When
-        waitForExpectation { expectation in
-            remote.loadProductIDs(for: sampleSiteID) { _ in
-                expectation.fulfill()
-            }
-        }
-
-        // Assert
-        let queryParameters = try XCTUnwrap(network.queryParameters)
-        let emptyParam = "status="
-        XCTAssertFalse(queryParameters.contains(emptyParam), "Unexpected empty query param: \(emptyParam)")
-    }
-
     // MARK: - `loadNumberOfProducts`
 
     func test_loadNumberOfProducts_returns_sum_of_all_product_types() async throws {

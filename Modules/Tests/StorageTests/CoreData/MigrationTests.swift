@@ -2093,9 +2093,9 @@ final class MigrationTests: XCTestCase {
         XCTAssertNoThrow(try targetContext.save())
 
         XCTAssertEqual(try targetContext.count(entityName: "Booking"), 1)
-        let insertedBooking = try XCTUnwrap(targetContext.firstObject(ofType: Booking.self))
+        let insertedBooking = try XCTUnwrap(targetContext.first(entityName: "Booking"))
         XCTAssertEqual(insertedBooking, booking)
-        XCTAssertEqual(insertedBooking.parentID, 0) // default value
+        XCTAssertEqual(insertedBooking.value(forKey: "parentID") as? Int64, 0) // default value
     }
 
     func test_migrating_127_to_128_adds_new_bookingOrderInfo_entity() throws {
@@ -2914,6 +2914,58 @@ final class MigrationTests: XCTestCase {
         targetContext.delete(zone)
         try targetContext.save()
         XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
+    }
+
+    func test_migrating_from_140_to_141_removes_booking_entities_and_product_booking_attributes() throws {
+        // Given
+        let bookingEntityNames = ["Booking", "BookingOrderInfo", "BookingCustomerInfo", "BookingProductInfo", "BookingPaymentInfo", "BookingResource"]
+        let productBookingAttributes = ["bookingDuration", "bookingDurationUnit", "bookingResourceIDs"]
+
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let booking = insertBooking(to: sourceContext)
+        let orderInfo = insertBookingOrderInfo(to: sourceContext)
+        orderInfo.setValue(insertBookingCustomerInfo(to: sourceContext), forKey: "customerInfo")
+        orderInfo.setValue(insertBookingProductInfo(to: sourceContext), forKey: "productInfo")
+        orderInfo.setValue(insertBookingPaymentInfo(to: sourceContext), forKey: "paymentInfo")
+        booking.setValue(orderInfo, forKey: "orderInfo")
+        _ = insertBookingResource(to: sourceContext)
+
+        let product = insertProduct(to: sourceContext, forModel: 140)
+        product.setValue("Yoga class", forKey: "name")
+        product.setValue(30, forKey: "bookingDuration")
+        product.setValue("minute", forKey: "bookingDurationUnit")
+        product.setValue([1, 2, 3] as NSArray, forKey: "bookingResourceIDs")
+        try sourceContext.save()
+
+        for entityName in bookingEntityNames {
+            XCTAssertEqual(try sourceContext.count(entityName: entityName), 1, "Precondition. \(entityName) exists.")
+        }
+        for attribute in productBookingAttributes {
+            XCTAssertNotNil(product.entity.attributesByName[attribute], "Precondition. \(attribute) exists.")
+        }
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        for entityName in bookingEntityNames {
+            XCTAssertNil(NSEntityDescription.entity(forEntityName: entityName, in: targetContext), "\(entityName) should be removed.")
+        }
+
+        XCTAssertEqual(try targetContext.count(entityName: "Product"), 1)
+        let migratedProduct = try XCTUnwrap(targetContext.first(entityName: "Product"))
+        XCTAssertEqual(migratedProduct.value(forKey: "name") as? String, "Yoga class")
+        for attribute in productBookingAttributes {
+            XCTAssertNil(migratedProduct.entity.attributesByName[attribute], "\(attribute) should be removed.")
+        }
+
+        // Verify the product can still be updated and saved.
+        migratedProduct.setValue("Pilates class", forKey: "name")
+        try targetContext.save()
+        XCTAssertEqual(migratedProduct.value(forKey: "name") as? String, "Pilates class")
     }
 }
 

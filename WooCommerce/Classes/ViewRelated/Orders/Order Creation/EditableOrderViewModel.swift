@@ -925,7 +925,8 @@ final class EditableOrderViewModel: ObservableObject {
             total: order.total,
             formattedTotal: formattedTotal,
             flow: .orderCreation,
-            channel: .storeManagement)
+            channel: .storeManagement,
+            orderReceivedAt: .now)
 
         onFinishAndCollectPayment(order, collectPaymentViewModel)
     }
@@ -2405,7 +2406,7 @@ extension EditableOrderViewModel {
         }
     }
 
-    func requestCameraAccess(onCompletion: @escaping ((Bool) -> Void)) {
+    func requestCameraAccess(onCompletion: @escaping @MainActor @Sendable (Bool) -> Void) {
         permissionChecker.requestAccess(for: .video, completionHandler: onCompletion)
     }
 

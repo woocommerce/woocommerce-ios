@@ -175,7 +175,6 @@ extension NetworkingCore.Order {
             paymentMethodTitle: .fake(),
             paymentURL: .fake(),
             chargeID: .fake(),
-            paymentStatusMetadata: .fake(),
             fulfillmentStatus: .fake(),
             items: .fake(),
             billingAddress: .fake(),

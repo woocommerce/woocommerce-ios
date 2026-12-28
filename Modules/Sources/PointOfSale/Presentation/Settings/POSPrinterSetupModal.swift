@@ -79,7 +79,7 @@ struct POSPrinterSetupModal: View {
     private var stepContent: some View {
         let step = POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
         if isFullScreenFlow {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Spacer()
                 step
                 Spacer()
@@ -154,7 +154,7 @@ private struct POSPrinterSetupContent: View {
         PointOfSaleAssets.printer.decorativeImage
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
             .foregroundStyle(Color.posOnSurface)
     }
 
@@ -230,7 +230,6 @@ private struct POSPrinterSetupContent: View {
 // MARK: - Content constants and strings
 private extension POSPrinterSetupContent {
     enum Constants {
-        static let iconSize: CGFloat = 112
         /// The spinner's stroke is centered on its radius, so it overflows the style's frame by
         /// half the line width (default 48). Pad by that amount so the enclosing ScrollView
         /// doesn't clip the donut top and bottom.

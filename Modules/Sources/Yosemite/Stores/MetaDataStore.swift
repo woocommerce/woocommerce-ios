@@ -6,13 +6,13 @@ import Storage
 // MARK: - MetaDataStore
 //
 public final class MetaDataStore: Store {
-    private let remote: MetaDataRemoteProtocol
+    private let handler: MetaDataRequestHandler
 
     init(dispatcher: Dispatcher,
          storageManager: StorageManagerType,
          network: Network,
          remote: MetaDataRemoteProtocol) {
-        self.remote = remote
+        handler = MetaDataRequestHandler(remote: remote, storageManager: storageManager)
         super.init(dispatcher: dispatcher, storageManager: storageManager, network: network)
     }
 
@@ -51,14 +51,22 @@ public final class MetaDataStore: Store {
 
         switch action {
         case let .updateMetaData(siteID, parentItemId, metaDataType, metadata, onCompletion):
-            updateMetaData(siteID: siteID, parentItemID: parentItemId, metaDataType: metaDataType, metadata: metadata, onCompletion: onCompletion)
+            handler.updateMetaData(siteID: siteID, parentItemID: parentItemId, metaDataType: metaDataType, metadata: metadata, onCompletion: onCompletion)
         }
     }
 }
 
 // MARK: - Upsert MetaData for Orders and Products
 //
-private extension MetaDataStore {
+private final class MetaDataRequestHandler: Sendable {
+    private let remote: MetaDataRemoteProtocol
+    private let storageManager: StorageManagerType
+
+    init(remote: MetaDataRemoteProtocol, storageManager: StorageManagerType) {
+        self.remote = remote
+        self.storageManager = storageManager
+    }
+
     /// Updates metadata both remotely and in the local database.
     /// - Parameters:
     /// - siteID: Site id of the order.
@@ -69,7 +77,7 @@ private extension MetaDataStore {
                         parentItemID: Int64,
                         metaDataType: MetaDataType,
                         metadata: [RequestParameterDictionary],
-                        onCompletion: @escaping (Result<[MetaData], Error>) -> Void) {
+                        onCompletion: @escaping @Sendable (Result<[MetaData], Error>) -> Void) {
         switch metaDataType {
         case .order:
             updateOrderMetaData(siteID: siteID, orderID: parentItemID, metadata: metadata, onCompletion: onCompletion)
@@ -88,7 +96,7 @@ private extension MetaDataStore {
     func updateOrderMetaData(siteID: Int64,
                              orderID: Int64,
                              metadata: [RequestParameterDictionary],
-                             onCompletion: @escaping (Result<[MetaData], Error>) -> Void) {
+                             onCompletion: @escaping @Sendable (Result<[MetaData], Error>) -> Void) {
         Task { @MainActor in
             do {
                 let results = try await self.remote.updateMetaData(for: siteID, for: orderID, type: .order, metadata: metadata)
@@ -111,7 +119,7 @@ private extension MetaDataStore {
     func upsertStoredOrderMetaDataInBackground(readOnlyOrderMetaDatas: [Networking.MetaData],
                                                orderID: Int64,
                                                siteID: Int64,
-                                               onCompletion: @escaping () -> Void) {
+                                               onCompletion: @escaping @Sendable () -> Void) {
         storageManager.performAndSave({ [weak self] storage in
             guard let self else { return }
             let storedMetaData = storage.loadOrderMetaData(siteID: siteID, orderID: orderID)
@@ -162,7 +170,7 @@ private extension MetaDataStore {
     func updateProductMetaData(siteID: Int64,
                                productID: Int64,
                                metadata: [RequestParameterDictionary],
-                               onCompletion: @escaping (Result<[MetaData], Error>) -> Void) {
+                               onCompletion: @escaping @Sendable (Result<[MetaData], Error>) -> Void) {
         Task { @MainActor in
             do {
                 let results = try await self.remote.updateMetaData(for: siteID, for: productID, type: .product, metadata: metadata)
@@ -185,7 +193,7 @@ private extension MetaDataStore {
     func upsertStoredProductMetaDataInBackground(readOnlyProductMetaDatas: [Networking.MetaData],
                                                  productID: Int64,
                                                  siteID: Int64,
-                                                 onCompletion: @escaping () -> Void) {
+                                                 onCompletion: @escaping @Sendable () -> Void) {
         storageManager.performAndSave({ [weak self] storage in
             guard let self else { return }
 

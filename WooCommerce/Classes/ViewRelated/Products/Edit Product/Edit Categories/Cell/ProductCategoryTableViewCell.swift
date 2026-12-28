@@ -14,10 +14,12 @@ final class ProductCategoryTableViewCell: UITableViewCell {
 
     override func awakeFromNib() {
         super.awakeFromNib()
-        configureDefaultBackgroundConfiguration()
-        styleSelection()
-        styleLabels()
-        styleCheckmark()
+        MainActor.assumeIsolated {
+            configureDefaultBackgroundConfiguration()
+            styleSelection()
+            styleLabels()
+            styleCheckmark()
+        }
     }
 
     override func prepareForReuse() {

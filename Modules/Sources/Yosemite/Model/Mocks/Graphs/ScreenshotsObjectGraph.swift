@@ -1,3 +1,4 @@
+import Synchronization
 import Foundation
 import enum NetworkingCore.Credentials
 import struct NetworkingCore.Site
@@ -408,15 +409,13 @@ extension Decimal {
     }
 }
 
-struct ProductId {
-    static var currentId: Int64 = 0
+enum ProductId {
+    private static let currentID = Mutex<Int64>(0)
 
     static var next: Int64 {
-        currentId += 1
-        return currentId
-    }
-
-    static var current: Int64 {
-        currentId
+        currentID.withLock {
+            $0 += 1
+            return $0
+        }
     }
 }

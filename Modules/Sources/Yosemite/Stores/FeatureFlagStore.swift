@@ -5,10 +5,17 @@ import Storage
 public final class FeatureFlagStore: Store {
     private let remote: FeatureFlagRemoteProtocol
     private let overrideStore: RemoteFeatureFlagOverrideStore?
-    private var cachedFeatureFlags: [RemoteFeatureFlag: Bool]?
-    private var cacheTimestamp: Date?
+    private let cache = Cache()
     private let cacheMaxAge: TimeInterval
-    private let currentDate: () -> Date
+    private let currentDate: @MainActor @Sendable () -> Date
+
+    @MainActor
+    private final class Cache {
+        var flags: [RemoteFeatureFlag: Bool]?
+        var timestamp: Date?
+
+        nonisolated init() {}
+    }
 
     init(dispatcher: Dispatcher,
          storageManager: StorageManagerType,
@@ -16,7 +23,7 @@ public final class FeatureFlagStore: Store {
          remote: FeatureFlagRemoteProtocol,
          overrideStore: RemoteFeatureFlagOverrideStore? = nil,
          cacheMaxAge: TimeInterval = 24 * 60 * 60,
-         currentDate: @escaping () -> Date = { Date() }) {
+         currentDate: @escaping @MainActor @Sendable () -> Date = { Date() }) {
         self.remote = remote
         self.cacheMaxAge = cacheMaxAge
         self.currentDate = currentDate
@@ -79,45 +86,39 @@ private extension FeatureFlagStore {
     /// Mirrors exactly what `isRemoteFeatureFlagEnabled` would consult, so a report built from this can never
     /// contradict the values the app is actually acting on: `nil` unless a fetch succeeded and has not aged out.
     var remoteFeatureFlagsInEffect: [RemoteFeatureFlag: Bool]? {
-        guard let cachedFeatureFlags, !isCacheExpired else {
-            return nil
+        // Dispatcher delivers actions on the main thread. Cache hits must complete synchronously.
+        MainActor.assumeIsolated { [cache, currentDate, cacheMaxAge] in
+            guard let timestamp = cache.timestamp, currentDate().timeIntervalSince(timestamp) < cacheMaxAge else {
+                return nil
+            }
+            return cache.flags
         }
-        return cachedFeatureFlags
-    }
-
-    var isCacheExpired: Bool {
-        guard let cacheTimestamp else { return true }
-        return currentDate().timeIntervalSince(cacheTimestamp) >= cacheMaxAge
     }
 
     func isRemoteFeatureFlagEnabled(_ featureFlag: RemoteFeatureFlag,
                                     defaultValue: Bool,
                                     useCache: Bool,
-                                    completion: @escaping (Bool) -> Void) {
+                                    completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         // Check for override first
         if let overrideValue = overrideStore?.overrideValue(for: featureFlag) {
-            completion(overrideValue)
+            MainActor.assumeIsolated { completion(overrideValue) }
             return
         }
 
-        if useCache, let cachedFlags = cachedFeatureFlags, !isCacheExpired {
-            completion(cachedFlags[featureFlag] ?? defaultValue)
+        if useCache, let cachedFlags = remoteFeatureFlagsInEffect {
+            MainActor.assumeIsolated { completion(cachedFlags[featureFlag] ?? defaultValue) }
             return
         }
 
-        Task { @MainActor in
+        Task { @MainActor [remote, cache, currentDate] in
             do {
                 let featureFlags = try await remote.loadAllFeatureFlags()
-                await MainActor.run {
-                    self.cachedFeatureFlags = featureFlags
-                    self.cacheTimestamp = self.currentDate()
-                    completion(featureFlags[featureFlag] ?? defaultValue)
-                }
+                cache.flags = featureFlags
+                cache.timestamp = currentDate()
+                completion(featureFlags[featureFlag] ?? defaultValue)
             } catch {
                 DDLogError("⛔️ FeatureFlagStore: Failed to load feature flags with error: \(error)")
-                await MainActor.run {
-                    completion(defaultValue)
-                }
+                completion(defaultValue)
             }
         }
     }

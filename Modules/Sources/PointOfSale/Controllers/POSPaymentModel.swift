@@ -168,6 +168,8 @@ final class POSPaymentModel {
     /// `startPaymentOnCardReaderConnection` callbacks (which may already
     /// have been enqueued as Tasks) can detect they've been superseded.
     private var startPaymentGeneration: Int = 0
+    private var cardPaymentAttempts = 0
+    private var orderCreatedAt: ContinuousClock.Instant?
     private var cardPaymentCancelTask: Task<Void, Never>?
     private var lockCancellation: Task<Bool, Never>?
     private var connectCardReaderTask: Task<Void, Never>?
@@ -278,9 +280,10 @@ extension POSPaymentModel {
     /// Tap to Pay path: only pre-connects the built-in reader. Collection is gated
     /// behind an explicit `startCardPayment(with: .tapToPay)` from the hero CTA so
     /// the merchant's selection drives the actual flow — no auto-collect to race.
-    func startPayment() async {
+    func startPayment(orderCreatedAt: ContinuousClock.Instant? = nil) async {
         DDLogInfo("🃏 [CardPayment] startPayment called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
 
+        self.orderCreatedAt = orderCreatedAt
         subscribeToPaymentSessionEvents()
 
         if isCompactCardPaymentSelectionEnabled {
@@ -588,6 +591,7 @@ extension POSPaymentModel {
         // can't race into different branches.
         guard case .connected = cardReaderConnectionStatus else {
             DDLogInfo("🃏 [CardPayment] reader not connected, waiting for connection")
+            orderCreatedAt = nil
             startPaymentOnCardReaderConnection?.cancel()
             startPaymentOnCardReaderConnection = cardPresentPaymentService.readerConnectionStatusPublisher
                 .filter { status in
@@ -672,17 +676,21 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
-            try await collectPayment(for: paymentOrder.order, using: method)
+            cardPaymentAttempts += 1
+            let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt, isFirstAttempt: { [weak self] in
+                self?.startPaymentGeneration == generation && self?.cardPaymentAttempts == 1
+            })
+            try await collectPayment(for: order, using: method)
         } catch {
             DDLogError("Error taking payment: \(error)")
         }
     }
 
-    private func collectPayment(for order: Order, using method: CardReaderConnectionMethod) async throws {
-        collectOrderPaymentAnalyticsTracker.prepareForCardPayment(order: POSPaymentAnalyticsOrder(order: order))
+    private func collectPayment(for order: CardPaymentOrder, using method: CardReaderConnectionMethod) async throws {
+        collectOrderPaymentAnalyticsTracker.prepareForCardPayment(order: POSPaymentAnalyticsOrder(order: order.order))
         let result = try await cardPresentPaymentService.collectPayment(for: order, using: method, channel: .pos)
         if case .success(let transaction) = result, let cardDetails = transaction.cardDetails {
-            cardPaymentDetails = (order.orderID, cardDetails)
+            cardPaymentDetails = (order.order.orderID, cardDetails)
         }
     }
 
@@ -1207,6 +1215,8 @@ extension POSPaymentModel {
         paymentState = .idle
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
+        cardPaymentAttempts = 0
+        orderCreatedAt = nil
         scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
         formattedOrderTotalPrice = nil

@@ -1,6 +1,6 @@
 #!/bin/bash -eu
 
-# Usage: should-skip-job.sh <validation|build|localization|prototype-build> [verified trunk base]
+# Usage: should-skip-job.sh <validation|build|localization|prototype-build> [diff-base]
 # validation: For jobs like unit/UI tests, authenticator tests...
 #     Skip when changes are limited to documentation, tooling, non-code files, and localization files
 # localization: GlotPress extracts strings from source, merges English InfoPlist.strings
@@ -12,8 +12,6 @@
 #
 # Prints the reason to skip the job, or `false` to run it. Exits 0 either way, and 15 for invalid arguments.
 # `shared-pipeline-vars` exports the result as SKIP_<JOB TYPE>, used as the step's `skip:` (`false` runs the step).
-# Webhook PRs and trunk merges can skip jobs. API and trigger builds on trunk can
-# supply an ancestor commit in CI_CHANGED_FILES_BASE. Errors and empty diffs run the job.
 # CI_FULL_BUILD=1 forces a full run.
 
 run_job() { echo false; exit 0; }
@@ -42,32 +40,14 @@ case "$job_type" in
     ;;
 esac
 
-if [[ "${CI_FULL_BUILD:-}" == 1 || -n "${BUILDKITE_TAG:-}" ]]; then
-  run_job
-fi
-case "${BUILDKITE_SOURCE:-}" in
-  webhook) ;;
-  api|trigger_job) [[ "${BUILDKITE_PULL_REQUEST-false}" == false && -n "${CI_CHANGED_FILES_BASE:-}" ]] || run_job ;;
-  *) run_job ;;
-esac
-
-if [[ "${BUILDKITE_PULL_REQUEST-false}" =~ ^[0-9]+$ ]]; then
-  changed_files_command=(pr_changed_files)
-elif [[ "${BUILDKITE_PULL_REQUEST-false}" == false && "${BUILDKITE_BRANCH:-}" == trunk && "$job_type" != prototype-build ]]; then
-  # The uploader resolves this once for all jobs. A standalone caller can also resolve it.
-  if [[ $# -eq 2 ]]; then
-    base_commit=$2
-  else
-    base_commit=$("$(dirname "${BASH_SOURCE[0]}")/trunk-diff-base.sh") || run_job
-  fi
-  [[ -n $base_commit ]] || run_job
-  changed_files_command=(check_changed_files --base "$base_commit")
-else
+[[ -n ${2:-} ]] || run_job
+# A prototype requested on trunk always runs.
+if [[ "$job_type" == prototype-build && ${BUILDKITE_PULL_REQUEST:-} == false ]]; then
   run_job
 fi
 
 if [[ "$job_type" == validation ]]; then
   COMMON_PATTERNS+=("*.strings" "*.stringsdict")
 fi
-"${changed_files_command[@]}" --all-match "${COMMON_PATTERNS[@]}" || run_job
+check_changed_files --base "$2" --all-match "${COMMON_PATTERNS[@]}" || run_job
 echo "No relevant files changed"

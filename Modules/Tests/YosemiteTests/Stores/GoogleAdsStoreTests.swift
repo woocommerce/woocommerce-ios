@@ -1,8 +1,10 @@
 import XCTest
+import TestKit
 import YosemiteTestHelpers
 @testable import Networking
 @testable import Yosemite
 
+@MainActor
 final class GoogleAdsStoreTests: XCTestCase {
 
     /// Mock network to inject responses
@@ -19,23 +21,23 @@ final class GoogleAdsStoreTests: XCTestCase {
 
     private let sampleSiteID: Int64 = 120934
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         network = MockNetwork()
         remote = MockGoogleListingsAndAdsRemote()
         storageManager = MockStorageManager()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         network = nil
         remote = nil
         storageManager = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - Check connection
 
-    func test_checkConnection_returns_connection_on_success() throws {
+    func test_checkConnection_returns_connection_on_success() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -45,7 +47,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenCheckingConnection(thenReturn: .success(connection))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.checkConnection(siteID: self.sampleSiteID, onCompletion: { result in
                 promise(result)
             }))
@@ -56,7 +58,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         assertEqual(connection, receivedConnection)
     }
 
-    func test_checkConnection_returns_error_on_failure() throws {
+    func test_checkConnection_returns_error_on_failure() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -65,7 +67,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenCheckingConnection(thenReturn: .failure(NetworkError.timeout()))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.checkConnection(siteID: self.sampleSiteID, onCompletion: { result in
                 promise(result)
             }))
@@ -78,7 +80,7 @@ final class GoogleAdsStoreTests: XCTestCase {
 
     // MARK: - Fetch campaigns
 
-    func test_checkCampaigns_returns_campaign_list_on_success() throws {
+    func test_checkCampaigns_returns_campaign_list_on_success() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -88,7 +90,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenFetchingAdsCampaigns(thenReturn: .success([campaign]))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.fetchAdsCampaigns(siteID: self.sampleSiteID, onCompletion: { result in
                 promise(result)
             }))
@@ -99,7 +101,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         assertEqual([campaign], receivedCampaigns)
     }
 
-    func test_fetchCampaigns_returns_error_on_failure() throws {
+    func test_fetchCampaigns_returns_error_on_failure() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -108,7 +110,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenFetchingAdsCampaigns(thenReturn: .failure(NetworkError.timeout()))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.fetchAdsCampaigns(siteID: self.sampleSiteID, onCompletion: { result in
                 promise(result)
             }))
@@ -121,7 +123,7 @@ final class GoogleAdsStoreTests: XCTestCase {
 
     // MARK: - Retrieve campaign stats
 
-    func test_retrieveCampaignStats_returns_campaign_stats_on_success() throws {
+    func test_retrieveCampaignStats_returns_campaign_stats_on_success() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -131,7 +133,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenLoadingCampaignStatsResults(thenReturn: .success(campaignStats))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.retrieveCampaignStats(siteID: self.sampleSiteID,
                                                                  timeZone: .current,
                                                                  earliestDateToInclude: Date(),
@@ -146,7 +148,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         assertEqual(campaignStats, receivedCampaignStats)
     }
 
-    func test_retrieveCampaigns_compiles_multiple_pages_of_campaign_stats() throws {
+    func test_retrieveCampaigns_compiles_multiple_pages_of_campaign_stats() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -159,7 +161,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenLoadingCampaignStatsResults(thenReturn: .success(campaignStats))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.retrieveCampaignStats(siteID: self.sampleSiteID,
                                                                  timeZone: .current,
                                                                  earliestDateToInclude: Date(),
@@ -176,7 +178,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         assertEqual(2, receivedCampaignStats.campaigns.count)
     }
 
-    func test_retrieveCampaignStats_returns_error_on_failure() throws {
+    func test_retrieveCampaignStats_returns_error_on_failure() async throws {
         // Given
         let store = GoogleAdsStore(dispatcher: Dispatcher(),
                                    storageManager: storageManager,
@@ -185,7 +187,7 @@ final class GoogleAdsStoreTests: XCTestCase {
         remote.whenLoadingCampaignStatsResults(thenReturn: .failure(NetworkError.timeout()))
 
         // When
-        let result = waitFor { promise in
+        let result = try await waitForCompletion { promise in
             store.onAction(GoogleAdsAction.retrieveCampaignStats(siteID: self.sampleSiteID,
                                                                  timeZone: .current,
                                                                  earliestDateToInclude: Date(),

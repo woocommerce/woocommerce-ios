@@ -129,7 +129,7 @@ struct POSSingleFieldInputView: View {
             }
             .animation(.default, value: shouldMinimizePadding)
         }
-        .background(Color.posSurfaceBright)
+        .background(Color.posSurfaceBright.ignoresSafeArea())
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { availableHeight = $0 }
         .posEdgeSwipeBackAction(isEnabled: closesOnEdgeSwipe && buttonState == .idle, onBack: close)
     }

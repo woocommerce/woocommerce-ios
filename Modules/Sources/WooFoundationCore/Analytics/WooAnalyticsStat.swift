@@ -47,6 +47,10 @@ public enum WooAnalyticsStat: String {
     case loginMagicLinkExited = "login_magic_link_exited"
     case loginMagicLinkFailed = "login_magic_link_failed"
     case loginMagicLinkOpened = "login_magic_link_opened"
+    case loginMagicLinkInterceptScreenViewed = "login_magic_link_intercept_screen_viewed"
+    case loginMagicLinkAccountConfirmationShown = "login_magic_link_account_confirmation_shown"
+    case loginMagicLinkInterceptRetryTapped = "login_magic_link_intercept_retry_tapped"
+    case loginMagicLinkFetchAccountFailed = "login_magic_link_fetch_account_failed"
     case loginMagicLinkRequested = "login_magic_link_requested"
     case loginMagicLinkSucceeded = "login_magic_link_succeeded"
     case loginOnboardingShown = "login_onboarding_shown"
@@ -1126,10 +1130,6 @@ public enum WooAnalyticsStat: String {
     case jetpackInstallInWPAdminButtonTapped = "jetpack_install_in_wpadmin_button_tapped"
     case jetpackInstallContactSupportButtonTapped = "jetpack_install_contact_support_button_tapped"
 
-    // MARK: - Bookings (error events only — other booking events use EventHorizon codegen)
-    case bookingListFailedToFetchBookings = "booking_list_failed_to_fetch_bookings"
-    case bookingListFailedToUpdateBookingDetails = "booking_list_failed_to_update_booking_details"
-
     // MARK: Hub Menu
     //
     case hubMenuTabSelected = "main_tab_hub_menu_selected"
@@ -1524,6 +1524,8 @@ extension WooAnalyticsStat {
         case .signedIn, .logout, .involuntaryLogout, .openedLogin, .loginFailed,
              .loginAutoFillCredentialsFilled, .loginAutoFillCredentialsUpdated, .loginEmailFormViewed, .loginMagicLinkOpenEmailClientViewed,
              .loginMagicLinkRequestFormViewed, .loginMagicLinkExited, .loginMagicLinkFailed, .loginMagicLinkOpened,
+             .loginMagicLinkInterceptScreenViewed, .loginMagicLinkAccountConfirmationShown, .loginMagicLinkInterceptRetryTapped,
+             .loginMagicLinkFetchAccountFailed,
              .loginMagicLinkRequested, .loginMagicLinkSucceeded, .loginPasswordFormViewed, .loginURLFormViewed,
              .loginURLHelpScreenViewed, .loginUsernamePasswordFormViewed, .loginTwoFactorFormViewed, .loginEpilogueViewed,
              .loginProloguePaged, .loginPrologueViewed,

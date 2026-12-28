@@ -28,7 +28,7 @@ final class MockCardPresentPaymentsOnboardingUseCase: CardPresentPaymentsOnboard
         // No op
     }
 
-    func revalidateAfterCountryChange() {
+    func revalidateCachedState() {
         // No op
     }
 

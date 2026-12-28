@@ -7,9 +7,9 @@ import WooFoundation
 enum WPComLoginFlow {
     case jetpackSetup(requiresConnectionOnly: Bool)
 
-    var pendingAuthFlow: PendingAuthFlow {
+    func pendingAuthFlow(requestedAccount: String) -> PendingAuthFlow {
         switch self {
-        case .jetpackSetup: .jetpackSetup
+        case .jetpackSetup: .jetpackSetup(requestedAccount: requestedAccount)
         }
     }
 }
@@ -157,7 +157,7 @@ private extension WPComLoginCoordinator {
     ///
     func showMagicLinkSentUI(email: String) {
         let storage = PendingAuthFlowStorage()
-        storage.updateCurrentFlow(flow.pendingAuthFlow)
+        storage.updateCurrentFlow(flow.pendingAuthFlow(requestedAccount: email))
         let viewController = WPComMagicLinkHostingController(email: email,
                                                              title: title,
                                                              flow: flow,

@@ -17,5 +17,5 @@ public enum MetaDataAction: Action {
                         parentItemID: Int64,
                         metaDataType: MetaDataType,
                         metadata: [RequestParameterDictionary],
-                        onCompletion: (Result<[MetaData], Error>) -> Void)
+                        onCompletion: @Sendable (Result<[MetaData], Error>) -> Void)
 }

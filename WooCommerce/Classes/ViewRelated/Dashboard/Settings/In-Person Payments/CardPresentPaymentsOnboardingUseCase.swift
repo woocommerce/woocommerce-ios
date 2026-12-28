@@ -35,9 +35,9 @@ protocol CardPresentPaymentsOnboardingUseCaseProtocol {
     ///
     func updateState()
 
-    /// Rechecks cached onboarding against the newly synchronized store country.
+    /// Rechecks cached onboarding after a country or payment plugin change.
     ///
-    func revalidateAfterCountryChange()
+    func revalidateCachedState()
 
     /// Pending requirements can be skipped so the merchant can continue to collect payments.
     /// Eventually, these become overdue requirements, which can also be skipped (see `skipOverdueRequirements()`).
@@ -240,7 +240,7 @@ final class CardPresentPaymentsOnboardingUseCase: CardPresentPaymentsOnboardingU
         state = checkOnboardingState()
     }
 
-    func revalidateAfterCountryChange() {
+    func revalidateCachedState() {
         let hadCompletedCache = cardPresentPaymentOnboardingStateCache.value?.isCompleted == true
         cardPresentPaymentOnboardingStateCache.invalidate()
         updateState()

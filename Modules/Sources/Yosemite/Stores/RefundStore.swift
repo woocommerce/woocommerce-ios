@@ -136,8 +136,6 @@ private extension RefundStore {
         }
     }
 
-    /// Fetches the latest refunds of an order from the store, whatever is in storage.
-    ///
     func fetchRefunds(siteID: Int64, orderID: Int64, onCompletion: @escaping (Result<[Networking.Refund], Error>) -> Void) {
         remote.loadAllRefunds(for: siteID, by: orderID, pageSize: Constants.fetchPageSize) { [upserter] refunds, error in
             guard let refunds else {

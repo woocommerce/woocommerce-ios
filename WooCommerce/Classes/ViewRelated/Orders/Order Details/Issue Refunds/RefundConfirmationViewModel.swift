@@ -76,18 +76,20 @@ final class RefundConfirmationViewModel {
 
     private let analytics: Analytics
 
-    private let cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting = CardPresentPaymentsOnboardingPresenter()
+    private let cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting
 
     init(details: Details,
          actionProcessor: StoresManager = ServiceLocator.stores,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          analytics: Analytics = ServiceLocator.analytics,
          refundService: RefundServiceProtocol? = nil,
-         outcomeVerifier: RefundOutcomeVerifier? = nil) {
+         outcomeVerifier: RefundOutcomeVerifier? = nil,
+         cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting = CardPresentPaymentsOnboardingPresenter()) {
         self.details = details
         self.actionProcessor = actionProcessor
         self.outcomeVerifier = outcomeVerifier ?? RefundOutcomeVerifier(stores: actionProcessor)
         self.refundService = refundService
+        self.cardPresentPaymentsOnboardingPresenter = cardPresentPaymentsOnboardingPresenter
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
         self.numberOfDecimals = currencySettings.fractionDigits
         self.analytics = analytics
@@ -103,7 +105,9 @@ final class RefundConfirmationViewModel {
     func submit(rootViewController: UIViewController,
                 showInProgressUI: @escaping (() -> Void),
                 onCompletion: @escaping (Result<Void, Error>) -> Void) {
-        guard submissionUseCase == nil else { return }
+        // A card reader refund has no completion when the merchant leaves the card payments onboarding.
+        let canBeAbandoned = details.charge?.requiresCardReaderForRefund == true
+        guard submissionUseCase == nil || canBeAbandoned else { return }
 
         // Creates refund object.
         let shippingLines = details.refundsShipping ? details.shippingLines : []

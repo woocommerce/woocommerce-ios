@@ -479,6 +479,59 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         XCTAssertEqual(result.failure as? DotcomError, expectedError)
     }
 
+    @MainActor
+    func test_submit_when_card_onboarding_was_left_then_starts_the_refund_again() {
+        // Given
+        let onboardingPresenter = MockCardPresentPaymentsOnboardingPresenter()
+        onboardingPresenter.defersReadiness = true
+        let interacDetails = WCPayCardPresentPaymentDetails(brand: .visa,
+                                                            last4: "9969",
+                                                            funding: .credit,
+                                                            receipt: .init(accountType: .credit,
+                                                                           applicationPreferredName: "Stripe Credit",
+                                                                           dedicatedFileName: "A000000003101001"))
+        let viewModel = RefundConfirmationViewModel(details: .init(order: .fake(),
+                                                                   charge: .fake().copy(paymentMethodDetails: .interacPresent(details: interacDetails)),
+                                                                   amount: "10",
+                                                                   refundsShipping: false,
+                                                                   refundsFees: false,
+                                                                   items: [],
+                                                                   paymentGateway: nil,
+                                                                   paymentGatewayAccount: nil),
+                                                    actionProcessor: MockStoresManager(sessionManager: .testingInstance),
+                                                    cardPresentPaymentsOnboardingPresenter: onboardingPresenter)
+        viewModel.submit(rootViewController: .init(), showInProgressUI: {}, onCompletion: { _ in })
+        onboardingPresenter.spyShowOnboardingWasCalled = false
+
+        // When
+        viewModel.submit(rootViewController: .init(), showInProgressUI: {}, onCompletion: { _ in })
+
+        // Then
+        XCTAssertTrue(onboardingPresenter.spyShowOnboardingWasCalled)
+    }
+
+    @MainActor
+    func test_submit_when_a_store_refund_is_in_progress_then_does_not_start_another() {
+        // Given
+        let viewModel = RefundConfirmationViewModel(details: .init(order: .fake(),
+                                                                   charge: nil,
+                                                                   amount: "10",
+                                                                   refundsShipping: false,
+                                                                   refundsFees: false,
+                                                                   items: [],
+                                                                   paymentGateway: nil,
+                                                                   paymentGatewayAccount: nil),
+                                                    actionProcessor: MockStoresManager(sessionManager: .testingInstance))
+        var startedRefunds = 0
+
+        // When
+        viewModel.submit(rootViewController: .init(), showInProgressUI: { startedRefunds += 1 }, onCompletion: { _ in })
+        viewModel.submit(rootViewController: .init(), showInProgressUI: { startedRefunds += 1 }, onCompletion: { _ in })
+
+        // Then
+        XCTAssertEqual(startedRefunds, 1)
+    }
+
     func test_viewModel_correctly_tracks_when_the_summary_button_is_tapped() {
         // Given
         let order = MockOrders().makeOrder()

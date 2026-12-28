@@ -248,13 +248,13 @@ private extension JetpackSetupCoordinator {
         Task { [weak self] in
             guard let self else { return }
             defer { isCheckingMagicLink = false }
-            guard let account = await loadWPComAccount(authToken: authToken) else {
+            guard case let .success(account) = await loadWPComAccount(authToken: authToken) else {
                 await progressView.dismiss(animated: true)
                 return showAlert(message: Localization.errorFetchingWPComAccount, onRetry: { [weak self] in
                     self?.startJetpackSetupFlow(authToken: authToken, requestedAccount: requestedAccount)
                 })
             }
-            guard isRequestedAccount(account, requestedAccount: requestedAccount) else {
+            guard account.matches(requestedAccount: requestedAccount) else {
                 await progressView.dismiss(animated: true)
                 DDLogWarn("⚠️ Magic link is for a different WordPress.com account than the one requested. The link was not used.")
                 return showAlert(message: Localization.wrongAccount)
@@ -421,21 +421,14 @@ private extension JetpackSetupCoordinator {
 //
 private extension JetpackSetupCoordinator {
 
-    func loadWPComAccount(authToken: String) async -> Account? {
+    func loadWPComAccount(authToken: String) async -> Result<Account, Error> {
         await withCheckedContinuation { continuation in
             let network = AlamofireNetwork(credentials: Credentials(authToken: authToken), selectedSite: nil, appPasswordSupportState: nil)
-            let accountAction = JetpackConnectionAction.loadWPComAccount(network: network) { account in
-                continuation.resume(returning: account)
+            let accountAction = JetpackConnectionAction.loadWPComAccount(network: network) { result in
+                continuation.resume(returning: result)
             }
             stores.dispatch(accountAction)
         }
-    }
-
-    /// `requestedAccount` is what the merchant typed: an email or a username, possibly with different case or stray spaces.
-    func isRequestedAccount(_ account: Account, requestedAccount: String) -> Bool {
-        // `caseInsensitiveCompare` is too loose here: it treats "ß" and "ss" as equal, which are different addresses.
-        let requested = requestedAccount.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return requested.isNotEmpty && [account.email, account.username].contains { $0.lowercased() == requested }
     }
 
     func isJetpackInstalledAndActive() async throws -> Bool {

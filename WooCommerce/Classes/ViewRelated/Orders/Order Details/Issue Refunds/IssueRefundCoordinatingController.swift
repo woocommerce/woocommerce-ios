@@ -137,7 +137,7 @@ private extension IssueRefundCoordinatingController {
         present(actionSheet, animated: true)
     }
 
-    /// The refund may have gone through, so the merchant can only repeat the check or leave.
+    /// The refund may have gone through, so the merchant can only check or update the order again, or leave.
     ///
     func presentCheckAgainAlert(for outcome: RefundOutcomeError, onCheckAgain: @escaping () -> Void, onLeave: @escaping () -> Void) {
         let alert = UIAlertController(title: outcome.title, message: outcome.errorDescription, preferredStyle: .alert)

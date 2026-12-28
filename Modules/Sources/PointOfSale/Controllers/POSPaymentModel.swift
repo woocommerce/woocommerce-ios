@@ -1253,6 +1253,7 @@ extension POSPaymentModel {
             guard freeOrderAttempt == attempt else { return }
             currentOrder = completedOrder
             paymentState.freeOrder = .completed
+            analytics.track(event: .PointOfSale.freeOrderCompleted(orderID: completedOrder.orderID))
             celebration.celebrate()
         } catch {
             guard freeOrderAttempt == attempt else { return }

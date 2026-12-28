@@ -7,6 +7,7 @@ struct TotalsView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(POSPaymentModel.self) private var paymentModel
+    @EnvironmentObject private var coverManager: POSFullScreenCoverManager
     @Environment(\.posFeatureFlags) private var featureFlags
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -960,8 +961,9 @@ private extension TotalsView {
     }
 
     var checkoutImpression: POSCheckoutImpression? {
-        // Checkout stays active behind Settings, where the cashier can't see the choices change.
+        // Checkout stays active behind Settings and other full-screen covers, where the cashier can't see the choices change.
         guard !isCoveredBySettings,
+              !coverManager.isPresented,
               posModel.orderStage == .finalizing,
               paymentModel.paymentState.activePaymentMethod == .card,
               !paymentModel.paymentState.isSuccess,

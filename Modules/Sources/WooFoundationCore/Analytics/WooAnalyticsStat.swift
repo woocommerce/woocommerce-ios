@@ -1347,6 +1347,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleCashPaymentFailed = "cash_payment_failed"
     case pointOfSaleBackToCheckoutFromCashTapped = "back_to_checkout_from_cash"
     case pointOfSaleCheckoutPaymentMethodsShown = "checkout_payment_methods_shown"
+    case pointOfSaleFreeOrderCompleted = "free_order_completed"
     case pointOfSaleOtherPaymentMethodsTapped = "other_payment_methods_tapped"
     case pointOfSaleCheckoutScanToPayPaymentTapped = "checkout_scan_to_pay_payment_tapped"
     case pointOfSaleScanToPayPaymentTapped = "scan_to_pay_payment_tapped"

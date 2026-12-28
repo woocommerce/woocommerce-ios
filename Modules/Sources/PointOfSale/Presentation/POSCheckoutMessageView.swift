@@ -14,7 +14,7 @@ struct POSCheckoutMessage: Equatable {
             title = Localization.freeOrderTitle
             message = Localization.freeOrderMessage
         case .noMethodsAvailable:
-            illustration = .exclamationMark
+            illustration = .noPaymentMethods
             title = Localization.noMethodsTitle
             message = Localization.noMethodsMessage
         case .methods(let options):

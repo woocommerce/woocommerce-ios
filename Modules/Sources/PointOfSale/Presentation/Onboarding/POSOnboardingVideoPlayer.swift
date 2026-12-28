@@ -2,7 +2,7 @@ import Foundation
 import WebKit
 
 /// Keeps YouTube's privacy-enhanced embed of the POS sale video loaded while the onboarding guide is open,
-/// so the video starts without waiting for YouTube's player when the merchant taps play.
+/// so the video is ready when the merchant opens it.
 /// Opening youtube.com in Safari shows a cookie consent banner over the video in some regions; the embed doesn't.
 @MainActor
 final class POSOnboardingVideoPlayer: NSObject {
@@ -42,7 +42,7 @@ final class POSOnboardingVideoPlayer: NSObject {
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.isOpaque = false
-        webView.backgroundColor = .black
+        webView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
         webView.navigationDelegate = self
         loadPage(in: webView)
@@ -65,7 +65,7 @@ final class POSOnboardingVideoPlayer: NSObject {
         <head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
         <meta name="referrer" content="strict-origin-when-cross-origin">
-        <style>html, body { margin: 0; height: 100%; background: #000; } iframe { border: 0; width: 100%; height: 100%; }</style>
+        <style>html, body { margin: 0; height: 100%; } iframe { border: 0; width: 100%; height: 100%; }</style>
         </head>
         <body>
         <iframe src="\(embedURL.absoluteString)"

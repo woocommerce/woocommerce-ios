@@ -28,6 +28,16 @@ struct CartViewHelperTests {
         #expect(sut.shouldPreventCartEditing(paymentState: PointOfSalePaymentState(card: cardState, cash: .idle)) == false)
     }
 
+    @Test(arguments: [(PointOfSaleFreeOrderState.idle, false), (.processing, true), (.completed, true)])
+    func test_shouldPreventCartEditing_when_free_order_starts_then_locks_cart(freeOrder: PointOfSaleFreeOrderState, expected: Bool) {
+        // Given
+        var paymentState = PointOfSalePaymentState.idle
+        paymentState.freeOrder = freeOrder
+
+        // When, Then
+        #expect(sut.shouldPreventCartEditing(paymentState: paymentState) == expected)
+    }
+
     @Test(arguments: zip([0, 1, 2, 3], [nil, "1 item", "2 items", "3 items"]))
     func itemsInCartLabel(_ count: Int, _ expected: String?) async throws {
         // Given

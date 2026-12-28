@@ -876,6 +876,11 @@ extension WooAnalyticsEvent {
             ])
         }
 
+        /// Has no payment method, because nothing was paid.
+        static func freeOrderCompleted(orderID: Int64) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleFreeOrderCompleted, properties: [Key.orderID: orderID])
+        }
+
         enum PaymentMethodsChange: String {
             case enable
             case disable

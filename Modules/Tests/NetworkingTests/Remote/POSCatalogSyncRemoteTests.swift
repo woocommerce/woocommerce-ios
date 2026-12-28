@@ -511,9 +511,29 @@ struct POSCatalogSyncRemoteTests {
 
         // Then
         let queryParametersDictionary = try #require(network.queryParametersDictionary as? [String: any Hashable])
-        #expect(queryParametersDictionary["_product_fields"] as? String == POSProduct.requestFields.joined(separator: ","))
-        #expect(queryParametersDictionary["_variation_fields"] as? String == POSProductVariation.requestFields.joined(separator: ","))
+        // The same strings as the Android app sends, so both platforms share one catalog file on the server.
+        #expect(queryParametersDictionary["_product_fields"] as? String ==
+                "attributes,description,downloadable,global_unique_id,id,images,manage_stock,name,parent_id,"
+                + "price,short_description,sku,status,stock_quantity,stock_status,type,variations")
+        #expect(queryParametersDictionary["_variation_fields"] as? String ==
+                "attributes,description,downloadable,global_unique_id,id,image,manage_stock,name,parent_id,"
+                + "price,sku,status,stock_quantity,stock_status,type")
         #expect(queryParametersDictionary["force"] == nil)
+    }
+
+    @Test func generateCatalog_requests_every_field_the_catalog_models_decode() async throws {
+        // Given
+        let remote = createRemote()
+
+        // When
+        _ = try? await remote.requestCatalogGeneration(for: sampleSiteID, forceGeneration: false, allowCellular: true)
+
+        // Then
+        let queryParametersDictionary = try #require(network.queryParametersDictionary as? [String: any Hashable])
+        let productFields = Set(try #require(queryParametersDictionary["_product_fields"] as? String).split(separator: ",").map(String.init))
+        let variationFields = Set(try #require(queryParametersDictionary["_variation_fields"] as? String).split(separator: ",").map(String.init))
+        #expect(Set(POSProduct.requestFields).isSubset(of: productFields))
+        #expect(Set(POSProductVariation.requestFields).isSubset(of: variationFields))
     }
 
     @Test func generateCatalog_returns_parsed_response() async throws {

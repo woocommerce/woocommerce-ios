@@ -49,7 +49,6 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
     case posLocalCatalogM1
     case wooPosTabletPromoBanner
     case selfDrivenPushNotificationsM1
-    case pointOfSaleScanToPay
     case wooAIAssistant
     case qrCodeLogin
     case analyticsCardsRedesign
@@ -65,8 +64,6 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
             self = .wooPosTabletPromoBanner
         case "woo_self_driven_push_notifications_m1":
             self = .selfDrivenPushNotificationsM1
-        case "woo_pos_scan_to_pay":
-            self = .pointOfSaleScanToPay
         case "woo_mobile_ai_assistant":
             self = .wooAIAssistant
         case "woo_qr_code_login":

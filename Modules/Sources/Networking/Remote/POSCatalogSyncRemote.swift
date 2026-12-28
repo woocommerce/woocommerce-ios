@@ -239,6 +239,10 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
         let downloadResult = try await backgroundDownloader.downloadFile(from: url,
                                                                          sessionIdentifier: sessionIdentifier,
                                                                          allowCellular: allowCellular)
+        // Each download has a unique file name, so files would accumulate if left for iOS to clean up.
+        defer {
+            removeDownloadedFile(at: downloadResult.fileURL)
+        }
 
         if let statusCode = downloadResult.statusCode, !(200..<300).contains(statusCode) {
             throw POSCatalogFileError.downloadFailed(statusCode: statusCode,
@@ -269,12 +273,6 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
     private func parseDownloadedCatalog(from fileURL: URL, siteID: Int64, statusCode: Int?, contentType: String?) async throws -> POSCatalogResponse {
         let data = try Data(contentsOf: fileURL)
 
-        // Clean up downloaded files, but only if they're in our Documents directory.
-        // Files in iOS temporary directories should be left for iOS to clean up automatically.
-        defer {
-            cleanupDownloadedFileIfNeeded(at: fileURL)
-        }
-
         let mapper = ListMapper<POSCatalogItem>(siteID: siteID)
         let items: [POSCatalogItem]
         do {
@@ -303,19 +301,17 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
         return POSCatalogResponse(products: products, variations: variations)
     }
 
-    /// Cleans up the downloaded catalog file if it's in our Documents directory.
-    /// Files in temporary directories are left for iOS to clean up automatically.
-    private func cleanupDownloadedFileIfNeeded(at fileURL: URL) {
-        // Only clean up files in our Documents directory
-        // Temporary files should be left for iOS to handle
-        let documentsURLs = fileManager.urls(for: .documentDirectory, in: .userDomainMask)
-        guard let documentsURL = documentsURLs.first,
-              fileURL.path.hasPrefix(documentsURL.path),
-              fileManager.fileExists(atPath: fileURL.path) else {
+    /// Deletes a finished download, but only from the temporary folder, where `BackgroundDownloadService` saves it.
+    private func removeDownloadedFile(at fileURL: URL) {
+        guard fileURL.isContained(in: fileManager.temporaryDirectory) else {
+            DDLogError("⛔️ Not removing catalog download outside the temporary folder: \(fileURL.path)")
             return
         }
-
-        try? fileManager.removeItem(at: fileURL)
+        do {
+            try fileManager.removeItem(at: fileURL)
+        } catch {
+            DDLogWarn("⚠️ Failed to remove catalog download at \(fileURL.path): \(error)")
+        }
     }
 
     /// Returns true when the file body looks like HTML: the first non-whitespace byte is `<`.

@@ -70,7 +70,8 @@ extension Storage.GeneralAppSettings {
         isPOSSurveyPotentialMerchantNotificationScheduled: CopiableProp<Bool> = .copy,
         isPOSSurveyCurrentMerchantNotificationScheduled: CopiableProp<Bool> = .copy,
         hasPOSBeenOpenedAtLeastOnce: CopiableProp<Bool> = .copy,
-        isPOSPaymentSuccessSoundEnabled: CopiableProp<Bool> = .copy
+        isPOSPaymentSuccessSoundEnabled: CopiableProp<Bool> = .copy,
+        posPaymentMethodSettingsBySite: CopiableProp<[Int64: POSPaymentMethodSettings]> = .copy
     ) -> Storage.GeneralAppSettings {
         let installationDate = installationDate ?? self.installationDate
         let feedbacks = feedbacks ?? self.feedbacks
@@ -88,6 +89,7 @@ extension Storage.GeneralAppSettings {
         let isPOSSurveyCurrentMerchantNotificationScheduled = isPOSSurveyCurrentMerchantNotificationScheduled ?? self.isPOSSurveyCurrentMerchantNotificationScheduled
         let hasPOSBeenOpenedAtLeastOnce = hasPOSBeenOpenedAtLeastOnce ?? self.hasPOSBeenOpenedAtLeastOnce
         let isPOSPaymentSuccessSoundEnabled = isPOSPaymentSuccessSoundEnabled ?? self.isPOSPaymentSuccessSoundEnabled
+        let posPaymentMethodSettingsBySite = posPaymentMethodSettingsBySite ?? self.posPaymentMethodSettingsBySite
 
         return Storage.GeneralAppSettings(
             installationDate: installationDate,
@@ -105,7 +107,8 @@ extension Storage.GeneralAppSettings {
             isPOSSurveyPotentialMerchantNotificationScheduled: isPOSSurveyPotentialMerchantNotificationScheduled,
             isPOSSurveyCurrentMerchantNotificationScheduled: isPOSSurveyCurrentMerchantNotificationScheduled,
             hasPOSBeenOpenedAtLeastOnce: hasPOSBeenOpenedAtLeastOnce,
-            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled
+            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled,
+            posPaymentMethodSettingsBySite: posPaymentMethodSettingsBySite
         )
     }
 }

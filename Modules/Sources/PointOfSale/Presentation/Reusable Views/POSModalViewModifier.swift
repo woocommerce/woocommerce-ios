@@ -465,7 +465,7 @@ extension EnvironmentValues {
     @Previewable @StateObject var coverManager = POSFullScreenCoverManager()
     @Previewable @State var showModal = false
 
-    return VStack {
+    return VStack(spacing: POSMetrics.regular.spacing.none) {
         Color.blue
             .ignoresSafeArea(.all)
         .onAppear {
@@ -488,7 +488,7 @@ extension EnvironmentValues {
     @Previewable @StateObject var coverManager = POSFullScreenCoverManager()
     @Previewable @State var showModal = false
 
-    return VStack {
+    return VStack(spacing: POSMetrics.regular.spacing.none) {
         Color.blue
             .ignoresSafeArea(.all)
         .onAppear {

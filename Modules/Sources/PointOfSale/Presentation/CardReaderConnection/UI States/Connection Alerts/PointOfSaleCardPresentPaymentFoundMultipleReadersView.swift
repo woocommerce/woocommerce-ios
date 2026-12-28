@@ -16,13 +16,14 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.small) {
             if isFullScreenFlow {
                 // The flow header already shows the title.
                 centeredReaders
                     .scrollVerticallyIfNeeded()
             } else {
                 scanningText()
+                    .padding(.bottom, metrics.padding.small)
 
                 List(readerIDs, id: \.self) { readerID in
                     readerRow(readerID: readerID)
@@ -52,7 +53,7 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
 
 private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
     @ViewBuilder func readerRow(readerID: String) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(readerID)
                 .font(.posBodyLargeRegular())
             Spacer()

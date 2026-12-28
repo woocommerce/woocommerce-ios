@@ -77,6 +77,12 @@ protocol PointOfSaleAggregateModelProtocol {
     /// Coupon codes a resumed parked cart could not apply. The cart shows them in a notice until dismissed.
     private(set) var unavailableResumedCouponCodes: [String] = []
 
+    /// A problem with a resume that the cart found after the list closed. The cart shows it until dismissed.
+    private(set) var resumedCartNotice: POSResumedCartNotice?
+
+    /// True while the current cart is saved before a resumed cart replaces it.
+    private(set) var isSavingCartBeforeResume = false
+
     var orderState: PointOfSaleOrderState { orderController.orderState.externalState }
 
     let entryPointController: POSEntryPointController
@@ -305,6 +311,7 @@ extension PointOfSaleAggregateModel {
 
     func startNewCart() {
         unavailableResumedCouponCodes = []
+        resumedCartNotice = nil
         collectOrderPaymentAnalyticsTracker.resetCheckoutTiming()
         removeAllItemsFromCart()
         orderController.clearOrder()
@@ -380,30 +387,68 @@ extension PointOfSaleAggregateModel {
         analytics.track(.pointOfSaleCartParked)
     }
 
-    /// Replaces the current cart with the parked one. Returns the coupon codes that could no longer be applied.
-    func resumeParkedCart(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> [String] {
+    /// Checks that `parkedCart` can be resumed, from local data only, and throws if not. The returned task then replaces the cart.
+    /// With `savingCurrentCart`, the task saves the current cart first, so a failed resume leaves it saved rather than lost.
+    /// After the cart shows, the task deletes the saved order; a failure there leaves the cart and sets `resumedCartNotice`.
+    @discardableResult
+    func resumeParkedCart(_ parkedCart: POSParkedCart, savingCurrentCart: Bool = false) async throws(POSParkedCartsError) -> Task<Void, Never> {
         // Resuming over a cart that is being paid for would orphan its order.
         guard let parkedCartsController, orderStage == .building else {
             throw .resumeFailed
         }
-        let resumed = try await parkedCartsController.resume(parkedCart)
-        startNewCart()
-        cart = resumed.cart
-        unavailableResumedCouponCodes = resumed.missingCouponCodes
-        analytics.track(.pointOfSaleParkedCartResumed)
-        return resumed.missingCouponCodes
+        let resumed = try await parkedCartsController.prepareResume(parkedCart)
+        resumedCartNotice = nil
+        return Task { [weak self] in
+            await self?.finishResume(parkedCart, resumed: resumed, savingCurrentCart: savingCurrentCart, controller: parkedCartsController)
+        }
     }
 
-    /// Parks the current cart without a name, then resumes `parkedCart` in its place.
-    /// Parking first means a failed resume leaves the current cart parked rather than lost.
-    func parkCartAndResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> [String] {
-        try await parkCart(name: nil)
-        return try await resumeParkedCart(parkedCart)
+    func dismissResumedCartNotice() {
+        resumedCartNotice = nil
     }
 
     func dismissUnavailableResumedCouponsNotice() {
         unavailableResumedCouponCodes = []
     }
+}
+
+private extension PointOfSaleAggregateModel {
+    func finishResume(_ parkedCart: POSParkedCart,
+                      resumed: POSResumedCart,
+                      savingCurrentCart: Bool,
+                      controller: POSParkedCartsControllerProtocol) async {
+        if savingCurrentCart {
+            isSavingCartBeforeResume = true
+            defer { isSavingCartBeforeResume = false }
+            do {
+                try await parkCart(name: nil)
+            } catch {
+                resumedCartNotice = .saveCurrentCartFailed
+                return
+            }
+        }
+
+        startNewCart()
+        cart = resumed.cart
+        unavailableResumedCouponCodes = resumed.missingCouponCodes
+        analytics.track(.pointOfSaleParkedCartResumed)
+
+        do {
+            try await controller.finishResume(parkedCart)
+        } catch {
+            resumedCartNotice = error == .alreadyResumed ? .alreadyGone : .notRemoved
+        }
+    }
+}
+
+enum POSResumedCartNotice: Equatable {
+    /// The current cart could not be saved, so the saved cart was not resumed.
+    case saveCurrentCartFailed
+    /// The store no longer has the saved cart: it was resumed or deleted elsewhere.
+    /// The store's answer is the same in both cases, so the cart can't say which.
+    case alreadyGone
+    /// The saved cart is still in the list, so it could be resumed again.
+    case notRemoved
 }
 
 // MARK: - Barcode Scanning

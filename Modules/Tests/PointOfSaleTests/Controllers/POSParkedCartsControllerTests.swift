@@ -8,6 +8,7 @@ import struct Yosemite.POSCoupon
 import struct Yosemite.POSItemIdentifier
 import struct Yosemite.POSParkedCart
 import struct Yosemite.POSParkedCartSnapshot
+import enum Yosemite.POSParkedCartServiceError
 import enum Yosemite.POSParkedCartSnapshotError
 import struct Yosemite.POSSimpleProduct
 import struct Yosemite.POSVariableParentProduct
@@ -230,33 +231,104 @@ struct POSParkedCartsControllerTests {
 
     // MARK: - Resume
 
-    @Test func test_resume_when_success_then_deletes_order_removes_row_and_returns_cart() async throws {
+    @Test func test_prepareResume_when_success_then_returns_cart_without_network_calls() async throws {
         // Given
         let hat = makeProduct(id: 1, name: "Hat")
         let parkedCart = makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 2),
                                                       .variation(productID: 2, variationID: 20, name: "Shirt - Large", quantity: 1)])
-        orderService.loadParkedCartsResult = .success([parkedCart, makeParkedCart(id: 4)])
+        orderService.loadParkedCartsResult = .success([parkedCart])
         await sut.loadParkedCarts()
-        orderService.loadParkedCartResult = .success(parkedCart)
         itemResolver.itemsToReturn = [.simpleProduct(hat)]
 
         // When
-        let resumed = try await sut.resume(parkedCart)
+        let resumed = try await sut.prepareResume(parkedCart)
 
         // Then
         #expect(itemResolver.spyProductIDs == [1])
         #expect(itemResolver.spyVariationIDs == [20])
         #expect(couponService.provideLocalCouponsCallCount == 0)
-        #expect(orderService.spyLoadParkedCartOrderID == 5)
-        #expect(orderService.spyDeleteOrderID == 5)
+        #expect(orderService.loadParkedCartWasCalled == false)
+        #expect(orderService.deleteOrderWasCalled == false)
         #expect(resumed.cart.purchasableItems.map(\.title) == ["Hat", "Shirt - Large"])
         #expect(resumed.cart.purchasableItems.map(\.quantity) == [2, 1])
         #expect(resumed.missingCouponCodes.isEmpty)
-        #expect(sut.listState.carts?.map(\.id) == [4])
-        #expect(sut.parkedCount == 1)
+        #expect(sut.listState == .loaded([parkedCart]))
     }
 
-    @Test func test_resume_when_order_is_gone_then_throws_alreadyResumed_and_keeps_cart() async {
+    @Test(arguments: [POSParkedCartSnapshotError.unsupportedVersion(2), .unreadable])
+    func test_prepareResume_when_snapshot_not_usable_then_throws_unsupportedSnapshot(error: POSParkedCartSnapshotError) async {
+        // Given
+        let parkedCart = makeParkedCart(id: 5, snapshot: .failure(error))
+
+        // When / Then
+        await #expect(throws: POSParkedCartsError.unsupportedSnapshot) {
+            _ = try await sut.prepareResume(parkedCart)
+        }
+        #expect(itemResolver.itemsCallCount == 0)
+        #expect(couponService.provideLocalCouponsCallCount == 0)
+    }
+
+    @Test func test_prepareResume_when_item_resolver_fails_then_throws_resumeFailed() async {
+        // Given
+        let parkedCart = makeParkedCart(id: 5)
+        itemResolver.errorToThrow = TestError.any
+
+        // When / Then
+        await #expect(throws: POSParkedCartsError.resumeFailed) {
+            _ = try await sut.prepareResume(parkedCart)
+        }
+    }
+
+    @Test func test_prepareResume_when_coupon_not_found_then_returns_missing_code() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1),
+                                                      .coupon(code: "SAVE10"),
+                                                      .coupon(code: "GONE")])
+        itemResolver.itemsToReturn = [.simpleProduct(makeProduct(id: 1, name: "Hat"))]
+        couponService.localCouponsToReturn = [.coupon(makeCoupon(code: "save10"))]
+
+        // When
+        let resumed = try await sut.prepareResume(parkedCart)
+
+        // Then
+        #expect(couponService.provideLocalCouponsCallCount == 1)
+        #expect(resumed.cart.coupons.map(\.code) == ["save10"])
+        #expect(resumed.missingCouponCodes == ["GONE"])
+    }
+
+    @Test func test_prepareResume_when_coupon_fetch_fails_then_returns_all_codes_as_missing() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1),
+                                                      .coupon(code: "SAVE10")])
+        couponService.localErrorToThrow = .couponsDisabled
+
+        // When
+        let resumed = try await sut.prepareResume(parkedCart)
+
+        // Then
+        #expect(resumed.cart.coupons.isEmpty)
+        #expect(resumed.missingCouponCodes == ["SAVE10"])
+    }
+
+    @Test func test_finishResume_when_still_parked_then_deletes_order_and_removes_row() async throws {
+        // Given
+        let parkedCart = makeParkedCart(id: 5)
+        orderService.loadParkedCartsResult = .success([parkedCart, makeParkedCart(id: 4)])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(parkedCart)
+
+        // When
+        try await sut.finishResume(parkedCart)
+
+        // Then
+        #expect(orderService.spyLoadParkedCartOrderID == 5)
+        #expect(orderService.spyDeleteOrderID == 5)
+        #expect(sut.listState.carts?.map(\.id) == [4])
+        #expect(sut.parkedCount == 1)
+        #expect(sut.deletingCartIDs.isEmpty)
+    }
+
+    @Test func test_finishResume_when_order_is_gone_then_throws_alreadyResumed_and_reloads_list() async {
         // Given
         let parkedCart = makeParkedCart(id: 5)
         orderService.loadParkedCartsResult = .success([parkedCart])
@@ -267,14 +339,14 @@ struct POSParkedCartsControllerTests {
 
         // When / Then
         await #expect(throws: POSParkedCartsError.alreadyResumed) {
-            _ = try await sut.resume(parkedCart)
+            try await sut.finishResume(parkedCart)
         }
         #expect(orderService.deleteOrderWasCalled == false)
         #expect(orderService.loadParkedCartsWasCalled)
         #expect(sut.listState == .loaded([]))
     }
 
-    @Test func test_resume_when_delete_fails_then_throws_and_cart_is_unchanged() async {
+    @Test func test_finishResume_when_delete_fails_then_throws_resumeFailed_and_keeps_row() async {
         // Given
         let parkedCart = makeParkedCart(id: 5)
         orderService.loadParkedCartsResult = .success([parkedCart])
@@ -284,134 +356,42 @@ struct POSParkedCartsControllerTests {
 
         // When / Then
         await #expect(throws: POSParkedCartsError.resumeFailed) {
-            _ = try await sut.resume(parkedCart)
+            try await sut.finishResume(parkedCart)
         }
         #expect(orderService.spyDeleteOrderID == 5)
         #expect(sut.listState == .loaded([parkedCart]))
-        #expect(sut.parkedCount == 1)
+        #expect(sut.deletingCartIDs.isEmpty)
     }
 
-    @Test func test_resume_when_snapshot_version_unknown_then_throws_unsupportedSnapshot_and_does_not_delete() async {
-        // Given
-        let parkedCart = makeParkedCart(id: 5, snapshot: .failure(.unsupportedVersion(2)))
-
-        // When / Then
-        await #expect(throws: POSParkedCartsError.unsupportedSnapshot) {
-            _ = try await sut.resume(parkedCart)
-        }
-        #expect(itemResolver.itemsCallCount == 0)
-        #expect(couponService.provideLocalCouponsCallCount == 0)
-        #expect(orderService.loadParkedCartWasCalled == false)
-        #expect(orderService.deleteOrderWasCalled == false)
-    }
-
-    @Test func test_resume_when_item_resolver_fails_then_throws_resumeFailed_and_does_not_delete() async {
+    @Test func test_finishResume_when_order_gone_before_delete_then_throws_alreadyResumed_and_reloads_list() async {
         // Given
         let parkedCart = makeParkedCart(id: 5)
-        itemResolver.errorToThrow = TestError.any
+        orderService.loadParkedCartsResult = .success([parkedCart])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(parkedCart)
+        orderService.deleteOrderResult = .failure(POSParkedCartServiceError.orderNotFound)
+        orderService.loadParkedCartsResult = .success([])
+        orderService.loadParkedCartsWasCalled = false
 
         // When / Then
-        await #expect(throws: POSParkedCartsError.resumeFailed) {
-            _ = try await sut.resume(parkedCart)
+        await #expect(throws: POSParkedCartsError.alreadyResumed) {
+            try await sut.finishResume(parkedCart)
         }
-        #expect(orderService.deleteOrderWasCalled == false)
+        #expect(orderService.loadParkedCartsWasCalled)
+        #expect(sut.listState == .loaded([]))
     }
 
-    @Test func test_resume_when_coupon_not_found_then_returns_missing_code() async throws {
-        // Given
-        let parkedCart = makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1),
-                                                      .coupon(code: "SAVE10"),
-                                                      .coupon(code: "GONE")])
-        orderService.loadParkedCartResult = .success(parkedCart)
-        itemResolver.itemsToReturn = [.simpleProduct(makeProduct(id: 1, name: "Hat"))]
-        couponService.localCouponsToReturn = [.coupon(makeCoupon(code: "save10"))]
-
-        // When
-        let resumed = try await sut.resume(parkedCart)
-
-        // Then
-        #expect(couponService.provideLocalCouponsCallCount == 1)
-        #expect(resumed.cart.coupons.map(\.code) == ["save10"])
-        #expect(resumed.missingCouponCodes == ["GONE"])
-    }
-
-    @Test func test_resume_when_coupon_fetch_fails_then_returns_all_codes_as_missing() async throws {
-        // Given
-        let parkedCart = makeParkedCart(id: 5, rows: [.product(productID: 1, name: "Hat", quantity: 1),
-                                                      .coupon(code: "SAVE10")])
-        orderService.loadParkedCartResult = .success(parkedCart)
-        couponService.localErrorToThrow = .couponsDisabled
-
-        // When
-        let resumed = try await sut.resume(parkedCart)
-
-        // Then
-        #expect(resumed.cart.coupons.isEmpty)
-        #expect(resumed.missingCouponCodes == ["SAVE10"])
-        #expect(orderService.deleteOrderWasCalled)
-    }
-
-    @Test func test_resume_when_another_resume_in_flight_then_throws_resumeFailed_without_network_calls() async throws {
-        // Given
-        let first = makeParkedCart(id: 5)
-        let second = makeParkedCart(id: 6)
-        orderService.loadParkedCartResult = .success(first)
-        var itemsContinuation: CheckedContinuation<Void, Never>?
-        var firstResume: Task<Void, Error>?
-        await withCheckedContinuation { started in
-            itemResolver.onItemsCalled = {
-                await withCheckedContinuation { continuation in
-                    itemsContinuation = continuation
-                    started.resume()
-                }
-            }
-            firstResume = Task {
-                _ = try await sut.resume(first)
-            }
-        }
-        itemResolver.onItemsCalled = nil
-        #expect(sut.isResuming)
-
-        // When / Then
-        await #expect(throws: POSParkedCartsError.resumeFailed) {
-            _ = try await sut.resume(second)
-        }
-        #expect(itemResolver.itemsCallCount == 1)
-        #expect(orderService.loadParkedCartWasCalled == false)
-        #expect(orderService.deleteOrderWasCalled == false)
-
-        itemsContinuation?.resume()
-        try await #require(firstResume).value
-        #expect(orderService.spyDeleteOrderID == 5)
-        #expect(sut.isResuming == false)
-    }
-
-    @Test func test_resume_when_loadParkedCart_throws_then_throws_resumeFailed_and_does_not_delete() async {
+    @Test func test_finishResume_when_loadParkedCart_throws_then_throws_resumeFailed_and_does_not_delete() async {
         // Given
         let parkedCart = makeParkedCart(id: 5)
         orderService.loadParkedCartResult = .failure(TestError.any)
 
         // When / Then
         await #expect(throws: POSParkedCartsError.resumeFailed) {
-            _ = try await sut.resume(parkedCart)
+            try await sut.finishResume(parkedCart)
         }
         #expect(orderService.spyLoadParkedCartOrderID == 5)
         #expect(orderService.deleteOrderWasCalled == false)
-        #expect(sut.isResuming == false)
-    }
-
-    @Test func test_resume_when_snapshot_unreadable_then_throws_unsupportedSnapshot_and_does_not_delete() async {
-        // Given
-        let parkedCart = makeParkedCart(id: 5, snapshot: .failure(.unreadable))
-
-        // When / Then
-        await #expect(throws: POSParkedCartsError.unsupportedSnapshot) {
-            _ = try await sut.resume(parkedCart)
-        }
-        #expect(itemResolver.itemsCallCount == 0)
-        #expect(orderService.loadParkedCartWasCalled == false)
-        #expect(orderService.deleteOrderWasCalled == false)
-        #expect(sut.isResuming == false)
     }
 
     // MARK: - Delete
@@ -433,6 +413,23 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.spyDeleteOrderID == 2)
         #expect(sut.listState == .loaded([second]))
         #expect(sut.parkedCount == 1)
+    }
+
+    @Test func test_delete_when_order_gone_before_delete_then_returns_false_and_removes_row() async throws {
+        // Given
+        let first = makeParkedCart(id: 2)
+        let second = makeParkedCart(id: 1)
+        orderService.loadParkedCartsResult = .success([first, second])
+        await sut.loadParkedCarts()
+        orderService.loadParkedCartResult = .success(first)
+        orderService.deleteOrderResult = .failure(POSParkedCartServiceError.orderNotFound)
+
+        // When
+        let deleted = try await sut.delete(first)
+
+        // Then
+        #expect(deleted == false)
+        #expect(sut.listState == .loaded([second]))
     }
 
     @Test func test_delete_when_order_is_no_longer_parked_then_removes_row_without_deleting() async throws {
@@ -501,7 +498,7 @@ struct POSParkedCartsControllerTests {
         // When
         let deletedAgain = try await sut.delete(parkedCart)
         await #expect(throws: POSParkedCartsError.resumeFailed) {
-            _ = try await sut.resume(parkedCart)
+            _ = try await sut.prepareResume(parkedCart)
         }
 
         // Then

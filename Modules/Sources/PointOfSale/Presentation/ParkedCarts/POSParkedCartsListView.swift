@@ -34,7 +34,7 @@ struct POSParkedCartsListView: View {
     }
 
     private var isResuming: Bool {
-        resumingCartID != nil || controller?.isResuming == true
+        resumingCartID != nil
     }
 
     private func isDeleting(_ cart: POSParkedCart) -> Bool {
@@ -126,7 +126,6 @@ struct POSParkedCartsListView: View {
                               total: rowHelper.formattedTotal(for: cart, currencyFormatter: currencyFormatter),
                               itemNames: rowHelper.itemNames(for: cart),
                               countAndAge: rowHelper.countAndAge(for: cart, now: currentDate),
-                              isResuming: resumingCartID == cart.id,
                               onResume: { select(cart) },
                               onDelete: { delete(cart) })
                 .disabled(isResuming || deletingCartIDs.contains(cart.id))
@@ -173,22 +172,19 @@ private extension POSParkedCartsListView {
         }
     }
 
-    func resume(_ cart: POSParkedCart, parkingCurrentCart: Bool = false) {
+    /// Closes the list as soon as the cart can be built from local data. The cart screen shows the rest of the resume.
+    func resume(_ cart: POSParkedCart, savingCurrentCart: Bool = false) {
         // A second tap would fail at once and clear `resumingCartID` while the first resume is still running.
         guard !isResuming else { return }
         resumingCartID = cart.id
         Task { @MainActor in
             defer { resumingCartID = nil }
             do throws(POSParkedCartsError) {
-                if parkingCurrentCart {
-                    _ = try await posModel.parkCartAndResume(cart)
-                } else {
-                    _ = try await posModel.resumeParkedCart(cart)
-                }
+                try await posModel.resumeParkedCart(cart, savingCurrentCart: savingCurrentCart)
                 onResumed()
                 isPresented = false
             } catch {
-                message = Message(resumeError: error, parkedCurrentCart: parkingCurrentCart)
+                message = Message(resumeError: error)
             }
         }
     }
@@ -233,7 +229,7 @@ private extension POSParkedCartsListView {
                                  message: Localization.parkFirstMessage,
                                  primaryAction: .init(title: Localization.parkAndResume, action: {
                                      cartPendingReplacement = nil
-                                     resume(cart, parkingCurrentCart: true)
+                                     resume(cart, savingCurrentCart: true)
                                  }),
                                  cancelAction: replaceAction)
     }
@@ -244,35 +240,24 @@ private extension POSParkedCartsListView {
 extension POSParkedCartsListView {
     enum Message: Equatable {
         case resumeNotBuilding
-        case alreadyResumed
         case unsupportedSnapshot
         case resumeFailed
-        case parkCurrentCartFailed
-        case resumeFailedAfterParking
         case deleteFailed
 
-        /// `parkedCurrentCart` says whether the current cart was parked first, so a resume failure leaves the cart empty.
-        init(resumeError: POSParkedCartsError, parkedCurrentCart: Bool = false) {
+        init(resumeError: POSParkedCartsError) {
             switch resumeError {
-            case .alreadyResumed:
-                self = .alreadyResumed
             case .unsupportedSnapshot:
                 self = .unsupportedSnapshot
-            case .parkFailed where parkedCurrentCart:
-                self = .parkCurrentCartFailed
-            case .parkFailed, .deleteFailed, .resumeFailed:
-                self = parkedCurrentCart ? .resumeFailedAfterParking : .resumeFailed
+            case .alreadyResumed, .parkFailed, .deleteFailed, .resumeFailed:
+                self = .resumeFailed
             }
         }
 
         var text: String {
             switch self {
             case .resumeNotBuilding: Localization.resumeNotBuilding
-            case .alreadyResumed: Localization.alreadyResumed
             case .unsupportedSnapshot: Localization.unsupportedSnapshot
             case .resumeFailed: Localization.resumeFailed
-            case .parkCurrentCartFailed: Localization.parkCurrentCartFailed
-            case .resumeFailedAfterParking: Localization.resumeFailedAfterParking
             case .deleteFailed: Localization.deleteFailed
             }
         }
@@ -287,7 +272,6 @@ extension POSParkedCartsListView {
         let total: String
         let itemNames: String?
         let countAndAge: String
-        let isResuming: Bool
         let onResume: () -> Void
         let onDelete: () -> Void
 
@@ -356,24 +340,10 @@ extension POSParkedCartsListView {
             .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.delete)
             .accessibilityIdentifier("pos-parked-cart-delete-button")
-            // Hidden, not removed, so the row keeps its layout while the spinner shows.
-            .opacity(isResuming ? 0 : 1)
-            .accessibilityHidden(isResuming)
-            .overlay {
-                if isResuming {
-                    ProgressView()
-                        .progressViewStyle(POSProgressViewStyle(size: Constants.spinnerSize, lineWidth: Constants.spinnerLineWidth))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Localization.resuming)
-                        .accessibilityIdentifier("pos-parked-cart-resuming-indicator")
-                }
-            }
         }
 
         private enum Constants {
             static let maximumImageSizeMultiplier: CGFloat = 1.5
-            static let spinnerSize: CGFloat = 20
-            static let spinnerLineWidth: CGFloat = 4
         }
     }
 
@@ -437,11 +407,6 @@ private extension POSParkedCartsListView {
             value: "Deleting saved cart",
             comment: "VoiceOver announcement when a Point of Sale saved cart starts to be deleted."
         )
-        static let resuming = NSLocalizedString(
-            "pos.savedCarts.list.resumingAccessibilityLabel",
-            value: "Resuming saved cart",
-            comment: "VoiceOver label of the spinner on a row of the Point of Sale saved carts list while the cart is resumed."
-        )
         static let deleteTitle = NSLocalizedString(
             "pos.savedCarts.deleteDialog.title",
             value: "Delete this saved cart?",
@@ -492,25 +457,10 @@ private extension POSParkedCartsListView {
             value: "Save and resume",
             comment: "Button in the Point of Sale dialog that saves the current cart, then resumes the chosen saved cart."
         )
-        static let parkCurrentCartFailed = NSLocalizedString(
-            "pos.savedCarts.resume.saveCurrentFailed",
-            value: "Couldn't save the current cart. Try again.",
-            comment: "Inline message in the Point of Sale saved carts list when saving the current cart before resuming fails."
-        )
-        static let resumeFailedAfterParking = NSLocalizedString(
-            "pos.savedCarts.resume.failedAfterSaving",
-            value: "The current cart was saved, but this cart couldn't be resumed. Try again.",
-            comment: "Inline message in the Point of Sale saved carts list when the current cart was saved but resuming the chosen cart failed."
-        )
         static let resumeNotBuilding = NSLocalizedString(
             "pos.savedCarts.resume.notBuilding",
             value: "Finish or leave checkout before resuming a saved cart.",
             comment: "Inline message in the Point of Sale saved carts list when a cart is tapped during checkout."
-        )
-        static let alreadyResumed = NSLocalizedString(
-            "pos.savedCarts.resume.alreadyResumed",
-            value: "This cart was already resumed or removed.",
-            comment: "Inline message in the Point of Sale saved carts list when the tapped cart no longer exists."
         )
         static let unsupportedSnapshot = NSLocalizedString(
             "pos.savedCarts.resume.unsupportedSnapshot",

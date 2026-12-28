@@ -64,7 +64,13 @@ struct CartView: View {
                     .zIndex(1)
                     .trackSize(size: $headerSize)
 
-                    if posModel.cart.isNotEmpty {
+                    if posModel.isSavingCartBeforeResume {
+                        // The current cart is saved before a resumed cart replaces it.
+                        ProgressView()
+                            .progressViewStyle(POSProgressViewStyle())
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("pos-cart-saving-before-resume-indicator")
+                    } else if posModel.cart.isNotEmpty {
                         CartScrollViewContent(
                             orderStage: displayedOrderStage,
                             offSetPosition: $offSetPosition,
@@ -75,7 +81,8 @@ struct CartView: View {
                         Spacer()
                     }
 
-                    if viewHelper.shouldShowCheckout(orderStage: displayedOrderStage, cart: posModel.cart) {
+                    if viewHelper.shouldShowCheckout(orderStage: displayedOrderStage, cart: posModel.cart),
+                       !posModel.isSavingCartBeforeResume {
                         checkoutButton
                             .padding(.horizontal, metrics.padding.medium)
                             .padding(.top, metrics.padding.medium)
@@ -106,6 +113,9 @@ struct CartView: View {
                         if showCartParkedNotice {
                             POSCartParkedNotice()
                         }
+                        if let notice = posModel.resumedCartNotice {
+                            POSResumedCartNoticeView(notice: notice, onDismiss: { posModel.dismissResumedCartNotice() })
+                        }
                         if posModel.unavailableResumedCouponCodes.isNotEmpty {
                             POSNoticeView<EmptyView>(
                                 title: String.localizedStringWithFormat(Localization.unavailableCouponsNotice,
@@ -132,12 +142,14 @@ struct CartView: View {
                     posModel.dismissUnavailableResumedCouponsNotice()
                 }
                 .animation(Constants.cartAnimation, value: posModel.unavailableResumedCouponCodes)
+                .animation(Constants.cartAnimation, value: posModel.resumedCartNotice)
+                .animation(Constants.cartAnimation, value: posModel.isSavingCartBeforeResume)
                 .posHidesCartParkedNotice($showCartParkedNotice)
                 .animation(Constants.cartAnimation, value: showCartParkedNotice)
                 .animation(Constants.cartAnimation, value: posModel.cart.isEmpty)
                 // The compact cart keeps its building look while its sheet slides away at checkout,
                 // so its buttons must not act on an order that is already finalizing.
-                .allowsHitTesting(displayedOrderStage == posModel.orderStage)
+                .allowsHitTesting(displayedOrderStage == posModel.orderStage && !posModel.isSavingCartBeforeResume)
                 .frame(maxWidth: .infinity)
                 .background(content: {
                     if posModel.cart.isEmpty {

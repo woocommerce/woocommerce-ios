@@ -907,7 +907,6 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     var listState: POSParkedCartsListState
     var parkedCount: Int?
     var isParking = false
-    var isResuming = false
     var deletingCartIDs: Set<Int64>
 
     init(listState: POSParkedCartsListState = .idle, deletingCartIDs: Set<Int64> = []) {
@@ -924,9 +923,11 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
 
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool { true }
 
-    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
         POSResumedCart(cart: Cart(), missingCouponCodes: [])
     }
+
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {}
 
     func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
         // Placeholders only: previews and snapshots have no network for real images.

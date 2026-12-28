@@ -4,6 +4,7 @@ struct POSManagerOverrideView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalCompactStyle) private var compactStyle
 
     @State private var contentHeightAboveKeypad: CGFloat = 0
 
@@ -12,7 +13,7 @@ struct POSManagerOverrideView: View {
 
     var body: some View {
         fittedContent
-            .posModalStepTitle(POSManagerOverrideHeader.Localization.title)
+            .posModalStepTitle(request.title)
             .posModalFlowCloseAction { handler.cancel() }
             .frame(maxWidth: POSPINEntryView.contentWidth)
             .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
@@ -25,11 +26,15 @@ struct POSManagerOverrideView: View {
 }
 
 private extension POSManagerOverrideView {
+    var regularSpacing: CGFloat {
+        compactStyle == .bottomSheet ? metrics.spacing.xxLarge : metrics.spacing.medium
+    }
+
     var fittedContent: some View {
         let preferredKeypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: metrics.pinKeySize, metrics: metrics).height
         return GeometryReader { geometry in
             let compactSpacing = verticalSizeClass == .compact || geometry.size.height < preferredKeypadHeight
-            let spacing = compactSpacing ? metrics.spacing.small : metrics.spacing.medium
+            let spacing = compactSpacing ? metrics.spacing.small : regularSpacing
             let keypadSpace = CGSize(width: geometry.size.width, height: max(0, geometry.size.height - contentHeightAboveKeypad))
             let keySize = POSPINEntryViewHelper.fittedKeySize(in: keypadSpace, preferred: metrics.pinKeySize,
                                                              minimum: Constants.minimumKeySize, metrics: metrics)
@@ -87,16 +92,13 @@ private struct POSManagerOverrideHeader: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
-
-    enum Localization {
-        static let title = NSLocalizedString(
-            "pos.managerOverride.approvalRequired.title",
-            value: "Approval required",
-            comment: "Title shown on the POS manager approval modal."
-        )
-    }
 }
 
 extension POSModalStyle {
-    static let pinApproval = POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: .fullScreen())
+    @MainActor
+    static var pinApproval: POSModalStyle { pinApproval(for: UIDevice.current.userInterfaceIdiom) }
+
+    static func pinApproval(for idiom: UIUserInterfaceIdiom) -> POSModalStyle {
+        POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: idiom == .phone ? .bottomSheet : .fullScreen())
+    }
 }

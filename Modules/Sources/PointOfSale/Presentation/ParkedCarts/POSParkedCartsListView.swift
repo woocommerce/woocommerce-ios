@@ -17,6 +17,7 @@ struct POSParkedCartsListView: View {
     @State private var message: Message?
     @State private var resumingCartID: Int64?
     @State private var cartPendingReplacement: POSParkedCart?
+    @State private var cartPendingDeletion: POSParkedCart?
     @State private var lastLoadedCarts: [POSParkedCart]?
     @State private var thumbnailImageSources: [Int64: [String?]] = [:]
 
@@ -73,6 +74,13 @@ struct POSParkedCartsListView: View {
         .posQuestionDialog(item: $cartPendingReplacement) { cart in
             replaceDialog(for: cart)
         }
+        // A plain question dialog would not redraw when the delete starts, so this view reads the controller itself.
+        .posModal(item: $cartPendingDeletion, style: .questionDialog) { cart in
+            DeleteDialog(cart: cart,
+                         controller: controller,
+                         onDelete: { confirmDelete(cart) },
+                         onCancel: { cartPendingDeletion = nil })
+        }
         .accessibilityIdentifier("pos-parked-carts-list")
     }
 
@@ -113,32 +121,21 @@ struct POSParkedCartsListView: View {
         let currencyFormatter = CurrencyFormatter(currencySettings: currencyProvider.currencySettings)
         return List {
             ForEach(carts) { cart in
-                let isDeleting = deletingCartIDs.contains(cart.id)
                 ParkedCartRow(imageSources: thumbnailImageSources[cart.id] ?? [nil],
                               title: rowHelper.title(for: cart),
-                              subtitle: rowHelper.subtitle(for: cart, now: currentDate, currencyFormatter: currencyFormatter),
+                              total: rowHelper.formattedTotal(for: cart, currencyFormatter: currencyFormatter),
+                              itemNames: rowHelper.itemNames(for: cart),
+                              countAndAge: rowHelper.countAndAge(for: cart, now: currentDate),
                               isResuming: resumingCartID == cart.id,
-                              isDeleting: isDeleting,
                               onResume: { select(cart) },
                               onDelete: { delete(cart) })
-                .disabled(isResuming || isDeleting)
+                .disabled(isResuming || deletingCartIDs.contains(cart.id))
                 .listRowInsets(EdgeInsets(top: metrics.spacing.small,
                                           leading: metrics.padding.medium,
                                           bottom: metrics.spacing.small,
                                           trailing: metrics.padding.medium))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if !isDeleting {
-                        // No destructive role: it animates the row away at once, but the row stays until the delete succeeds.
-                        Button {
-                            delete(cart)
-                        } label: {
-                            Label(Localization.delete, systemImage: "trash")
-                        }
-                        .tint(Color.posError)
-                    }
-                }
                 .accessibilityIdentifier("pos-parked-cart-row")
             }
         }
@@ -197,10 +194,17 @@ private extension POSParkedCartsListView {
     }
 
     func delete(_ cart: POSParkedCart) {
-        guard let controller, !isResuming, !isDeleting(cart) else { return }
+        guard !isResuming, !isDeleting(cart) else { return }
         message = nil
+        cartPendingDeletion = cart
+    }
+
+    /// Keeps the dialog open, with progress on its Delete button, until the store confirms the delete.
+    func confirmDelete(_ cart: POSParkedCart) {
+        guard let controller, !isDeleting(cart) else { return }
         AccessibilityNotification.Announcement(Localization.deleting).post()
         Task { @MainActor in
+            defer { cartPendingDeletion = nil }
             do {
                 if try await controller.delete(cart) {
                     analytics.track(.pointOfSaleParkedCartDeleted)
@@ -276,14 +280,14 @@ extension POSParkedCartsListView {
 
     private struct ParkedCartRow: View {
         @Environment(\.posMetrics) private var metrics
-        @Environment(\.horizontalSizeClass) private var horizontalSizeClass
         @ScaledMetric private var scale: CGFloat = 1.0
 
         let imageSources: [String?]
         let title: String
-        let subtitle: String
+        let total: String
+        let itemNames: String?
+        let countAndAge: String
         let isResuming: Bool
-        let isDeleting: Bool
         let onResume: () -> Void
         let onDelete: () -> Void
 
@@ -292,82 +296,76 @@ extension POSParkedCartsListView {
         }
 
         var body: some View {
-            HStack(spacing: metrics.spacing.medium) {
-                POSParkedCartImageGrid(imageSources: imageSources, size: imageDimension)
-                    .frame(maxHeight: .infinity)
-
-                if horizontalSizeClass == .compact {
-                    // Phones put the actions under the text, so the title and subtitle keep the row's width.
-                    VStack(alignment: .leading, spacing: metrics.spacing.small) {
+            HStack(alignment: .top, spacing: metrics.spacing.none) {
+                Button(action: onResume) {
+                    HStack(alignment: .top, spacing: metrics.spacing.medium) {
+                        POSParkedCartImageGrid(imageSources: imageSources, size: imageDimension)
                         details
-                        HStack(spacing: metrics.spacing.medium) {
-                            resumeButton
-                            Spacer()
-                            deleteMenu
-                        }
                     }
-                    .padding(.vertical, metrics.padding.medium)
-                } else {
-                    details
-                        .padding(.vertical, metrics.padding.medium)
-                    resumeButton
-                    deleteMenu
+                    .padding(metrics.padding.medium)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.posPlain)
+                .accessibilityIdentifier("pos-parked-cart-resume-button")
+
+                deleteButton
+                    .padding([.top, .trailing], metrics.padding.small)
             }
-            .padding(.trailing, metrics.padding.medium)
-            .frame(maxWidth: .infinity, minHeight: imageDimension, alignment: .leading)
             .background(Color.posSurfaceContainerLowest)
             .posItemCardBorderStyles()
         }
 
         private var details: some View {
             VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                Text(title)
-                    .font(.posBodyLargeBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .lineLimit(2)
-                Text(subtitle)
+                HStack(alignment: .firstTextBaseline, spacing: metrics.spacing.small) {
+                    Text(title)
+                        .font(.posBodyLargeBold)
+                        .foregroundStyle(Color.posOnSurface)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(total)
+                        .font(.posBodyLargeBold)
+                        .foregroundStyle(Color.posOnSurface)
+                        .fixedSize()
+                }
+                if let itemNames {
+                    Text(itemNames)
+                        .font(.posBodyMediumRegular())
+                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                        .lineLimit(2)
+                }
+                Text(countAndAge)
                     .font(.posBodyMediumRegular())
                     .foregroundStyle(Color.posOnSurfaceVariantHighest)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
         }
 
-        private var resumeButton: some View {
-            Button(action: onResume) {
-                Text(Localization.resume)
-                    .lineLimit(1)
-            }
-            .buttonStyle(POSFilledButtonStyle(size: .extraSmall, isLoading: isResuming))
-            .fixedSize()
-            .accessibilityIdentifier("pos-parked-cart-resume-button")
-        }
-
-        private var deleteMenu: some View {
-            POSMenu {
-                POSMenuButton(role: .destructive, action: onDelete) {
-                    Label(Localization.delete, systemImage: "trash")
-                }
-            } label: {
+        private var deleteButton: some View {
+            Button(action: onDelete) {
                 Image(systemName: "trash")
                     .font(.posButtonSymbolMedium)
                     .foregroundStyle(Color.posOnSurface)
                     .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
+                    // With the outer padding, this lines the icon up with the title and gives a larger tap area.
+                    .padding(metrics.padding.small)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.delete)
             .accessibilityIdentifier("pos-parked-cart-delete-button")
             // Hidden, not removed, so the row keeps its layout while the spinner shows.
-            .opacity(isDeleting ? 0 : 1)
-            .accessibilityHidden(isDeleting)
+            .opacity(isResuming ? 0 : 1)
+            .accessibilityHidden(isResuming)
             .overlay {
-                if isDeleting {
+                if isResuming {
                     ProgressView()
                         .progressViewStyle(POSProgressViewStyle(size: Constants.spinnerSize, lineWidth: Constants.spinnerLineWidth))
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Localization.deleting)
-                        .accessibilityIdentifier("pos-parked-cart-deleting-indicator")
+                        .accessibilityLabel(Localization.resuming)
+                        .accessibilityIdentifier("pos-parked-cart-resuming-indicator")
                 }
             }
         }
@@ -376,6 +374,25 @@ extension POSParkedCartsListView {
             static let maximumImageSizeMultiplier: CGFloat = 1.5
             static let spinnerSize: CGFloat = 20
             static let spinnerLineWidth: CGFloat = 4
+        }
+    }
+
+    private struct DeleteDialog: View {
+        let cart: POSParkedCart
+        let controller: POSParkedCartsControllerProtocol?
+        let onDelete: () -> Void
+        let onCancel: () -> Void
+
+        var body: some View {
+            POSQuestionDialogView(dialog: POSQuestionDialog(
+                title: Localization.deleteTitle,
+                message: Localization.deleteMessage,
+                primaryAction: .init(title: Localization.delete,
+                                     accessibilityIdentifier: "pos-parked-cart-delete-confirm-button",
+                                     action: onDelete),
+                cancelAction: .init(title: Localization.deleteCancel, action: onCancel),
+                isPrimaryActionLoading: controller?.deletingCartIDs.contains(cart.id) == true
+            ))
         }
     }
 
@@ -412,17 +429,33 @@ private extension POSParkedCartsListView {
         static let delete = NSLocalizedString(
             "pos.savedCarts.list.deleteAction",
             value: "Delete",
-            comment: "Swipe action and menu item in the Point of Sale saved carts list that deletes a saved cart."
+            comment: "Accessibility label of the delete icon on a Point of Sale saved cart row, " +
+            "and the button in the dialog that confirms the delete."
         )
         static let deleting = NSLocalizedString(
             "pos.savedCarts.list.deletingAccessibilityLabel",
             value: "Deleting saved cart",
-            comment: "VoiceOver announcement and label of the spinner on a row of the Point of Sale saved carts list while the cart is deleted."
+            comment: "VoiceOver announcement when a Point of Sale saved cart starts to be deleted."
         )
-        static let resume = NSLocalizedString(
-            "pos.savedCarts.list.resumeButton",
-            value: "Resume",
-            comment: "Button on a row of the Point of Sale saved carts list that loads the saved cart into the cart."
+        static let resuming = NSLocalizedString(
+            "pos.savedCarts.list.resumingAccessibilityLabel",
+            value: "Resuming saved cart",
+            comment: "VoiceOver label of the spinner on a row of the Point of Sale saved carts list while the cart is resumed."
+        )
+        static let deleteTitle = NSLocalizedString(
+            "pos.savedCarts.deleteDialog.title",
+            value: "Delete this saved cart?",
+            comment: "Title of the Point of Sale dialog that asks to confirm deleting a saved cart."
+        )
+        static let deleteMessage = NSLocalizedString(
+            "pos.savedCarts.deleteDialog.message",
+            value: "You can't resume it after it's deleted.",
+            comment: "Message of the Point of Sale dialog that asks to confirm deleting a saved cart."
+        )
+        static let deleteCancel = NSLocalizedString(
+            "pos.savedCarts.deleteDialog.cancelButton",
+            value: "Cancel",
+            comment: "Button in the Point of Sale delete saved cart dialog that keeps the saved cart."
         )
         static let replaceTitle = NSLocalizedString(
             "pos.savedCarts.replaceDialog.title",

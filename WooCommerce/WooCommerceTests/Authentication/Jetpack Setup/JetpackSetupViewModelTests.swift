@@ -37,7 +37,20 @@ final class JetpackSetupViewModelTests: XCTestCase {
     func test_description_string_is_correct() {
         // Given
         let viewModel = JetpackSetupViewModel(siteURL: testURL, siteID: 0, connectionOnly: false, wpcomCredentials: credentials)
-        let description = String(format: JetpackSetupViewModel.Localization.description, testURL.trimHTTPScheme())
+        let description = String(format: JetpackSetupViewModel.Localization.description, "example.com")
+
+        // Then
+        XCTAssertEqual(viewModel.descriptionAttributedString.string, description)
+    }
+
+    @MainActor
+    func test_descriptionAttributedString_when_site_address_has_a_port_and_path_then_both_are_shown() {
+        // Given
+        let viewModel = JetpackSetupViewModel(siteURL: "https://Example.com:8443/shop/",
+                                              siteID: 0,
+                                              connectionOnly: false,
+                                              wpcomCredentials: credentials)
+        let description = String(format: JetpackSetupViewModel.Localization.description, "example.com:8443/shop")
 
         // Then
         XCTAssertEqual(viewModel.descriptionAttributedString.string, description)

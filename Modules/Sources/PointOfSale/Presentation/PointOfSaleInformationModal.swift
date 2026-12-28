@@ -68,7 +68,7 @@ struct PointOfSaleInformationModal<Content: View>: View {
     }
 
     private var modalContent: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.medium) {
             content
         }
     }

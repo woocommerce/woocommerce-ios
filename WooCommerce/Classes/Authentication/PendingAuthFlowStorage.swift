@@ -3,8 +3,9 @@ import Foundation
 /// Tracks which authentication flow is pending when a magic link is sent.
 /// This is used to route the magic link callback to the correct handler when the app
 /// is launched from a cold start via the magic link.
-enum PendingAuthFlow: String, Codable {
-    case jetpackSetup
+enum PendingAuthFlow: Codable, Equatable {
+    /// `requestedAccount` is the WordPress.com email or username the magic link was requested for.
+    case jetpackSetup(requestedAccount: String)
 }
 
 struct PendingAuthFlowStorage {

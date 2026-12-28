@@ -261,7 +261,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func resumePendingParseIfNeeded_when_file_exists_and_parse_succeeds_then_deletes_file_and_clears_record() async throws {
         // Given
-        let downloadedFile = try makeDownloadedFile(named: "pending.json")
+        let downloadedFile = try makeStagedFile(named: "pending.json")
         pendingFileStore.save(.init(filePath: downloadedFile.path,
                                     siteID: 444,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -283,7 +283,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func resumePendingParseIfNeeded_when_parse_throws_then_leaves_file_for_next_retry() async throws {
         // Given
-        let downloadedFile = try makeDownloadedFile(named: "pending.json")
+        let downloadedFile = try makeStagedFile(named: "pending.json")
         pendingFileStore.save(.init(filePath: downloadedFile.path,
                                     siteID: 555,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -307,7 +307,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func handleBackgroundSessionEvent_when_old_pending_file_exists_and_new_file_stages_then_replaces_pending_record() async throws {
         // Given — an orphaned pending file from a prior session
-        let oldStagedFile = try makeDownloadedFile(named: "old-staged.json")
+        let oldStagedFile = try makeStagedFile(named: "old-staged.json")
         pendingFileStore.save(.init(filePath: oldStagedFile.path,
                                     siteID: 888,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -338,7 +338,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func handleBackgroundSessionEvent_when_staging_new_file_fails_then_keeps_existing_pending_record() async throws {
         // Given — a recoverable pending file from a prior session
-        let oldStagedFile = try makeDownloadedFile(named: "old-staged.json")
+        let oldStagedFile = try makeStagedFile(named: "old-staged.json")
         pendingFileStore.save(.init(filePath: oldStagedFile.path,
                                     siteID: 888,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -370,7 +370,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func resumePendingParseIfNeeded_passes_created_at_to_parse_handler() async throws {
         // Given — a pending file staged at a known moment in the past
-        let stagedFile = try makeDownloadedFile(named: "pending.json")
+        let stagedFile = try makeStagedFile(named: "pending.json")
         let createdAt = Date(timeIntervalSince1970: 1_000)
         pendingFileStore.save(.init(filePath: stagedFile.path, siteID: 444, createdAt: createdAt))
         let coordinator = makeCoordinator(downloader: MockBackgroundDownloader())
@@ -393,7 +393,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func discardPendingParse_when_pending_record_matches_site_then_deletes_file_and_clears_record() async throws {
         // Given
-        let stagedFile = try makeDownloadedFile(named: "superseded.json")
+        let stagedFile = try makeStagedFile(named: "superseded.json")
         pendingFileStore.save(.init(filePath: stagedFile.path,
                                     siteID: 444,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -409,7 +409,7 @@ struct BackgroundCatalogDownloadCoordinatorTests {
 
     @Test func discardPendingParse_when_pending_record_is_for_other_site_then_keeps_it() async throws {
         // Given
-        let stagedFile = try makeDownloadedFile(named: "other-site.json")
+        let stagedFile = try makeStagedFile(named: "other-site.json")
         pendingFileStore.save(.init(filePath: stagedFile.path,
                                     siteID: 444,
                                     createdAt: Date(timeIntervalSince1970: 1_000)))
@@ -436,6 +436,110 @@ struct BackgroundCatalogDownloadCoordinatorTests {
         coordinator.discardPendingParse(for: 444)
 
         // Then
+        #expect(pendingFileStore.load() == nil)
+    }
+
+    // MARK: - Folder checks before deleting
+
+    @Test func test_resumePendingParseIfNeeded_when_record_points_outside_staging_folder_then_clears_record_without_parsing_or_deleting() async throws {
+        // Given
+        let outsideFile = try makeDownloadedFile(named: "outside.json")
+        defer { try? fileManager.removeItem(at: outsideFile) }
+        pendingFileStore.save(.init(filePath: outsideFile.path,
+                                    siteID: 444,
+                                    createdAt: Date(timeIntervalSince1970: 1_000)))
+        let coordinator = makeCoordinator(downloader: MockBackgroundDownloader())
+
+        var parseCalled = false
+
+        // When
+        await coordinator.resumePendingParseIfNeeded { _, _, _ in
+            parseCalled = true
+        }
+
+        // Then
+        #expect(parseCalled == false)
+        #expect(pendingFileStore.load() == nil)
+        #expect(fileManager.fileExists(atPath: outsideFile.path) == true)
+    }
+
+    @Test func test_discardPendingParse_when_record_points_outside_staging_folder_then_clears_record_without_deleting() async throws {
+        // Given
+        let outsideFile = try makeDownloadedFile(named: "outside.json")
+        defer { try? fileManager.removeItem(at: outsideFile) }
+        pendingFileStore.save(.init(filePath: outsideFile.path,
+                                    siteID: 444,
+                                    createdAt: Date(timeIntervalSince1970: 1_000)))
+        let coordinator = makeCoordinator(downloader: MockBackgroundDownloader())
+
+        // When
+        coordinator.discardPendingParse(for: 444)
+
+        // Then
+        #expect(pendingFileStore.load() == nil)
+        #expect(fileManager.fileExists(atPath: outsideFile.path) == true)
+    }
+
+    @Test func test_handleBackgroundSessionEvent_when_superseded_record_points_outside_staging_folder_then_does_not_delete_it() async throws {
+        // Given
+        let outsideFile = try makeDownloadedFile(named: "outside.json")
+        defer { try? fileManager.removeItem(at: outsideFile) }
+        pendingFileStore.save(.init(filePath: outsideFile.path,
+                                    siteID: 888,
+                                    createdAt: Date(timeIntervalSince1970: 1_000)))
+
+        let sessionIdentifier = "com.woocommerce.pos.catalog.download.outside-superseded"
+        downloadStateStore.save(.init(sessionIdentifier: sessionIdentifier,
+                                      siteID: 999,
+                                      downloadStartedAt: Date(timeIntervalSince1970: 1_000)))
+        let mockDownloader = MockBackgroundDownloader()
+        mockDownloader.mockFileURL = try makeDownloadedFile(named: "new-download.json")
+        let coordinator = makeCoordinator(downloader: mockDownloader)
+
+        // When
+        await coordinator.handleBackgroundSessionEvent(
+            sessionIdentifier: sessionIdentifier,
+            completionHandler: { },
+            parseHandler: { _, _, _ in }
+        )
+
+        // Then
+        #expect(fileManager.fileExists(atPath: outsideFile.path) == true)
+    }
+
+    @Test(arguments: [true, false])
+    func test_handleBackgroundSessionEvent_when_staging_fails_then_removes_temporary_download_after_parse(parseSucceeds: Bool) async throws {
+        // Given
+        let sessionIdentifier = "com.woocommerce.pos.catalog.download.stage-fails-cleanup"
+        downloadStateStore.save(.init(sessionIdentifier: sessionIdentifier,
+                                      siteID: 999,
+                                      downloadStartedAt: Date(timeIntervalSince1970: 1_000)))
+        let downloadedFile = try makeDownloadedFile(named: "download.json")
+        defer { try? fileManager.removeItem(at: downloadedFile) }
+        let mockDownloader = MockBackgroundDownloader()
+        mockDownloader.mockFileURL = downloadedFile
+        let coordinator = BackgroundCatalogDownloadCoordinator(backgroundDownloader: mockDownloader,
+                                                               fileManager: MoveFailingFileManager(),
+                                                               pendingCatalogFileStore: pendingFileStore,
+                                                               backgroundDownloadStateStore: downloadStateStore)
+        struct ParseError: Error {}
+        var parsedURL: URL?
+
+        // When
+        await coordinator.handleBackgroundSessionEvent(
+            sessionIdentifier: sessionIdentifier,
+            completionHandler: { },
+            parseHandler: { url, _, _ in
+                parsedURL = url
+                if !parseSucceeds {
+                    throw ParseError()
+                }
+            }
+        )
+
+        // Then
+        #expect(parsedURL == downloadedFile)
+        #expect(fileManager.fileExists(atPath: downloadedFile.path) == false)
         #expect(pendingFileStore.load() == nil)
     }
 
@@ -519,6 +623,17 @@ struct BackgroundCatalogDownloadCoordinatorTests {
         )
     }
 
+    /// Writes a file into the coordinator's staging folder, `Caches/POSPendingCatalog`,
+    /// where pending records are expected to point.
+    private func makeStagedFile(named name: String) throws -> URL {
+        let directory = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("POSPendingCatalog", isDirectory: true)
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("test-\(UUID().uuidString)-\(name)")
+        try Data("{}".utf8).write(to: file)
+        return file
+    }
+
     private func makeDownloadedFile(named name: String) throws -> URL {
         // Simulate iOS's ephemeral temp download location — outside Caches/POSPendingCatalog,
         // so the coordinator performs a real move into the staging directory.
@@ -526,5 +641,14 @@ struct BackgroundCatalogDownloadCoordinatorTests {
             .appendingPathComponent("mock-bg-download-\(UUID().uuidString)-\(name)")
         try Data("{}".utf8).write(to: source)
         return source
+    }
+}
+
+/// Fails every move, so the coordinator cannot stage the download and takes its fallback path.
+private final class MoveFailingFileManager: FileManager {
+    struct MoveError: Error {}
+
+    override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+        throw MoveError()
     }
 }

@@ -118,7 +118,7 @@ struct POSOrdersView: View {
                 }
             })
 
-            VStack {
+            VStack(spacing: 0) {
                 POSPageHeaderView(
                     title: POSOrderListView.Localization.ordersTitle,
                     backButtonConfiguration: .init(state: .enabled, action: {
@@ -141,7 +141,7 @@ struct POSOrdersView: View {
                 }
             }
 
-            VStack {
+            VStack(spacing: 0) {
                 POSPageHeaderView(
                     title: POSOrderListView.Localization.ordersTitle,
                     backButtonConfiguration: .init(state: .enabled, action: {

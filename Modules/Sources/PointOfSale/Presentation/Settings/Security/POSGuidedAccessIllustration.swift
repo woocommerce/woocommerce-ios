@@ -847,11 +847,11 @@ private enum Localization {
 
 #if DEBUG
 #Preview("Slides, light and dark") {
-    HStack {
+    HStack(spacing: POSMetrics.regular.spacing.small) {
         ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
-            VStack {
+            VStack(spacing: POSMetrics.regular.spacing.small) {
                 ForEach(POSGuidedAccessGuideSlide.allCases, id: \.self) { slide in
-                    HStack {
+                    HStack(spacing: POSMetrics.regular.spacing.small) {
                         POSGuidedAccessIllustration(slide: slide)
                         POSGuidedAccessIllustration(slide: slide, device: .phone(heightRatio: 2.17))
                         POSGuidedAccessIllustration(slide: slide, device: .phone(heightRatio: 1.4))

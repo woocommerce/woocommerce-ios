@@ -796,6 +796,10 @@ private final class RecordingWKWebView: WKWebView {
     override func load(_ request: URLRequest) -> WKNavigation? {
         loadedRequests.append(request)
         let navigation = StubNavigation()
+        #if targetEnvironment(macCatalyst)
+        // WebKit on macOS crashes when it releases a navigation it did not create.
+        _ = Unmanaged.passRetained(navigation)
+        #endif
         loadedNavigations.append(navigation)
         return navigation
     }

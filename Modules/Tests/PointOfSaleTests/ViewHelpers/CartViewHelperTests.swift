@@ -164,9 +164,23 @@ struct CartViewHelperTests {
                                    cart: Cart()) == .idle)
     }
 
-    @Test func couponRowState_coupon_without_discount_and_only_custom_amounts_returns_notApplied() async throws {
+    @Test func test_couponRowState_when_coupon_is_not_sent_then_returns_notApplied() {
         // Given
         let cart = makeCartWithCoupon(appliesToWholeCart: true)
+        let orderStates: [PointOfSaleOrderState] = [.syncing, makeLoadedOrderState()]
+
+        // When, Then
+        for orderState in orderStates {
+            #expect(sut.couponRowState(orderStage: .finalizing,
+                                       orderState: orderState,
+                                       couponItem: cart.coupons[0],
+                                       cart: cart) == .notApplied)
+        }
+    }
+
+    @Test func test_couponRowState_when_plugin_coupon_gives_no_discount_on_custom_amounts_then_returns_notApplied() {
+        // Given
+        let cart = makeCartWithCoupon(appliesToWholeCart: false, mayDiscountCustomAmounts: true)
         let orderState = makeLoadedOrderState(couponsTotals: [makeCouponTotal(hasDiscount: false)])
 
         // When, Then
@@ -190,9 +204,9 @@ struct CartViewHelperTests {
                                    cart: cart) == .valid(couponTotal))
     }
 
-    @Test func couponRowState_coupon_with_discount_and_only_custom_amounts_returns_valid() async throws {
+    @Test func couponRowState_plugin_coupon_with_discount_and_only_custom_amounts_returns_valid() async throws {
         // Given
-        let cart = makeCartWithCoupon(appliesToWholeCart: true)
+        let cart = makeCartWithCoupon(appliesToWholeCart: false, mayDiscountCustomAmounts: true)
         let couponTotal = makeCouponTotal(hasDiscount: true)
         let orderState = makeLoadedOrderState(couponsTotals: [couponTotal])
 
@@ -434,12 +448,15 @@ private func makeItem() -> Cart.PurchasableItem {
           quantity: 1)
 }
 
-private func makeCartWithCoupon(code: String = "TEST10", appliesToWholeCart: Bool) -> Cart {
+private func makeCartWithCoupon(code: String = "TEST10",
+                                appliesToWholeCart: Bool,
+                                mayDiscountCustomAmounts: Bool = false) -> Cart {
     Cart(coupons: [Cart.CouponItem(id: UUID(),
                                    posItemIdentifier: POSItemIdentifier(underlyingType: .coupon, itemID: 1),
                                    code: code,
                                    summary: "",
-                                   appliesToWholeCart: appliesToWholeCart)],
+                                   appliesToWholeCart: appliesToWholeCart,
+                                   mayDiscountCustomAmounts: mayDiscountCustomAmounts)],
          customAmounts: [POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)])
 }
 

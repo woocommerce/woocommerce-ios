@@ -144,6 +144,10 @@ extension CartViewHelper {
             return .idle
         }
 
+        guard cart.shouldSendCoupon(couponItem) else {
+            return .notApplied
+        }
+
         switch orderState {
         case .syncing:
             return .validating
@@ -151,7 +155,7 @@ extension CartViewHelper {
             guard let couponTotal = totals.couponsTotals.first(where: { $0.matches(code: couponItem.code) }) else {
                 return .idle
             }
-            if !couponTotal.hasDiscount && cart.purchasableItems.isEmpty && cart.customAmounts.isNotEmpty {
+            if !couponTotal.hasDiscount && cart.hasOnlyCustomAmounts {
                 return .notApplied
             }
             return .valid(couponTotal)

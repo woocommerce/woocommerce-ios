@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import struct NetworkingCore.AnyDecodable
 import enum NetworkingCore.DotcomError
 import enum NetworkingCore.NetworkError
 @testable import Yosemite
@@ -113,6 +114,36 @@ struct RefundAPIErrorTests {
         // When / Then
         #expect(RefundAPIError(NSError(domain: "test", code: 1)) == nil)
         #expect(RefundAPIError(NetworkError.timeout()) == nil)
+    }
+
+    @Test(arguments: [
+        RefundAPIError.orderNotRefundable,
+        DotcomError.unknown(code: "woocommerce_rest_cannot_create_order_refund", message: nil, data: ["status": AnyDecodable(500)]),
+        NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(#"{"code":"woocommerce_rest_cannot_create_order_refund"}"#.utf8)),
+        NetworkError.unacceptableStatusCode(statusCode: 403),
+        NetworkError.notFound(),
+        NetworkError.invalidURL,
+        DotcomError.unknown(code: "rest_forbidden", message: nil, data: ["status": AnyDecodable(403)]),
+        DotcomError.unauthorized()
+    ] as [any Error])
+    func test_isRefusal_when_store_refused_then_is_true(error: any Error) {
+        #expect(RefundAPIError.isRefusal(error))
+    }
+
+    @Test(arguments: [
+        URLError(.timedOut),
+        URLError(.networkConnectionLost),
+        NetworkError.timeout(),
+        NetworkError.unacceptableStatusCode(statusCode: 504),
+        NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(#"{"code":"internal_server_error"}"#.utf8)),
+        DotcomError.empty(),
+        DotcomError.requestFailed(),
+        DotcomError.unknown(code: "internal_server_error", message: nil, data: ["status": AnyDecodable(500)]),
+        DotcomError.unknown(code: "unexpected", message: nil, data: nil),
+        DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: ""))
+    ] as [any Error])
+    func test_isRefusal_when_outcome_is_unknown_then_is_false(error: any Error) {
+        #expect(!RefundAPIError.isRefusal(error))
     }
 
     @Test func errorDescription_is_non_empty_for_every_rejection() {

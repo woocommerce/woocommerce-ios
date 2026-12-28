@@ -191,7 +191,7 @@ final class RefundConfirmationViewModel {
         let finish: @MainActor @Sendable (Result<Void, Error>) -> Void = { result in
             onCompletion(result)
         }
-        let action = OrderAction.retrieveOrder(siteID: details.order.siteID, orderID: details.order.orderID) { _, error  in
+        let action = OrderAction.refreshOrderIfModified(siteID: details.order.siteID, orderID: details.order.orderID) { _, error  in
             Task { @MainActor in
                 if let error {
                     return finish(.failure(error))

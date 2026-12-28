@@ -561,7 +561,7 @@ private extension PaymentMethodsViewModel {
     }
 
     func updateOrderAsynchronously() {
-        let action = OrderAction.retrieveOrder(siteID: siteID, orderID: orderID) { _, _  in }
+        let action = OrderAction.refreshOrderIfModified(siteID: siteID, orderID: orderID) { _, _  in }
         stores.dispatch(action)
     }
 

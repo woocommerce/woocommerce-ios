@@ -366,10 +366,11 @@ private extension RefundSubmissionUseCase {
                                   paymentGatewayAccount: PaymentGatewayAccount,
                                   onCompletion: @escaping (Result<Void, Error>) -> ()) {
         guard !wasInterruptedByPOSLock else { return }
-        isPreparingCardPresentRefund = true
+        isPreparingCardPresentRefund = false
+        var isChecking = true
         let cancelCheck: @MainActor @Sendable () -> Void = { [weak self] in
-            guard let self, self.isPreparingCardPresentRefund else { return }
-            self.isPreparingCardPresentRefund = false
+            guard let self, isChecking else { return }
+            isChecking = false
             self.refundLockAction = nil
             self.trackClientSideRefundCanceled(charge: charge, paymentGatewayAccount: paymentGatewayAccount)
             onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
@@ -383,8 +384,8 @@ private extension RefundSubmissionUseCase {
             } catch {
                 check = .failure(error)
             }
-            guard isPreparingCardPresentRefund else { return }
-            isPreparingCardPresentRefund = false
+            guard isChecking else { return }
+            isChecking = false
             refundLockAction = nil
             switch check {
             case .success(let knownRefundIDs):

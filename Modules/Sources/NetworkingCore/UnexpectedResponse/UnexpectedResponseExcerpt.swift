@@ -4,20 +4,28 @@ import HTMLParser
 /// A short, masked excerpt for support diagnostics. This does not evaluate stylesheets.
 enum UnexpectedResponseExcerpt {
     static func make(_ body: String) -> String? {
-        let text: String
-        if let json = try? JSONSerialization.jsonObject(with: Data(body.utf8), options: .fragmentsAllowed) {
-            guard let error = json as? [String: Any], let code = error["code"] as? String,
-                  let message = error["message"] as? String else { return nil }
-            text = "\(code) | \(visibleText(in: parse(message)))"
-        } else {
-            // A DOM parser keeps quoted '>' characters inside attributes and never includes attribute values as text.
-            let root = parse(body)
-            let title = pageTitle(in: root).map(UnexpectedResponseMetadata.sanitize) ?? ""
-            // Plugin/debug output can be followed by a store payload, including malformed JSON.
-            let page = UnexpectedResponseMetadata.sanitize(String(visibleText(in: root).prefix { $0 != "{" && $0 != "[" }))
-            text = title.isEmpty || page.hasPrefix(title) ? page : page.isEmpty ? title : "\(title) | \(page)"
+        guard let json = try? JSONSerialization.jsonObject(with: Data(body.utf8), options: .fragmentsAllowed) else {
+            // Some firewall pages have all their text in an iframe or noscript element.
+            return pageExcerpt(body, omitting: nonRendered) ?? pageExcerpt(body, omitting: nonRendered.subtracting(["iframe", "noscript"]))
         }
-        // Mask the complete text before cutting it, including secrets that cross the truncation boundary.
+        guard let error = json as? [String: Any], let message = error["message"] as? String else { return nil }
+        // WordPress.com names the code `error`.
+        let code = error["error"] as? String ?? error["code"] as? String
+        let text = visibleText(in: parse(message, omitting: nonRendered), omitting: nonRendered)
+        return maskAndShorten([code, text].compactMap { $0 }.joined(separator: " | "))
+    }
+
+    private static func pageExcerpt(_ body: String, omitting omitted: Set<String>) -> String? {
+        // A DOM parser keeps quoted '>' characters inside attributes and never includes attribute values as text.
+        let root = parse(body, omitting: omitted)
+        let title = pageTitle(in: root, omitting: omitted).map(UnexpectedResponseMetadata.sanitize) ?? ""
+        // Plugin/debug output can be followed by a store payload, including malformed JSON.
+        let page = UnexpectedResponseMetadata.sanitize(String(visibleText(in: root, omitting: omitted).prefix { $0 != "{" && $0 != "[" }))
+        return maskAndShorten(title.isEmpty || page.hasPrefix(title) ? page : page.isEmpty ? title : "\(title) | \(page)")
+    }
+
+    /// Masks the complete text before cutting it, including secrets that cross the truncation boundary.
+    static func maskAndShorten(_ text: String) -> String? {
         let cleaned = UnexpectedResponseMetadata.sanitize(text)
         guard !cleaned.isEmpty else { return nil }
         return cleaned.count > 300 ? String(cleaned.prefix(299)) + "…" : cleaned
@@ -45,7 +53,7 @@ enum UnexpectedResponseExcerpt {
         }
     }
 
-    private static func parse(_ html: String) -> Node {
+    private static func parse(_ html: String, omitting omitted: Set<String>) -> Node {
         // libxml repairs unclosed <p>/<li> elements, potentially moving private text outside a hidden subtree.
         // Remove private regions using source boundaries first; an unclosed region drops the remaining source.
         var visible = ""
@@ -62,7 +70,7 @@ enum UnexpectedResponseExcerpt {
                     depth += tag.isClosing ? -1 : 1
                     if depth == 0 { hiddenName = nil }
                 }
-            } else if !tag.isClosing && (nonRendered.contains(tag.name) || tag.isHidden) {
+            } else if !tag.isClosing && (omitted.contains(tag.name) || tag.isHidden) {
                 visible += " "
                 if !tag.isEmpty {
                     hiddenName = tag.name
@@ -112,19 +120,19 @@ enum UnexpectedResponseExcerpt {
         return nil
     }
 
-    private static func pageTitle(in node: Node) -> String? {
-        guard let element = node as? ElementNode, !isHidden(element), !nonRendered.contains(element.name.lowercased()) else { return nil }
+    private static func pageTitle(in node: Node, omitting omitted: Set<String>) -> String? {
+        guard let element = node as? ElementNode, !isHidden(element), !omitted.contains(element.name.lowercased()) else { return nil }
         if element.name.lowercased() == "title" {
-            return element.children.map(visibleText(in:)).joined(separator: " ")
+            return element.children.map { visibleText(in: $0, omitting: omitted) }.joined(separator: " ")
         }
-        return element.children.lazy.compactMap(pageTitle(in:)).first
+        return element.children.lazy.compactMap { pageTitle(in: $0, omitting: omitted) }.first
     }
 
-    private static func visibleText(in node: Node) -> String {
+    private static func visibleText(in node: Node, omitting omitted: Set<String>) -> String {
         if let text = node as? TextNode { return text.contents }
         guard let element = node as? ElementNode, !isHidden(element),
-              !nonRendered.contains(element.name.lowercased()), !["head", "title"].contains(element.name.lowercased()) else { return "" }
-        return element.children.map(visibleText(in:)).joined(separator: " ")
+              !omitted.contains(element.name.lowercased()), !["head", "title"].contains(element.name.lowercased()) else { return "" }
+        return element.children.map { visibleText(in: $0, omitting: omitted) }.joined(separator: " ")
     }
 
     private static func isHidden(_ element: ElementNode) -> Bool {

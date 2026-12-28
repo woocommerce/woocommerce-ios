@@ -237,6 +237,15 @@ struct UnexpectedStoreResponseTests {
         #expect(UnexpectedResponseExcerpt.make(" ") == nil)
     }
 
+    @Test(arguments: [
+        #"<html><head><script src="/_Incapsula_Resource"></script></head><body><iframe id="main-iframe" src="/x">Request blocked</iframe></body></html>"#,
+        "<html><body><noscript>Request blocked</noscript><div id=\"root\"></div></body></html>"
+    ])
+    func test_excerpt_when_only_iframe_or_noscript_has_text_then_uses_that_text(page: String) {
+        // Given / When / Then
+        #expect(UnexpectedResponseExcerpt.make(page) == "Request blocked")
+    }
+
     @Test func test_excerpt_when_long_then_redacts_before_truncating() {
         // Given
         let body = "password=" + String(repeating: "x", count: 500) + " " + String(repeating: "visible ", count: 100)

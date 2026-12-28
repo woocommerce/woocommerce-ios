@@ -30,7 +30,7 @@ enum PointOfSaleAssets: CaseIterable {
     case lockShackleStroke
     case accessControl
     case checkCircle
-    case store
+    case onboardingVideoThumbnail
     case tshirtsSync
     case cashRegister
 
@@ -100,8 +100,8 @@ enum PointOfSaleAssets: CaseIterable {
             "pos-access-control"
         case .checkCircle:
             "pos-check-circle"
-        case .store:
-            "pos-store"
+        case .onboardingVideoThumbnail:
+            "pos-onboarding-video-thumbnail"
         case .tshirtsSync:
             "pos-tshirts-sync"
         case .cashRegister:

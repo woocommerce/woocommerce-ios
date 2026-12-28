@@ -435,7 +435,7 @@ private extension POSCatalogSyncRemote {
 /// character for character (`WooPosProductRestClient.CATALOG_PRODUCT_FIELDS`). Otherwise a store using POS on both
 /// platforms generates and stores the catalog twice. Keep them sorted, and change both apps together.
 /// They include variation `name` and `status`, which only Android reads; the catalog parser ignores them.
-enum CatalogFields {
+private enum CatalogFields {
     static let products = "attributes,description,downloadable,global_unique_id,id,images,manage_stock,name,parent_id,"
         + "price,short_description,sku,status,stock_quantity,stock_status,type,variations"
 

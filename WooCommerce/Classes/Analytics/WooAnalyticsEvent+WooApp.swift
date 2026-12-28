@@ -383,9 +383,16 @@ extension WooAnalyticsEvent {
         }
 
         static func updateAttributeFail(productID: Int64, time: Double, error: Error) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .updateProductAttributeFail, properties: [Keys.productID: "\(productID)",
-                                                                                  Keys.serverTime: "\(time)",
-                                                                                  Keys.errorDescription: error.localizedDescription])
+            let errorDescription: String = {
+                // The localized description of this case is the message from the store.
+                guard case .generic = error as? ProductUpdateError else {
+                    return error.localizedDescription
+                }
+                return String(describing: error)
+            }()
+            return WooAnalyticsEvent(statName: .updateProductAttributeFail, properties: [Keys.productID: "\(productID)",
+                                                                                         Keys.serverTime: "\(time)",
+                                                                                         Keys.errorDescription: errorDescription])
         }
 
         static func renameAttributeButtonTapped(productID: Int64) -> WooAnalyticsEvent {

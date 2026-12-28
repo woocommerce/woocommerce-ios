@@ -222,7 +222,8 @@ final class ProductStoreTests: XCTestCase {
     func test_addProduct_when_direct_REST_rejects_max_quantity_then_keeps_server_message_so_the_alert_is_not_blank() {
         let response = Data(#"{"code":"woocommerce_rest_invalid_max_quantity","message":"Max must be above min.","data":{"status":400}}"#.utf8)
         let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: response)
-        assertAddProductError(error, equals: .generic(message: "Max must be above min."))
+        assertAddProductError(error, equals: .generic(error: AnyError(error)))
+        XCTAssertEqual(ProductUpdateError(error: error).errorDescription, "Max must be above min.")
     }
 
     func test_addProduct_when_direct_REST_returns_unmapped_code_then_preserves_error_as_unknown() {

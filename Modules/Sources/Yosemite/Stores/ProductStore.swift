@@ -1727,15 +1727,16 @@ public enum ProductUpdateError: Error, Equatable {
     case variationInvalidImageId
     case unexpected
     case unknown(error: AnyError)
-    case generic(message: String)
+    /// Keeps the error instead of its message, because analytics events send the description of this case.
+    case generic(error: AnyError)
 
     init(error: Error) {
-        guard let (code, message) = remoteErrorDetails(from: error),
+        guard let (code, _) = remoteErrorDetails(from: error),
               let errorCode = ErrorCode(rawValue: code) else {
             self = .unknown(error: error.toAnyError)
             return
         }
-        self = errorCode.error(with: message)
+        self = errorCode.error(with: error)
     }
 
     private enum ErrorCode: String {
@@ -1747,14 +1748,14 @@ public enum ProductUpdateError: Error, Equatable {
         case invalidVariationMaxQuantity = "woocommerce_rest_invalid_variation_max_quantity"
         case invalidVariationMinQuantity = "woocommerce_rest_invalid_variation_min_quantity"
 
-        func error(with message: String?) -> ProductUpdateError {
+        func error(with remoteError: Error) -> ProductUpdateError {
             switch self {
             case .invalidSKU:
                 return .invalidSKU
             case .variationInvalidImageId:
                 return .variationInvalidImageId
             case .invalidMaxQuantity, .invalidMinQuantity, .invalidVariationMaxQuantity, .invalidVariationMinQuantity:
-                return .generic(message: message ?? "")
+                return .generic(error: remoteError.toAnyError)
             case .invalidOrDuplicatedGlobalUniqueID:
                 return .invalidOrDuplicatedGlobalUniqueID
             }
@@ -1779,8 +1780,8 @@ extension ProductUpdateError: LocalizedError {
             return NSLocalizedString("productInventorySettings.error.invalidOrDuplicatedGlobalUniqueID",
                                      value: "Invalid or duplicated GTIN, UPC, EAN or ISBN.",
                                      comment: "Error message when saving an invalid or duplicated product global unique ID")
-        case .generic(let message):
-            return message
+        case .generic(let error):
+            return remoteErrorDetails(from: error.error)?.message ?? ""
         case .unknown(let error):
             return error.localizedDescription
         case .variationInvalidImageId:

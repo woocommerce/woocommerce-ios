@@ -255,7 +255,8 @@ class WooAnalyticsTests: XCTestCase {
         // Given
         let errors: [Error] = [
             ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message")),
-            OrderStore.GiftCardError.invalid(reason: "private-message")
+            OrderStore.GiftCardError.invalid(reason: "private-message"),
+            ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil))
         ]
 
         for error in errors {
@@ -283,6 +284,19 @@ class WooAnalyticsTests: XCTestCase {
         // Then
         let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
         XCTAssertTrue(description.contains("[wcpay_capture_error]"), description)
+        XCTAssertFalse(description.contains("private-message"), description)
+    }
+
+    func test_updateAttributeFail_when_store_rejects_quantity_then_description_has_only_error_code() throws {
+        // Given
+        let error = ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil))
+
+        // When
+        let event = WooAnalyticsEvent.Variations.updateAttributeFail(productID: 1, time: 1, error: error)
+
+        // Then
+        let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("[woocommerce_rest_invalid_max_quantity]"), description)
         XCTAssertFalse(description.contains("private-message"), description)
     }
 

@@ -49,6 +49,28 @@ struct CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
         #expect(cancelPaymentCount == 1)
     }
 
+    @Test(arguments: [CardReaderDisplayMessage.RetryPrompt.anotherCard, .anotherReadMethod])
+    func test_cancellation_when_retry_prompt_is_visible_then_cancels_the_card_input_step(
+        prompt: CardReaderDisplayMessage.RetryPrompt
+    ) async throws {
+        // Given
+        let events = PassthroughSubject<CardPresentPaymentEvent, Never>()
+        let (paymentTask, preflightController) = await startPayment(events: events)
+        var cancelPaymentCount = 0
+        events.send(.show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {
+            cancelPaymentCount += 1
+        })))
+        events.send(.show(eventDetails: .displayReaderMessage(message: .retryPrompt(prompt, "Reader text"))))
+
+        // When
+        paymentTask.cancel()
+
+        // Then
+        #expect(cancelPaymentCount == 1)
+        let result = try await finishWithCancellation(paymentTask, preflightController: preflightController)
+        #expect(result == .cancellation)
+    }
+
     @Test func test_cancellation_when_reader_update_failed_then_cancels_update() async throws {
         // Given
         let events = PassthroughSubject<CardPresentPaymentEvent, Never>()

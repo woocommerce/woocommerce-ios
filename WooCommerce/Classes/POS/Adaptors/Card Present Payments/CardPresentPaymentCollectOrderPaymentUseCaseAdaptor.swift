@@ -31,6 +31,16 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
         self.collectOrderPaymentAnalyticsTracker = collectOrderPaymentAnalyticsTracker
         paymentEventPublisher
             .filter { [isCancelled] _ in isCancelled.withLock { $0 } == false }
+            .scan(CardPresentPaymentEvent.idle) { previous, event in
+                // Retry prompts change the instructions but have no cancellation action of their own.
+                guard case .show(.displayReaderMessage(.retryPrompt)) = event else { return event }
+                switch previous {
+                case .show(.tapSwipeOrInsertCard), .show(.cardInserted):
+                    return previous
+                default:
+                    return event
+                }
+            }
             .assign(to: &$latestPaymentEvent)
     }
 

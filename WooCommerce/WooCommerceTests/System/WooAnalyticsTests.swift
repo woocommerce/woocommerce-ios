@@ -260,7 +260,8 @@ class WooAnalyticsTests: XCTestCase {
             OrderStore.GiftCardError.invalid(reason: "private-message"),
             ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil)),
             WordPressApiError.unknown(code: "rest_upload_unknown_error", message: "private-message"),
-            JetpackConnectionError.connectionRequestFailed(error: .unknown(code: "invalid_request", message: "private-message"))
+            JetpackConnectionError.connectionRequestFailed(error: .unknown(code: "invalid_request", message: "private-message")),
+            WooShippingAddressValidationError(addressError: "private-message", generalError: "private-message", nameError: "private-message")
         ]
 
         for error in errors {

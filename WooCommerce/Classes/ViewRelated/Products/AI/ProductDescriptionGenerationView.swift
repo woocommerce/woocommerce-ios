@@ -128,7 +128,7 @@ struct ProductDescriptionGenerationView: View {
                             focusedField = nil
                         } label: {
                             if viewModel.isGenerationInProgress {
-                                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                                ProgressView()
                             } else {
                                 Label(Localization.regenerateText, systemImage: "arrow.counterclockwise")
                                     .bodyStyle()

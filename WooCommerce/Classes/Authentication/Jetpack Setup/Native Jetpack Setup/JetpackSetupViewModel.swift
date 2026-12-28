@@ -5,6 +5,7 @@ import enum Alamofire.AFError
 import enum Networking.NetworkError
 import enum NetworkingCore.DotcomError
 import protocol WooFoundation.Analytics
+import class WordPressAuthenticator.WordPressAuthenticator
 
 /// View model for `JetpackSetupView`.
 ///
@@ -78,7 +79,7 @@ final class JetpackSetupViewModel: ObservableObject {
     private(set) lazy var descriptionAttributedString: NSAttributedString = {
         let font: UIFont = .body
         let boldFont: UIFont = font.bold
-        let siteName = siteURL.trimHTTPScheme()
+        let siteName = WordPressAuthenticator.displaySiteAddress(for: siteURL)
 
         let attributedString = NSMutableAttributedString(
             string: String(format: Localization.description, siteName),

@@ -27,14 +27,14 @@ struct POSModalPadding: ViewModifier {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             content
-                .posModalCardPadding(metrics.padding.xxLarge)
+                .posModalCardPadding()
         }
     }
 }
 
 extension View {
-    func posModalCardPadding(_ length: CGFloat) -> some View {
-        modifier(POSModalCardPadding(length: length))
+    func posModalCardPadding() -> some View {
+        modifier(POSModalCardPadding())
     }
 }
 
@@ -42,9 +42,10 @@ private struct POSModalCardPadding: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posModalHasHeader) private var hasHeader
     @Environment(\.posModalHeaderOverlaysContent) private var headerOverlaysContent
-    let length: CGFloat
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     func body(content: Content) -> some View {
+        let length = metrics.modalCardPadding(isCompactWidth: horizontalSizeClass == .compact)
         content
             .padding([.horizontal, .bottom], length)
             .padding(.top, hasHeader && !headerOverlaysContent ? metrics.padding.none : length)

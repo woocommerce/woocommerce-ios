@@ -3,7 +3,7 @@ import Alamofire
 import WooFoundationCore
 
 public actor POSLocalCatalogEligibilityService: POSLocalCatalogEligibilityServiceProtocol {
-    private var systemStatusService: POSSystemStatusServiceProtocol?
+    private let systemStatusService: POSSystemStatusServiceProtocol
     private let remoteFeatureFlagProvider: @MainActor @Sendable () async -> Bool
     private let betaFeatureToggleProvider: @MainActor @Sendable () async -> Bool
     private let syncStatusChecker: POSCatalogSyncStatusCheckerProtocol?
@@ -25,7 +25,7 @@ public actor POSLocalCatalogEligibilityService: POSLocalCatalogEligibilityServic
     ///   - syncStatusChecker: Checks whether a full catalog sync completed for a site.
     ///     Used to keep the local catalog usable when remote eligibility checks fail (e.g. offline).
     public init(
-        systemStatusService: POSSystemStatusServiceProtocol? = nil,
+        systemStatusService: POSSystemStatusServiceProtocol,
         remoteFeatureFlagProvider: @escaping @MainActor @Sendable () async -> Bool,
         betaFeatureToggleProvider: @escaping @MainActor @Sendable () async -> Bool,
         syncStatusChecker: POSCatalogSyncStatusCheckerProtocol? = nil
@@ -38,17 +38,6 @@ public actor POSLocalCatalogEligibilityService: POSLocalCatalogEligibilityServic
         Task {
             await self.fetchRemoteFlag()
         }
-    }
-
-    /// Attaches the service once. A local catalog eligibility actor belongs to one authenticated
-    /// session, so a later coordinator must not replace its status service with another session.
-    @discardableResult
-    public func configure(systemStatusService: POSSystemStatusServiceProtocol) async -> Bool {
-        guard self.systemStatusService == nil else {
-            return false
-        }
-        self.systemStatusService = systemStatusService
-        return true
     }
 
     /// Get catalog eligibility for a specific site
@@ -137,11 +126,6 @@ public actor POSLocalCatalogEligibilityService: POSLocalCatalogEligibilityServic
 
         // Check WooCommerce version: local catalog requires 10.5.0+ (Catalog API)
         let minimumVersion = Constants.wcPluginMinimumVersionForLocalCatalog
-        guard let systemStatusService else {
-            DDLogInfo("📋 POSLocalCatalogEligibilityService: System status service is not configured for site \(siteID)")
-            return .ineligible(reason: .posTabNotEligible)
-        }
-
         do {
             let pluginInfo = try await systemStatusService.loadWooCommercePluginAndPOSFeatureSwitch(siteID: siteID)
 

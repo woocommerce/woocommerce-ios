@@ -25,7 +25,9 @@ final class MockCardReaderSupportDeterminer: CardReaderSupportDetermining {
     }
 
     var shouldReturnDeviceSupportsTapToPayReader: Bool = false
+    var onDeviceSupportsTapToPayReaderCalled: (@MainActor () async -> Void)?
     func deviceSupportsTapToPayReader() async -> Bool {
+        await onDeviceSupportsTapToPayReaderCalled?()
         return shouldReturnDeviceSupportsTapToPayReader
     }
 

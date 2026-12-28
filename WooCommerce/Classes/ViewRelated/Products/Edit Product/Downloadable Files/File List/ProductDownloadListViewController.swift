@@ -118,10 +118,6 @@ final class ProductDownloadListViewController: UIViewController {
         super.viewDidLayoutSubviews()
         tableView.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
     }
-
-    deinit {
-        cancellable?.cancel()
-    }
 }
 
 // MARK: - View Configuration

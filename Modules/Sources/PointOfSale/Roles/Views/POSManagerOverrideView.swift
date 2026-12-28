@@ -3,7 +3,6 @@ import SwiftUI
 struct POSManagerOverrideView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
 
     @State private var contentHeightAboveKeypad: CGFloat = 0
@@ -26,17 +25,13 @@ struct POSManagerOverrideView: View {
 }
 
 private extension POSManagerOverrideView {
-    var preferredKeySize: CGFloat {
-        layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize
-    }
-
     var fittedContent: some View {
-        let preferredKeypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: preferredKeySize, metrics: metrics).height
+        let preferredKeypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: metrics.pinKeySize, metrics: metrics).height
         return GeometryReader { geometry in
             let compactSpacing = verticalSizeClass == .compact || geometry.size.height < preferredKeypadHeight
             let spacing = compactSpacing ? metrics.spacing.small : metrics.spacing.medium
             let keypadSpace = CGSize(width: geometry.size.width, height: max(0, geometry.size.height - contentHeightAboveKeypad))
-            let keySize = POSPINEntryViewHelper.fittedKeySize(in: keypadSpace, preferred: preferredKeySize,
+            let keySize = POSPINEntryViewHelper.fittedKeySize(in: keypadSpace, preferred: metrics.pinKeySize,
                                                              minimum: Constants.minimumKeySize, metrics: metrics)
             let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
 
@@ -78,8 +73,6 @@ private extension POSManagerOverrideView {
 
     enum Constants {
         static let contentScrollID = "approval-content"
-        static let compactKeySize: CGFloat = 72
-        static let regularKeySize: CGFloat = 90
         static let minimumKeySize: CGFloat = 44
     }
 }

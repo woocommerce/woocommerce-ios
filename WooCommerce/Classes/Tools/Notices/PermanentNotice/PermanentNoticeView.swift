@@ -20,28 +20,48 @@ private struct PermanentNoticeContentView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Layout.hStackSpacing) {
-            Image(uiImage: .infoOutlineImage)
-                .foregroundColor(Color(.gray(.shade40)))
-                .accessibilityHidden(true)
+            HStack(alignment: .top, spacing: Layout.hStackSpacing) {
+                Image(uiImage: .infoOutlineImage)
+                    .foregroundColor(Color(.gray(.shade40)))
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: Layout.vStackSpacing) {
-                Text(notice.message)
-                    .bodyStyle()
-                Button(action: notice.callToActionHandler, label: {
-                    Text(notice.callToActionTitle)
-                        .font(.body)
-                        .foregroundColor(Color(.accent))
+                VStack(alignment: .leading, spacing: Layout.vStackSpacing) {
+                    Text(notice.message)
+                        .bodyStyle()
+                    Button(action: notice.callToActionHandler, label: {
+                        Text(notice.callToActionTitle)
+                            .font(.body)
+                            .foregroundColor(Color(.accent))
+                    })
+                }.padding(.top, Layout.vStackTopPadding)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .accessibilityElement(children: .combine)
+
+            if let dismissHandler = notice.dismissHandler {
+                Button(action: dismissHandler, label: {
+                    Image(uiImage: .closeButton)
+                        .foregroundColor(Color(.gray(.shade40)))
+                        .frame(width: Layout.dismissButtonSize, height: Layout.dismissButtonSize, alignment: .topTrailing)
                 })
-            }.padding(.top, Layout.vStackTopPadding)
+                .accessibilityLabel(Localization.dismiss)
+                .accessibilityIdentifier("permanent-notice-dismiss-button")
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(Layout.hStackPadding)
-        .accessibilityElement(children: .combine)
     }
 }
 
 private extension PermanentNoticeContentView {
     typealias Layout = NoticeCardLayout
+
+    enum Localization {
+        static let dismiss = NSLocalizedString(
+            "permanentNotice.dismiss.accessibilityLabel",
+            value: "Dismiss",
+            comment: "Accessibility label for the button that dismisses a notice shown at the bottom of a screen"
+        )
+    }
 }
 
 /// Shared card chrome metrics for the permanent notice and its loading counterpart.
@@ -51,6 +71,7 @@ private enum NoticeCardLayout {
     static let hStackPadding: CGFloat = 10
     static let vStackSpacing: CGFloat = 10
     static let vStackTopPadding: CGFloat = 2
+    static let dismissButtonSize: CGFloat = 44
 }
 
 /// Renders a loading indicator in the same card chrome as `PermanentNoticeView`,

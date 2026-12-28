@@ -84,6 +84,10 @@ public extension ShapeStyle where Self == Color {
     // MARK: - Accents
     static var storeAccentRed: Color { bundledColor("storeAccentRed") }
 
+    // MARK: - Chart
+    static var storeChartSeries1: Color { bundledColor("storeChartSeries1") }
+    static var storeChartSeries2: Color { bundledColor("storeChartSeries2") }
+
     // MARK: - Palette (primitives)
     static var storePaletteWhite: Color { bundledColor("storePaletteWhite") }
     static var storePaletteBlack: Color { bundledColor("storePaletteBlack") }

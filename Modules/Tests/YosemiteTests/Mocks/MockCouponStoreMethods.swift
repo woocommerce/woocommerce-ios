@@ -81,9 +81,10 @@ final class MockCouponStoreMethods: CouponStoreMethodsProtocol {
                        keyword: String,
                        pageNumber: Int,
                        pageSize: Int,
-                       onCompletion: @escaping (Result<Void, any Error>) -> Void) {
+                       shouldPersistResults: Bool,
+                       onCompletion: @escaping (Result<[Yosemite.Coupon], any Error>) -> Void) {
         searchCalled = true
-        onCompletion(.success(()))
+        onCompletion(.success([]))
     }
 
     nonisolated(nonsending) func searchCoupons(siteID: Int64,

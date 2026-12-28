@@ -7,6 +7,7 @@ struct StoreAnalyticsCardHeader: View {
     let title: String
     let timeRangeOptions: [StatsTimeRangeV4]
     @Binding var timeRange: StatsTimeRangeV4
+    let settingsMenu: StoreAnalyticsSettingsMenu
     let accessibilityPrefix: String
 
     var body: some View {
@@ -15,6 +16,7 @@ struct StoreAnalyticsCardHeader: View {
         }
         StoreAnalyticsCardControls(timeRangeOptions: timeRangeOptions,
                                    timeRange: $timeRange,
+                                   settingsMenu: settingsMenu,
                                    accessibilityPrefix: accessibilityPrefix)
         .padding(.horizontal, StorePadding.p5)
         .padding(.bottom, StorePadding.p5)

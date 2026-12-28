@@ -206,7 +206,7 @@ private struct POSButtonStyleInternal: View {
     private func containerView(@ViewBuilder content: () -> some View) -> some View {
         switch size {
         case .normal:
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Spacer()
                 content()
                 Spacer()

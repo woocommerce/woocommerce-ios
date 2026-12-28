@@ -18,10 +18,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case backgroundProductImageUpload
 
-    /// Legacy Bookings tab flag.
-    ///
-    case ciabBookings
-
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
     case pointOfSaleRoles
@@ -30,17 +26,9 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case pointOfSaleCustomAmounts
 
-    /// Enables Scan to Pay as a secondary payment method in Point of Sale.
-    /// When enabled, the merchant can have the customer pay by scanning a QR code that
-    /// opens the order's gateway-hosted payment page on their phone.
+    /// Enables Scan to Pay and Mark as paid in POS checkout.
     ///
-    case pointOfSaleScanToPay
-
-    /// Enables "Mark order as paid" as a secondary payment method in Point of Sale.
-    /// Used when the merchant has collected payment out-of-band (external reader, gift card,
-    /// account credit, etc.) and just needs the order marked as completed.
-    ///
-    case pointOfSaleMarkOrderAsPaid
+    case pointOfSaleOtherPaymentMethods
 
     /// Enables self driven push token registration
     ///
@@ -50,16 +38,15 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Legacy booking reschedule entry point flag.
-    ///
-    case ciabBookingReschedule
-
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
 
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
+
+    /// Enables the Store Design System renderer for the Order Details screen.
+    case storeDesignSystemOrderDetails
 
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the

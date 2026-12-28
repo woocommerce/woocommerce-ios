@@ -178,14 +178,6 @@ public enum ProductAction: Action {
     ///
     case replaceProductLocally(product: Product, onCompletion: @MainActor @Sendable () -> Void)
 
-    /// Checks if the store already has any products with the given status.
-    /// Returns `false` if the store has no products.
-    ///
-    case checkIfStoreHasProducts(siteID: Int64,
-                                 status: ProductStatus? = nil,
-                                 type: ProductType? = nil,
-                                 onCompletion: @MainActor @Sendable (Result<Bool, Error>) -> Void)
-
     /// Identifies the language from the given string
     ///
     case identifyLanguage(siteID: Int64,

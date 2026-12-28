@@ -13,15 +13,11 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return buildConfig == .localDeveloper || buildConfig == .alpha
         case .backgroundProductImageUpload:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ciabBookings:
-            return false
         case .pointOfSaleRoles:
             return true
         case .pointOfSaleCustomAmounts:
             return true
-        case .pointOfSaleScanToPay:
-            return buildConfig == .localDeveloper
-        case .pointOfSaleMarkOrderAsPaid:
+        case .pointOfSaleOtherPaymentMethods:
             return buildConfig == .localDeveloper
         case .pointOfSaleParkedCarts:
             return true
@@ -29,16 +25,18 @@ public struct DefaultFeatureFlagService: FeatureFlagService {
             return true
         case .clientSideDashboardBanner:
             return buildConfig == .localDeveloper || buildConfig == .alpha
-        case .ciabBookingReschedule:
-            return false
         case .loggedOutFFPanel:
             return !buildConfig.isProduction
         case .storeDesignSystem:
             return true
+        case .storeDesignSystemOrderDetails:
+            // Off in every build until the whole screen is migrated, so debug builds and UI tests keep
+            // the complete legacy screen. Override it in the debug panel to see the new one.
+            return false
         case .starReceiptPrinterSupport:
             return true
         case .productImageEditor:
-            return buildConfig == .localDeveloper || buildConfig == .alpha
+            return true
         default:
             return true
         }

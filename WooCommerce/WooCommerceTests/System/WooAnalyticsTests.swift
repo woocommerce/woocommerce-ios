@@ -8,6 +8,7 @@ import os
 @testable import Yosemite
 @testable import WordPressAuthenticator
 import enum Networking.DotcomError
+import enum Networking.NetworkError
 
 /// WooAnalytics Unit Tests
 ///
@@ -218,6 +219,48 @@ class WooAnalyticsTests: XCTestCase {
         // Then
         let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
         XCTAssertNil(properties[MockAnalyticsProvider.WooAnalyticsKeys.errorKeyRawCode])
+    }
+
+    func test_track_with_error_when_error_is_NetworkError_then_description_has_only_status_and_error_code() throws {
+        // Given
+        let response = Data(#"{"code":"rest_error","message":"Failed for user@example.com","data":{"name":"private-name"}}"#.utf8)
+        let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: response)
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        let description = try XCTUnwrap(properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("400"))
+        XCTAssertTrue(description.contains("[rest_error]"))
+        XCTAssertFalse("\(properties)".contains("Failed for"))
+        XCTAssertFalse("\(properties)".contains("private-name"))
+    }
+
+    func test_track_with_error_when_DotcomError_has_message_then_properties_omit_the_message() throws {
+        // Given
+        let error = DotcomError.unknown(code: "registration_error", message: "Already registered with user@example.com", data: nil)
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        XCTAssertEqual(properties[Constants.testErrorDescriptionKey] as? String, "Dotcom Error: [registration_error]")
+        XCTAssertFalse("\(properties)".contains("Already registered"))
+    }
+
+    func test_track_with_error_when_NetworkError_response_is_page_then_properties_omit_the_page() throws {
+        // Given
+        let error = NetworkError.unacceptableStatusCode(statusCode: 403, response: Data("<html><body>Just a moment...</body></html>".utf8))
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        XCTAssertFalse("\(properties)".contains("Just a moment"))
     }
 
     /// Test user opted out

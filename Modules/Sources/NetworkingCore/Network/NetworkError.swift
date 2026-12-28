@@ -109,30 +109,31 @@ extension NetworkError {
 }
 
 extension NetworkError: CustomStringConvertible {
+    /// Includes the error code from the response if available, but no other text from it, because analytics events send this description.
+    /// `FailedResponseLogger` logs the error message.
     public var description: String {
+        [localizedMessage, errorCode.map { "[\($0)]" }].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private var localizedMessage: String {
         switch self {
-        case let .notFound(responseData):
-            let response: String? = responseData.flatMap { String(data: $0, encoding: .utf8) }
-            let format = NSLocalizedString(
-                "NetworkError.notFound",
-                value: "Sorry, we couldn't find what you were looking for. Please try again. Response: %1$@",
+        case .notFound:
+            return NSLocalizedString(
+                "networkError.notFound.message",
+                value: "Sorry, we couldn't find what you were looking for. Please try again.",
                 comment: "Error message when we receive not found error")
-            return String.localizedStringWithFormat(format, response ?? "")
-        case let .timeout(responseData):
-            let response: String? = responseData.flatMap { String(data: $0, encoding: .utf8) }
-            let format = NSLocalizedString(
-                "NetworkError.timeout",
-                value: "Sorry, the request took too long to process. Please try again later. Response: %1$@",
+        case .timeout:
+            return NSLocalizedString(
+                "networkError.timeout.message",
+                value: "Sorry, the request took too long to process. Please try again later.",
                 comment: "Error message when a request times out.")
-            return String.localizedStringWithFormat(format, response ?? "")
-        case let .unacceptableStatusCode(statusCode, responseData):
-            let response: String? = responseData.flatMap { String(data: $0, encoding: .utf8) }
+        case let .unacceptableStatusCode(statusCode, _):
             let format = NSLocalizedString(
-                "NetworkError.unacceptableStatusCode",
-                value: "Sorry, there was an issue with the server. Please try again later. (Error code: %1$d). Response: %2$@",
-                comment: "Error message when the a network call fails with unacceptable status code." +
-                "%1$d is the status code like 500. %2$@ is the response string.")
-            return String.localizedStringWithFormat(format, statusCode, response ?? "")
+                "networkError.unacceptableStatusCode.message",
+                value: "Sorry, there was an issue with the server. Please try again later. (Error code: %1$d)",
+                comment: "Error message when the a network call fails with unacceptable status code. " +
+                "%1$d is the status code like 500.")
+            return String.localizedStringWithFormat(format, statusCode)
         case .invalidURL:
             return NSLocalizedString(
                 "NetworkError.invalidURL",

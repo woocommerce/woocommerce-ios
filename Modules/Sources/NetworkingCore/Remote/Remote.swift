@@ -654,10 +654,11 @@ extension Remote {
                 return "other"
             }
         }()
-        // Only the case label, since `.unknown` carries the free-form server message.
+        // Only the case label, since `.unknown` carries the free-form server message, which has to be masked.
         let caseName = Mirror(reflecting: error).children.first?.label ?? "unknown"
         let code = error.rawCode ?? "none"
-        return "<> DotcomError: case=\(caseName), code=\(code), site_id=\(siteID), path=\(path), connection=\(connection)"
+        let message = error.messageExcerpt.map { ", message=\($0)" } ?? ""
+        return "<> DotcomError: case=\(caseName), code=\(code), site_id=\(siteID), path=\(path), connection=\(connection)\(message)"
     }
 }
 

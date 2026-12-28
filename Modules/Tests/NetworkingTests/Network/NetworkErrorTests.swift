@@ -2,7 +2,6 @@ import XCTest
 @testable import Networking
 @testable import NetworkingCore
 
-
 /// NetworkError Tests
 ///
 final class NetworkErrorTests: XCTestCase {
@@ -36,38 +35,6 @@ final class NetworkErrorTests: XCTestCase {
             XCTFail()
             return
         }
-    }
-
-    // MARK: `notFound`
-
-    /// Verifies that provided response data is returned as a String when notFound
-    ///
-    func test_description_contains_response_data_as_a_string_when_notFound_error() throws {
-        // Given
-        let errorDict = ["error": "Failed to load"]
-        let jsonData = try JSONSerialization.data(withJSONObject: errorDict)
-
-        // When
-        let network = try XCTUnwrap(NetworkError.notFound(response: jsonData))
-
-        // Then
-        XCTAssertTrue("\(network)".contains("{\"error\":\"Failed to load\"}"))
-    }
-
-    // MARK: `timeout`
-
-    /// Verifies that provided response data is returned as a String when timeout
-    ///
-    func test_description_contains_response_data_as_a_string_when_timeout_error() throws {
-        // Given
-        let errorDict = ["error": "Failed to load"]
-        let jsonData = try JSONSerialization.data(withJSONObject: errorDict)
-
-        // When
-        let network = try XCTUnwrap(NetworkError.timeout(response: jsonData))
-
-        // Then
-        XCTAssertTrue("\(network)".contains("{\"error\":\"Failed to load\"}"))
     }
 
     // MARK: `unacceptableStatusCode`
@@ -121,17 +88,42 @@ final class NetworkErrorTests: XCTestCase {
         }
     }
 
-    /// Verifies that provided response data is returned as a String when unacceptableStatusCode
-    ///
-    func test_description_contains_response_data_as_a_string_when_unacceptableStatusCode_error() throws {
+    // MARK: `description`
+
+    func test_description_when_response_has_error_then_has_only_error_code_from_response() {
         // Given
-        let errorDict = ["error": "Failed to load"]
-        let jsonData = try JSONSerialization.data(withJSONObject: errorDict)
+        let response = Data(#"{"code":"rest_error","message":"Failed for user@example.com","data":{"name":"private-name"}}"#.utf8)
+        let errors: [NetworkError] = [
+            .notFound(response: response),
+            .timeout(response: response),
+            .unacceptableStatusCode(statusCode: 400, response: response)
+        ]
 
-        // When
-        let network = try XCTUnwrap(NetworkError(responseData: jsonData, statusCode: 300))
+        for error in errors {
+            // When
+            let description = "\(error)"
 
-        // Then
-        XCTAssertTrue("\(network)".contains("{\"error\":\"Failed to load\"}"))
+            // Then
+            XCTAssertTrue(description.hasSuffix(" [rest_error]"), description)
+            XCTAssertFalse(description.contains("Failed for"), description)
+            XCTAssertFalse(description.contains("private-name"), description)
+        }
+    }
+
+    func test_description_when_response_has_no_error_code_then_is_same_as_without_response() {
+        // Given
+        let responses = [
+            "<html><body>Just a moment...</body></html>",
+            #"{"billing":{"first_name":"private-name"}}"#,
+            #"{"message":"Access denied"}"#
+        ]
+
+        for response in responses {
+            // When
+            let description = "\(NetworkError.unacceptableStatusCode(statusCode: 403, response: Data(response.utf8)))"
+
+            // Then
+            XCTAssertEqual(description, "\(NetworkError.unacceptableStatusCode(statusCode: 403))")
+        }
     }
 }

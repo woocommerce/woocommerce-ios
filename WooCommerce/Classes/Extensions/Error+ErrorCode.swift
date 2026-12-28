@@ -37,7 +37,7 @@ extension Error {
     /// Formatted technical details string including error code, domain and the whole response if available.
     var formattedTechnicalDetails: String {
         let details = "Error Code: \(errorCode.description), Domain: \(errorDomain)\n\(self)"
-        guard let responseText = (self as? NetworkError)?.responseText else {
+        guard let responseText = (self as? NetworkError)?.responseText ?? (self as? DotcomError)?.message else {
             return details
         }
         return "\(details)\nResponse: \(responseText)"

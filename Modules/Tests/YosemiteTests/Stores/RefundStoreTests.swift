@@ -71,6 +71,36 @@ class RefundStoreTests: XCTestCase {
     }
 
 
+    // MARK: - RefundAction.fetchRefunds
+
+    func test_fetchRefunds_when_store_replies_then_returns_and_persists_refunds() throws {
+        // Given
+        let refundStore = RefundStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        network.simulateResponse(requestUrlSuffix: "refunds", filename: "refunds-all")
+
+        // When
+        let result = waitFor { promise in
+            refundStore.onAction(RefundAction.fetchRefunds(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { promise($0) })
+        }
+
+        // Then
+        XCTAssertEqual(try result.get().count, 2)
+        XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Refund.self), 2)
+    }
+
+    func test_fetchRefunds_when_store_does_not_reply_then_returns_failure() {
+        // Given
+        let refundStore = RefundStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+
+        // When
+        let result = waitFor { promise in
+            refundStore.onAction(RefundAction.fetchRefunds(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { promise($0) })
+        }
+
+        // Then
+        XCTAssertTrue(result.isFailure)
+    }
+
     // MARK: - RefundAction.synchronizeRefunds
 
     /// Verifies that `RefundAction.synchronizeRefunds` effectively persists any retrieved refunds.

@@ -36,6 +36,8 @@ public class RefundStore: Store {
             retrieveRefund(siteID: siteID, orderID: orderID, refundID: refundID, onCompletion: onCompletion)
         case .retrieveRefunds(let siteID, let orderID, let refundIDs, let deleteStaleRefunds, let onCompletion):
             retrieveRefunds(siteID: siteID, orderID: orderID, refundIDs: refundIDs, deleteStaleRefunds: deleteStaleRefunds, onCompletion: onCompletion)
+        case .fetchRefunds(let siteID, let orderID, let onCompletion):
+            fetchRefunds(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .synchronizeRefunds(let siteID, let orderID, let pageNumber, let pageSize, let onCompletion):
             synchronizeRefunds(siteID: siteID, orderID: orderID, pageNumber: pageNumber, pageSize: pageSize, onCompletion: onCompletion)
         case .resetStoredRefunds(let onCompletion):
@@ -134,6 +136,19 @@ private extension RefundStore {
         }
     }
 
+    /// Fetches the latest refunds of an order from the store, whatever is in storage.
+    ///
+    func fetchRefunds(siteID: Int64, orderID: Int64, onCompletion: @escaping (Result<[Networking.Refund], Error>) -> Void) {
+        remote.loadAllRefunds(for: siteID, by: orderID, pageSize: Constants.fetchPageSize) { [upserter] refunds, error in
+            guard let refunds else {
+                return onCompletion(.failure(error ?? URLError(.badServerResponse)))
+            }
+            upserter.upsertStoredRefundsInBackground(siteID: siteID, orderID: orderID, readOnlyRefunds: refunds) {
+                onCompletion(.success(refunds))
+            }
+        }
+    }
+
     /// Synchronizes the refunds associated with a given orderID
     ///
     func synchronizeRefunds(siteID: Int64, orderID: Int64, pageNumber: Int, pageSize: Int, onCompletion: @escaping (Error?) -> Void) {
@@ -175,6 +190,12 @@ private extension RefundStore {
             }
             storage.deleteObject(refund)
         }, completion: onCompletion, on: .main)
+    }
+}
+
+private extension RefundStore {
+    enum Constants {
+        static let fetchPageSize = 100
     }
 }
 

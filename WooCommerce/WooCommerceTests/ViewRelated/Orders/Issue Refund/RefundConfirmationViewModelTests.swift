@@ -3,6 +3,7 @@ import XCTest
 @testable import WooCommerce
 import WooFoundation
 import Yosemite
+import enum NetworkingCore.DotcomError
 
 /// Tests for `RefundConfirmationViewModel`.
 final class RefundConfirmationViewModelTests: XCTestCase {
@@ -231,6 +232,8 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let dispatcher = MockStoresManager(sessionManager: .testingInstance)
         dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
             switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([]))
             case let .createRefund(_, _, _, onCompletion):
                 onCompletion(MockRefunds.sampleRefund(), nil)
             default:
@@ -271,12 +274,16 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let dispatcher = MockStoresManager(sessionManager: .testingInstance)
         dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
             switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([]))
             case let .createRefund(_, _, _, onCompletion):
                 onCompletion(MockRefunds.sampleRefund(), nil)
             default:
                 break
             }
         }
+
+        let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: dispatcher)
 
         // When
         let orderUpdated: Bool = waitFor { promise in
@@ -289,7 +296,6 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             }
 
             // Submit refund
-            let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: dispatcher)
             viewModel.submit(rootViewController: .init(),
                              showInProgressUI: {},
                              onCompletion: { _ in })
@@ -323,8 +329,14 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: dispatcher)
         let refund: Refund = waitFor { promise in
             dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
-                if case let .createRefund(_, _, refund, _) = action {
+                switch action {
+                case let .fetchRefunds(_, _, onCompletion):
+                    onCompletion(.success([]))
+                case let .createRefund(_, _, refund, onCompletion):
                     promise(refund)
+                    onCompletion(refund, nil)
+                default:
+                    break
                 }
             }
             viewModel.submit(rootViewController: .init(),
@@ -362,8 +374,14 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: dispatcher)
         let refund: Refund = waitFor { promise in
             dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
-                if case let .createRefund(_, _, refund, _) = action {
+                switch action {
+                case let .fetchRefunds(_, _, onCompletion):
+                    onCompletion(.success([]))
+                case let .createRefund(_, _, refund, onCompletion):
                     promise(refund)
+                    onCompletion(refund, nil)
+                default:
+                    break
                 }
             }
             viewModel.submit(rootViewController: .init(),
@@ -398,8 +416,14 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: dispatcher)
         let refund: Refund = waitFor { promise in
             dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
-                if case let .createRefund(_, _, refund, _) = action {
+                switch action {
+                case let .fetchRefunds(_, _, onCompletion):
+                    onCompletion(.success([]))
+                case let .createRefund(_, _, refund, onCompletion):
                     promise(refund)
+                    onCompletion(refund, nil)
+                default:
+                    break
                 }
             }
             viewModel.submit(rootViewController: .init(),
@@ -424,10 +448,12 @@ final class RefundConfirmationViewModelTests: XCTestCase {
                                                           items: [],
                                                           paymentGateway: nil,
                                                           paymentGatewayAccount: nil)
-        let expectedError = NSError(domain: "Refund Error", code: 0, userInfo: nil)
+        let expectedError = DotcomError.unknown(code: "woocommerce_rest_cannot_create_order_refund", message: nil, data: nil)
         let dispatcher = MockStoresManager(sessionManager: .testingInstance)
         dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
             switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([]))
             case let .createRefund(_, _, _, onCompletion):
                 onCompletion(nil, expectedError)
             default:
@@ -450,8 +476,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         }
 
         // Then
-        let error = try XCTUnwrap(result.failure) as NSError
-        XCTAssertEqual(error, expectedError)
+        XCTAssertEqual(result.failure as? DotcomError, expectedError)
     }
 
     func test_viewModel_correctly_tracks_when_the_summary_button_is_tapped() {
@@ -493,12 +518,28 @@ final class RefundConfirmationViewModelTests: XCTestCase {
                                                           items: [],
                                                           paymentGateway: gateway,
                                                           paymentGatewayAccount: nil)
-        let viewModel = RefundConfirmationViewModel(details: details, analytics: analytics)
+        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: stores, analytics: analytics)
 
         // When
-        viewModel.submit(rootViewController: .init(),
-                         showInProgressUI: {},
-                         onCompletion: { _ in })
+        waitFor { promise in
+            stores.whenReceivingAction(ofType: RefundAction.self) { action in
+                switch action {
+                case let .fetchRefunds(_, _, onCompletion):
+                    onCompletion(.success([]))
+                case let .createRefund(_, _, refund, onCompletion):
+                    DispatchQueue.main.async {
+                        onCompletion(refund, nil)
+                        promise(())
+                    }
+                default:
+                    break
+                }
+            }
+            viewModel.submit(rootViewController: .init(),
+                             showInProgressUI: {},
+                             onCompletion: { _ in })
+        }
 
         // Then
         XCTAssertEqual(analyticsProvider.receivedEvents.first, WooAnalyticsStat.refundCreate.rawValue)
@@ -527,12 +568,28 @@ final class RefundConfirmationViewModelTests: XCTestCase {
                                                           items: [],
                                                           paymentGateway: gateway,
                                                           paymentGatewayAccount: nil)
-        let viewModel = RefundConfirmationViewModel(details: details, analytics: analytics)
+        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let viewModel = RefundConfirmationViewModel(details: details, actionProcessor: stores, analytics: analytics)
 
         // When
-        viewModel.submit(rootViewController: .init(),
-                         showInProgressUI: {},
-                         onCompletion: { _ in })
+        waitFor { promise in
+            stores.whenReceivingAction(ofType: RefundAction.self) { action in
+                switch action {
+                case let .fetchRefunds(_, _, onCompletion):
+                    onCompletion(.success([]))
+                case let .createRefund(_, _, refund, onCompletion):
+                    DispatchQueue.main.async {
+                        onCompletion(refund, nil)
+                        promise(())
+                    }
+                default:
+                    break
+                }
+            }
+            viewModel.submit(rootViewController: .init(),
+                             showInProgressUI: {},
+                             onCompletion: { _ in })
+        }
 
         // Then
         XCTAssertEqual(analyticsProvider.receivedEvents.first, WooAnalyticsStat.refundCreate.rawValue)
@@ -555,10 +612,12 @@ final class RefundConfirmationViewModelTests: XCTestCase {
                                                           items: [],
                                                           paymentGateway: nil,
                                                           paymentGatewayAccount: nil)
-        let expectedError = NSError(domain: "Refund Error", code: 0, userInfo: nil)
+        let expectedError = DotcomError.unknown(code: "woocommerce_rest_cannot_create_order_refund", message: nil, data: nil)
         let dispatcher = MockStoresManager(sessionManager: .testingInstance)
         dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
             switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([]))
             case let .createRefund(_, _, _, onCompletion):
                 onCompletion(nil, expectedError)
             default:
@@ -596,6 +655,8 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let dispatcher = MockStoresManager(sessionManager: .testingInstance)
         dispatcher.whenReceivingAction(ofType: RefundAction.self) { action in
             switch action {
+            case let .fetchRefunds(_, _, onCompletion):
+                onCompletion(.success([]))
             case let .createRefund(_, _, refund, onCompletion):
                 onCompletion(refund, nil)
             default:

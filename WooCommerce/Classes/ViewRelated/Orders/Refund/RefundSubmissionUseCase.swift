@@ -51,6 +51,8 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
     /// `details.serverLineItems` is set.
     private let refundService: RefundServiceProtocol?
 
+    private let outcomeVerifier: RefundOutcomeVerifier
+
     /// Analytics manager.
     private let analytics: Analytics
 
@@ -141,6 +143,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
          cardReaderConnectionAlerts: AlertProvider,
          alertPresenter: AlertPresenter,
          preservesRefundResultOnCancel: Bool = false,
+         outcomeVerifier: RefundOutcomeVerifier,
          dependencies: Dependencies = Dependencies()) {
         self.details = details
         self.formattedAmount = {
@@ -161,6 +164,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
         self.analytics = dependencies.analytics
         self.refundService = dependencies.refundService
         self.preservesRefundResultOnCancel = preservesRefundResultOnCancel
+        self.outcomeVerifier = outcomeVerifier
     }
 
     /// Starts the refund submission flow.
@@ -210,7 +214,7 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
                             switch result {
                             case .success:
                                 self.submitRefundToSite(refund: refund) { result in
-                                    onCompletion(result)
+                                    onCompletion(result.mapError { _ in RefundOutcomeError.cardRefundedOrderNotUpdated })
                                 }
                             case .failure(let error):
                                 CardPresentPaymentOnboardingStateCache.shared.invalidate()
@@ -224,7 +228,14 @@ where AlertProvider.AlertDetails == AlertPresenter.AlertDetails {
             }
         } else {
             showInProgressUI()
-            submitRefundToSite(refund: refund, onCompletion: onCompletion)
+            Task {
+                do {
+                    try await submitVerifiedRefundToSite(refund: refund)
+                    onCompletion(.success(()))
+                } catch {
+                    onCompletion(.failure(error))
+                }
+            }
         }
     }
 
@@ -488,6 +499,17 @@ private extension RefundSubmissionUseCase {
             } else {
                 onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
             }
+        }
+    }
+
+    func submitVerifiedRefundToSite(refund: Refund) async throws {
+        let confirmation = try await outcomeVerifier.submit(refund, for: order) {
+            try await withCheckedThrowingContinuation { continuation in
+                submitRefundToSite(refund: refund) { continuation.resume(with: $0) }
+            }
+        }
+        if confirmation == .foundOnStore {
+            trackCreateRefundRequestSuccess()
         }
     }
 

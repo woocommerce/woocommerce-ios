@@ -152,6 +152,8 @@ final class IssueRefundViewModel {
 
     private let serverRefunds: ServerRefundDependencies?
 
+    private let outcomeVerifier: RefundOutcomeVerifier
+
     init(order: Order,
          refunds: [Refund],
          currencySettings: CurrencySettings,
@@ -165,6 +167,7 @@ final class IssueRefundViewModel {
         self.stores = stores
         self.storage = storage
         self.serverRefunds = serverRefunds
+        self.outcomeVerifier = RefundOutcomeVerifier(stores: stores)
         let items = refundableOrderItemsDeterminer.determineRefundableOrderItems(from: order, with: refunds)
         state = State(order: order,
                       refunds: refunds,
@@ -296,7 +299,8 @@ extension IssueRefundViewModel {
         return RefundConfirmationViewModel(details: details,
                                            actionProcessor: stores,
                                            currencySettings: state.currencySettings,
-                                           refundService: serverRefunds?.refundService)
+                                           refundService: serverRefunds?.refundService,
+                                           outcomeVerifier: outcomeVerifier)
     }
 
     @MainActor

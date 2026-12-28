@@ -191,7 +191,7 @@ private extension VerifyEmailViewController {
         service.requestAuthenticationLink(for: email,
                                           jetpackLogin: loginFields.meta.jetpackLogin,
                                           success: { [weak self] in
-                                            MagicLinkSiteAddressStorage.shared.save(siteAddress)
+                                            MagicLinkRequestStorage.shared.save(account: email, siteAddress: siteAddress)
                                             self?.didRequestAuthenticationLink()
                                             self?.configureViewLoading(false)
             }, failure: { [weak self] (error: Error) in

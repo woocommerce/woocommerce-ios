@@ -27,8 +27,8 @@ public enum CardReaderServiceError: Error {
     case paymentCapture(underlyingError: UnderlyingError = .internalServiceError)
 
     /// Error thrown when the order payment fails to be captured with a known payment method.
-    /// The payment method is currently used for analytics.
-    case paymentCaptureWithPaymentMethod(underlyingError: UnderlyingError, paymentMethod: PaymentMethod)
+    /// The payment method type and card brand are currently used for analytics.
+    case paymentCaptureWithPaymentMethod(underlyingError: UnderlyingError, paymentMethodType: PaymentMethodType, cardBrand: CardBrand)
 
     /// Error thrown while cancelling a payment
     case paymentCancellation(underlyingError: UnderlyingError = .internalServiceError)
@@ -80,7 +80,7 @@ extension CardReaderServiceError: LocalizedError {
                 .softwareUpdate(let underlyingError, _),
                 .reconnectionCancellation(let underlyingError):
             return underlyingError.errorDescription
-        case .paymentCaptureWithPaymentMethod(underlyingError: let underlyingError, paymentMethod: _):
+        case .paymentCaptureWithPaymentMethod(underlyingError: let underlyingError, _, _):
             return underlyingError.errorDescription ?? underlyingError.localizedDescription
         case .bluetoothDenied:
             return NSLocalizedString(

@@ -514,18 +514,33 @@ struct POSCollectOrderPaymentAnalyticsTests {
         #expect(expectedProperties.allSatisfy { trackedEvent?.properties.keys.contains($0) == true })
     }
 
-    @Test @MainActor func test_track_payment_failure_when_error_carries_interac_payment_method_then_reports_payment_method_type() {
+    @Test(arguments: [false, true]) @MainActor
+    func test_track_payment_failure_when_error_carries_payment_method_type_then_sends_type_and_error_properties(isInterac: Bool) throws {
         // Given
         let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics,
                                                          configuration: CardPresentPaymentsConfiguration(country: .CA))
         let error = CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: .paymentDeclinedByCardReader,
-                                                                          paymentMethod: .interacPresent(details: .fake()))
+                                                                          paymentMethodType: isInterac ? .interacPresent : .cardPresent,
+                                                                          cardBrand: isInterac ? .interac : .visa)
+        let provider = MockAnalyticsProvider()
 
         // When
         sut.trackPaymentFailure(with: error)
+        let event = try #require(analytics.events.last)
+        WooAnalytics(analyticsProvider: provider, consent: MockAnalyticsConsent())
+            .track(event.eventName, properties: event.properties, error: event.error)
 
         // Then
-        #expect(property("payment_method_type", in: "card_present_collect_payment_failed") == "card_interac")
+        let properties = try #require(provider.properties(for: "card_present_collect_payment_failed") as? [String: Any])
+        #expect(properties["payment_method_type"] as? String == (isInterac ? "card_interac" : "card"))
+        #expect(properties.filter { $0.key.hasPrefix("error") } as? [String: String] == [
+            "error_code": "6",
+            "error_domain": "Hardware.CardReaderServiceError",
+            "error_description": "Hardware.CardReaderServiceError.paymentCaptureWithPaymentMethod(" +
+                "underlyingError: Hardware.UnderlyingError.paymentDeclinedByCardReader, " +
+                "paymentMethodType: Hardware.PaymentMethodType.\(isInterac ? "interacPresent" : "cardPresent"), " +
+                "cardBrand: Hardware.CardBrand.\(isInterac ? "interac" : "visa"))"
+        ])
     }
 
     @Test @MainActor func test_track_payment_failure_when_error_carries_no_payment_method_then_omits_payment_method_type() {

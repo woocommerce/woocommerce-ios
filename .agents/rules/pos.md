@@ -30,6 +30,8 @@ paths:
 
 ## Card-present payments
 
+After a change to the cart, the order sync or a payment, run `/usr/bin/python3 Scripts/AgentTools/suite.py Modules/Tests/PointOfSaleTests/Checkout/CheckoutEventOrderTests.swift`. Add new checkout actions and states to `CheckoutWorld`.
+
 Views observe `POSPaymentModel` (`Controllers/POSPaymentModel.swift`, `@Observable` and `@MainActor`), which owns payment state and uses the `CardPresentPaymentFacade` protocol. The implementation, `CardPresentPaymentService` in `WooCommerce/Classes/POS/Adaptors/Card Present Payments/`, dispatches `CardPresentPaymentAction` to Yosemite and the Hardware module (Stripe Terminal) and reaches the app's `CollectOrderPaymentUseCase` through `CardPresentPaymentCollectOrderPaymentUseCaseAdaptor`.
 
 - The facade exposes long-lived publishers (`paymentEventPublisher`, `readerConnectionStatusPublisher`, `cardReaderUpdateStatePublisher`) and async `connectReader`, `collectPayment`, `cancelPayment` and `disconnectReader`.

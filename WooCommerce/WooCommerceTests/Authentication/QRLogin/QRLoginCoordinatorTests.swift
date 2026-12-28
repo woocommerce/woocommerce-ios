@@ -274,6 +274,23 @@ struct QRLoginCoordinatorTests {
         #expect(spy.finishedCount == 0)
     }
 
+    @Test func isNavigationStackShowingQRFlow_when_login_link_is_presented_over_the_stack_then_is_false() {
+        // Given — the QR prologue on the login stack, on screen.
+        let nav = UINavigationController(rootViewController: UIViewController())
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = nav
+        window.makeKeyAndVisible()
+        let coordinator = makeCoordinator(mode: .camera, navigationController: nav, spies: Spies())
+        coordinator.start()
+        #expect(coordinator.isNavigationStackShowingQRFlow)
+
+        // When — an email login link presents its own screens.
+        nav.present(UINavigationController(), animated: false)
+
+        // Then — logging out from those screens can replace the login UI.
+        #expect(coordinator.isNavigationStackShowingQRFlow == false)
+    }
+
     @Test func magicLinkCallback_when_token_present_then_pushes_account_check_and_does_not_finish() {
         // Given — a deep-link host pushed on the existing login stack.
         let loginRoot = UIViewController()

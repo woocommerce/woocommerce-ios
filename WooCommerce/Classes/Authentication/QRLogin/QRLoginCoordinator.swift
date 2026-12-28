@@ -107,9 +107,10 @@ final class QRLoginCoordinator {
         handleScanned(payload: payload)
     }
 
-    /// Whether this flow's own screens are still on the navigation stack.
+    /// Whether this flow's own screens are still on the navigation stack, with nothing presented over it.
+    /// An email login link presents its screens over this stack, so the QR flow is no longer what the merchant sees.
     var isNavigationStackShowingQRFlow: Bool {
-        guard let rootViewController else {
+        guard let rootViewController, navigationController.presentedViewController == nil else {
             return false
         }
         return navigationController.viewControllers.contains(rootViewController)

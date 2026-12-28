@@ -290,7 +290,7 @@ private extension POSOrderDetailsView {
     func customAmountRow(customAmount: POSOrderCustomAmount) -> some View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             CustomAmountAvatar(name: customAmount.name)
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .posItemCardImage()
 
@@ -366,7 +366,7 @@ private extension POSOrderDetailsView {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             Rectangle()
                 .fill(Color.posOnSurfaceVariantLowest.opacity(POSLoadingPlaceholderStyle.imageBaseOpacity))
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .shimmering(gradient: POSLoadingPlaceholderStyle.shimmerGradient)
                 .posItemCardImage()
@@ -482,8 +482,8 @@ private extension POSOrderDetailsView {
     @ViewBuilder
 
     func productImageView(item: POSOrderItem) -> some View {
-        POSItemImageView(imageSource: item.imageSrc, imageSize: Constants.productImageSize, scale: 1)
-            .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+        POSItemImageView(imageSource: item.imageSrc, imageSize: metrics.rowImageSize, scale: 1)
+            .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
             .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
             .posItemCardImage()
     }
@@ -770,12 +770,6 @@ private extension POSOrderDetailsView {
     }
 }
 
-
-// MARK: - Constants
-
-private enum Constants {
-    static let productImageSize: CGFloat = 56
-}
 
 // MARK: - Localization
 

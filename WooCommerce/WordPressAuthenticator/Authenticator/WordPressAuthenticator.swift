@@ -525,6 +525,40 @@ import WordPressUI
         return path
     }
 
+    /// The site address as login screens show it: the host that requests to the site go to,
+    /// then the port and the path, if any.
+    ///
+    /// The host is read from the parsed address, the way the login request reads it, so the
+    /// name shown is always the host of the request.
+    ///
+    /// - Returns: The address without its scheme, or the whole text when it has no host.
+    ///
+    public class func displaySiteAddress(for siteAddress: String) -> String {
+        // `baseSiteURL` only helps with text that has no scheme yet. It encodes the host with its
+        // own rules, so an address that already parses is read as it is.
+        guard let components = webAddressComponents(siteAddress) ?? webAddressComponents(baseSiteURL(string: siteAddress)),
+              let host = components.encodedHost?.lowercased() else {
+            return siteAddress
+        }
+        let defaultPort = components.scheme?.lowercased() == "https" ? 443 : 80
+        let port = components.port.flatMap { $0 == defaultPort ? nil : ":\($0)" } ?? ""
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        return host + port + path
+    }
+
+    private class func webAddressComponents(_ string: String) -> URLComponents? {
+        guard let url = URL(string: string),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              components.encodedHost?.isEmpty == false else {
+            return nil
+        }
+        return components
+    }
+
     // MARK: - Other Helpers
 
     /// Opens Safari to display the forgot password page for a wpcom or self-hosted

@@ -132,7 +132,7 @@ private struct POSManagerOverridePreview: View {
 private struct POSManagerOverridePreviewSurface: View {
     var body: some View {
         VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xLarge) {
-            HStack {
+            HStack(spacing: POSMetrics.regular.spacing.none) {
                 VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xSmall) {
                     Text("Order #1043")
                         .font(.posHeadingBold)
@@ -169,7 +169,7 @@ private struct POSManagerOverridePreviewSurface: View {
     }
 
     private func row(title: String, detail: String) -> some View {
-        HStack {
+        HStack(spacing: POSMetrics.regular.spacing.none) {
             Text(title)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurface)

@@ -2,6 +2,7 @@ import SwiftUI
 import struct WooFoundation.IndefiniteCircularProgressViewStyle
 
 struct POSProgressViewStyle: ProgressViewStyle {
+    @Environment(\.posMetrics) private var metrics
     let size: CGFloat
     let lineWidth: CGFloat
     let arcColor: Color
@@ -13,7 +14,7 @@ struct POSProgressViewStyle: ProgressViewStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        VStack {
+        VStack(spacing: metrics.spacing.small) {
             POSChaseLoaderView(size: size,
                                lineWidth: lineWidth,
                                arcColor: arcColor,

@@ -296,7 +296,7 @@ extension POSParkedCartsListView {
         }
 
         var body: some View {
-            HStack(alignment: .top, spacing: metrics.spacing.none) {
+            HStack(spacing: metrics.spacing.none) {
                 Button(action: onResume) {
                     HStack(alignment: .top, spacing: metrics.spacing.medium) {
                         POSParkedCartImageGrid(imageSources: imageSources, size: imageDimension)
@@ -310,7 +310,7 @@ extension POSParkedCartsListView {
                 .accessibilityIdentifier("pos-parked-cart-resume-button")
 
                 deleteButton
-                    .padding([.top, .trailing], metrics.padding.small)
+                    .padding(.trailing, metrics.padding.small)
             }
             .background(Color.posSurfaceContainerLowest)
             .posItemCardBorderStyles()
@@ -349,7 +349,7 @@ extension POSParkedCartsListView {
                     .font(.posButtonSymbolMedium)
                     .foregroundStyle(Color.posOnSurface)
                     .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
-                    // With the outer padding, this lines the icon up with the title and gives a larger tap area.
+                    // Gives a larger tap area than the icon alone.
                     .padding(metrics.padding.small)
                     .contentShape(Rectangle())
             }

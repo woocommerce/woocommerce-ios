@@ -8,12 +8,13 @@ public enum RefundOutcomeError: Error, Equatable {
     case checkFailed
     case notConfirmed
     case cardRefundedOrderNotUpdated
+    case cardRefundNotOnOrder
 
     public var requiresCheck: Bool {
         switch self {
         case .checkFailed, .notConfirmed:
             return true
-        case .refundsNotLoaded, .orderOutdated, .notRecorded, .cardRefundedOrderNotUpdated:
+        case .refundsNotLoaded, .orderOutdated, .notRecorded, .cardRefundedOrderNotUpdated, .cardRefundNotOnOrder:
             return false
         }
     }
@@ -46,6 +47,10 @@ extension RefundOutcomeError: LocalizedError {
             return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotUpdated.title",
                                      value: "Card refunded but order not updated",
                                      comment: "Title shown when the card reader refunded the card, but the order wasn't updated.")
+        case .cardRefundNotOnOrder:
+            return NSLocalizedString("refundOutcomeError.cardRefundNotOnOrder.title",
+                                     value: "Card already refunded",
+                                     comment: "Title shown when a card wasn't refunded because it has a refund that the order doesn't show.")
         }
     }
 
@@ -76,6 +81,11 @@ extension RefundOutcomeError: LocalizedError {
             return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotUpdated.message",
                                      value: "The card was refunded, but the order wasn't updated. Don't refund this card again.",
                                      comment: "Message shown when the card reader refunded the card, but the order wasn't updated.")
+        case .cardRefundNotOnOrder:
+            return NSLocalizedString("refundOutcomeError.cardRefundNotOnOrder.message",
+                                     value: "This card has a refund that the order doesn't show, so the new refund wasn't sent. " +
+                                     "Check the payment in WooPayments and add the missing refund to the order.",
+                                     comment: "Message shown when a card wasn't refunded because it has a refund that the order doesn't show.")
         }
     }
 }

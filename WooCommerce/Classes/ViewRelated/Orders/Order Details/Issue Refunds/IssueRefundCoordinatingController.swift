@@ -104,7 +104,7 @@ private extension IssueRefundCoordinatingController {
                 self?.dismissIssueRefundFlow(with: .success)
             case let rejection as RefundAPIError where rejection == .refundSentOrderUpdateFailed:
                 self?.dismissIssueRefundFlow(with: .orderUpdateFailed(title: rejection.title, message: rejection.errorDescription))
-            case let outcome as RefundOutcomeError where outcome == .cardRefundedOrderNotUpdated || outcome == .orderOutdated:
+            case let outcome as RefundOutcomeError where [.cardRefundedOrderNotUpdated, .cardRefundNotOnOrder, .orderOutdated].contains(outcome):
                 self?.dismissIssueRefundFlow(with: .orderUpdateFailed(title: outcome.title, message: outcome.errorDescription))
             case let outcome as RefundOutcomeError where outcome.requiresCheck:
                 self?.dismiss(animated: true) {

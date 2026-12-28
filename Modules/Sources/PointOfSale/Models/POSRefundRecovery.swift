@@ -33,7 +33,7 @@ extension RefundOutcomeError: POSRefundFailure {
             return .refreshItems
         case .checkFailed, .notConfirmed:
             return .checkAgain
-        case .cardRefundedOrderNotUpdated:
+        case .cardRefundedOrderNotUpdated, .cardRefundNotOnOrder:
             return .dismiss
         }
     }

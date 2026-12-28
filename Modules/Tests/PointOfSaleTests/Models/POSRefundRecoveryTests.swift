@@ -26,7 +26,8 @@ struct POSRefundRecoveryTests {
         (.notRecorded, .retry),
         (.checkFailed, .checkAgain),
         (.notConfirmed, .checkAgain),
-        (.cardRefundedOrderNotUpdated, .dismiss)
+        (.cardRefundedOrderNotUpdated, .dismiss),
+        (.cardRefundNotOnOrder, .dismiss)
     ])
     func test_recovery_when_outcome_is_not_confirmed_then_retry_is_offered_only_when_safe(error: RefundOutcomeError, recovery: POSRefundRecovery) {
         #expect(error.recovery == recovery)

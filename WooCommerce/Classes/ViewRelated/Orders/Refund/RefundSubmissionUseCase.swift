@@ -375,7 +375,42 @@ private extension RefundSubmissionUseCase {
                                   paymentGatewayAccount: PaymentGatewayAccount,
                                   onCompletion: @escaping (Result<Void, Error>) -> ()) {
         guard !wasInterruptedByPOSLock else { return }
-        isPreparingCardPresentRefund = false
+        isPreparingCardPresentRefund = true
+        let cancelCheck: @MainActor @Sendable () -> Void = { [weak self] in
+            guard let self, self.isPreparingCardPresentRefund else { return }
+            self.isPreparingCardPresentRefund = false
+            self.refundLockAction = nil
+            self.trackClientSideRefundCanceled(charge: charge, paymentGatewayAccount: paymentGatewayAccount)
+            onCompletion(.failure(RefundSubmissionUseCaseSubmissionError.canceledByUser))
+        }
+        refundLockAction = cancelCheck
+        alerts.preparingReader(onCancel: cancelCheck)
+        Task {
+            let check: Result<Void, Error>
+            do {
+                check = .success(try await outcomeVerifier.checkBeforeCardRefund(of: order, charge: charge))
+            } catch {
+                check = .failure(error)
+            }
+            guard isPreparingCardPresentRefund else { return }
+            isPreparingCardPresentRefund = false
+            refundLockAction = nil
+            switch check {
+            case .success:
+                collectCardPresentRefund(refundAmount: refundAmount,
+                                         charge: charge,
+                                         paymentGatewayAccount: paymentGatewayAccount,
+                                         onCompletion: onCompletion)
+            case .failure(let error):
+                onCompletion(.failure(error))
+            }
+        }
+    }
+
+    private func collectCardPresentRefund(refundAmount: Decimal,
+                                          charge: WCPayCharge,
+                                          paymentGatewayAccount: PaymentGatewayAccount,
+                                          onCompletion: @escaping (Result<Void, Error>) -> ()) {
         hasRequestedReaderCancellation = false
         var awaitsReaderResult = true
         let cancelCollection: @MainActor @Sendable () -> Void = { [weak self] in

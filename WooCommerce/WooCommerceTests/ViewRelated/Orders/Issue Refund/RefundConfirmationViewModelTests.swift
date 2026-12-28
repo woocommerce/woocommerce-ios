@@ -544,6 +544,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.checkFailed))
         XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.notConfirmed))
         XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.cardRefundedOrderNotUpdated))
+        XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.cardRefundNotOnOrder))
         XCTAssertNil(viewModel.noticeMessage(for: RefundOutcomeError.orderOutdated))
         XCTAssertNil(viewModel.noticeMessage(for: RefundAPIError.refundSentOrderUpdateFailed))
         XCTAssertEqual(viewModel.noticeMessage(for: RefundOutcomeError.notRecorded), RefundOutcomeError.notRecorded.errorDescription)

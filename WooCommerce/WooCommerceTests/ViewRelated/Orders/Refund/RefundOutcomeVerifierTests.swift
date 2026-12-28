@@ -29,6 +29,41 @@ struct RefundOutcomeVerifierTests {
         #expect(store.sendCount == 0)
     }
 
+    @Test func test_submit_when_store_has_a_refund_the_order_does_not_include_then_never_sends() async {
+        // Given
+        store.fetchResults = Array(repeating: .success([refund(id: 9), refund(id: 10)]), count: 2)
+
+        // When/Then
+        await #expect(throws: RefundOutcomeError.orderOutdated) { try await submit(orderRefundIDs: [9]) }
+        await #expect(throws: RefundOutcomeError.orderOutdated) { try await submit(orderRefundIDs: [9]) }
+        #expect(store.sendCount == 0)
+    }
+
+    @Test func test_submit_when_order_includes_all_refunds_of_the_store_then_sends_once() async throws {
+        // Given
+        store.fetchResults = [.success([refund(id: 9), refund(id: 10)])]
+
+        // When
+        let confirmation = try await submit(orderRefundIDs: [10, 9])
+
+        // Then
+        #expect(confirmation == .reply)
+        #expect(store.sendCount == 1)
+    }
+
+    @Test func test_submit_when_order_was_reloaded_after_a_refund_then_sends_the_next_refund() async throws {
+        // Given
+        store.fetchResults = [.success([]), .success([refund(id: 10)]), .success([refund(id: 10)])]
+        try await submit()
+        await #expect(throws: RefundOutcomeError.orderOutdated) { try await submit() }
+
+        // When
+        try await submit(orderRefundIDs: [10])
+
+        // Then
+        #expect(store.sendCount == 2)
+    }
+
     @Test func test_submit_when_store_replies_then_confirms_without_check() async throws {
         // Given
         store.fetchResults = [.success([])]
@@ -74,17 +109,17 @@ struct RefundOutcomeVerifierTests {
         store.sendErrors = [URLError(.timedOut)]
 
         // When/Then
-        await #expect(throws: RefundOutcomeError.notRecorded) { try await submit() }
+        await #expect(throws: RefundOutcomeError.notRecorded) { try await submit(orderRefundIDs: [9]) }
     }
 
     @Test func test_submit_when_not_recorded_then_retry_checks_the_original_refunds_before_sending() async throws {
         // Given
         store.fetchResults = [.success([refund(id: 9)]), .success([refund(id: 9)]), .success([refund(id: 9), refund(id: 10)])]
         store.sendErrors = [URLError(.timedOut)]
-        await #expect(throws: RefundOutcomeError.notRecorded) { try await submit() }
+        await #expect(throws: RefundOutcomeError.notRecorded) { try await submit(orderRefundIDs: [9]) }
 
         // When
-        let confirmation = try await submit()
+        let confirmation = try await submit(orderRefundIDs: [9])
 
         // Then
         #expect(confirmation == .foundOnStore)
@@ -212,7 +247,12 @@ private extension RefundOutcomeVerifierTests {
     }
 
     @discardableResult
-    func submit(amount: String = "10", isAutomatic: Bool = true, quantity: Decimal = 1, itemID: Int64 = 5) async throws -> RefundOutcomeVerifier.Confirmation {
+    func submit(amount: String = "10",
+                isAutomatic: Bool = true,
+                quantity: Decimal = 1,
+                itemID: Int64 = 5,
+                orderRefundIDs: [Int64] = []) async throws -> RefundOutcomeVerifier.Confirmation {
+        let order = order.copy(refunds: orderRefundIDs.map { OrderRefundCondensed(refundID: $0, reason: nil, total: "-10.00") })
         let refund = Refund.fake().copy(amount: amount, createAutomated: isAutomatic, items: [OrderItemRefund.fake().copy(itemID: itemID, quantity: quantity)])
         return try await sut.submit(refund, for: order) {
             store.sendCount += 1

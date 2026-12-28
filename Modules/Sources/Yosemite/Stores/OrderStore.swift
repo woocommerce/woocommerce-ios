@@ -833,12 +833,13 @@ extension OrderStore.GiftCardError {
 }
 
 extension OrderStore.GiftCardError: CustomStringConvertible {
+    /// Omits the reason from the store, because analytics events send this description. `noticeMessage` has the reason.
     public var description: String {
         switch self {
-            case let .cannotApply(reason):
-                return String.localizedStringWithFormat(Localization.Description.cannotApplyFormat, reason ?? "")
-            case let .invalid(reason):
-                return String.localizedStringWithFormat(Localization.Description.invalidFormat, reason ?? "")
+            case .cannotApply:
+                return Localization.Description.cannotApply
+            case .invalid:
+                return Localization.Description.invalid
             case .notApplied:
                 return Localization.Description.notApplied
         }
@@ -848,13 +849,15 @@ extension OrderStore.GiftCardError: CustomStringConvertible {
 private extension OrderStore.GiftCardError {
     enum Localization {
         enum Description {
-            static let cannotApplyFormat = NSLocalizedString(
-                "Cannot apply gift card to order error: %1$@",
-                comment: "Order gift card error thrown when the gift card cannot be applied. %1$@ is the detailed reason."
+            static let cannotApply = NSLocalizedString(
+                "orderStore.giftCardError.cannotApply.description",
+                value: "The gift card cannot be applied to the order.",
+                comment: "Order gift card error thrown when the gift card cannot be applied."
             )
-            static let invalidFormat = NSLocalizedString(
-                "Invalid gift card error: %1$@",
-                comment: "Order gift card error thrown when the gift card is invalid. %1$@ is the detailed reason."
+            static let invalid = NSLocalizedString(
+                "orderStore.giftCardError.invalid.description",
+                value: "The gift card is invalid.",
+                comment: "Order gift card error thrown when the gift card is invalid."
             )
             static let notApplied = NSLocalizedString(
                 "The gift card is not applied.",

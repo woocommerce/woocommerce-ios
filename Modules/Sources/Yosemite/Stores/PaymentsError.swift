@@ -82,6 +82,20 @@ public enum PaymentsError: Error, LocalizedError {
     }
 }
 
+extension PaymentsError: CustomStringConvertible {
+    /// Omits the message from the store, because analytics events send this description. `errorDescription` has the message.
+    public var description: String {
+        switch self {
+        case .noSuchChargeError:
+            return "PaymentsError [\(PaymentsErrorCode.getChargeError.rawValue)]"
+        case .orderPaymentCaptureError:
+            return "PaymentsError [\(PaymentsErrorCode.wcpayCaptureError.rawValue)]"
+        case .otherError(let error):
+            return "PaymentsError: \(error.error)"
+        }
+    }
+}
+
 enum PaymentsErrorCode: String, Decodable {
     case getChargeError = "wcpay_get_charge"
     case wcpayCaptureError = "wcpay_capture_error"

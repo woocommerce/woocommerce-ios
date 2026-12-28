@@ -1937,7 +1937,8 @@ extension WooAnalyticsEvent {
             }()
             let errorDescription: String? = {
                 guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, paymentMethod) = error else {
-                    return error.localizedDescription
+                    // The localized description of a capture error is the message from the store.
+                    return error is ServerSidePaymentCaptureError ? String(describing: error) : error.localizedDescription
                 }
                 switch paymentMethod {
                 case let .cardPresent(details):

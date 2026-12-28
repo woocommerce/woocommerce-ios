@@ -251,6 +251,41 @@ class WooAnalyticsTests: XCTestCase {
         XCTAssertFalse("\(properties)".contains("Already registered"))
     }
 
+    func test_track_with_error_when_store_error_has_message_then_properties_omit_the_message() throws {
+        // Given
+        let errors: [Error] = [
+            ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message")),
+            OrderStore.GiftCardError.invalid(reason: "private-message")
+        ]
+
+        for error in errors {
+            // When
+            analytics.track(.applicationOpened, withError: error)
+
+            // Then
+            let properties = try XCTUnwrap(testingProvider?.receivedProperties.last)
+            XCTAssertNotNil(properties[Constants.testErrorDescriptionKey])
+            XCTAssertFalse("\(properties)".contains("private-message"), "\(properties)")
+        }
+    }
+
+    func test_collectPaymentFailed_when_capture_error_has_message_then_description_has_only_error_code() throws {
+        // Given
+        let error = ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message"))
+
+        // When
+        let event = WooAnalyticsEvent.InPersonPayments.collectPaymentFailed(forGatewayID: nil,
+                                                                            error: error,
+                                                                            countryCode: .US,
+                                                                            cardReaderModel: nil,
+                                                                            siteID: 1)
+
+        // Then
+        let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("[wcpay_capture_error]"), description)
+        XCTAssertFalse(description.contains("private-message"), description)
+    }
+
     func test_track_with_error_when_NetworkError_response_is_page_then_properties_omit_the_page() throws {
         // Given
         let error = NetworkError.unacceptableStatusCode(statusCode: 403, response: Data("<html><body>Just a moment...</body></html>".utf8))

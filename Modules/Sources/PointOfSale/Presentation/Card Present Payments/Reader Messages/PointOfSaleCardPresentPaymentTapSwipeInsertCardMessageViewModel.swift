@@ -1,5 +1,5 @@
 import Foundation
-import enum Yosemite.CardReaderDisplayMessage
+import enum Hardware.CardReaderDisplayMessage
 import struct Yosemite.CardReaderInput
 
 struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageViewModel: Equatable {

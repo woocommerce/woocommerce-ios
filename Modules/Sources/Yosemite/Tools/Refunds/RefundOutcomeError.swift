@@ -8,12 +8,14 @@ public enum RefundOutcomeError: Error, Equatable {
     case checkFailed
     case notConfirmed
     case cardRefundedOrderNotUpdated
+    case cardRefundNotOnOrder
 
+    /// Whether submitting the refund again is safe and needed, because it looks at the store first.
     public var requiresCheck: Bool {
         switch self {
-        case .checkFailed, .notConfirmed:
+        case .checkFailed, .notConfirmed, .cardRefundedOrderNotUpdated:
             return true
-        case .refundsNotLoaded, .orderOutdated, .notRecorded, .cardRefundedOrderNotUpdated:
+        case .refundsNotLoaded, .orderOutdated, .notRecorded, .cardRefundNotOnOrder:
             return false
         }
     }
@@ -43,9 +45,13 @@ extension RefundOutcomeError: LocalizedError {
                                      value: "Refund not confirmed yet",
                                      comment: "Title shown when the store has a new refund, but doesn't confirm that it was paid.")
         case .cardRefundedOrderNotUpdated:
-            return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotUpdated.title",
-                                     value: "Card refunded but order not updated",
-                                     comment: "Title shown when the card reader refunded the card, but the order wasn't updated.")
+            return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotConfirmed.title",
+                                     value: "Card refunded, order not confirmed",
+                                     comment: "Title shown when the card reader refunded the card, but the app couldn't confirm that the order was updated.")
+        case .cardRefundNotOnOrder:
+            return NSLocalizedString("refundOutcomeError.cardRefundNotOnOrder.title",
+                                     value: "Card already refunded",
+                                     comment: "Title shown when a card wasn't refunded because it has a refund that the order doesn't show.")
         }
     }
 
@@ -73,9 +79,18 @@ extension RefundOutcomeError: LocalizedError {
                                      value: "Your store has a new refund for this order, but hasn't confirmed it. Check again in a moment.",
                                      comment: "Message shown when the store has a new refund, but doesn't confirm that it was paid.")
         case .cardRefundedOrderNotUpdated:
-            return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotUpdated.message",
-                                     value: "The card was refunded, but the order wasn't updated. Don't refund this card again.",
-                                     comment: "Message shown when the card reader refunded the card, but the order wasn't updated.")
+            return NSLocalizedString("refundOutcomeError.cardRefundedOrderNotConfirmed.message",
+                                     value: "The card was refunded, but we couldn't confirm that the order was updated. " +
+                                     "Update the order now. The card won't be refunded again.",
+                                     comment: "Message shown when the card reader refunded the card, but the app couldn't confirm that the order was " +
+                                     "updated. A button named Update order is shown with it.")
+        case .cardRefundNotOnOrder:
+            return NSLocalizedString("refundOutcomeError.cardRefundNotOnOrder.message",
+                                     value: "This card has a refund that the order doesn't show yet, so the card wasn't refunded again. " +
+                                     "Wait a few minutes and open the order again. If the refund is still missing, " +
+                                     "check the payment in WooPayments.",
+                                     comment: "Message shown when a card wasn't refunded because it has a refund that the order doesn't show. " +
+                                     "WooPayments usually adds the missing refund to the order by itself.")
         }
     }
 }

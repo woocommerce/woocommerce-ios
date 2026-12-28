@@ -1,4 +1,5 @@
 import Foundation
+import WooFoundation
 import Yosemite
 
 /// Sends a refund and, when the store's reply is lost, checks the store's refunds before it can be sent again.
@@ -14,6 +15,7 @@ final class RefundOutcomeVerifier {
         case idle
         case needsCheck(Attempts)
         case retryAllowed(Attempts)
+        case cardRefunded(Attempts)
     }
 
     fileprivate struct Attempts {
@@ -28,21 +30,50 @@ final class RefundOutcomeVerifier {
         self.stores = stores
     }
 
+    var isCardRefunded: Bool {
+        guard case .cardRefunded = state else { return false }
+        return true
+    }
+
+    func checkBeforeCardRefund(of order: Order, charge: WCPayCharge) async throws -> Set<Int64> {
+        let currentCharge: WCPayCharge
+        let refunds: [Refund]
+        do {
+            // The charge goes first: a refund made between the two requests must not look like a missing one.
+            currentCharge = try await fetchCharge(id: charge.id, siteID: order.siteID)
+            refunds = try await fetchRefunds(of: order)
+        } catch {
+            DDLogError("⛔️ Card not refunded, the earlier refunds couldn't be loaded: \(error)")
+            throw RefundOutcomeError.refundsNotLoaded
+        }
+        try validate(order, includes: refunds)
+        let smallestUnitMultiplier = CurrencyCode(caseInsensitiveRawValue: currentCharge.currency)?.smallestCurrencyUnitMultiplier ?? 100
+        let refundedOnStore = refunds.compactMap(\.decimalAmount).reduce(0, +) * Decimal(smallestUnitMultiplier)
+        guard Decimal(currentCharge.amountRefunded) <= refundedOnStore else {
+            DDLogError("⛔️ Card not refunded, it has refunds that the store doesn't have")
+            throw RefundOutcomeError.cardRefundNotOnOrder
+        }
+        return Set(refunds.map(\.refundID))
+    }
+
+    func cardWasRefunded(knownRefundIDs: Set<Int64>) {
+        state = .cardRefunded(Attempts(knownRefundIDs: knownRefundIDs))
+    }
+
     /// Never calls `send` while the outcome of an earlier attempt is unknown.
     func submit(_ refund: Refund, for order: Order, send: () async throws -> Void) async throws -> Confirmation {
         var attempts: Attempts
         switch state {
         case .idle:
+            let refunds: [Refund]
             do {
-                attempts = Attempts(knownRefundIDs: Set(try await fetchRefunds(of: order).map(\.refundID)))
+                refunds = try await fetchRefunds(of: order)
             } catch {
                 DDLogError("⛔️ Refund not sent, the order's refunds couldn't be loaded: \(error)")
                 throw RefundOutcomeError.refundsNotLoaded
             }
-            guard attempts.knownRefundIDs.isSubset(of: order.refunds.map(\.refundID)) else {
-                DDLogError("⛔️ Refund not sent, the store has refunds that the order didn't include")
-                throw RefundOutcomeError.orderOutdated
-            }
+            try validate(order, includes: refunds)
+            attempts = Attempts(knownRefundIDs: Set(refunds.map(\.refundID)))
         case .needsCheck(let unresolved):
             return try await confirmOnStore(refund, for: order, attempts: unresolved)
         case .retryAllowed(let unresolved):
@@ -51,6 +82,8 @@ final class RefundOutcomeVerifier {
             } catch RefundOutcomeError.notRecorded {
                 attempts = unresolved
             }
+        case .cardRefunded(let earlier):
+            return try await recordCardRefund(refund, for: order, attempts: earlier, send: send)
         }
 
         let stateBeforeSending = state
@@ -70,6 +103,46 @@ final class RefundOutcomeVerifier {
 }
 
 private extension RefundOutcomeVerifier {
+    func validate(_ order: Order, includes refunds: [Refund]) throws {
+        guard Set(refunds.map(\.refundID)).isSubset(of: order.refunds.map(\.refundID)) else {
+            DDLogError("⛔️ Refund not sent, the store has refunds that the order didn't include")
+            throw RefundOutcomeError.orderOutdated
+        }
+    }
+
+    func recordCardRefund(_ refund: Refund, for order: Order, attempts: Attempts, send: () async throws -> Void) async throws -> Confirmation {
+        if attempts.sent.isNotEmpty, try await isCardRefundOnStore(refund, for: order, attempts: attempts) {
+            state = .idle
+            return .foundOnStore
+        }
+        var attempts = attempts
+        attempts.sent.append(refund)
+        state = .cardRefunded(attempts)
+        do {
+            try await send()
+        } catch {
+            guard try await isCardRefundOnStore(refund, for: order, attempts: attempts) else {
+                throw RefundOutcomeError.cardRefundedOrderNotUpdated
+            }
+            state = .idle
+            return .foundOnStore
+        }
+        state = .idle
+        return .reply
+    }
+
+    /// Compares only the amount, because WooPayments may record the card refund itself, without items.
+    func isCardRefundOnStore(_ refund: Refund, for order: Order, attempts: Attempts) async throws -> Bool {
+        do {
+            return try await fetchRefunds(of: order).contains {
+                !attempts.knownRefundIDs.contains($0.refundID) && $0.hasSameAmount(as: refund)
+            }
+        } catch {
+            DDLogError("⛔️ Couldn't check if the store has the card refund: \(error)")
+            throw RefundOutcomeError.cardRefundedOrderNotUpdated
+        }
+    }
+
     func confirmOnStore(_ refund: Refund, for order: Order, attempts: Attempts) async throws -> Confirmation {
         state = .needsCheck(attempts)
         let newRefunds: [Refund]
@@ -91,6 +164,14 @@ private extension RefundOutcomeVerifier {
         }
         state = .idle
         return .foundOnStore
+    }
+
+    func fetchCharge(id: String, siteID: Int64) async throws -> WCPayCharge {
+        try await withCheckedThrowingContinuation { continuation in
+            stores.dispatch(CardPresentPaymentAction.fetchWCPayCharge(siteID: siteID, chargeID: id) { result in
+                continuation.resume(with: result)
+            })
+        }
     }
 
     func fetchRefunds(of order: Order) async throws -> [Refund] {
@@ -119,11 +200,13 @@ private extension Refund {
         }
     }
 
+    var decimalAmount: Decimal? {
+        Decimal(string: amount, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
     /// The store rounds the amount to its currency decimals, the submitted amount may have more of them.
     func hasSameAmount(as submitted: Refund) -> Bool {
-        let locale = Locale(identifier: "en_US_POSIX")
-        guard let storeAmount = Decimal(string: amount, locale: locale),
-              var submittedAmount = Decimal(string: submitted.amount, locale: locale) else {
+        guard let storeAmount = decimalAmount, var submittedAmount = submitted.decimalAmount else {
             return false
         }
         let fractionDigits = amount.split(separator: ".").dropFirst().first?.count ?? 0

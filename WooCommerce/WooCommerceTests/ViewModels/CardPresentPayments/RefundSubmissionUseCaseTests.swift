@@ -599,6 +599,7 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
             useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: { result in
                 promise(result)
             })
+            self.waitUntil { self.alerts.dismissErrorCompletion != nil }
             self.alerts.dismissErrorCompletion?()
         }
 
@@ -635,6 +636,7 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
             useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: { result in
                 promise(result)
             })
+            self.waitUntil { self.alerts.dismissErrorCompletion != nil }
             self.alerts.dismissErrorCompletion?()
         }
 
@@ -736,14 +738,13 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         )))
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
-            useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
-            XCTAssertNotNil(self.alerts.dismissErrorCompletion)
-            useCase.interruptCardPresentRefundForPOSLock()
-        }
+        var result: Result<Void, Error>?
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { result = $0 }
+        waitUntil { self.alerts.dismissErrorCompletion != nil }
+        useCase.interruptCardPresentRefundForPOSLock()
 
         // Then
-        guard case .refundPayment(.featureNotAvailableWithConnectedReader, _) = result.failure as? CardReaderServiceError else {
+        guard case .refundPayment(.featureNotAvailableWithConnectedReader, _) = result?.failure as? CardReaderServiceError else {
             return XCTFail("Expected the reader rejection")
         }
     }
@@ -758,20 +759,16 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         mockServerSideRefund(result: .success(()))
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
-            var didComplete = false
-            useCase.submitRefund(.fake(), showInProgressUI: {}) { result in
-                didComplete = true
-                promise(result)
-            }
-            XCTAssertNotNil(completeReaderRefund)
-            useCase.interruptCardPresentRefundForPOSLock()
-            XCTAssertFalse(didComplete)
-            completeReaderRefund?(.success(()))
-        }
+        var result: Result<Void, Error>?
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { result = $0 }
+        waitUntil { completeReaderRefund != nil }
+        useCase.interruptCardPresentRefundForPOSLock()
+        XCTAssertNil(result)
+        completeReaderRefund?(.success(()))
+        waitUntil { result != nil }
 
         // Then
-        XCTAssertTrue(result.isSuccess)
+        XCTAssertEqual(result?.isSuccess, true)
         XCTAssertTrue(stores.receivedActions.contains { action in
             guard let action = action as? CardPresentPaymentAction, case .cancelRefund(preserveResult: true, _) = action else { return false }
             return true
@@ -788,16 +785,17 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         mockServerSideRefund(result: .success(()))
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
-            useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
-            self.alerts.cancelPreparingReaderAlert?()
-            useCase.interruptCardPresentRefundForPOSLock()
-            completeReaderRefund?(.success(()))
-        }
+        var result: Result<Void, Error>?
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { result = $0 }
+        waitUntil { completeReaderRefund != nil }
+        alerts.cancelPreparingReaderAlert?()
+        useCase.interruptCardPresentRefundForPOSLock()
+        completeReaderRefund?(.success(()))
+        waitUntil { result != nil }
 
         // Then
-        XCTAssertTrue(result.isSuccess)
-        XCTAssertEqual(stores.receivedActions.filter { $0 is RefundAction }.count, 1)
+        XCTAssertEqual(result?.isSuccess, true)
+        XCTAssertEqual(createRefundCount, 1)
         let cancelActions = stores.receivedActions.compactMap { action -> Bool? in
             guard let action = action as? CardPresentPaymentAction, case .cancelRefund(let preserveResult, _) = action else { return nil }
             return preserveResult
@@ -815,16 +813,23 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         mockCardPresentPaymentActions(cancelRefundResult: .failure(RefundSubmissionUseCaseSubmissionError.cardReaderDisconnected),
                                       onRefundRequested: { completeReaderRefund = $0 })
         stores.whenReceivingAction(ofType: RefundAction.self) { action in
-            if case let .createRefund(_, _, _, completion) = action {
+            switch action {
+            case let .createRefund(_, _, _, completion):
                 completeSiteRefund = completion
+            case let .fetchRefunds(_, _, completion):
+                completion(.success([]))
+            default:
+                break
             }
         }
 
         // When
         useCase.submitRefund(.fake(), showInProgressUI: {}) { results.append($0) }
+        waitUntil { completeReaderRefund != nil }
         let queuedCancel = try XCTUnwrap(alerts.cancelPreparingReaderAlert)
         let finishReader = try XCTUnwrap(completeReaderRefund)
         finishReader(.success(()))
+        waitUntil { completeSiteRefund != nil }
         let finishSite = try XCTUnwrap(completeSiteRefund)
         queuedCancel()
 
@@ -834,9 +839,10 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
             guard let action = action as? CardPresentPaymentAction, case .cancelRefund = action else { return false }
             return true
         })
-        XCTAssertEqual(stores.receivedActions.filter { $0 is RefundAction }.count, 1)
+        XCTAssertEqual(createRefundCount, 1)
 
         finishSite(.fake(), nil)
+        waitUntil { results.isNotEmpty }
         XCTAssertEqual(results.count, 1)
         XCTAssertTrue(try XCTUnwrap(results.first).isSuccess)
     }
@@ -869,22 +875,131 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         mockServerSideRefund(result: .success(()))
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
-            useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
-            useCase.interruptCardPresentRefundForPOSLock()
-            completeReaderRefund?(.success(()))
-        }
+        var result: Result<Void, Error>?
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { result = $0 }
+        waitUntil { completeReaderRefund != nil }
+        useCase.interruptCardPresentRefundForPOSLock()
+        completeReaderRefund?(.success(()))
+        waitUntil { result != nil }
 
         // Then
-        XCTAssertTrue(result.isSuccess)
+        XCTAssertEqual(result?.isSuccess, true)
         XCTAssertFalse(stores.receivedActions.contains { action in
             guard let action = action as? CardPresentPaymentAction, case .cancelRefund = action else { return false }
             return true
         })
     }
+
+    @MainActor
+    func test_submitRefund_when_the_card_has_a_refund_missing_on_the_order_then_does_not_start_the_reader() {
+        // Given
+        let useCase = createUseCase(details: interacRefundDetails())
+        mockCardPresentPaymentActions(amountRefundedOnCard: 228)
+
+        // When
+        let result: Result<Void, Error> = waitFor { promise in
+            useCase.submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? RefundOutcomeError, .cardRefundNotOnOrder)
+        XCTAssertEqual(readerRefundCount, 0)
+    }
+
+    @MainActor
+    func test_submitRefund_when_reader_is_tried_again_then_checks_the_card_first() {
+        // Given
+        let useCase = createUseCase(details: interacRefundDetails())
+        let lostReply = CardReaderServiceError.refundPayment(underlyingError: .internalServiceError, shouldRetry: true)
+        mockCardPresentPaymentActions(clientSideRefundResult: .failure(lostReply))
+        var result: Result<Void, Error>?
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { result = $0 }
+        waitUntil { self.alerts.retryFromError != nil }
+        mockCardPresentPaymentActions(amountRefundedOnCard: 228)
+
+        // When
+        alerts.retryFromError?()
+        waitUntil { result != nil }
+
+        // Then
+        XCTAssertEqual(result?.failure as? RefundOutcomeError, .cardRefundNotOnOrder)
+        XCTAssertEqual(readerRefundCount, 1)
+    }
+
+    @MainActor
+    func test_submitRefund_when_the_order_update_failed_then_next_submission_only_updates_the_order() {
+        // Given
+        let verifier = RefundOutcomeVerifier(stores: stores)
+        mockCardPresentPaymentActions()
+        mockServerSideRefund(result: .failure(URLError(.timedOut)))
+        let first: Result<Void, Error> = waitFor { promise in
+            self.createUseCase(details: self.interacRefundDetails(), outcomeVerifier: verifier)
+                .submitRefund(.fake(), showInProgressUI: {}, onCompletion: promise)
+        }
+        XCTAssertEqual(first.failure as? RefundOutcomeError, .cardRefundedOrderNotUpdated)
+        mockServerSideRefund(result: .success(()))
+        var showsProgress = false
+
+        // When
+        let second: Result<Void, Error> = waitFor { promise in
+            self.createUseCase(details: self.interacRefundDetails(), outcomeVerifier: verifier)
+                .submitRefund(.fake(), showInProgressUI: { showsProgress = true }, onCompletion: promise)
+        }
+
+        // Then
+        XCTAssertTrue(second.isSuccess)
+        XCTAssertTrue(showsProgress)
+        XCTAssertEqual(readerRefundCount, 1)
+        XCTAssertEqual(createRefundCount, 2)
+    }
+
+    @MainActor
+    func test_interruptCardPresentRefundForPOSLock_when_the_card_is_being_checked_then_never_starts_the_reader() {
+        // Given
+        let useCase = createUseCase(details: interacRefundDetails())
+        var completeCheck: ((Result<[Refund], Error>) -> Void)?
+        mockCardPresentPaymentActions()
+        stores.whenReceivingAction(ofType: RefundAction.self) { action in
+            if case let .fetchRefunds(_, _, completion) = action {
+                completeCheck = completion
+            }
+        }
+        var results: [Result<Void, Error>] = []
+        useCase.submitRefund(.fake(), showInProgressUI: {}) { results.append($0) }
+        waitUntil { completeCheck != nil }
+
+        // When
+        useCase.interruptCardPresentRefundForPOSLock()
+        completeCheck?(.success([]))
+        let settled = expectation(description: "Late check result is handled")
+        Task { @MainActor in
+            for _ in 0..<10 { await Task.yield() }
+            settled.fulfill()
+        }
+        wait(for: [settled], timeout: 1)
+
+        // Then
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.failure as? RefundSubmissionUseCaseSubmissionError, .canceledByUser)
+        XCTAssertEqual(readerRefundCount, 0)
+    }
 }
 
 private extension RefundSubmissionUseCaseTests {
+    var readerRefundCount: Int {
+        stores.receivedActions.filter { action in
+            guard let action = action as? CardPresentPaymentAction, case .refundPayment = action else { return false }
+            return true
+        }.count
+    }
+
+    var createRefundCount: Int {
+        stores.receivedActions.filter { action in
+            guard let action = action as? RefundAction, case .createRefund = action else { return false }
+            return true
+        }.count
+    }
+
     var didDispatchRetrieveRefund: Bool {
         stores.receivedActions.contains { action in
             guard let refundAction = action as? RefundAction,
@@ -941,6 +1056,7 @@ private extension RefundSubmissionUseCaseTests {
     /// are set to optional actions.
     /// - Parameters:
     ///   - connectedCardReaders: an array of connected card readers. Default value is one WisePad 3 reader.
+    ///   - amountRefundedOnCard: what the charge has refunded, in the smallest currency unit. Default is nothing.
     ///   - clientSideRefundResult: the result of client-side refund on the card reader in `CardPresentPaymentAction.refundPayment`. Default result is success.
     ///   - cancelRefundResult: the result of refund cancellation on the card reader. Default result is success.
     ///   - returnCardReaderMessage: optional message to refund during the client-side refund flow on the card reader in
@@ -948,6 +1064,7 @@ private extension RefundSubmissionUseCaseTests {
     ///   - cancelCardReaderDiscoveryResult: the result of cancelling reader discovery in `CardPresentPaymentAction.cancelCardReaderDiscovery`.
     ///                                      Default result is success.
     func mockCardPresentPaymentActions(connectedCardReaders: [CardReader] = [MockCardReader.wisePad3()],
+                                       amountRefundedOnCard: Int64 = 0,
                                        clientSideRefundResult: Result<Void, Error> = .success(()),
                                        cancelRefundResult: Result<Void, Error> = .success(()),
                                        returnCardReaderMessage: CardReaderEvent? = nil,
@@ -964,6 +1081,8 @@ private extension RefundSubmissionUseCaseTests {
                 }
             } else if case let .observeConnectedReaders(completion) = action {
                 completion(connectedCardReaders)
+            } else if case let .fetchWCPayCharge(_, _, completion) = action {
+                completion(.success(.fake().copy(amountRefunded: amountRefundedOnCard, currency: "cad")))
             } else if case let .refundPayment(_, onCardReaderMessage, completion) = action {
                 if let cardReaderMessage = returnCardReaderMessage {
                     onCardReaderMessage(cardReaderMessage)
@@ -984,7 +1103,7 @@ private extension RefundSubmissionUseCaseTests {
     }
 
     @MainActor
-    func createUseCase(details: RefundDetails, preservesRefundResultOnCancel: Bool = false) ->
+    func createUseCase(details: RefundDetails, preservesRefundResultOnCancel: Bool = false, outcomeVerifier: RefundOutcomeVerifier? = nil) ->
     RefundSubmissionUseCase<MockCardReaderSettingsAlerts, MockCardPresentPaymentAlertsPresenter> {
         let dependencies = Dependencies(
             currencyFormatter: CurrencyFormatter(currencySettings: .init()),
@@ -1005,7 +1124,7 @@ private extension RefundSubmissionUseCaseTests {
             cardReaderConnectionAlerts: cardReaderConnectionAlerts,
             alertPresenter: MockCardPresentPaymentAlertsPresenter(),
             preservesRefundResultOnCancel: preservesRefundResultOnCancel,
-            outcomeVerifier: RefundOutcomeVerifier(stores: stores),
+            outcomeVerifier: outcomeVerifier ?? RefundOutcomeVerifier(stores: stores),
             dependencies: dependencies)
     }
 

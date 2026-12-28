@@ -5,8 +5,8 @@ import Yosemite
 
 @MainActor
 struct IssueRefundCoordinatingControllerTests {
-    @Test(arguments: [RefundOutcomeError.checkFailed, .notConfirmed])
-    func refund_completion_when_the_check_ends_while_progress_is_appearing_then_offers_to_check_again(error: RefundOutcomeError) async throws {
+    @Test(arguments: [(RefundOutcomeError.checkFailed, "Check again"), (.notConfirmed, "Check again"), (.cardRefundedOrderNotUpdated, "Update order")])
+    func refund_completion_when_the_check_ends_while_progress_is_appearing_then_offers_a_safe_next_step(error: RefundOutcomeError, action: String) async throws {
         // Given
         let window = UIWindow(frame: UIScreen.main.bounds)
         let sut = IssueRefundCoordinatingController(order: .fake(), refunds: [])
@@ -33,10 +33,11 @@ struct IssueRefundCoordinatingControllerTests {
         try await wait { sut.presentedViewController is UIAlertController }
         let alert = try #require(sut.presentedViewController as? UIAlertController)
         #expect(alert.title == error.title)
-        #expect(alert.actions.count == 2)
+        #expect(alert.actions.map(\.title) == ["Back to order", action])
     }
 
-    @Test func refund_completion_when_the_order_is_outdated_then_leaves_the_flow_and_shows_the_reason() async throws {
+    @Test(arguments: [RefundOutcomeError.orderOutdated, .cardRefundNotOnOrder])
+    func refund_completion_when_the_refund_is_blocked_then_leaves_the_flow_and_shows_the_reason(error: RefundOutcomeError) async throws {
         // Given
         let window = UIWindow(frame: UIScreen.main.bounds)
         let host = UIViewController()
@@ -59,13 +60,13 @@ struct IssueRefundCoordinatingControllerTests {
 
         // When
         confirmation.onRefundCreationAction?()
-        confirmation.onRefundCompletion?(RefundOutcomeError.orderOutdated)
+        confirmation.onRefundCompletion?(error)
 
         // Then
         try await wait { host.presentedViewController is UIAlertController }
         let alert = try #require(host.presentedViewController as? UIAlertController)
-        #expect(alert.title == RefundOutcomeError.orderOutdated.title)
-        #expect(alert.message == RefundOutcomeError.orderOutdated.errorDescription)
+        #expect(alert.title == error.title)
+        #expect(alert.message == error.errorDescription)
         #expect(alert.actions.count == 1)
     }
 

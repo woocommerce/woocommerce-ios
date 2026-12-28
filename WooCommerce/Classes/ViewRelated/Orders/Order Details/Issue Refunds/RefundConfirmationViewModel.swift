@@ -161,8 +161,9 @@ final class RefundConfirmationViewModel {
                     complete()
                 }
             case .failure(RefundAPIError.refundSentOrderUpdateFailed), .failure(RefundOutcomeError.cardRefundedOrderNotUpdated),
+                .failure(RefundOutcomeError.cardRefundNotOnOrder),
                 .failure(RefundOutcomeError.orderOutdated):
-                // The store has a refund, so the order details must show it before the merchant can act again.
+                // The store may have a refund that the order details don't show yet, so reload before the merchant can act again.
                 self.updateOrderAndRefunds(onCompletion: complete)
             default:
                 complete()
@@ -174,7 +175,7 @@ final class RefundConfirmationViewModel {
     func noticeMessage(for error: Error) -> String? {
         switch error {
         case RefundAPIError.refundSentOrderUpdateFailed, RefundOutcomeError.cardRefundedOrderNotUpdated,
-            RefundOutcomeError.orderOutdated, RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
+            RefundOutcomeError.cardRefundNotOnOrder, RefundOutcomeError.orderOutdated, RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
             return nil
         case let error as RefundAPIError:
             return error.errorDescription

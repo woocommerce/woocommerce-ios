@@ -18,6 +18,11 @@ struct RefundOutcomeVerifierTests {
                 onCompletion(store.fetchResults.removeFirst())
             }
         }
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { [store] action in
+            if case let .fetchWCPayCharge(_, _, onCompletion) = action {
+                onCompletion(store.chargeResult)
+            }
+        }
     }
 
     @Test func test_submit_when_refunds_cannot_be_loaded_then_does_not_send() async {
@@ -237,12 +242,109 @@ struct RefundOutcomeVerifierTests {
         // Then
         #expect(confirmation == .foundOnStore)
     }
+
+    @Test(arguments: [
+        (0, "cad", []),
+        (1000, "cad", ["10.00"]),
+        (1550, "CAD", ["10.00", "5.50"]),
+        (1000, "cad", ["10.00", "3.00"]),
+        (1000, "jpy", ["1000"])
+    ] as [(Int64, String, [String])])
+    func test_checkBeforeCardRefund_when_store_has_all_card_refunds_then_returns_their_ids(onCard: Int64, currency: String, onStore: [String]) async throws {
+        // Given
+        store.chargeResult = .success(.fake().copy(amountRefunded: onCard, currency: currency))
+        store.fetchResults = [.success(storeRefunds(onStore))]
+
+        // When
+        let knownIDs = try await checkBeforeCardRefund(orderRefundIDs: [0, 1])
+
+        // Then
+        #expect(knownIDs == Set((0..<onStore.count).map(Int64.init)))
+    }
+
+    @Test(arguments: [(1000, "cad", []), (2000, "cad", ["10.00"]), (1001, "jpy", ["1000"])] as [(Int64, String, [String])])
+    func test_checkBeforeCardRefund_when_card_has_more_refunded_than_the_store_then_blocks(onCard: Int64, currency: String, onStore: [String]) async {
+        // Given
+        store.chargeResult = .success(.fake().copy(amountRefunded: onCard, currency: currency))
+        store.fetchResults = [.success(storeRefunds(onStore))]
+
+        // When/Then
+        await #expect(throws: RefundOutcomeError.cardRefundNotOnOrder) { try await checkBeforeCardRefund(orderRefundIDs: [0, 1]) }
+    }
+
+    @Test func test_checkBeforeCardRefund_when_order_is_outdated_then_asks_to_review_the_order() async {
+        // Given
+        store.fetchResults = [.success(storeRefunds(["10.00"]))]
+
+        // When/Then
+        await #expect(throws: RefundOutcomeError.orderOutdated) { try await checkBeforeCardRefund(orderRefundIDs: []) }
+    }
+
+    @Test(arguments: [true, false])
+    func test_checkBeforeCardRefund_when_a_request_fails_then_blocks(chargeFails: Bool) async {
+        // Given
+        store.chargeResult = chargeFails ? .failure(URLError(.timedOut)) : store.chargeResult
+        store.fetchResults = [chargeFails ? .success([]) : .failure(URLError(.timedOut))]
+
+        // When/Then
+        await #expect(throws: RefundOutcomeError.refundsNotLoaded) { try await checkBeforeCardRefund(orderRefundIDs: []) }
+    }
+
+    @Test(arguments: [URLError(.timedOut), DotcomError.unknown(code: "woocommerce_rest_cannot_create_order_refund", message: nil, data: nil)] as [Error])
+    func test_submit_when_card_was_refunded_and_the_store_has_the_refund_then_confirms(sendError: Error) async throws {
+        // Given
+        let recordedByWooPayments = Refund.fake().copy(refundID: 10, amount: "10.00", isAutomated: false, items: [])
+        store.fetchResults = [.success([refund(id: 9), recordedByWooPayments])]
+        store.sendErrors = [sendError]
+        sut.cardWasRefunded(knownRefundIDs: [9])
+
+        // When
+        let confirmation = try await submit(orderRefundIDs: [9])
+
+        // Then
+        #expect(confirmation == .foundOnStore)
+        #expect(!sut.isCardRefunded)
+    }
+
+    @Test func test_submit_when_card_was_refunded_and_the_store_has_no_refund_then_records_it_on_the_next_attempt() async throws {
+        // Given
+        store.fetchResults = [.success([refund(id: 9)]), .success([refund(id: 9)])]
+        store.sendErrors = [URLError(.timedOut)]
+        sut.cardWasRefunded(knownRefundIDs: [9])
+
+        // When
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit(orderRefundIDs: [9]) }
+        #expect(sut.isCardRefunded)
+        let confirmation = try await submit(orderRefundIDs: [9])
+
+        // Then
+        #expect(confirmation == .reply)
+        #expect(store.sendCount == 2)
+        #expect(!sut.isCardRefunded)
+    }
+
+    @Test func test_submit_when_card_was_refunded_and_the_store_got_the_refund_later_then_does_not_send_it_again() async throws {
+        // Given
+        store.fetchResults = [.failure(URLError(.timedOut)), .failure(URLError(.timedOut)), .success([refund(id: 10)])]
+        store.sendErrors = [URLError(.timedOut)]
+        sut.cardWasRefunded(knownRefundIDs: [])
+
+        // When
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit() }
+        await #expect(throws: RefundOutcomeError.cardRefundedOrderNotUpdated) { try await submit() }
+        let confirmation = try await submit()
+
+        // Then
+        #expect(confirmation == .foundOnStore)
+        #expect(store.sendCount == 1)
+    }
 }
 
 private extension RefundOutcomeVerifierTests {
     final class StoreSpy {
         var fetchResults: [Result<[Refund], Error>] = []
         var sendErrors: [Error] = []
+        var chargeResult: Result<WCPayCharge, Error> = .success(.fake().copy(currency: "cad"))
         var sendCount = 0
     }
 
@@ -260,6 +362,15 @@ private extension RefundOutcomeVerifierTests {
                 throw store.sendErrors.removeFirst()
             }
         }
+    }
+
+    func checkBeforeCardRefund(orderRefundIDs: [Int64]) async throws -> Set<Int64> {
+        let order = order.copy(refunds: orderRefundIDs.map { OrderRefundCondensed(refundID: $0, reason: nil, total: "-10.00") })
+        return try await sut.checkBeforeCardRefund(of: order, charge: .fake())
+    }
+
+    func storeRefunds(_ amounts: [String]) -> [Refund] {
+        amounts.enumerated().map { refund(id: Int64($0.offset), amount: $0.element) }
     }
 
     func refund(id: Int64, amount: String = "10.00", isPaid: Bool = true, itemID: String = "5", quantity: Decimal = -1) -> Refund {

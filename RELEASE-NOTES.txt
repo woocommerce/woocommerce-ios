@@ -49,6 +49,7 @@
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
 - [**] Orders and Point of Sale: When the store's reply to a refund is lost, the app now checks the store before the refund can be sent again, so the customer is not refunded twice. [https://github.com/woocommerce/woocommerce-ios/pull/18745]
+- [**] Orders and Point of Sale: When an Interac card was refunded but the order wasn't updated, you can now update the order without refunding the card again. [https://github.com/woocommerce/woocommerce-ios/pull/18755]
 
 
 26.3

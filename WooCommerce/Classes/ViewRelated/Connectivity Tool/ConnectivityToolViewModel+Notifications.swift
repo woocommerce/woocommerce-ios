@@ -60,7 +60,7 @@ extension ConnectivityToolViewModel {
                 return .error(Localization.ErrorMessage.orderNotificationsDisabled,
                               [enableAction, retryAction(for: .notifications)])
             case .requestFailed(let error):
-                let technicalDetails = String(describing: error)
+                let technicalDetails = error.formattedTechnicalDetails
                 let viewDetailsAction = makeNotificationAction(.viewDetails, technicalDetails: technicalDetails)
                 return .error(Localization.ErrorMessage.notificationConfigCheckFailed,
                               [viewDetailsAction, retryAction(for: .notifications)])

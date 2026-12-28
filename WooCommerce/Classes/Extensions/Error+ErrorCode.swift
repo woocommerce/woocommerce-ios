@@ -34,8 +34,12 @@ extension Error {
         return (self as NSError).domain
     }
 
-    /// Formatted technical details string including error code and domain.
+    /// Formatted technical details string including error code, domain and the whole response if available.
     var formattedTechnicalDetails: String {
-        "Error Code: \(errorCode.description), Domain: \(errorDomain)\n\(self)"
+        let details = "Error Code: \(errorCode.description), Domain: \(errorDomain)\n\(self)"
+        guard let responseText = (self as? NetworkError)?.responseText else {
+            return details
+        }
+        return "\(details)\nResponse: \(responseText)"
     }
 }

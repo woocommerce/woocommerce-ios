@@ -82,6 +82,19 @@ struct ErrorErrorCodeTests {
         #expect(details.contains("Domain: TestDomain"))
     }
 
+    @Test func formattedTechnicalDetails_when_NetworkError_has_response_then_includes_response() {
+        // Given
+        let response = #"{"code":"rest_error","message":"Failed to load"}"#
+        let error: Error = NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(response.utf8))
+
+        // When
+        let details = error.formattedTechnicalDetails
+
+        // Then
+        #expect(details.contains("Error Code: 500"))
+        #expect(details.contains(response))
+    }
+
     // MARK: - SiteCredentialLoginError Tests
 
     @Test func errorCode_when_SiteCredentialLoginError_invalidCredentials_then_returns_401() {

@@ -50,6 +50,11 @@ public enum NetworkError: Error, Equatable {
         }
     }
 
+    /// The whole response as text if available
+    public var responseText: String? {
+        response.flatMap { String(data: $0, encoding: .utf8) }
+    }
+
     /// Content of the `code` field in the response if available
     public var errorCode: String? {
         decodedResponse?.code

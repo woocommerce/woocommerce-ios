@@ -86,9 +86,11 @@ extension RefundOutcomeError: LocalizedError {
                                      "updated. A button named Update order is shown with it.")
         case .cardRefundNotOnOrder:
             return NSLocalizedString("refundOutcomeError.cardRefundNotOnOrder.message",
-                                     value: "This card has a refund that the order doesn't show, so the new refund wasn't sent. " +
-                                     "Check the payment in WooPayments and add the missing refund to the order.",
-                                     comment: "Message shown when a card wasn't refunded because it has a refund that the order doesn't show.")
+                                     value: "This card has a refund that the order doesn't show yet, so the card wasn't refunded again. " +
+                                     "Wait a few minutes and open the order again. If the refund is still missing, " +
+                                     "check the payment in WooPayments.",
+                                     comment: "Message shown when a card wasn't refunded because it has a refund that the order doesn't show. " +
+                                     "WooPayments usually adds the missing refund to the order by itself.")
         }
     }
 }

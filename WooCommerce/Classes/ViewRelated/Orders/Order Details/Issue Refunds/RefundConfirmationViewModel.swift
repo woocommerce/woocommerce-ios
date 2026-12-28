@@ -160,7 +160,8 @@ final class RefundConfirmationViewModel {
                 self.updateOrder { _ in
                     complete()
                 }
-            case .failure(RefundAPIError.refundSentOrderUpdateFailed), .failure(RefundOutcomeError.cardRefundNotOnOrder),
+            case .failure(RefundAPIError.refundSentOrderUpdateFailed), .failure(RefundOutcomeError.cardRefundedOrderNotUpdated),
+                .failure(RefundOutcomeError.cardRefundNotOnOrder),
                 .failure(RefundOutcomeError.orderOutdated):
                 // The store has a refund, so the order details must show it before the merchant can act again.
                 self.updateOrderAndRefunds(onCompletion: complete)

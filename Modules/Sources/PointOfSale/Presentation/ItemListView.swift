@@ -606,8 +606,8 @@ private extension ItemListView {
         )
 
         static let couponOverrideDescription = NSLocalizedString(
-            "pos.itemlistview.couponOverrideReason",
-            value: "Creating coupons requires approval",
+            "pos.itemlistview.couponApprovalDescription",
+            value: "Enter the Admin PIN to create a coupon.",
             comment: "Message shown in the manager-override PIN prompt when a staff member without the "
                 + "create-coupons permission tries to create a coupon."
         )

@@ -38,7 +38,8 @@ private struct POSCouponCreationSheetModifier: ViewModifier {
                         addedCouponItem = .coupon(.init(id: id,
                                                         code: coupon.code,
                                                         summary: coupon.summary(currencySettings: currencySettings),
-                                                        appliesToWholeCart: coupon.appliesToWholeCart))
+                                                        appliesToWholeCart: coupon.appliesToWholeCart,
+                                                        mayDiscountCustomAmounts: coupon.mayDiscountCustomAmounts))
                     },
                     dismissHandler: {
                         selectedType = nil

@@ -925,7 +925,8 @@ final class EditableOrderViewModel: ObservableObject {
             total: order.total,
             formattedTotal: formattedTotal,
             flow: .orderCreation,
-            channel: .storeManagement)
+            channel: .storeManagement,
+            orderReceivedAt: .now)
 
         onFinishAndCollectPayment(order, collectPaymentViewModel)
     }

@@ -127,6 +127,7 @@ struct PointOfSaleScanToPayView: View {
                     .font(.posBodyLargeRegular())
                     .foregroundColor(.posOnSurface)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Image(uiImage: qrImage)
                     .interpolation(.none)
@@ -172,19 +173,26 @@ struct PointOfSaleScanToPayView: View {
     @ViewBuilder
     private var verificationStatusView: some View {
         if paymentModel.scanToPayURL != nil {
-            HStack(spacing: metrics.spacing.small) {
-                statusIcon
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
+            VStack(spacing: metrics.spacing.xSmall) {
+                HStack(spacing: metrics.spacing.small) {
+                    statusIcon
+                        .accessibilityHidden(true)
                     if verificationStatus == .onHold {
                         Text(Localization.statusOnHoldTitle)
                             .font(.posBodyMediumBold)
+                    } else {
+                        Text(verificationStatusMessage)
+                            .font(.posBodyMediumRegular())
                     }
+                }
+                if verificationStatus == .onHold {
                     Text(verificationStatusMessage)
                         .font(.posBodyMediumRegular())
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundColor(verificationStatusColor)
             }
+            .foregroundColor(verificationStatusColor)
             .padding(.horizontal, metrics.padding.medium)
             .accessibilityElement(children: .combine)
             .animation(.easeInOut, value: verificationStatus)

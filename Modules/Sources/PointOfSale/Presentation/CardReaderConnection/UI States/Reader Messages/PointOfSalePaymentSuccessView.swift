@@ -10,14 +10,11 @@ struct PointOfSalePaymentSuccessView: View {
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @State private var isViewLoaded: Bool = false
-    @State private var showPrinterSetupModal: Bool = false
     @State private var printButtonState: POSButtonState = .idle
-    @State private var printFailure: POSPrintReceiptFailure?
-    @State private var selectedFailureAction: POSPrintReceiptFailureAction?
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.posNavigationRouter) private var router
     @Environment(PointOfSaleAggregateModel.self) private var posModel
-    @Environment(\.posAnalytics) private var analytics
+    @Environment(\.posPrintReceipt) private var printReceipt
 
     private var isBarcodeScanningEnabled: Bool {
         onSuccessScreenBarcodeScanned != nil && !router.isNavigated
@@ -38,28 +35,6 @@ struct PointOfSalePaymentSuccessView: View {
                 isTitleFocused = true
             }
         }
-        .posModal(isPresented: $showPrinterSetupModal, style: .receiptPrinterSetup) {
-            if let controller = posModel.settingsController.printerConnectionController {
-                POSPrinterSetupModal(isPresented: $showPrinterSetupModal, controller: controller, source: .printReceipt)
-            }
-        }
-        .onChange(of: showPrinterSetupModal) { _, isShowing in
-            // The setup modal auto-dismisses when a printer connects, so the modal closing with a
-            // printer connected means setup succeeded — print the receipt the merchant asked for.
-            Task {
-                await printCoordinator.setupModalVisibilityChanged(
-                    isPresented: isShowing,
-                    isPrinterConnected: posModel.isReceiptPrinterConnected)
-            }
-        }
-        .posDialog(item: $printFailure, onDismiss: handlePrintFailureDismissed) { failure in
-            .printReceiptFailure(failure,
-                                 selectAction: { action in
-                                     selectedFailureAction = action
-                                     printFailure = nil
-                                 },
-                                 close: { printFailure = nil })
-        }
         .task(id: printButtonState) {
             guard printButtonState == .success else { return }
             try? await Task.sleep(for: Constants.printConfirmationDuration)
@@ -68,32 +43,9 @@ struct PointOfSalePaymentSuccessView: View {
         }
     }
 
-    private var printCoordinator: POSPrintReceiptCoordinator {
-        POSPrintReceiptCoordinator(analytics: analytics,
-                                   refreshReceiptStoreInformation: { await posModel.refreshReceiptStoreInformation() },
-                                   printReceipt: { try await posModel.printReceipt() },
-                                   presentPrinterSetup: { showPrinterSetupModal = true },
-                                   presentEmailReceipt: { router.pushEmailReceipt() },
-                                   isOnSuccessScreen: { !router.isNavigated },
-                                   presentFailure: { printFailure = $0 },
-                                   updateButtonState: { printButtonState = $0 })
-    }
-
     private func handlePrintReceiptTap() {
-        guard printButtonState == .idle else { return }
-        Task {
-            await printCoordinator.printButtonTapped(isPrinterConnected: posModel.isReceiptPrinterConnected)
-        }
-    }
-
-    /// Acts on the merchant's choice only once the failure modal has closed: `POSModalManager` holds one
-    /// modal, so presenting printer setup alongside this dismissal could lose the new modal.
-    private func handlePrintFailureDismissed() {
-        guard let action = selectedFailureAction else { return }
-        selectedFailureAction = nil
-        Task {
-            await printCoordinator.failureActionSelected(action, isPrinterConnected: posModel.isReceiptPrinterConnected)
-        }
+        guard printButtonState == .idle, let receipt = posModel.printableReceipt else { return }
+        printReceipt(POSReceiptPrintRequest(receipt: receipt, updateButtonState: { printButtonState = $0 }))
     }
 
     private var successView: some View {

@@ -22,7 +22,7 @@ struct POSPrintReceiptCoordinator {
     private let printReceipt: () async throws -> Void
     private let presentPrinterSetup: @MainActor () -> Void
     private let presentEmailReceipt: @MainActor () -> Void
-    private let isOnSuccessScreen: @MainActor () -> Bool
+    private let canPresentFailure: @MainActor () -> Bool
     private let presentFailure: @MainActor (POSPrintReceiptFailure) -> Void
     private let updateButtonState: @MainActor (POSButtonState) -> Void
     private let now: @MainActor () -> ContinuousClock.Instant
@@ -32,7 +32,7 @@ struct POSPrintReceiptCoordinator {
          printReceipt: @escaping () async throws -> Void,
          presentPrinterSetup: @escaping @MainActor () -> Void,
          presentEmailReceipt: @escaping @MainActor () -> Void,
-         isOnSuccessScreen: @escaping @MainActor () -> Bool,
+         canPresentFailure: @escaping @MainActor () -> Bool,
          presentFailure: @escaping @MainActor (POSPrintReceiptFailure) -> Void,
          updateButtonState: @escaping @MainActor (POSButtonState) -> Void,
          now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }) {
@@ -41,7 +41,7 @@ struct POSPrintReceiptCoordinator {
         self.printReceipt = printReceipt
         self.presentPrinterSetup = presentPrinterSetup
         self.presentEmailReceipt = presentEmailReceipt
-        self.isOnSuccessScreen = isOnSuccessScreen
+        self.canPresentFailure = canPresentFailure
         self.presentFailure = presentFailure
         self.updateButtonState = updateButtonState
         self.now = now
@@ -105,7 +105,7 @@ struct POSPrintReceiptCoordinator {
                 error: error))
             updateButtonState(.idle)
             // A print can fail after the merchant moved on to emailing the receipt, which must not be interrupted.
-            if isOnSuccessScreen() {
+            if canPresentFailure() {
                 presentFailure(POSPrintReceiptFailure(error: error))
             }
         }

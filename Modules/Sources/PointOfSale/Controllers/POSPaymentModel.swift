@@ -1285,24 +1285,34 @@ extension POSPaymentModel {
         currentOrder = latestOrder.copy(billingAddress: latestOrder.billingAddress?.copy(email: emailAddress))
     }
 
-    /// Prints the current order's receipt on the connected printer. The aggregate model supplies
-    /// best-effort `storeInformation`; the printer assembles the receipt content from the order.
-    func printReceipt(storeInformation: ReceiptStoreInformation) async throws {
-        guard let tappedOrder = currentOrder else {
-            throw POSPaymentError.noOrder
-        }
+    /// Emails a receipt captured earlier, whose order may no longer be the current one.
+    func sendReceipt(for receipt: POSPrintableReceipt, to emailAddress: String) async throws {
+        try await receiptSender.sendReceipt(orderID: receipt.order.orderID, recipientEmail: emailAddress)
+    }
+
+    var printableReceipt: POSPrintableReceipt? {
+        guard let currentOrder else { return nil }
+        let cardDetails = cardPaymentDetails?.orderID == currentOrder.orderID ? cardPaymentDetails?.cardDetails : nil
+        return POSPrintableReceipt(order: currentOrder,
+                                   cardDetails: cardDetails,
+                                   scanToPayTitleWrite: scanToPayDetectedPaymentTask)
+    }
+
+    func isCurrentOrder(_ receipt: POSPrintableReceipt) -> Bool {
+        currentOrder?.orderID == receipt.order.orderID
+    }
+
+    /// Prints the receipt on the connected printer. The aggregate model supplies best-effort
+    /// `storeInformation`; the printer assembles the receipt content from the order.
+    func printReceipt(_ receipt: POSPrintableReceipt, storeInformation: ReceiptStoreInformation) async throws {
         guard let receiptPrinter else {
             return
         }
-        // The title write keeps its result even if the merchant starts a new order before it finishes.
-        var order = tappedOrder
-        if let titleWrite = scanToPayDetectedPaymentTask,
-           let recordedOrder = await titleWrite.value,
-           recordedOrder.orderID == tappedOrder.orderID {
-            order = tappedOrder.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
+        var order = receipt.order
+        if let recordedOrder = await receipt.scanToPayTitleWrite?.value, recordedOrder.orderID == order.orderID {
+            order = order.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
         }
-        let cardDetails = cardPaymentDetails?.orderID == order.orderID ? cardPaymentDetails?.cardDetails : nil
-        try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: cardDetails)
+        try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: receipt.cardDetails)
     }
 }
 

@@ -99,10 +99,10 @@ struct POSPrintReceiptCoordinatorTests {
         #expect(spy.failures == [.paperEmpty])
     }
 
-    @Test func test_printButtonTapped_when_merchant_leaves_screen_during_print_then_tracks_failed_without_presenting_failure() async {
+    @Test func test_printButtonTapped_when_failure_cannot_be_presented_then_tracks_failed_without_presenting_failure() async {
         // Given
         let sut = makeCoordinator(printReceipt: { [spy] in
-            spy.isOnSuccessScreen = false
+            spy.canPresentFailure = false
             throw PrinterError.paperEmpty
         })
 
@@ -286,7 +286,7 @@ private extension POSPrintReceiptCoordinatorTests {
                                    },
                                    presentPrinterSetup: { [spy] in spy.presentSetupCallCount += 1 },
                                    presentEmailReceipt: { [spy] in spy.presentEmailCallCount += 1 },
-                                   isOnSuccessScreen: { [spy] in spy.isOnSuccessScreen },
+                                   canPresentFailure: { [spy] in spy.canPresentFailure },
                                    presentFailure: { [spy] in spy.failures.append($0) },
                                    updateButtonState: { [spy] in spy.buttonStates.append($0) },
                                    now: { [spy] in spy.now })
@@ -303,7 +303,7 @@ private final class EffectsSpy {
     var printCallCount = 0
     var presentSetupCallCount = 0
     var presentEmailCallCount = 0
-    var isOnSuccessScreen = true
+    var canPresentFailure = true
     var failures: [POSPrintReceiptFailure] = []
     var buttonStates: [POSButtonState] = []
     private(set) var now = ContinuousClock.now

@@ -581,6 +581,18 @@ extension PointOfSaleAggregateModel {
         try await paymentModel.sendReceipt(to: emailAddress)
     }
 
+    func sendReceipt(for receipt: POSPrintableReceipt, to emailAddress: String) async throws {
+        try await paymentModel.sendReceipt(for: receipt, to: emailAddress)
+    }
+
+    var printableReceipt: POSPrintableReceipt? {
+        paymentModel.printableReceipt
+    }
+
+    func isCurrentOrder(_ receipt: POSPrintableReceipt) -> Bool {
+        paymentModel.isCurrentOrder(receipt)
+    }
+
     /// Refreshes the store's receipt settings so the next printout reflects any changes made this
     /// session. On failure the previously loaded values are kept, so printing still proceeds with the
     /// best available information.
@@ -588,8 +600,8 @@ extension PointOfSaleAggregateModel {
         await settingsController.storeViewModel.retrievePOSReceiptSettings()
     }
 
-    func printReceipt() async throws {
-        try await paymentModel.printReceipt(storeInformation: receiptStoreInformation())
+    func printReceipt(_ receipt: POSPrintableReceipt) async throws {
+        try await paymentModel.printReceipt(receipt, storeInformation: receiptStoreInformation())
     }
 
     /// Warms the store's receipt settings (phone/email/returns policy) at POS start so the first

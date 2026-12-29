@@ -33,6 +33,22 @@ public enum WordPressApiError: Error, Decodable, Equatable {
         }
     }
 
+    /// The message from the server, for the technical details on the merchant's own screen.
+    ///
+    public var message: String? {
+        switch self {
+        case .unknown(_, let message), .transactionReasonInvalid(let message):
+            return message
+        case .productPurchased:
+            return nil
+        }
+    }
+
+    /// Short, masked excerpt of `message`, for support.
+    ///
+    public var messageExcerpt: String? {
+        message.flatMap(UnexpectedResponseExcerpt.maskAndShorten)
+    }
 
     /// Constants for Possible Error Identifiers
     ///

@@ -2,6 +2,7 @@ import Foundation
 import Alamofire
 import enum Networking.NetworkError
 import enum Networking.DotcomError
+import enum NetworkingCore.WordPressApiError
 
 extension Error {
     /// Extracts the most relevant error code from the error hierarchy.
@@ -37,12 +38,14 @@ extension Error {
     /// Technical details for the merchant's own screen, with the whole response if available.
     /// For details that leave the device, use `supportTechnicalDetails`.
     var formattedTechnicalDetails: String {
-        technicalDetails(response: networkError?.responseText ?? (self as? DotcomError)?.message)
+        technicalDetails(response: networkError?.responseText ?? (self as? DotcomError)?.message ?? (self as? WordPressApiError)?.message)
     }
 
     /// Technical details to send to support, with only a short, masked excerpt of the response if available.
     var supportTechnicalDetails: String {
-        technicalDetails(response: networkError?.responseExcerpt ?? (self as? DotcomError)?.messageExcerpt)
+        technicalDetails(response: networkError?.responseExcerpt
+                         ?? (self as? DotcomError)?.messageExcerpt
+                         ?? (self as? WordPressApiError)?.messageExcerpt)
     }
 }
 

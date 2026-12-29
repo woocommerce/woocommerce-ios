@@ -1,6 +1,7 @@
 import Testing
 import Alamofire
 import Foundation
+import enum NetworkingCore.WordPressApiError
 @testable import Networking
 @testable import WooCommerce
 
@@ -98,6 +99,15 @@ struct ErrorErrorCodeTests {
     @Test func test_formattedTechnicalDetails_when_DotcomError_has_message_then_includes_message() {
         // Given
         let error: Error = DotcomError.unknown(code: "rest_error", message: "Failed for user@example.com", data: nil)
+
+        // When / Then
+        #expect(error.formattedTechnicalDetails.contains("Failed for user@example.com"))
+        #expect(error.supportTechnicalDetails.contains("Failed for [email]"))
+    }
+
+    @Test func test_formattedTechnicalDetails_when_WordPressApiError_has_message_then_includes_message() {
+        // Given
+        let error: Error = WordPressApiError.unknown(code: "rest_error", message: "Failed for user@example.com")
 
         // When / Then
         #expect(error.formattedTechnicalDetails.contains("Failed for user@example.com"))

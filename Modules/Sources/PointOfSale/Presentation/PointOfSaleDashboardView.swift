@@ -401,6 +401,9 @@ struct PointOfSaleDashboardView: View {
             if newValue.isShowingQRCode, !oldValue.isShowingQRCode,
                case .loaded(let totals) = posModel.orderState {
                 navigationRouter.pushScanToPay(orderTotal: totals.orderTotal)
+            } else if newValue == .paymentSuccess {
+                // An earlier QR payment can be found from the cash or mark-as-paid screen.
+                navigationRouter.popToRoot()
             }
         }
         .onChange(of: posModel.paymentState.markAsPaid) { oldValue, newValue in
@@ -756,6 +759,9 @@ struct PointOfSaleDashboardView: View {
                 if newValue.isShowingQRCode, !oldValue.isShowingQRCode,
                    case .loaded(let totals) = posModel.orderState {
                     navigationRouter.pushScanToPay(orderTotal: totals.orderTotal)
+                } else if newValue == .paymentSuccess {
+                    // An earlier QR payment can be found from the cash or mark-as-paid screen.
+                    navigationRouter.popToRoot()
                 }
             }
             .onChange(of: posModel.paymentState.cash) { _, newValue in

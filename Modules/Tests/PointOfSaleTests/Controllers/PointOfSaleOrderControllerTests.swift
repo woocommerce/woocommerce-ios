@@ -588,6 +588,24 @@ struct PointOfSaleOrderControllerTests {
         #expect(paidOrder.paymentMethodTitle == "Pay in Person")
     }
 
+    @Test(arguments: ["0.00", "10.00"])
+    func test_completeFreeOrder_when_order_is_synced_then_completes_only_zero_total(total: String) async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 42, total: total, items: [OrderItem.fake()])
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+
+        // When
+        let completedOrder = try? await sut.completeFreeOrder()
+
+        // Then
+        #expect(completedOrder?.orderID == (total == "0.00" ? 42 : nil))
+        #expect(mockOrderService.spyCompleteFreeOrder?.orderID == completedOrder?.orderID)
+    }
+
     @Test func markOrderAsPaidManually_returns_the_paid_order_from_order_service() async throws {
         // Given
         let sut = PointOfSaleOrderController(orderService: mockOrderService,

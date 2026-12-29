@@ -52,6 +52,8 @@ protocol PointOfSaleOrderControllerProtocol {
     /// - Returns: The paid order from the server, so the printed receipt shows its payment method.
     @discardableResult
     func markOrderAsPaidManually(note: String?) async throws -> Order
+    /// Completes the cached order without a payment method. Throws when the order total is not zero.
+    func completeFreeOrder() async throws -> Order
     /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
     /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
     /// flipped the status yet. The note is best-effort: only a missing order throws.
@@ -209,6 +211,14 @@ protocol PointOfSaleOrderControllerProtocol {
             analytics.track(.pointOfSaleCashPaymentFailed)
             throw error
         }
+    }
+
+    func completeFreeOrder() async throws -> Order {
+        // Uses the server's total. `orderTotalDecimal` is a local sum, which can be zero when the order is not free.
+        guard let order = orderState.order, let total = Decimal(string: order.total), total == 0 else {
+            throw PointOfSaleOrderControllerError.noOrder
+        }
+        return try await orderService.completeFreeOrder(order: order)
     }
 
     @discardableResult

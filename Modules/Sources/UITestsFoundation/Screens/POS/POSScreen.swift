@@ -264,19 +264,32 @@ public final class POSScreen: ScreenObject {
 
     @discardableResult
     public func tapCardReaderPayment() -> Self {
+        // Checkout offers the reader in a different place depending on the layout and on Tap to Pay availability.
         let cardReaderButton = app.buttons["pos-card-reader-button"]
-        if cardReaderButton.waitForIsHittable(timeout: 2) {
-            cardReaderButton.tap()
-            return self
+        let connectReaderButton = app.buttons["pos-connect-reader-button"]
+        let otherPaymentMethodsButton = app.buttons["pos-other-payment-methods-button"]
+
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline {
+            if let button = [cardReaderButton, connectReaderButton].first(where: { $0.exists && $0.isHittable }) {
+                button.tap()
+                return self
+            }
+
+            // With Tap to Pay as the main card option, the reader is in the Other payment methods sheet.
+            if app.buttons["pos-tap-to-pay-hero-pay-button"].exists, otherPaymentMethodsButton.exists, otherPaymentMethodsButton.isHittable {
+                otherPaymentMethodsButton.tap()
+                let cardReaderSheetRow = app.buttons["pos-other-payments-card-reader"]
+                XCTAssertTrue(cardReaderSheetRow.waitForIsHittable(timeout: 15),
+                              "Card reader payment option should be tappable in Other payment methods.")
+                cardReaderSheetRow.tap()
+                return self
+            }
+
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
         }
 
-        // On iPad, the reader connects from the floating control when checkout shows other payment methods.
-        let connectReaderButton = app.buttons["pos-connect-reader-button"]
-        XCTAssertTrue(
-            connectReaderButton.waitForIsHittable(timeout: 15),
-            "Card reader payment button or Connect your reader button should be tappable."
-        )
-        connectReaderButton.tap()
+        XCTFail("Checkout should offer a card reader button, a Connect your reader button or a Card reader option in Other payment methods.")
         return self
     }
 

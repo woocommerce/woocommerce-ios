@@ -23,6 +23,9 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// distinguish it from cash and card-present payments. Returns the updated order from the server.
     @discardableResult
     func markOrderAsCompletedManually(order: Order) async throws -> Order
+    /// Completes an order with a zero total. Sends only the status, so the order gets no payment method.
+    /// Returns the updated order from the server.
+    func completeFreeOrder(order: Order) async throws -> Order
     /// Promotes an `autoDraft` order to `.pending` so the WC backend will populate `paymentURL`
     /// (the order becomes payable via the gateway's customer-facing checkout page). Used by the
     /// Scan to Pay flow to obtain a QR-encodeable URL for the order. Idempotent: if the order
@@ -44,6 +47,7 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// Returns nil when the order no longer exists (HTTP 404) or is not a parked cart.
     func loadParkedCart(orderID: Int64) async throws -> POSParkedCart?
     /// Permanently deletes the order (`force: true`).
+    /// Throws `POSParkedCartServiceError.orderNotFound` when the order is already gone.
     func deleteOrder(orderID: Int64) async throws
     /// Moves the order to the trash (`force: false`). Used only for a held Scan to Pay order.
     func trashOrder(orderID: Int64) async throws
@@ -51,6 +55,7 @@ public protocol POSOrderServiceProtocol: Sendable {
 
 public enum POSParkedCartServiceError: Error, Equatable {
     case unexpectedResponse
+    case orderNotFound
 }
 
 public final class POSOrderService: POSOrderServiceProtocol {
@@ -225,13 +230,17 @@ public final class POSOrderService: POSOrderServiceProtocol {
         do {
             let order = try await ordersRemote.loadPOSOrder(siteID: siteID, orderID: orderID)
             return parkedCart(from: order)
-        } catch NetworkError.notFound {
+        } catch where Self.isOrderNotFound(error) {
             return nil
         }
     }
 
     public func deleteOrder(orderID: Int64) async throws {
-        try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
+        do {
+            try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
+        } catch where Self.isOrderNotFound(error) {
+            throw POSParkedCartServiceError.orderNotFound
+        }
     }
 
     public func trashOrder(orderID: Int64) async throws {
@@ -254,6 +263,19 @@ public final class POSOrderService: POSOrderServiceProtocol {
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
                 fields: fieldsToUpdate
+            )
+        } catch {
+            throw POSOrderServiceError.updateOrderFailed
+        }
+    }
+
+    public func completeFreeOrder(order: Order) async throws -> Order {
+        do {
+            return try await ordersRemote.updatePOSOrder(
+                siteID: siteID,
+                order: order.copy(status: .completed),
+                cashPaymentChangeDueAmount: nil,
+                fields: [.status]
             )
         } catch {
             throw POSOrderServiceError.updateOrderFailed
@@ -287,6 +309,7 @@ private extension POSOrderService {
     enum Constants {
         static let parkedCartsPageSize = 100
         static let posCreatedVia = "pos-rest-api"
+        static let orderInvalidIDCode = "woocommerce_rest_shop_order_invalid_id"
         static let newOrderFields: [OrdersRemote.CreateOrderField] = [.items, .status, .currency, .couponLines, .feeLines]
     }
 
@@ -329,6 +352,18 @@ private extension POSOrderService {
     }
 
     /// Nil unless the order is a POS-created parked cart.
+    /// Direct REST reports a missing order as a 404; the Jetpack tunnel reports it as WooCommerce's error code.
+    static func isOrderNotFound(_ error: Error) -> Bool {
+        switch error {
+        case NetworkError.notFound:
+            return true
+        case let DotcomError.unknown(code, _, _):
+            return code == Constants.orderInvalidIDCode
+        default:
+            return false
+        }
+    }
+
     func parkedCart(from order: Order) -> POSParkedCart? {
         guard order.createdVia == Constants.posCreatedVia else {
             return nil

@@ -11,16 +11,59 @@ struct PointOfSaleCardPresentPaymentReaderDisconnectedMessageView: View {
     @Environment(\.posMetrics) private var metrics
     private let viewModel: PointOfSaleCardPresentPaymentReaderDisconnectedMessageViewModel
     private let animation: POSCardPresentPaymentInLineMessageAnimation
+    private let isCondensed: Bool
     @AccessibilityFocusState private var isTitleFocused: Bool
     @ScaledMetric private var scale: CGFloat = 1.0
 
     init(viewModel: PointOfSaleCardPresentPaymentReaderDisconnectedMessageViewModel = .init(),
-         animation: POSCardPresentPaymentInLineMessageAnimation) {
+         animation: POSCardPresentPaymentInLineMessageAnimation,
+         isCondensed: Bool = false) {
         self.viewModel = viewModel
+        self.isCondensed = isCondensed
         self.animation = animation
     }
 
     var body: some View {
+        Group {
+            if isCondensed {
+                ViewThatFits(in: .horizontal) {
+                    condensedLayout
+                    stackedLayout
+                }
+            } else {
+                stackedLayout
+            }
+        }
+        .onAppear {
+            isTitleFocused = true
+        }
+    }
+
+    private var condensedLayout: some View {
+        HStack(spacing: metrics.spacing.large) {
+            PointOfSaleAssets.readerDisconnected.decorativeImage
+                .resizable()
+                .scaledToFit()
+                .frame(width: Constants.condensedImageSize, height: Constants.condensedImageSize)
+                .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
+
+            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
+                Text(viewModel.title)
+                    .font(.posBodyXLargeBold)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                    .matchedGeometryEffect(id: animation.titleTransitionId, in: animation.namespace, properties: .position)
+
+                Text(viewModel.instruction)
+                    .font(.posBodyMediumRegular())
+                    .matchedGeometryEffect(id: animation.messageTransitionId, in: animation.namespace, properties: .position)
+            }
+            .foregroundStyle(Color.posOnSurface)
+            .lineLimit(1)
+        }
+    }
+
+    private var stackedLayout: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
             POSCardPresentPaymentMessageViewImage(imageName: PointOfSaleAssets.readerDisconnected.imageName)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
@@ -45,9 +88,6 @@ struct PointOfSaleCardPresentPaymentReaderDisconnectedMessageView: View {
         }
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
-        .onAppear {
-            isTitleFocused = true
-        }
     }
 
     private func dynamicSpacing(_ spacing: CGFloat) -> CGFloat {
@@ -57,9 +97,21 @@ struct PointOfSaleCardPresentPaymentReaderDisconnectedMessageView: View {
 
         return spacing * (1 / scale)
     }
+
+    private enum Constants {
+        static let condensedImageSize: CGFloat = 106
+    }
 }
 
 #if DEBUG
+#Preview("Condensed") {
+    @Previewable @Namespace var namespace
+    PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(
+        viewModel: .init(instruction: POSCheckoutMessage.Localization.chooseDifferentMethod),
+        animation: .init(namespace: namespace),
+        isCondensed: true)
+}
+
 #Preview {
     @Previewable @Namespace var namespace
     PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(

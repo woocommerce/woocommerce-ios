@@ -401,6 +401,9 @@ struct PointOfSaleDashboardView: View {
             if newValue.isShowingQRCode, !oldValue.isShowingQRCode,
                case .loaded(let totals) = posModel.orderState {
                 navigationRouter.pushScanToPay(orderTotal: totals.orderTotal)
+            } else if newValue == .paymentSuccess {
+                // An earlier QR payment can be found from the cash or mark-as-paid screen.
+                navigationRouter.popToRoot()
             }
         }
         .onChange(of: posModel.paymentState.markAsPaid) { oldValue, newValue in
@@ -465,8 +468,7 @@ struct PointOfSaleDashboardView: View {
                     }
                     phoneCartWasParked = false
                 }) {
-                    POSParkCartView(itemCount: posModel.cart.parkedItemCount,
-                                    onPark: phoneParkCart,
+                    POSParkCartView(onPark: phoneParkCart,
                                     onClose: { phoneShowingParkCart = false })
                         .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
@@ -527,7 +529,8 @@ struct PointOfSaleDashboardView: View {
                     )
                 )
             }
-            TotalsView()
+            TotalsView(onOpenPaymentSettings: { settingsDestination = .payments },
+                       isCoveredBySettings: settingsDestination != nil)
         }
         .background(Color.posSurface.ignoresSafeArea())
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -574,7 +577,7 @@ struct PointOfSaleDashboardView: View {
                     analytics.track(.pointOfSaleParkedCartsMenuItemTapped)
                     presentParkedCarts()
                 } label: {
-                    Label(POSFloatingControlView.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount),
+                    Label(POSFloatingControlView.parkedCartsTitle,
                           systemImage: "tray.full")
                 }
                 .accessibilityIdentifier("pos-parked-carts-menu-item")
@@ -734,7 +737,8 @@ struct PointOfSaleDashboardView: View {
 
                         let totalsWidth = showsCartDuringCheckout ? checkoutWidth : geometry.size.width
 
-                        TotalsView()
+                        TotalsView(onOpenPaymentSettings: { settingsDestination = .payments },
+                                   isCoveredBySettings: settingsDestination != nil)
                             .background(Color.posSurface)
                             .frame(width: totalsWidth)
                             .accessibilitySortPriority(posModel.orderStage == .finalizing ? 2 : 0)
@@ -756,6 +760,9 @@ struct PointOfSaleDashboardView: View {
                 if newValue.isShowingQRCode, !oldValue.isShowingQRCode,
                    case .loaded(let totals) = posModel.orderState {
                     navigationRouter.pushScanToPay(orderTotal: totals.orderTotal)
+                } else if newValue == .paymentSuccess {
+                    // An earlier QR payment can be found from the cash or mark-as-paid screen.
+                    navigationRouter.popToRoot()
                 }
             }
             .onChange(of: posModel.paymentState.cash) { _, newValue in
@@ -792,6 +799,7 @@ struct PointOfSaleDashboardView: View {
             && posModel.paymentState.cash != .paymentSuccess
             && posModel.paymentState.scanToPay != .paymentSuccess
             && posModel.paymentState.markAsPaid != .paymentSuccess
+            && posModel.paymentState.freeOrder != .completed
     }
 
     private func tabletBackground(_ layout: POSBookPoseLayout) -> some View {
@@ -852,9 +860,15 @@ struct PointOfSaleDashboardView: View {
     }
 
     private enum SettingsDestination: String, Identifiable {
-        case root, security, recoveryReminder
+        case root, security, recoveryReminder, payments
         var id: Self { self }
-        var initialSelection: POSSettingsView.SidebarNavigation? { self == .root ? nil : .security }
+        var initialSelection: POSSettingsView.SidebarNavigation? {
+            switch self {
+            case .root: nil
+            case .security, .recoveryReminder: .security
+            case .payments: .payments
+            }
+        }
         var securitySource: POSSecurityOpenSource { self == .recoveryReminder ? .recoveryReminder : .settings }
     }
 

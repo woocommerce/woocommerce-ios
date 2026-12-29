@@ -65,6 +65,10 @@ private struct POSReceiptPrintingModifier: ViewModifier {
                                      },
                                      close: { presentedFailure = nil })
             }
+            .onChange(of: session.isLocked) { _, isLocked in
+                // Locking closes the failure without `onDismiss`, so a choice made just before would never be handled.
+                if isLocked { selectedFailureAction = nil }
+            }
             .onChange(of: canPresentWaitingFailure) { _, canPresent in
                 guard canPresent else { return }
                 presentedFailure = waitingFailures.removeFirst()
@@ -85,10 +89,17 @@ private struct POSReceiptPrintingModifier: ViewModifier {
     /// `POSModalManager` holds one modal, so a failure waits instead of getting lost or replacing another modal.
     private var canPresentWaitingFailure: Bool {
         !waitingFailures.isEmpty
+            && !isHandlingFailureAction
             && !modalManager.isPresented
             && !sheetManager.isPresented
             && !coverManager.isPresented
             && !session.isLocked
+    }
+
+    /// Retry can open printer setup and Email receipt a cover, just after the failure closes.
+    /// The next failure must not take their place.
+    private var isHandlingFailureAction: Bool {
+        selectedFailureAction != nil || setupRequest != nil || emailRequest != nil
     }
 
     private func coordinator(for request: POSReceiptPrintRequest) -> POSPrintReceiptCoordinator {
@@ -112,8 +123,9 @@ private struct POSReceiptPrintingModifier: ViewModifier {
     /// modal, so presenting printer setup alongside this dismissal could lose the new modal.
     private func handleFailureDismissed() {
         guard let (action, request) = selectedFailureAction else { return }
-        selectedFailureAction = nil
         Task {
+            // Cleared in the same step that opens printer setup or the email cover, so the next failure can't get in between.
+            selectedFailureAction = nil
             await coordinator(for: request).failureActionSelected(action, isPrinterConnected: posModel.isReceiptPrinterConnected)
         }
     }

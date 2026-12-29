@@ -58,6 +58,10 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         throw MockPOSOrderServiceError.notImplemented
     }
 
+    func completeFreeOrder(order: Order) async throws -> Order {
+        throw MockPOSOrderServiceError.notImplemented
+    }
+
     func promoteOrderToPending(order: Order) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }

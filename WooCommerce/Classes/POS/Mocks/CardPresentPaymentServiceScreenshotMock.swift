@@ -50,7 +50,9 @@ final class CardPresentPaymentServiceScreenshotMock: CardPresentPaymentFacade {
         // No-op for screenshots
     }
 
-    func collectPayment(for order: Order, using connectionMethod: CardReaderConnectionMethod, channel: PaymentChannel) async throws -> CardPresentPaymentResult {
+    func collectPayment(for order: CardPaymentOrder,
+                        using connectionMethod: CardReaderConnectionMethod,
+                        channel: PaymentChannel) async throws -> CardPresentPaymentResult {
 
         // 1. Validating order
         paymentEventSubject.send(.show(eventDetails: .validatingOrder(cancelPayment: {})))

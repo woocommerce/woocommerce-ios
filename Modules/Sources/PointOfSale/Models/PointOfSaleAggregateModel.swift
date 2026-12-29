@@ -78,6 +78,7 @@ protocol PointOfSaleAggregateModelProtocol {
     private(set) var unavailableResumedCouponCodes: [String] = []
 
     var orderState: PointOfSaleOrderState { orderController.orderState.externalState }
+    var orderID: Int64? { orderController.orderState.order?.orderID }
 
     let entryPointController: POSEntryPointController
     let purchasableItemsController: PointOfSaleItemsControllerProtocol
@@ -178,6 +179,7 @@ protocol PointOfSaleAggregateModelProtocol {
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
          customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences(),
          isPOSLocked: @escaping @MainActor () -> Bool = { false },
+         isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true },
          parkedCartsController: POSParkedCartsControllerProtocol? = nil) {
         self.entryPointController = entryPointController
         self.purchasableItemsController = itemsController
@@ -212,6 +214,7 @@ protocol PointOfSaleAggregateModelProtocol {
             scanToPayHandler: POSCartScanToPayHandler(orderController: orderController),
             scanToPayVerifier: POSCartScanToPayVerifier(orderController: orderController),
             markAsPaidHandler: POSCartMarkAsPaidHandler(orderController: orderController),
+            freeOrderHandler: { try await orderController.completeFreeOrder() },
             receiptSender: receiptSender,
             receiptPrinter: receiptPrinter,
             configuration: .cart(
@@ -226,10 +229,12 @@ protocol PointOfSaleAggregateModelProtocol {
             preferredConnectionMethod: preferredConnectionMethod,
             cardPaymentSelectionMode: cardPaymentSelectionMode,
             paymentState: paymentState,
-            isPOSLocked: isPOSLocked)
+            isPOSLocked: isPOSLocked,
+            isCardPaymentEnabled: isCardPaymentEnabled)
         weakSelf = self
 
         setupReaderReconnectionObservation()
+        observeCardPaymentAvailability(isCardPaymentEnabled)
         setupPaymentSuccessObservation()
         subscribeToCartProductUpdates()
         performInitialSyncIfNeeded()
@@ -625,6 +630,19 @@ extension PointOfSaleAggregateModel {
         paymentModel.trackCardPaymentsOnboardingShown()
     }
 
+    private func observeCardPaymentAvailability(_ isCardPaymentEnabled: @escaping @MainActor () -> Bool) {
+        withObservationTracking {
+            _ = isCardPaymentEnabled()
+        } onChange: { [weak self] in
+            // `onChange` runs before the new value is set.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                observeCardPaymentAvailability(isCardPaymentEnabled)
+                await paymentModel.cardPaymentAvailabilityChanged()
+            }
+        }
+    }
+
     private func setupReaderReconnectionObservation() {
         withObservationTracking { [weak self] in
             guard let self else { return }
@@ -654,6 +672,7 @@ extension PointOfSaleAggregateModel {
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
+        let orderCreatedAt = ContinuousClock.now
 
         guard checkoutGeneration == currentCheckoutGeneration else {
             return
@@ -667,7 +686,11 @@ extension PointOfSaleAggregateModel {
         }
 
         triggerIncrementalSyncIfPriceChanged()
-        await paymentModel.startPayment()
+        if case .success(.newOrder) = syncOrderResult {
+            await paymentModel.startPayment(orderCreatedAt: orderCreatedAt)
+        } else {
+            await paymentModel.startPayment()
+        }
     }
 
     /// Triggers an incremental catalog sync if the order response indicates product prices have changed.

@@ -267,6 +267,7 @@ public typealias CardReaderConnectionOptions = Hardware.CardReaderConnectionOpti
 public typealias TapToPayCardReaderConnectionOptions = Hardware.TapToPayCardReaderConnectionOptions
 public typealias CardReaderDiscoveryMethod = Hardware.CardReaderDiscoveryMethod
 public typealias CardReaderEvent = Hardware.CardReaderEvent
+public typealias CardReaderDisplayMessage = Hardware.CardReaderDisplayMessage
 public typealias CardReaderInput = Hardware.CardReaderInput
 public typealias CardReaderSoftwareUpdateState = Hardware.CardReaderSoftwareUpdateState
 public typealias CardReaderReconnectionState = Hardware.CardReaderReconnectionState

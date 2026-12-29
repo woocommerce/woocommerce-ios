@@ -34,6 +34,7 @@ struct CartViewHelper {
         // re-edit an order that's already been paid.
         if paymentState.cash != .idle { return true }
         if paymentState.scanToPay != .idle { return true }
+        if paymentState.freeOrder != .idle { return true }
         return paymentState.markAsPaid != .idle
     }
 
@@ -90,6 +91,7 @@ enum CouponRowState: Equatable {
     case idle
     case validating
     case valid(PointOfSaleCouponTotal)
+    case notApplied
     case invalid
 }
 
@@ -136,22 +138,28 @@ extension CartViewHelper {
     func couponRowState(
         orderStage: PointOfSaleOrderStage,
         orderState: PointOfSaleOrderState,
-        couponItem: Cart.CouponItem
+        couponItem: Cart.CouponItem,
+        cart: Cart
     ) -> CouponRowState {
         guard orderStage == .finalizing else {
             return .idle
+        }
+
+        guard cart.shouldSendCoupon(couponItem) else {
+            return .notApplied
         }
 
         switch orderState {
         case .syncing:
             return .validating
         case .loaded(let totals):
-            if let couponTotal = totals.couponsTotals
-                .first(where: { $0.matches(code: couponItem.code) }) {
-                    return .valid(couponTotal)
-                } else {
-                    return .idle
-                }
+            guard let couponTotal = totals.couponsTotals.first(where: { $0.matches(code: couponItem.code) }) else {
+                return .idle
+            }
+            if !couponTotal.hasDiscount && cart.hasOnlyCustomAmounts {
+                return .notApplied
+            }
+            return .valid(couponTotal)
         case .error(.invalidCoupon, _):
             return .invalid
         default:

@@ -31,7 +31,7 @@ protocol CardReaderTransactionAlertsProviding<AlertDetails> {
 
     /// An alert to display a message from a reader
     ///
-    func displayReaderMessage(message: String) -> AlertDetails
+    func displayReaderMessage(message: CardReaderDisplayMessage) -> AlertDetails
 
     /// An alert to show that the transaction is being processed
     ///

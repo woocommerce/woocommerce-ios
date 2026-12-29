@@ -32,13 +32,75 @@ final class PaymentMethodsViewModelTests: XCTestCase {
         storage = nil
     }
 
+    func test_cardPaymentOrder_when_card_is_the_first_selected_method_then_can_skip_fetch() {
+        for discoveryMethod in [CardReaderDiscoveryMethod.bluetoothScan, .tapToPay] {
+            // Given
+            let viewModel = makeViewModel(orderReceivedAt: .now)
+
+            // When
+            selectCard(discoveryMethod, in: viewModel)
+
+            // Then
+            XCTAssertTrue(viewModel.cardPaymentOrder(for: pendingOrder).canSkipFetch())
+        }
+    }
+
+    func test_cardPaymentOrder_when_another_method_was_selected_first_then_requires_fetch() {
+        let firstSelections: [(PaymentMethodsViewModel) -> Void] = [
+            { $0.trackCollectByCash() },
+            { $0.trackCollectByPaymentLink() },
+            { $0.trackCollectByScanToPay() },
+            { self.selectCard(.bluetoothScan, in: $0) }
+        ]
+
+        for selectFirstMethod in firstSelections {
+            // Given
+            let viewModel = makeViewModel(orderReceivedAt: .now)
+            selectFirstMethod(viewModel)
+
+            // When
+            selectCard(.tapToPay, in: viewModel)
+
+            // Then
+            XCTAssertFalse(viewModel.cardPaymentOrder(for: pendingOrder).canSkipFetch())
+        }
+    }
+
+    func test_cardPaymentOrder_when_order_was_not_just_saved_then_requires_fetch() {
+        // Given
+        let viewModel = makeViewModel()
+
+        // When
+        selectCard(.bluetoothScan, in: viewModel)
+
+        // Then
+        XCTAssertFalse(viewModel.cardPaymentOrder(for: pendingOrder).canSkipFetch())
+    }
+
+    func test_cardPaymentOrder_when_stored_total_differs_from_the_shown_total_then_requires_fetch() {
+        // Given
+        let viewModel = makeViewModel(orderReceivedAt: .now)
+
+        // When
+        selectCard(.bluetoothScan, in: viewModel)
+
+        // Then
+        XCTAssertFalse(viewModel.cardPaymentOrder(for: pendingOrder.copy(total: "10")).canSkipFetch())
+    }
+
+    private let pendingOrder = Order.fake().copy(status: .pending, total: "5")
+
+    private func selectCard(_ discoveryMethod: CardReaderDiscoveryMethod, in viewModel: PaymentMethodsViewModel) {
+        viewModel.collectPayment(using: discoveryMethod, on: nil, onSuccess: {}, onFailure: {})
+    }
+
     func test_loading_is_enabled_while_marking_order_as_paid() async {
         // Given
         stores.whenReceivingAction(ofType: OrderAction.self) { action in
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -86,7 +148,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 switch action {
                 case .updateOrder:
                     promise(viewModel.showLoadingIndicator)
-                case .retrieveOrder:
+                case .refreshOrderIfModified:
                     break
                 default:
                     XCTFail("Unexpected action: \(action)")
@@ -120,7 +182,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 switch action {
                 case let .updateOrder(_, _, _, _, _, onCompletion):
                     onCompletion(.success(.fake()))
-                case let .retrieveOrder(siteID, orderID, _):
+                case let .refreshOrderIfModified(siteID, orderID, _):
                     promise((siteID, orderID))
                 default:
                     XCTFail("Unexpected action: \(action)")
@@ -147,7 +209,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -182,7 +244,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 modifiedOrder = order
                 orderUpdateFields = fields
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -212,7 +274,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -280,7 +342,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -321,7 +383,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -453,7 +515,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.failure(NSError(domain: "", code: 0, userInfo: nil)))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -493,7 +555,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
             switch action {
             case let .updateOrder(_, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
-            case .retrieveOrder:
+            case .refreshOrderIfModified:
                 break
             default:
                 XCTFail("Unexpected action: \(action)")
@@ -1392,7 +1454,7 @@ private extension PaymentMethodsViewModelTests {
     var orderRefreshActionCount: Int {
         stores.receivedActions.filter { action in
             switch action as? OrderAction {
-            case .retrieveOrder?, .retrieveOrderRemotely?:
+            case .refreshOrderIfModified?, .retrieveOrderRemotely?:
                 return true
             default:
                 return false
@@ -1446,7 +1508,8 @@ private extension PaymentMethodsViewModelTests {
         }
     }
 
-    func makeViewModel(configuration: CardPresentPaymentsConfiguration = CardPresentPaymentsConfiguration(country: .US)) -> PaymentMethodsViewModel {
+    func makeViewModel(configuration: CardPresentPaymentsConfiguration = CardPresentPaymentsConfiguration(country: .US),
+                       orderReceivedAt: ContinuousClock.Instant? = nil) -> PaymentMethodsViewModel {
         let dependencies = Dependencies(stores: stores, storage: storage, cardPresentPaymentsConfiguration: configuration)
         return PaymentMethodsViewModel(siteID: 1212,
                                        orderID: 111,
@@ -1454,6 +1517,7 @@ private extension PaymentMethodsViewModelTests {
                                        formattedTotal: "$5.00",
                                        flow: .simplePayment,
                                        channel: .storeManagement,
+                                       orderReceivedAt: orderReceivedAt,
                                        dependencies: dependencies)
     }
 

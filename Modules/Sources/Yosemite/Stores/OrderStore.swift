@@ -48,8 +48,8 @@ private final class OrderStoreRequestHandler: Sendable {
         switch action {
         case .resetStoredOrders(let onCompletion):
             resetStoredOrders(onCompletion: onCompletion)
-        case .retrieveOrder(let siteID, let orderID, let onCompletion):
-            retrieveOrder(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
+        case .refreshOrderIfModified(let siteID, let orderID, let onCompletion):
+            refreshOrderIfModified(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .retrieveOrderRemotely(let siteID, let orderID, let onCompletion):
             retrieveOrderRemotely(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .retrieveOrderForEditing(let siteID, let orderID, let onCompletion):
@@ -273,7 +273,7 @@ private extension OrderStoreRequestHandler {
 
     /// Retrieves a specific order associated with a given Site ID (if any!).
     ///
-    func retrieveOrder(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Order?, Error?) -> Void) {
+    func refreshOrderIfModified(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Order?, Error?) -> Void) {
         // Check first if the order exists in storage. If it doesn't, fetch it from remote.
         // The date-modified shortcut below is only valid when the stored order is complete: order list and
         // search fetches omit detail-only fields (see `OrdersRemote.ParameterValues.listFieldValues`) and mark

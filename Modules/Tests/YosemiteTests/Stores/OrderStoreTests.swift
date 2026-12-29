@@ -358,9 +358,9 @@ final class OrderStoreTests: XCTestCase {
     }
 
 
-    // MARK: - OrderAction.retrieveOrder
+    // MARK: - OrderAction.refreshOrderIfModified
 
-    /// Verifies that OrderAction.retrieveOrder returns the expected Order.
+    /// Verifies that OrderAction.refreshOrderIfModified returns the expected Order.
     ///
     func testRetrieveSingleOrderReturnsExpectedFields() {
         let expectation = self.expectation(description: "Retrieve single order")
@@ -368,7 +368,7 @@ final class OrderStoreTests: XCTestCase {
         let remoteOrder = sampleOrder()
 
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
-        let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
             XCTAssertNil(error)
             XCTAssertEqual(order, remoteOrder)
 
@@ -379,7 +379,7 @@ final class OrderStoreTests: XCTestCase {
         wait(for: [expectation], timeout: Constants.expectationTimeout)
     }
 
-    /// Verifies that `OrderAction.retrieveOrder` effectively persists all of the remote order fields
+    /// Verifies that `OrderAction.refreshOrderIfModified` effectively persists all of the remote order fields
     /// correctly across all of the related `Order` objects (items, coupons, etc).
     ///
     func testRetrieveSingleOrderEffectivelyPersistsOrderFieldsAndRelatedObjects() {
@@ -391,7 +391,7 @@ final class OrderStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Order.self), 0)
 
-        let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
             XCTAssertNotNil(order)
             XCTAssertNil(error)
 
@@ -427,7 +427,7 @@ final class OrderStoreTests: XCTestCase {
         let storedOrder = storageManager.viewStorage.firstObject(ofType: Storage.Order.self, matching: predicate)?.toReadOnly()
 
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
-            let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, _ in
+            let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, _ in
                 promise(order)
             }
 
@@ -450,7 +450,7 @@ final class OrderStoreTests: XCTestCase {
 
         // When
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
-            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+            let action = OrderAction.refreshOrderIfModified(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
                 promise(order)
             }
 
@@ -463,7 +463,7 @@ final class OrderStoreTests: XCTestCase {
     }
 
     @MainActor
-    func test_retrieveOrder_when_stored_order_needs_full_sync_then_fetches_full_order_from_remote() async throws {
+    func test_refreshOrderIfModified_when_stored_order_needs_full_sync_then_fetches_full_order_from_remote() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
@@ -474,7 +474,7 @@ final class OrderStoreTests: XCTestCase {
 
         // When
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
-            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+            let action = OrderAction.refreshOrderIfModified(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
                 promise(order)
             }
 
@@ -489,7 +489,7 @@ final class OrderStoreTests: XCTestCase {
     }
 
     @MainActor
-    func test_retrieveOrder_when_fetched_from_remote_then_stored_order_no_longer_needs_full_sync() async throws {
+    func test_refreshOrderIfModified_when_fetched_from_remote_then_stored_order_no_longer_needs_full_sync() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "order")
@@ -498,7 +498,7 @@ final class OrderStoreTests: XCTestCase {
 
         // When
         let _: Yosemite.Order? = try await waitForCompletion { promise in
-            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+            let action = OrderAction.refreshOrderIfModified(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
                 promise(order)
             }
 
@@ -510,7 +510,7 @@ final class OrderStoreTests: XCTestCase {
     }
 
     @MainActor
-    func test_retrieveOrder_when_list_sync_saw_newer_dateModified_then_fetches_full_order_from_remote() async throws {
+    func test_refreshOrderIfModified_when_list_sync_saw_newer_dateModified_then_fetches_full_order_from_remote() async throws {
         // Given
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
         network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
@@ -531,7 +531,7 @@ final class OrderStoreTests: XCTestCase {
 
         // When
         let fetchedOrder: Yosemite.Order? = try await waitForCompletion { promise in
-            let action = OrderAction.retrieveOrder(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
+            let action = OrderAction.refreshOrderIfModified(siteID: self.sampleSiteID, orderID: self.sampleOrderID) { order, _ in
                 promise(order)
             }
             orderStore.onAction(action)
@@ -803,16 +803,16 @@ final class OrderStoreTests: XCTestCase {
     }
 
 
-    // MARK: - OrderAction.retrieveOrder
+    // MARK: - OrderAction.refreshOrderIfModified
 
-    /// Verifies that OrderAction.retrieveOrder returns an error whenever there is an error response from the backend.
+    /// Verifies that OrderAction.refreshOrderIfModified returns an error whenever there is an error response from the backend.
     ///
     func testRetrieveSingleOrderReturnsErrorUponReponseError() {
         let expectation = self.expectation(description: "Retrieve single order error response")
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
 
         network.simulateResponse(requestUrlSuffix: "orders/963", filename: "generic_error")
-        let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
             XCTAssertNil(order)
             XCTAssertNotNil(error)
 
@@ -823,13 +823,13 @@ final class OrderStoreTests: XCTestCase {
         wait(for: [expectation], timeout: Constants.expectationTimeout)
     }
 
-    /// Verifies that OrderAction.retrieveOrder returns an error whenever there is no backend response.
+    /// Verifies that OrderAction.refreshOrderIfModified returns an error whenever there is no backend response.
     ///
     func testRetrieveSingleOrderReturnsErrorUponEmptyResponse() {
         let expectation = self.expectation(description: "Retrieve single order empty response")
         let orderStore = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
 
-        let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
             XCTAssertNotNil(error)
             XCTAssertNil(order)
 
@@ -840,7 +840,7 @@ final class OrderStoreTests: XCTestCase {
         wait(for: [expectation], timeout: Constants.expectationTimeout)
     }
 
-    /// Verifies that whenever a `retrieveOrder` action results in a response with statusCode = 404, the local entity
+    /// Verifies that whenever a `refreshOrderIfModified` action results in a response with statusCode = 404, the local entity
     /// is obliterated from existence.
     ///
     func testRetrieveSingleOrderResultingInStatusCode404CausesTheStoredOrderToGetDeleted() {
@@ -852,7 +852,7 @@ final class OrderStoreTests: XCTestCase {
         XCTAssertEqual(viewStorage.countObjects(ofType: Storage.Order.self), 1)
 
         network.simulateError(requestUrlSuffix: "orders/963", error: NetworkError.notFound())
-        let action = OrderAction.retrieveOrder(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: sampleSiteID, orderID: sampleOrderID) { order, error in
             XCTAssertNotNil(error)
             XCTAssertNil(order)
             XCTAssertEqual(storageManager.viewStorage.countObjects(ofType: Storage.Order.self), 0)

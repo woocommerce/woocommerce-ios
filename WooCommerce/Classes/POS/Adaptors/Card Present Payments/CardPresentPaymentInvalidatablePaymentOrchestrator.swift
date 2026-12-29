@@ -33,7 +33,7 @@ final class CardPresentPaymentInvalidatablePaymentOrchestrator: PaymentCaptureOr
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
                         onCardInserted: @escaping () -> Void,
                         onProcessingMessage: @escaping () -> Void,
-                        onDisplayMessage: @escaping (String) -> Void,
+                        onDisplayMessage: @escaping (CardReaderDisplayMessage) -> Void,
                         onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                         onCompletion: @escaping (Result<CardPresentCapturedPaymentData, any Error>) -> Void) {
         guard invalidated.withLock({ $0 }) == false else {

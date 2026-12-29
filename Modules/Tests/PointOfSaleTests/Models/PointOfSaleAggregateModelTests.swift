@@ -571,6 +571,140 @@ struct PointOfSaleAggregateModelTests {
             #expect(cardPresentPaymentService.collectPaymentChannel == .pos)
         }
 
+        private func makeCheckoutWithReader() -> PointOfSaleAggregateModel {
+            let sut = makePointOfSaleAggregateModel(cardPresentPaymentService: cardPresentPaymentService,
+                                                    orderController: orderController)
+            let order = Order.fake().copy(siteID: 123, orderID: 456, orderKey: "key", status: .autoDraft,
+                                          currency: "USD", total: "10.00")
+            orderController.orderStateToReturn = makeLoadedOrderState(orderTotal: "$10.00", orderTotalDecimal: 10, order: order)
+            cardPresentPaymentService.connectedReader = .init(name: "Reader", batteryLevel: 0.7)
+            sut.addToCart(makePurchasableItem())
+            return sut
+        }
+
+        @Test func test_checkOut_when_new_order_and_reader_connected_then_first_attempt_can_skip_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            #expect(payment.canSkipFetch())
+        }
+
+        @Test func test_checkOut_when_payment_auto_resumes_before_order_is_created_then_first_attempt_can_skip_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            orderController.onSyncOrderCalled = { [weak sut] in await sut?.paymentModel.startPayment() }
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            #expect(cardPresentPaymentService.spyCardPaymentOrders.count == 1)
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            #expect(payment.canSkipFetch())
+        }
+
+        @Test func test_checkOut_when_switching_to_scan_to_pay_during_reader_setup_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            try #require(payment.canSkipFetch())
+
+            // When
+            await sut.paymentModel.startScanToPayPayment()
+
+            // Then
+            #expect(!payment.canSkipFetch())
+        }
+
+        @Test func test_checkOut_when_retry_overlaps_reader_setup_then_both_attempts_require_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            try #require(payment.canSkipFetch())
+
+            // When
+            await sut.cancelThenCollectPayment()
+
+            // Then
+            #expect(cardPresentPaymentService.spyCardPaymentOrders.count == 2)
+            #expect(cardPresentPaymentService.spyCardPaymentOrders.allSatisfy { !$0.canSkipFetch() })
+        }
+
+        @Test func test_checkOut_when_leaving_and_returning_to_checkout_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+
+            // When
+            sut.leaveCheckout()
+            orderController.syncOrderResultToReturn = .success(.orderNotChanged)
+            await sut.checkOut()
+
+            // Then
+            #expect(cardPresentPaymentService.spyCardPaymentOrders.count == 2)
+            #expect(cardPresentPaymentService.spyCardPaymentOrders.allSatisfy { !$0.canSkipFetch() })
+        }
+
+        @Test func test_checkOut_when_another_order_is_created_then_its_first_attempt_can_skip_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.collectPaymentOverride = { .cancellation }
+            await sut.checkOut()
+
+            // When
+            sut.leaveCheckout()
+            await sut.checkOut()
+
+            // Then
+            try #require(cardPresentPaymentService.spyCardPaymentOrders.count == 2)
+            #expect(!cardPresentPaymentService.spyCardPaymentOrders[0].canSkipFetch())
+            #expect(cardPresentPaymentService.spyCardPaymentOrders[1].canSkipFetch())
+        }
+
+        @Test func test_checkOut_when_order_creation_is_slow_then_skip_window_starts_at_the_response() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            var respondedAt = ContinuousClock.now
+            orderController.onSyncOrderCalled = {
+                try? await Task.sleep(for: .milliseconds(20))
+                respondedAt = .now
+            }
+
+            // When
+            await sut.checkOut()
+
+            // Then
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            #expect(payment.canSkipFetch(at: respondedAt.advanced(by: .seconds(10))))
+        }
+
+        @Test func test_checkOut_when_reader_connects_after_checkout_then_requires_fetch() async throws {
+            // Given
+            let sut = makeCheckoutWithReader()
+            cardPresentPaymentService.connectedReader = nil
+            await sut.checkOut()
+
+            // When
+            await fireOnce { fire in
+                cardPresentPaymentService.onCollectPaymentCalled = { fire() }
+                cardPresentPaymentService.connectedReader = .init(name: "Reader", batteryLevel: 0.7)
+            }
+
+            // Then
+            let payment = try #require(cardPresentPaymentService.spyCardPaymentOrders.first)
+            #expect(!payment.canSkipFetch())
+        }
+
         @Test func leaveCheckout_whileSyncing_prevents_card_collection_when_sync_finishes() async throws {
             // Given
             let cardPresentPaymentService = MockCardPresentPaymentService()
@@ -2266,6 +2400,27 @@ struct PointOfSaleAggregateModelParkedCartsTests {
         #expect(sut.cart.isEmpty)
     }
 
+    @Test func test_card_payment_when_cards_turn_off_in_settings_during_checkout_then_stops_waiting_for_card() async throws {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Test", batteryLevel: 0.5)
+        let preferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: MockPOSPaymentSettingsService())
+        let sut = makePointOfSaleAggregateModel(cardPresentPaymentService: service,
+                                                isCardPaymentEnabled: { preferences.preferences.isCardEnabled })
+        await sut.paymentModel.startPayment()
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap], cancelPayment: {}))
+        try #require(sut.paymentState.card == .acceptingCard)
+
+        // When
+        try preferences.save(POSPaymentMethodPreferences(isCardEnabled: false))
+        for _ in 0..<100 where sut.paymentState.card != .idle {
+            await Task.yield()
+        }
+
+        // Then
+        #expect(sut.paymentState.card == .idle)
+    }
+
     private func makeParkedCart() -> POSParkedCart {
         POSParkedCart(id: 1,
                       name: nil,
@@ -2301,6 +2456,7 @@ private func makePointOfSaleAggregateModel(
     isLocalCatalogEligible: Bool = false,
     receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
     customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = MockPOSCustomAmountTaxPreferences(),
+    isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true },
     parkedCartsController: POSParkedCartsControllerProtocol? = nil
 ) -> PointOfSaleAggregateModel {
     let cardPresentPaymentService = cardPresentPaymentService ?? MockCardPresentPaymentService()
@@ -2327,6 +2483,7 @@ private func makePointOfSaleAggregateModel(
         isLocalCatalogEligible: isLocalCatalogEligible,
         receiptPrinter: receiptPrinter,
         customAmountTaxPreferences: customAmountTaxPreferences,
+        isCardPaymentEnabled: isCardPaymentEnabled,
         parkedCartsController: parkedCartsController
     )
 }

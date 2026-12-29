@@ -1385,7 +1385,7 @@ final class OrderDetailsViewModelTests: XCTestCase {
                                               storageManager: storageManager,
                                               receiptEligibilityUseCase: receiptEligibilityUseCase)
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 onCompletion(unpaidOrder.copy(status: .failed), nil)
             }
         }
@@ -1406,7 +1406,7 @@ final class OrderDetailsViewModelTests: XCTestCase {
 private extension OrderDetailsViewModelTests {
     var retrieveOrderActionCount: Int {
         storesManager.receivedActions.filter { action in
-            guard case .retrieveOrder? = action as? OrderAction else { return false }
+            guard case .refreshOrderIfModified? = action as? OrderAction else { return false }
             return true
         }.count
     }
@@ -1416,7 +1416,7 @@ private extension OrderDetailsViewModelTests {
     func syncEverythingAndWaitForOrderRefresh(_ viewModel: OrderDetailsViewModel, refreshedOrder: Order?) {
         waitFor { promise in
             self.storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-                guard case let .retrieveOrder(_, _, onCompletion) = action else {
+                guard case let .refreshOrderIfModified(_, _, onCompletion) = action else {
                     return
                 }
                 onCompletion(refreshedOrder, refreshedOrder == nil ? NSError(domain: "", code: 0) : nil)

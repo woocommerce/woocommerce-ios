@@ -93,6 +93,10 @@ final class MockCheckoutStore: @preconcurrency POSOrderServiceProtocol {
     func loadParkedCarts() async throws -> [POSParkedCart] { [] }
     func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? { nil }
 
+    func completeFreeOrder(order: Order) async throws -> Order {
+        throw CheckoutError.notNeeded
+    }
+
     func loadOrder(orderID: Int64) async throws -> Order {
         throw CheckoutError.notNeeded
     }

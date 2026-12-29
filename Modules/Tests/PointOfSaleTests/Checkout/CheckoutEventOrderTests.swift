@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import PointOfSale
 
-/// Run the POS checkout models without opening a screen. A fake store and reader let us vary when replies arrive.
+/// This test varies when a fake store and reader reply to the POS checkout models, without opening a screen.
 /// For example, going back to the cart before the store replies must not start a payment in the cart.
 /// If a rule fails, report the shortest sequence of actions and replies we found that breaks it.
 @MainActor

@@ -453,11 +453,11 @@ struct POSSecuritySettingsView: View {
         static let storageError = NSLocalizedString("pos.security.updatePINsError", value: "Couldn't update PINs. Try again.",
                                                    comment: "Error shown when PIN settings cannot be read or saved.")
         static let retry = NSLocalizedString("pos.security.retry", value: "Try again", comment: "Button to retry loading PIN settings.")
-        static let changeAdminPINReason = NSLocalizedString("pos.security.changeAdminPINReason",
-                                                             value: "Enter your current Admin PIN to change it.",
+        static let changeAdminPINReason = NSLocalizedString("pos.security.changeAdminPIN.approvalDescription",
+                                                             value: "Enter your current Admin PIN.",
                                                              comment: "Explains the fresh approval required before changing the Admin PIN.")
-        static let disableProtectionReason = NSLocalizedString("pos.security.disableProtectionReason",
-                                                                value: "Turning off PIN protection removes both PINs. POS will no longer ask for a PIN.",
+        static let disableProtectionReason = NSLocalizedString("pos.security.disableProtection.approvalDescription",
+                                                                value: "Turning off PIN protection removes the PINs for this store on this device.",
                                                                 comment: "Explains the action requiring Admin approval before PIN protection is turned off.")
     }
 }

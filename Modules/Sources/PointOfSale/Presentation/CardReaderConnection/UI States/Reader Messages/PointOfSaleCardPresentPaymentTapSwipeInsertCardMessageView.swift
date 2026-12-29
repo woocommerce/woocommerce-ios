@@ -21,15 +21,20 @@ struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageView: View {
                 Text(viewModel.message)
                     .font(.posHeadingBold)
                     .foregroundStyle(Color.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isMessageFocused)
                     .matchedGeometryEffect(id: animation.messageTransitionId, in: animation.namespace, properties: .position)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused($isMessageFocused)
         }
         .multilineTextAlignment(.center)
         .accessibilityIdentifier("pos-card-payment-message")
         .onAppear {
             isMessageFocused = true
+        }
+        .onChange(of: viewModel.message) { _, message in
+            guard viewModel.retryPrompt != nil else { return }
+            AccessibilityNotification.Announcement(message).post()
         }
     }
 }

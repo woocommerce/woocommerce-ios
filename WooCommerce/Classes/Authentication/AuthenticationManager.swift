@@ -37,6 +37,9 @@ class AuthenticationManager: Authentication {
     ///
     private var storePickerCoordinator: StorePickerCoordinator?
 
+    /// Weak, so a root replacement that drops the check screen doesn't leave a dead controller behind.
+    private weak var magicLinkLoginController: UIHostingController<MagicLinkLoginView>?
+
     /// Keychain access for SIWA auth token
     ///
     private lazy var keychain = Keychain(service: WooConstants.keychainServiceName)
@@ -210,9 +213,7 @@ class AuthenticationManager: Authentication {
     @MainActor
     func handleAuthenticationUrl(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any], rootViewController: UIViewController) async -> Bool {
         if WordPressAuthenticator.shared.isWordPressAuthUrl(url) {
-            return WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
-                                                                        rootViewController: rootViewController,
-                                                                        restoresSiteAddress: true)
+            return showMagicLinkLogin(url, rootViewController: rootViewController)
         }
 
         if isQRLoginUrl(url),
@@ -226,32 +227,76 @@ class AuthenticationManager: Authentication {
                 return false
             }
 
-            guard let queryDictionary = url.query?.dictionaryFromQueryString(),
-                  let siteURL = queryDictionary.string(forKey: "siteUrl"),
-                  siteURL.isNotEmpty else {
-                DDLogWarn("App login link error: we couldn't retrieve the query dictionary from the sign-in URL.")
-                analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
-                showLoginURLFailure(rootViewController: rootViewController)
-                return false
-            }
-            if let wpcomEmail = queryDictionary.string(forKey: "wpcomEmail"),
-               wpcomEmail.isNotEmpty {
+            // The same parser checks scanned codes, so a link is held to the same rules: a store
+            // address that is not a plain scheme, host and path is refused before any screen names it.
+            switch QRLoginPayloadParser().parse(url) {
+            case let .appLoginWPCom(siteURL, email):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .wpCom))
-                showWPCOMLogin(siteURL: siteURL, email: wpcomEmail, rootViewController: navigationController)
+                showWPCOMLogin(siteURL: siteURL, email: email, rootViewController: navigationController)
                 return true
-            }
-
-            if let wporgUsername = queryDictionary.string(forKey: "username"),
-               wporgUsername.isNotEmpty {
+            case let .appLoginUsername(siteURL, username):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .noWpCom))
-                showWPOrgLogin(siteURL: siteURL, username: wporgUsername, rootViewController: navigationController)
+                showWPOrgLogin(siteURL: siteURL, username: username, rootViewController: navigationController)
                 return true
+            default:
+                DDLogWarn("App login link error: the sign-in URL has no usable store address or account.")
             }
         }
 
         showLoginURLFailure(rootViewController: rootViewController)
-        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
+        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url))
         return false
+    }
+
+    /// A newer link replaces the check on screen.
+    @MainActor
+    private func showMagicLinkLogin(_ url: URL, rootViewController: UIViewController) -> Bool {
+        guard let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url) else {
+            return false
+        }
+
+        let viewModel = MagicLinkLoginViewModel(token: token,
+                                                request: MagicLinkRequestStorage.shared.current,
+                                                stores: stores,
+                                                analytics: analytics) { [weak self] outcome in
+            self?.finishMagicLinkLogin(outcome, url: url, rootViewController: rootViewController)
+        }
+        let view = MagicLinkLoginView(viewModel: viewModel)
+
+        // Clearing the reference first makes the old check's cancel dismiss nothing.
+        let previous = magicLinkLoginController
+        magicLinkLoginController = nil
+        previous?.rootView.viewModel.cancel()
+
+        if let previous, previous === rootViewController.topmostPresentedViewController {
+            previous.rootView = view
+            magicLinkLoginController = previous
+            return true
+        }
+
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .fullScreen
+        rootViewController.topmostVisiblePresenter.present(controller, animated: false)
+        magicLinkLoginController = controller
+        return true
+    }
+
+    @MainActor
+    private func finishMagicLinkLogin(_ outcome: MagicLinkLoginViewModel.Outcome, url: URL, rootViewController: UIViewController) {
+        let controller = magicLinkLoginController
+        magicLinkLoginController = nil
+        let signIn = {
+            guard case let .logIn(isRequestedAccount) = outcome else {
+                return
+            }
+            _ = WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
+                                                                     rootViewController: rootViewController,
+                                                                     restoresSiteAddress: isRequestedAccount)
+        }
+        guard let controller else {
+            return signIn()
+        }
+        controller.dismiss(animated: outcome == .cancelled, completion: signIn)
     }
 
     @MainActor

@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 CACHE = Path.home() / "Library/Caches/woo-local-tests"
 KEEP = 4
 # Change this number when the way to build a module changes.
-STEPS = "20"
+STEPS = "21"
 APP, APP_TESTS = "WooCommerce", "WooCommerceTests"
 IMPORT = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public |internal |private |fileprivate |package )?import (?:(?:class|struct|enum|protocol|func|var|let|typealias) )?(\w+)", re.M)
 C_LIKE = (".m", ".mm", ".c", ".h")
@@ -365,8 +365,8 @@ class Graph:
 
 class Builder:
     def __init__(self, graph, tests, old):
-        self.tests = {t.resolve() for t in tests}
-        self.graph, self.old = graph, old
+        self.tests = {t.resolve(): text for t, text in tests.items()}
+        self.graph, self.overrides = graph, {**old, **self.tests}
         self.uses = contextlib.ExitStack()
         resource.setrlimit(resource.RLIMIT_NOFILE, (4096, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
         self.built = {}
@@ -408,31 +408,32 @@ class Builder:
         target = self.graph.targets[name]
         files = target.files()
         swift = [p for p in files if p.suffix == ".swift"]
-        texts = {}
         if target.kind == "local":
-            swift = [p for p in swift if self.old.get(p, "") is not None]
-            swift += [p for p, text in self.old.items() if text is not None and not p.exists() and target.root in p.parents]
-            texts = {p: self.old[p] for p in swift if p in self.old}
+            swift = [p for p in swift if self.overrides.get(p, "") is not None]
+            swift += [p for p, text in self.overrides.items() if text is not None and not p.exists() and target.root in p.parents]
+        if name == APP:
+            swift.append(HERE / "CatalystShims.swift")
+        # A file can change while we build dependencies or wait for the module lock.
+        texts = {p: self.overrides[p] if p in self.overrides else p.read_text() for p in swift}
 
         def known(n):
             return n in self.graph.targets or n in self.graph.binaries
 
         wanted = set()
-        for p in swift:
-            text = texts[p] if p in texts else p.read_text(errors="replace")
+        for text in texts.values():
             wanted.update(IMPORT.findall(text))
         if target.kind == "package" or not swift:
             wanted.update(self.graph.expand(target.deps))
         deps = sorted(n for n in wanted if known(n) and n != name)
         built = self.closure(deps)
         faces = [(n, (f / "face").read_text()) for n, f in built]
-        content = [(relative(p), hashlib.sha1(texts[p].encode()).hexdigest()) if p in texts else stamp([p])[0] for p in swift]
+        content = [(relative(p), hashlib.sha1(text.encode()).hexdigest()) for p, text in texts.items()]
         content += stamp(p for p in files if p.suffix != ".swift")
         bundles = [p for r in target.resources if r.exists() for p in ([r] if r.is_file() else sorted(q for q in r.rglob("*") if q.is_file()))]
         selected = sorted(relative(t) for t in self.tests) if name.endswith("Tests") else []
         extra = []
         if name == APP:
-            extra = stamp([HERE / "CatalystShims.swift", *sorted(q for c in CATALOGS for q in Path(c).resolve().rglob("*.json"))])
+            extra = stamp(sorted(q for c in CATALOGS for q in Path(c).resolve().rglob("*.json")))
         key = digest(self.toolchain, STEPS, selected, content, faces, target.settings, [stamp(bundles), RECIPE] if bundles else [], extra)
         out = CACHE / "modules" / f"{name}-{key}"
         if (out / "deps.json").exists():
@@ -450,7 +451,7 @@ class Builder:
             tmp.mkdir()
             if swift:
                 inputs = {"steps": digest(self.toolchain, STEPS), **{n: digest(c) for n, c in content + faces}}
-                self.swift(target, tmp, swift, texts, built, bundles, out, inputs)
+                self.swift(target, tmp, texts, built, bundles, out, inputs)
                 face = digest((tmp / f"{name}.swiftmodule").read_bytes(), stamp(f for f in files if f.suffix == ".h"))
             else:
                 self.clang(target, tmp, files, built, out)
@@ -475,7 +476,7 @@ class Builder:
                 flags += ["-F", place / "frameworks"]
         return flags
 
-    def swift(self, target, out, files, texts, built, bundles, final, content):
+    def swift(self, target, out, texts, built, bundles, final, content):
         """Continue from the nearest compiled version, so an edit or a base run compiles only the files it affects. Other checkouts keep their own versions."""
         work = CACHE / "builds" / target.name
         shutil.rmtree(work, ignore_errors=True)
@@ -485,16 +486,15 @@ class Builder:
                 clone(version / "build", work)
         work.mkdir(parents=True, exist_ok=True)
         try:
-            self.incremental(target, out, files, texts, built, bundles, final, work)
+            self.incremental(target, out, texts, built, bundles, final, work)
             write(out / "content.json", json.dumps(content))
             os.rename(work, out / "build")
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def incremental(self, target, out, files, texts, built, bundles, final, work):
+    def incremental(self, target, out, texts, built, bundles, final, work):
         name, paths = target.name, []
-        for p in files:
-            text = texts[p] if p in texts else p.read_text(errors="surrogateescape")
+        for p, text in texts.items():
             # Some tests find files of the repo from their own path. The tests start in the root of the repo.
             paths.append(write(work / copy_of(name, p), re.sub(r"\bfileURLWithPath: #file(?:Path)?\b", lambda m: f"fileURLWithPath: {json.dumps(relative(p))}", text)))
         if name == APP:
@@ -505,9 +505,9 @@ class Builder:
                 call("xcrun", "actool", *catalogs, "--compile", folder / "assets", *CATALOG, "--bundle-identifier", "test.app", "--generate-swift-asset-symbols", folder / "symbols",
                      "--generate-swift-asset-symbol-extensions", "NO", "--generate-asset-symbol-index", folder / "index.plist")
             made = unchanged(work / "catalogs", digest(CATALOG, stamp(sorted(p for c in catalogs for p in c.rglob("*") if p.is_file()))), compile_catalogs)
-            paths += [write(work / "CatalystShims.swift", (HERE / "CatalystShims.swift").read_text()), write(work / "AssetSymbols.swift", (made / "symbols").read_text())]
+            paths.append(write(work / "AssetSymbols.swift", (made / "symbols").read_text()))
         if bundles:
-            clone(unchanged(work / "bundle", digest(RECIPE, stamp(bundles)), lambda folder: resources(target, folder)), out / "bundle")
+            clone(unchanged(work / "bundle", digest(RECIPE, stamp(bundles)), lambda folder: resources(name, target.resources, folder)), out / "bundle")
             paths.append(write(work / "ResourceBundle.swift", "import Foundation\nextension Foundation.Bundle { static let module = Bundle(path: "
                                + json.dumps(str(final / "bundle")) + ")! }\n"))
         modules = {n: f / f"{n}.swiftmodule" for n, f in built if not name.endswith("Tests") and (f / f"{n}.swiftmodule").exists()}
@@ -618,7 +618,7 @@ class Builder:
             (out / "module.modulemap").write_text(f"module {target.name} {{ {what} export * }}\n")
         folders = {p.parent for p in files if p.suffix == ".h"} | {public}
         if any(r.exists() for r in target.resources):
-            resources(target, out / "bundle")
+            resources(target.name, target.resources, out / "bundle")
         self.objects(target, out, [p for p in files if p.suffix != ".h"], built, sorted(folders), final)
 
     def objects(self, target, out, sources, built, folders, final):
@@ -643,7 +643,9 @@ class Builder:
     def framework(self, name):
         source = self.graph.binaries[name]
         native = "maccatalyst" in str(source)
-        out = CACHE / "modules" / f"{name}-{digest(self.toolchain, 'framework3', str(source))}"
+        # The package path includes the pinned revisions and the selected slice.
+        key = digest(self.toolchain, "framework4", str(source))
+        out = CACHE / "modules" / f"{name}-{key}"
         if (out / "deps.json").exists():
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -676,7 +678,7 @@ class Builder:
                     folder = place / "Modules" / p.parent.name
                     folder.mkdir(exist_ok=True)
                     (folder / "arm64-apple-ios-macabi.swiftinterface").write_text(re.sub(r"-target \S+", f"-target {self.triple}", p.read_text()))
-            (tmp / "face").write_text(name)
+            (tmp / "face").write_text(key)
             (tmp / "deps.json").write_text("[]")
             publish(tmp, out)
         return out
@@ -715,7 +717,7 @@ def declaring(log, files):
 SCREENS = {".xib": ".nib", ".storyboard": ".storyboardc"}
 
 
-def resources(target, out):
+def resources(name, paths, out):
     out.mkdir()
     catalogs, screens, copies = [], [], {}
 
@@ -733,7 +735,7 @@ def resources(target, out):
                 place(q)
         elif p.suffix != ".swift":
             copies.setdefault(p.name, p)
-    for r in target.resources:
+    for r in paths:
         if r.exists():
             place(r)
     if copies:
@@ -742,11 +744,11 @@ def resources(target, out):
         call("xcrun", "actool", *catalogs, "--compile", out, *CATALOG)
     # ibtool rejects an iOS file for a Mac. Mac Catalyst loads the iPad version.
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda p: call("xcrun", "ibtool", "--target-device", "ipad", "--minimum-deployment-target", "17.0", "--module", next((m for m in ("WordPressAuthenticator", APP_TESTS) if m in p.parts), target.name), "--compile",
+        list(pool.map(lambda p: call("xcrun", "ibtool", "--target-device", "ipad", "--minimum-deployment-target", "17.0", "--module", next((m for m in ("WordPressAuthenticator", APP_TESTS) if m in p.parts), name), "--compile",
                                      out / (p.stem + SCREENS[p.suffix]), p), screens))
     # UIKit reads named colors only from a bundle with an identifier.
     if not (out / "Info.plist").exists():
-        (out / "Info.plist").write_text(f'<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.{target.name}</string></dict></plist>')
+        (out / "Info.plist").write_text(f'<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>test.{name}</string></dict></plist>')
 
 
 # Read once, because an edit of this file must not change the keys of a run.
@@ -769,15 +771,13 @@ def app_resources():
     screens = [p for d in ("Classes", "WordPressAuthenticator", APP_TESTS) for p in sorted((Path(APP) / d).resolve().rglob("*")) if p.suffix in SCREENS]
     found += screens
     found += [p for p in sorted(roots[1].rglob("*")) if p.suffix in (".json", ".xcassets", ".html", ".txt", ".jpg", ".png") and ".xcassets/" not in str(p)]
-    target = Target(APP, roots[0], {}, "local")
-    target.resources = found
     key = digest("app resources 5", stamp(q for p in found for q in ([p] if p.is_file() else sorted(p.rglob("*"))) if q.is_file()))
     out = CACHE / "modules" / f"AppResources-{key}"
     while True:
         if not (out / "deps.json").exists():
             room()
             with TemporaryDirectory(dir=out.parent) as tmp:
-                resources(target, Path(tmp) / "out")
+                resources(APP, found, Path(tmp) / "out")
                 # Xcode also adds the icon as a file, and the app loads it by that name.
                 call("sips", "-z", "120", "120", ICON, "--out", Path(tmp) / "out/AppIcon-Default60x60@2x.png")
                 (Path(tmp) / "out/deps.json").write_text("[]")
@@ -814,22 +814,33 @@ SUITE = re.compile(r"^(?:@\w+(?:\([^\n]*\))?\s+)*(?:(?:public|open|internal|fina
 FREE = re.compile(r"^@Test\b[\s\S]*?func (\w+)", re.M)
 
 
-SWIFT_RESULT = r"\bTest (?!run with|Case|Suite|case )(\S.*?) (?:with \d+ test cases? )?(passed|failed) after"
+SWIFT_EVENT = re.compile(r'\b(Suite|Test) (?!run |Case |Suite |case )(".*"|\S.*?) (?:with \d+ test cases? )?'
+                         r"(started(?=\.?\s*$)|skipped(?=[:.]|$)|passed(?= after)|failed(?= after))", re.M)
 
 
-def started_tests(log):
-    return {*re.findall(r"Test Case '-\[(.+?)\]' started", log), *re.findall(r"\bTest (?!run|Case|Suite|case )(\S.*?) started\.?\s*$", log, re.M)}
+def events(log):
+    yield from re.findall(r"Test Case '-\[(.+?)\]' (started|skipped|passed(?= \()|failed(?= \())", log)
+    # With --no-parallel, the enclosing suites identify a Swift Testing function.
+    suites = []
+    for kind, name, event in SWIFT_EVENT.findall(log):
+        if kind == "Test":
+            yield ".".join([*suites, name]), event
+        elif event == "started":
+            suites.append(name)
+        elif event != "skipped" and suites:
+            if suites.pop() != name:
+                raise Unsupported(f"Cannot identify the tests in suite {name}")
 
 
 def results(log, status):
     """Every finished test by name. A test that stopped the process counts as failed."""
-    xctest = re.findall(r"Test Case '-\[(.+?)\]' (passed|failed) \(", log)
-    swift = re.findall(SWIFT_RESULT, log)
-    tests = {}
-    for name, result in xctest + swift:
-        tests[name] = result == "passed" and tests.get(name, True)
-    skipped = re.findall(r"Test Case '-\[(.+?)\]' skipped", log) + re.findall(r"\bTest (?!run|Case|Suite|case )(\S.*?) skipped", log)
-    lost = started_tests(log) - tests.keys() - set(skipped)
+    latest = {}
+    for name, event in events(log):
+        if name in latest and (latest[name] != "started" or event == "started"):
+            raise Unsupported(f"Ambiguous test name: {name}")
+        latest[name] = event
+    tests = {name: event == "passed" for name, event in latest.items() if event in ("passed", "failed")}
+    lost = [name for name, event in latest.items() if event == "started"]
     if status < 0:
         tests.update({name: False for name in lost})
     elif lost:
@@ -895,9 +906,12 @@ def program(builder, module, built, tmp, application):
 
 
 def run(graph, tests, old=None, confirm=False):
-    module = APP_TESTS if tests[0].parts[0] == APP else tests[0].parts[2]
+    target = next(iter(tests)).parts
+    module = APP_TESTS if target[0] == APP else target[2]
+    if confirm and any(t.read_text() != source for t, source in tests.items()):
+        raise Unsupported("The selected tests changed between runs")
     builder = Builder(graph, tests, old or {})
-    text = "\n".join(t.read_text() for t in tests)
+    text = "\n".join(tests.values())
     names = list(dict.fromkeys(SUITE.findall(text) + FREE.findall(text)))
     if not names:
         raise Unsupported("No test suites or functions found")
@@ -1035,8 +1049,9 @@ def parts(old):
 def undo_parts(graph, old, tests, after):
     """If the old API cannot compile the tests, try reverting one change in memory."""
     # Prefer changes to the target under test. Rebuilding its dependencies can use the entire time budget.
-    if tests[0].parts[0] == "Modules":
-        module = Path("Modules/Sources", tests[0].parts[2][:-len("Tests")]).resolve()
+    target = next(iter(tests)).parts
+    if target[0] == "Modules":
+        module = Path("Modules/Sources", target[2][:-len("Tests")]).resolve()
         old = {p: text for p, text in old.items() if module in p.parents} or old
     deadline = time.monotonic() + 90
     for place, text in parts(old):
@@ -1067,6 +1082,7 @@ def main():
     if any(not t.is_file() or t.suffix != ".swift" for t in tests):
         parser.error("Pass existing Swift test files")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
+    tests = {t: t.read_text() for t in tests}
     graph = Graph()
     after, log = run(graph, tests)
     if report("Working files", after, log):

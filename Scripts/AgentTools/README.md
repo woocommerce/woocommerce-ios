@@ -11,7 +11,9 @@ Run these commands from the repository root with Python 3.9 or later and Xcode.
 
 Pass Swift files from one test target under `Modules/Tests` or `WooCommerce/WooCommerceTests`. The runner supports XCTest and Swift Testing. It compiles for Mac Catalyst. The first run needs the pinned packages in a worktree's `DerivedData/SourcePackages`. Leave the shared cache in `~/Library/Caches/woo-local-tests`. The runner stops if less than 1 GB is free.
 
-Use `--base` with a nearby revision to run today's tests against its production Swift code. If those tests need a new API, the runner tries to undo individual changes in memory. A failure after a partial revert shows coverage of that change. It cannot confirm the original bug.
+Use `--base` with a nearby revision to run today's tests against its production Swift code. The same test in the same suite must fail twice. The comparison stops if you edit a selected test file between runs.
+
+If the tests need a new API, the runner tries to undo individual changes in memory. A failure after a partial revert shows coverage of that change. It cannot confirm the original bug.
 
 - Exit 0 means the tests passed. With `--base`, a test also failed on the old code or after a partial revert.
 - Exit 1 means a test failed, crashed or timed out, or the comparison did not show a fix.

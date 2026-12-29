@@ -14,8 +14,9 @@ TEST = "Modules/Tests/HardwareTests/StatementDescriptorTests.swift"
 
 class SuiteTests(unittest.TestCase):
     def test_incomplete_runs_are_invalid(self):
-        for log, status in [("error: missing import", 1), ("Test run with 0 tests in 0 suites passed after 0.1 seconds.", 0),
-                            ("Executed 0 tests, with 0 failures", 0), ("Test total() passed after 0.1 seconds.", 1), ("Test total() failed after 0.1 seconds.", 0)]:
+        for log, status in [("error: missing import", 1), ("Test run with 0 tests in 0 suites passed after 0.1 seconds.", 0), ('➜ Test a() skipped: "needs a login"', 0),
+                            ("Executed 0 tests, with 0 failures", 0), ("Test total() passed after 0.1 seconds.", 1), ("Test total() failed after 0.1 seconds.", 0),
+                            ("Test total() passed after 0.1 seconds.\nTest total() failed after 0.1 seconds.", 1)]:
             with self.subTest(log=log, status=status), self.assertRaises(suite.Unsupported):
                 suite.results(log, status)
 
@@ -23,9 +24,15 @@ class SuiteTests(unittest.TestCase):
         log = ("Test Case '-[AppTests.Total test_tax]' started.\nTest Case '-[AppTests.Total test_tax]' passed (0.1 seconds).\n"
                "Test Case '-[AppTests.Total test_fee]' failed (0.1 seconds).\n")
         self.assertEqual(suite.results(log, 1), {"AppTests.Total test_tax": True, "AppTests.Total test_fee": False})
-        log = ("Test total() started.\nTest total() passed after 0.1 seconds.\nTest \"Shows tax\" failed after 0.1 seconds with 1 issue.\n"
+        log = ("Test total() started.\nTest total() passed after 0.1 seconds.\nSuite Totals started.\nTest \"Shows skipped items\" failed after 0.1 seconds with 1 issue.\n"
                "Test sizes(value:) with 3 test cases passed after 0.1 seconds.\nSuite Totals failed after 0.1 seconds.\nTest run with 3 tests in 1 suite failed after 0.1 seconds.")
-        self.assertEqual(suite.results(log, 1), {"total()": True, '"Shows tax"': False, "sizes(value:)": True})
+        self.assertEqual(suite.results(log, 1), {"total()": True, 'Totals."Shows skipped items"': False, "Totals.sizes(value:)": True})
+
+    def test_same_test_name_in_different_suites_keeps_both_results(self):
+        test = "scan_when_403_then_throws_unauthorized()"
+        log = (f"Suite SelfHostedQRLoginRemoteTests started.\nTest {test} failed after 0.1 seconds.\nSuite SelfHostedQRLoginRemoteTests failed after 0.1 seconds.\n"
+               f"Suite WPComQRLoginRemoteTests started.\nTest {test} passed after 0.1 seconds.\nSuite WPComQRLoginRemoteTests passed after 0.1 seconds.")
+        self.assertEqual(suite.results(log, 1), {f"SelfHostedQRLoginRemoteTests.{test}": False, f"WPComQRLoginRemoteTests.{test}": True})
 
     def test_a_crash_fails_the_test_that_was_running(self):
         log = "Test one() started.\nTest one() passed after 0.1 seconds.\nTest two() started.\nFatal error: no value"
@@ -79,6 +86,38 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(order[0], order[1])
             self.assertEqual(order[2], order[3])
 
+    def test_cache_tracks_the_compiled_source_and_the_framework_revision(self):
+        with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"), \
+                mock.patch.object(suite.subprocess, "check_output", return_value="/tools"), mock.patch.object(suite.resource, "setrlimit"):
+            source = Path(tmp) / "Total.swift"
+            original = "import Vendor\nlet total = 1"
+            source.write_text(original)
+            graph = mock.Mock(targets={"Store": suite.Target("Store", source.parent, {"sources": [source.name]}, "local")})
+
+            def compile_source(*args, cwd=None, **options):
+                if args[0] == "swiftc":
+                    path = (cwd / "files").read_text().strip("'\n")
+                    (cwd / "Store.swiftmodule").write_text((cwd / path).read_text())
+
+            def build(revision):
+                graph.binaries = {"Vendor": Path(tmp) / revision / "ios-arm64-maccatalyst/Vendor.framework"}
+                builder = suite.Builder(graph, {}, {})
+                with builder.uses, mock.patch.object(suite, "call", side_effect=compile_source):
+                    return builder.build("Store")
+
+            lock = suite.turn
+
+            def edit_while_waiting(name):
+                source.write_text(original.replace("1", "2"))
+                return lock(name)
+
+            with mock.patch.object(suite, "turn", side_effect=edit_while_waiting):
+                first = build("v1")
+            source.write_text(original)
+            self.assertEqual(build("v1"), first)
+            self.assertEqual((first / "Store.swiftmodule").read_text(), original)
+            self.assertNotEqual(build("v2"), first)
+
     def test_a_run_that_stops_quietly_is_invalid(self):
         log = "Test Case '-[M.A one]' started.\nTest Case '-[M.A one]' passed (0.1 seconds).\nTest Case '-[M.A two]' started.\n"
         with self.assertRaisesRegex(suite.Unsupported, "ended before"):
@@ -117,10 +156,6 @@ class SuiteTests(unittest.TestCase):
                 suite.room()
             suite.room(lambda: setattr(disk, "free", 10 ** 9))
 
-    def test_skipped_tests_alone_are_not_a_pass(self):
-        with self.assertRaises(suite.Unsupported):
-            suite.results('➜ Test a() skipped: "needs a login"', 0)
-
     def test_crash_reports_tests_that_did_not_run(self):
         report = suite.stop("Selected 3 tests", -signal.SIGABRT, {"one": False})
         self.assertIn("SIGABRT", report)
@@ -145,6 +180,11 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(self.check_base(passed, old=old, fixed=["Order.xib"]), 1)
             with self.assertRaises(suite.Unsupported):
                 self.check_base(passed, ({"other": False}, ""), old=old)
+
+    def test_base_rejects_an_edit_to_a_selected_test(self):
+        test = Path(TEST)
+        with mock.patch.object(suite, "Builder"), self.assertRaisesRegex(suite.Unsupported, "changed between runs"):
+            suite.run(None, {test: test.read_text() + "\n// Edit"}, confirm=True)
 
     def test_a_partial_revert_must_break_a_test_without_editing_the_checkout(self):
         with TemporaryDirectory() as tmp, mock.patch("builtins.print") as output:

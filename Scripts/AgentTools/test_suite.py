@@ -143,8 +143,13 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual((self.build(graph, suite.FIXTURES) / "bundle/order.json").read_text(), "963")
 
     def test_comparison_rejects_an_edit_to_an_unselected_helper(self):
+        for target in ("NetworkingTests", "TestKit", "YosemiteTestHelpers"):
+            with self.subTest(target=target):
+                self.check_helper_edit(target)
+
+    def check_helper_edit(self, target):
         with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"):
-            root = Path(tmp) / "NetworkingTests"
+            root = Path(tmp) / target
             root.mkdir()
             test, helper = root / "LoginTests.swift", root / "MockURLSession.swift"
             test.write_text("import Testing\nstruct LoginTests { @Test func login() { #expect(MockURLSession.code == 403) } }")

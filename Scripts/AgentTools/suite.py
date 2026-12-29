@@ -433,9 +433,10 @@ class Builder:
         resources_before = resource_versions(target.resources)
         bundle_key = digest("bundle 2", RECIPE, stamp(resources_before)) if resources_before else None
         selected = sorted(relative(t) for t in self.tests) if name.endswith("Tests") else []
-        if self.tests and (selected or name == FIXTURES):
-            # Runs share a target. Its helpers and fixtures must stay the same even when production dependencies change.
-            identity = digest(content, bundle_key)
+        if self.tests and (selected or name == FIXTURES or name in TEST_HELPERS):
+            # Generated fakes follow the production models being compared. All other test inputs must stay fixed.
+            inputs = [(p, version) for p, version in content if not (p.startswith(TEST_SUPPORT) and p.endswith(".generated.swift"))]
+            identity = digest(inputs, bundle_key)
             if target.test_inputs not in (None, identity):
                 raise Unsupported(f"{name} changed between runs")
             target.test_inputs = identity
@@ -809,7 +810,8 @@ def app_resources():
 
 
 PRODUCTION = ("Modules/Sources/", "WooCommerce/Classes/", "WooCommerce/WordPressAuthenticator/", "WooCommerce/StoreWidgets/", "WooCommerce/NotificationExtension/")
-TEST_SUPPORT = tuple(f"Modules/Sources/{n}/" for n in ("APIMocks", "Fakes", "TestKit", "YosemiteTestHelpers"))
+TEST_HELPERS = ("APIMocks", "Fakes", "TestKit", "YosemiteTestHelpers")
+TEST_SUPPORT = tuple(f"Modules/Sources/{n}/" for n in TEST_HELPERS)
 
 
 def changed(base, *patterns):

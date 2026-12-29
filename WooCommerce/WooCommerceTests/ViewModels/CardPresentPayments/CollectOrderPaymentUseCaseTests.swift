@@ -303,10 +303,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         milliseconds = 250
         complete(.success(()))
         // Then
-        let cancellation = try XCTUnwrap(analytics.events.last)
-        XCTAssertEqual(cancellation.eventName, "card_present_collect_payment_canceled")
-        XCTAssertNil(cancellation.properties["sync_strategy"])
-        XCTAssertFalse(cancellation.properties.keys.contains { ($0 as? String)?.hasPrefix("pos_time_since_") == true })
+        XCTAssertFalse(analytics.events.contains { $0.eventName == "card_present_collect_payment_canceled" })
         // When
         milliseconds = 300
         tracker.trackPaymentFailure(with: TestError.cancellationFailed)

@@ -15,7 +15,7 @@ struct OrderLoaderViewControllerTests {
         defer { ServiceLocator.setStores(originalStores) }
         var hasFailed = false
         stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            guard case let .retrieveOrder(_, _, onCompletion) = action, !hasFailed else {
+            guard case let .refreshOrderIfModified(_, _, onCompletion) = action, !hasFailed else {
                 return
             }
             hasFailed = true

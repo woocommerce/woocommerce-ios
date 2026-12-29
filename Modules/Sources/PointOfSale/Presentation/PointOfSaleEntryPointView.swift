@@ -288,6 +288,9 @@ public struct PointOfSaleEntryPointView: View {
                 preferredConnectionMethod: preferredConnectionMethod,
                 cardPaymentSelectionMode: isCompactLayout ? .compact : .large,
                 isPOSLocked: { session.isLocked },
+                isCardPaymentEnabled: { [featureFlags = services.featureFlags, preferences = settingsController.paymentMethodPreferences] in
+                    !featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods) || preferences.preferences.isCardEnabled
+                },
                 parkedCartsController: parkedCartsController)
 
             let cleanup = { [posModel, posModalManager, onPointOfSaleModeActiveStateChange] in

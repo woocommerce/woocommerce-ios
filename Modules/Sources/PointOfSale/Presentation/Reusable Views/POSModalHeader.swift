@@ -306,12 +306,13 @@ private struct POSModalHeaderView: View {
 private struct POSModalHeaderPadding: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posHeaderTopPadding) private var topPadding
+    @Environment(\.posModalCompactStyle) private var compactStyle
     let isCompact: Bool
 
     func body(content: Content) -> some View {
         if isCompact {
             content
-                .posContentPadding(.horizontal, metrics.padding.medium)
+                .posContentPadding(.horizontal, compactStyle == .bottomSheet ? metrics.padding.none : metrics.padding.medium)
                 .padding(.top, topPadding ?? metrics.padding.medium)
                 .padding(.bottom, metrics.padding.large)
         } else {

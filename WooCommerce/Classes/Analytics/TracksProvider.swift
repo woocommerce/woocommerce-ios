@@ -461,6 +461,7 @@ private extension TracksProvider {
             WooAnalyticsStat.pointOfSaleSettingsHelpTapped,
             WooAnalyticsStat.pointOfSaleSettingsPaymentsTapped,
             WooAnalyticsStat.pointOfSalePaymentSuccessSoundToggled,
+            WooAnalyticsStat.pointOfSalePaymentMethodsChanged,
             WooAnalyticsStat.pointOfSaleEmptyCartSetupScannerTapped,
 
             // Catalog

@@ -12,8 +12,8 @@ struct PointOfSaleCardPresentPaymentActivityIndicatingMessageView: View {
         VStack(alignment: .center, spacing: metrics.spacing.xLarge) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
-                .frame(width: Constants.headerDimension,
-                       height: Constants.headerDimension)
+                .frame(width: POSMetrics.loadingIndicatorSize,
+                       height: POSMetrics.loadingIndicatorSize)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
                 .renderedIf(!dynamicTypeSize.isAccessibilitySize)
             VStack(alignment: .center, spacing: metrics.spacing.small) {
@@ -34,12 +34,6 @@ struct PointOfSaleCardPresentPaymentActivityIndicatingMessageView: View {
         .onAppear {
             isMessageFocused = true
         }
-    }
-}
-
-private extension PointOfSaleCardPresentPaymentActivityIndicatingMessageView {
-    enum Constants {
-        static let headerDimension: CGFloat = 160
     }
 }
 

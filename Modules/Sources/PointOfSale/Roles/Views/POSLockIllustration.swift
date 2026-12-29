@@ -63,7 +63,7 @@ extension POSLockIllustration {
 }
 
 #Preview("Open and closed") {
-    HStack {
+    HStack(spacing: POSMetrics.regular.spacing.small) {
         POSLockIllustration.open
         POSLockIllustration()
     }

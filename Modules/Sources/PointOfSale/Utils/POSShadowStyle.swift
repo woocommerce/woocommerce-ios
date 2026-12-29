@@ -81,14 +81,14 @@ extension View {
     VStack(spacing: POSMetrics.regular.spacing.xxLarge) {
         Text("Medium Shadow")
             .posPadding(\.medium)
-            .frame(width: 200, height: 100)
+            .frame(width: 200, height: 100) // swiftlint:disable:this pos_hardcoded_frame_size
             .foregroundStyle(Color.posOnSecondaryContainer)
             .background(Color.posOutlineVariant)
             .posShadow(.medium, cornerRadius: 12)
 
         Text("Large Shadow")
             .posPadding(\.medium)
-            .frame(width: 200, height: 100)
+            .frame(width: 200, height: 100) // swiftlint:disable:this pos_hardcoded_frame_size
             .foregroundStyle(Color.posOnSecondaryContainer)
             .background(Color.posOutlineVariant)
             .posShadow(.large, cornerRadius: 16)

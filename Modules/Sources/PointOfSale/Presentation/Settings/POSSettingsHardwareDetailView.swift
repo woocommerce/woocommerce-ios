@@ -738,6 +738,10 @@ private extension POSSettingsPrintersDetailView {
 
 private extension POSSettingsCardReadersDetailView {
     struct POSSettingsCardWithIcon: View {
+        private enum Constants {
+            static let iconSize: CGFloat = 36
+        }
+
         @Environment(\.posMetrics) private var metrics
         let title: String
         let subtitle: String
@@ -752,7 +756,7 @@ private extension POSSettingsCardReadersDetailView {
                 Image(systemName: "info.circle")
                     .font(.posBodyLargeBold)
                     .foregroundStyle(Color.posOnSurface)
-                    .frame(width: 36, height: 36)
+                    .frame(width: Constants.iconSize, height: Constants.iconSize)
 
                 VStack(alignment: .leading, spacing: metrics.padding.xSmall) {
                     Text(title)

@@ -288,7 +288,7 @@ final class OrderDetailsViewControllerTests: XCTestCase {
         await until { try Self.mirror(of: viewController).topLoaderView.isHidden }
         var finishSync: ((Order?, Error?) -> Void)?
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 finishSync = onCompletion
             }
         }
@@ -361,7 +361,7 @@ private extension OrderDetailsViewControllerTests {
         let storesManager = OrderDetailStoreManagerFactory.createManager(order: order)
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
             switch action {
-            case let .retrieveOrder(_, _, onCompletion):
+            case let .refreshOrderIfModified(_, _, onCompletion):
                 onCompletion(nil, nil)
             case let .retrieveOrderForEditing(_, _, onCompletion):
                 onCompletion(editingResult)
@@ -395,7 +395,7 @@ private extension OrderDetailsViewControllerTests {
         defer { ServiceLocator.setStores(originalStores) }
         var finishInitialSync: ((Order?, Error?) -> Void)?
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 finishInitialSync = onCompletion
             }
         }
@@ -473,7 +473,7 @@ private struct OrderDetailStoreManagerFactory {
 
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
             switch action {
-            case let .retrieveOrder(_, _, onCompletion):
+            case let .refreshOrderIfModified(_, _, onCompletion):
                 onCompletion(order, nil)
             default:
                 break

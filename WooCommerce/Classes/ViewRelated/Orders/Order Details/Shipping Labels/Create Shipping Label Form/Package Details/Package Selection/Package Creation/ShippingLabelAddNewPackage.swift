@@ -68,7 +68,7 @@ struct ShippingLabelAddNewPackage: View {
                         }
                     }, label: {
                         if isSyncing {
-                            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                            ProgressView()
                                 .tint(Color(.navigationBarLoadingIndicator))
                         } else {
                             Text(Localization.doneButton)

@@ -98,43 +98,23 @@ public extension Date {
 
     // MARK: Quarter
 
-    /// Returns self's start of quarter in the given time zone.
-    func startOfQuarter(timezone: TimeZone, calendar: Calendar) -> Date? {
-        guard let startOfMonth = startOfMonth(timezone: timezone) else {
+    /// Returns self's start of quarter in the given time zone, in Gregorian months like WooCommerce.
+    func startOfQuarter(timezone: TimeZone) -> Date? {
+        let calendar = createGregorianCalendar(timezone: timezone)
+        var components = calendar.dateComponents([.year, .month], from: self)
+        guard let month = components.month else {
             return nil
         }
-
-        var calendar = calendar
-        calendar.timeZone = timezone
-        var components = calendar.dateComponents([.month, .year], from: startOfMonth)
-        switch components.month {
-        case 1, 2, 3:
-            components.month = 1
-        case 4, 5, 6:
-            components.month = 4
-        case 7, 8, 9:
-            components.month = 7
-        case 10, 11, 12:
-            components.month = 10
-        default:
-            return nil
-        }
-
+        components.month = (month - 1) / 3 * 3 + 1
         return calendar.date(from: components)
     }
 
-    /// Returns self's end of quarter in the given time zone.
-    func endOfQuarter(timezone: TimeZone, calendar: Calendar) -> Date? {
-        var calendar = calendar
-        calendar.timeZone = timezone
-        guard let startOfQuarter = startOfQuarter(timezone: timezone, calendar: calendar) else {
+    /// Returns self's end of quarter in the given time zone, in Gregorian months like WooCommerce.
+    func endOfQuarter(timezone: TimeZone) -> Date? {
+        guard let startOfQuarter = startOfQuarter(timezone: timezone) else {
             return nil
         }
-
-        var oneMonthUnit = DateComponents()
-        oneMonthUnit.month = 3
-        oneMonthUnit.second = -1
-        return calendar.date(byAdding: oneMonthUnit, to: startOfQuarter)
+        return createGregorianCalendar(timezone: timezone).date(byAdding: DateComponents(month: 3, second: -1), to: startOfQuarter)
     }
 
     // MARK: Year
@@ -157,6 +137,12 @@ public extension Date {
         components.year = 1
         components.second = -1
         return calendar.date(byAdding: components, to: startOfYear)
+    }
+
+    private func createGregorianCalendar(timezone: TimeZone) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timezone
+        return calendar
     }
 
     private func createCalendar(timezone: TimeZone, locale: Locale = .current) -> Calendar {

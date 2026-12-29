@@ -3,10 +3,11 @@ import Foundation
 import UIKit
 import Yosemite
 
+@MainActor
 protocol PushNotesManager {
 
     /// Temporarily suppresses the foreground new-order notice for a payment collected in this app.
-    @MainActor func suppressNewOrderNotice(for order: Order)
+    func suppressNewOrderNotice(for order: Order)
 
     /// An observable that emits values when the Remote Notifications are received while the app is
     /// in the foreground.
@@ -81,15 +82,15 @@ protocol PushNotesManager {
     ///   that assert main-thread execution.
     /// - Returns: The token ID on success.
     /// - Throws: If any step in the registration pipeline fails.
-    @MainActor func registerDeviceAndWaitForTokenAcceptance() async throws -> Int64
+    func registerDeviceAndWaitForTokenAcceptance() async throws -> Int64
 
     /// Registers a specific site for self-driven push notifications when it is not already registered and its next check is due.
     /// - Parameter siteID: The site ID to register.
     /// - Throws: If registration fails or device token is not available.
-    @MainActor func registerSiteForSelfDrivenPushNotifications(_ siteID: Int64) async throws
+    func registerSiteForSelfDrivenPushNotifications(_ siteID: Int64) async throws
 
     /// Re-registers the device token with every visible store whose next check is due. Makes no requests otherwise.
-    @MainActor func refreshWooPushRegistrationsIfNeeded() async
+    func refreshWooPushRegistrationsIfNeeded() async
 
     /// Registers the Application for Remote Notifications.
     ///
@@ -105,7 +106,7 @@ protocol PushNotesManager {
     /// - Parameter includesProvisionalAuth: A boolean that indicates whether to request provisional authorization in order to send trial notifications.
     /// - Parameter onCompletion: Closure to be executed on completion. Receives a Boolean indicating if we've got Push Permission.
     ///
-    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool, onCompletion: ((Bool) -> Void)?)
+    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool, onCompletion: (@MainActor @Sendable (Bool) -> Void)?)
 
     /// Handles Push Notifications Registration Errors. This method unregisters the current device from the WordPress.com
     /// Push Service.

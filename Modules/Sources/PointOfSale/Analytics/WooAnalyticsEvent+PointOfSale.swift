@@ -12,6 +12,7 @@ import enum Yosemite.CardReaderServiceError
 import enum Yosemite.PaymentMethod
 import enum Yosemite.RefundAPIError
 import struct WooFoundation.WooAnalyticsEvent
+import enum WooFoundationCore.WooAnalyticsStat
 
 extension WooAnalyticsEvent {
     public enum PointOfSale {
@@ -77,6 +78,17 @@ extension WooAnalyticsEvent {
             static let mode = "mode"
             static let isTaxable = "is_taxable"
             static let enabled = "enabled"
+            static let method = "method"
+            static let enabledBefore = "enabled_before"
+            static let enabledAfter = "enabled_after"
+            static let settingsOrder = "settings_order"
+            static let selectionSource = "selection_source"
+            static let eligibleMethods = "eligible_methods"
+            static let enabledMethods = "enabled_methods"
+            static let cardState = "card_state"
+            static let firstButton = "first_button"
+            static let secondButton = "second_button"
+            static let sheetMethods = "sheet_methods"
         }
 
         /// Source of the event where the event is triggered
@@ -412,16 +424,16 @@ extension WooAnalyticsEvent {
             ])
         }
 
-        /// Tracked when an Interac payment is processed in POS, alongside the regular card payment success event.
-        ///
-        public static func interacCollectPaymentSuccess(forGatewayID: String?,
-                                                        countryCode: CountryCode,
-                                                        cardReaderModel: String?) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .collectInteracPaymentSuccess, properties: [
-                Key.cardReaderModel: readerModel(for: cardReaderModel),
-                Key.countryCode: countryCode.rawValue,
-                Key.gatewayID: safeGatewayID(for: forGatewayID)
-            ])
+        public static func interacCollectPaymentSuccess(from cardSuccess: WooAnalyticsEvent) -> WooAnalyticsEvent {
+            let keys: Set<String> = [
+                Key.cardReaderModel, Key.countryCode, Key.gatewayID, Key.checkoutTapCount, Key.syncStrategy,
+                Key.millisecondsSinceCustomerInteractionStarted, Key.millisecondsSinceOrderSyncSuccess,
+                Key.millisecondsSinceReaderReadyToCollect, Key.millisecondsSinceCardTapped,
+                Key.posTimeSinceCheckoutStarted, Key.posTimeSinceOrderSyncCompleted, Key.posTimeSincePaymentConfirmed,
+                Key.readerConnectedAtCheckout, Key.millisecondsWaitingForReaderConnection,
+                Key.millisecondsFromOrderSyncToReaderReady, Key.readerReadySignal
+            ]
+            return WooAnalyticsEvent(statName: .collectInteracPaymentSuccess, properties: cardSuccess.properties.filter { keys.contains($0.key) })
         }
 
         static func analyticsValue(for paymentMethod: PaymentMethod) -> String {
@@ -824,6 +836,88 @@ extension WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .pointOfSalePaymentSuccessSoundToggled, properties: [
                 Key.enabled: String(isEnabled)
             ])
+        }
+
+        /// `source` is nil for checkouts that don't follow the merchant's payment method settings.
+        static func checkoutMethodTapped(_ method: POSNonCardPaymentMethod, source: POSPaymentSelectionSource?) -> WooAnalyticsEvent {
+            let statName: WooAnalyticsStat = switch method {
+            case .cash: .pointOfSaleCheckoutCashPaymentTapped
+            case .scanToPay: .pointOfSaleCheckoutScanToPayPaymentTapped
+            case .markAsPaid: .pointOfSaleCheckoutMarkAsPaidTapped
+            }
+            return WooAnalyticsEvent(statName: statName, properties: properties(for: source))
+        }
+
+        static func checkoutTapToPayTapped(source: POSPaymentSelectionSource?) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleCheckoutTapToPayTapped, properties: properties(for: source))
+        }
+
+        private static func properties(for source: POSPaymentSelectionSource?) -> [String: WooAnalyticsEventPropertyType] {
+            guard let source else { return [:] }
+            return [Key.selectionSource: source.rawValue]
+        }
+
+        static func checkoutPaymentMethodsShown(_ impression: POSCheckoutImpression) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleCheckoutPaymentMethodsShown, properties: [
+                Key.orderID: impression.orderID,
+                Key.eligibleMethods: impression.eligibleMethods.joined(separator: ","),
+                Key.enabledMethods: impression.enabledMethods.joined(separator: ","),
+                Key.cardState: impression.cardState,
+                Key.firstButton: impression.firstButton,
+                Key.secondButton: impression.secondButton,
+                Key.sheetMethods: impression.sheetMethods.joined(separator: ",")
+            ])
+        }
+
+        static func otherPaymentMethodsTapped(orderID: Int64, sheetMethods: [POSNonCardPaymentMethod]) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleOtherPaymentMethodsTapped, properties: [
+                Key.orderID: orderID,
+                Key.sheetMethods: sheetMethods.map(\.analyticsValue).joined(separator: ",")
+            ])
+        }
+
+        /// Has no payment method, because nothing was paid.
+        static func freeOrderCompleted(orderID: Int64) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleFreeOrderCompleted, properties: [Key.orderID: orderID])
+        }
+
+        enum PaymentMethodsChange: String {
+            case enable
+            case disable
+            case reorder
+        }
+
+        /// `settings_order` lists the methods that can be reordered, including the ones that are turned off.
+        static func paymentMethodsChanged(action: PaymentMethodsChange,
+                                          method: POSPaymentMethodSetting,
+                                          from previous: POSPaymentMethodPreferences,
+                                          to updated: POSPaymentMethodPreferences) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSalePaymentMethodsChanged, properties: [
+                Key.action: action.rawValue,
+                Key.method: method.analyticsValue,
+                Key.enabledBefore: String(previous.isEnabled(method)),
+                Key.enabledAfter: String(updated.isEnabled(method)),
+                Key.settingsOrder: updated.nonCardMethodOrder.map(\.analyticsValue).joined(separator: ",")
+            ])
+        }
+    }
+}
+
+private extension POSPaymentMethodSetting {
+    var analyticsValue: String {
+        switch self {
+        case .card: "card"
+        case .nonCard(let method): method.analyticsValue
+        }
+    }
+}
+
+extension POSNonCardPaymentMethod {
+    var analyticsValue: String {
+        switch self {
+        case .cash: "cash"
+        case .scanToPay: "scan_to_pay"
+        case .markAsPaid: "mark_as_paid"
         }
     }
 }

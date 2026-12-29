@@ -3,6 +3,7 @@ import YosemiteTestHelpers
 @testable import WooCommerce
 import Yosemite
 
+@MainActor
 final class WooShippingEditAddressViewModelTests: XCTestCase {
 
     private let sampleOrderID: Int64 = 123
@@ -311,7 +312,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.phone.required)
     }
 
-    @MainActor
     func test_phone_required_when_destination_country_switches_to_and_from_international_then_toggles() {
         // Given
         let storageManager = MockStorageManager()
@@ -572,7 +572,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.state.value, state.code)
     }
 
-    @MainActor
     func test_selectedState_cleared_when_new_country_is_selected() {
         // Given
         let storageManager = MockStorageManager()
@@ -604,7 +603,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.selectedState)
     }
 
-    @MainActor
     func test_selectedState_not_cleared_when_same_country_is_selected() {
         // Given
         let storageManager = MockStorageManager()
@@ -899,7 +897,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.validatedStatus(), .verified)
     }
 
-    @MainActor
     func test_isLoading_set_during_and_after_remote_validation() async {
         // Given
         var isLoadingDuringRemoteAction = false
@@ -935,7 +932,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
     }
 
-    @MainActor
     func test_remotelyValidateAddress_sends_expected_address_to_validate() async {
         // Given
         let expectedAddress = WooShippingAddress(company: "HEADQUARTERS",
@@ -984,7 +980,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(receivedAddress, expectedAddress)
     }
 
-    @MainActor
     func test_remotelyValidateAddress_sets_normalizeAddressVM_on_success() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1017,7 +1012,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertNotNil(viewModel.normalizeAddressVM)
     }
 
-    @MainActor
     func test_remotelyValidateAddress_sets_status_and_field_errors_on_validation_error() async {
         // Given
         let expectedNameError = "Either Name or Company is required"
@@ -1058,7 +1052,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.statusLabel, expectedGeneralError)
     }
 
-    @MainActor
     func test_isLoading_set_during_and_after_remote_origin_address_update() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1086,7 +1079,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.isLoading)
     }
 
-    @MainActor
     func test_origin_address_update_sends_expected_origin_address_to_remote() async {
         // Given
         let originAddress = WooShippingOriginAddress.fake().copy(id: "origin",
@@ -1144,7 +1136,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(receivedAddress, expectedAddress)
     }
 
-    @MainActor
     func test_origin_address_update_calls_onOriginAddressEdited_closure() async {
         // Given
         let expectedAddress = WooShippingOriginAddress.fake().copy(id: "origin")
@@ -1172,7 +1163,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(editedAddress, expectedAddress)
     }
 
-    @MainActor
     func test_destination_address_update_sends_expected_origin_address_to_remote() async {
         // Given
         let sampleOrderID: Int64 = 123
@@ -1231,7 +1221,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(receivedAddress, expectedAddress)
     }
 
-    @MainActor
     func test_destination_address_update_calls_onDestinationAddressEdited_closure() async {
         // Given
         let sampleOrderID: Int64 = 123
@@ -1276,7 +1265,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
 
     // MARK: - Error Alert Tests
 
-    @MainActor
     func test_addressErrorState_is_none_initially() {
         // Given & When
         let viewModel = WooShippingEditAddressViewModel(type: .origin,
@@ -1298,7 +1286,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.addressErrorState, .none)
     }
 
-    @MainActor
     func test_addressErrorState_is_set_when_address_validation_fails_with_network_error() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1334,7 +1321,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.addressErrorState?.message, "The address you entered could not be verified. Please try again later.")
     }
 
-    @MainActor
     func test_addressErrorState_is_set_when_origin_address_update_fails() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1357,7 +1343,7 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         viewModel.normalizeAddressVM?.confirmSelectedAddress()
 
         // Then
-        await until {
+        await waitOnMainActor {
             if case .updateOrigin = viewModel.addressErrorState {
                 return true
             }
@@ -1368,7 +1354,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.addressErrorState?.message, "The origin address could not be updated. Please try again later.")
     }
 
-    @MainActor
     func test_addressErrorState_is_set_when_destination_address_update_fails() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1397,7 +1382,7 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         viewModel.normalizeAddressVM?.confirmSelectedAddress()
 
         // Then
-        await until {
+        await waitOnMainActor {
             if case .updateDestination = viewModel.addressErrorState {
                 return true
             }
@@ -1408,7 +1393,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.addressErrorState?.message, "The destination address could not be updated. Please try again later.")
     }
 
-    @MainActor
     func test_address_validation_error_alert_retry_action_calls_remotelyValidateAddress() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1446,7 +1430,7 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         await viewModel.remotelyValidateAddress() // First call - should fail and set alert
 
         // Then
-        await until {
+        await waitOnMainActor {
             viewModel.addressErrorState == .validation && validationCallCount == 1
         }
 
@@ -1454,12 +1438,11 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         await viewModel.remotelyValidateAddress()
 
         // Then
-        await until {
+        await waitOnMainActor {
             validationCallCount == 2
         }
     }
 
-    @MainActor
     func test_origin_address_update_error_alert_retry_action_calls_retryOriginAddressUpdate() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1492,7 +1475,7 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         viewModel.normalizeAddressVM?.confirmSelectedAddress() // This should fail and set alert
 
         // Then
-        await until {
+        await waitOnMainActor {
             if case .updateOrigin(let address) = viewModel.addressErrorState {
                 savedAddress = address
                 return updateCallCount == 1
@@ -1506,12 +1489,11 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         }
 
         // Then
-        await until {
+        await waitOnMainActor {
             updateCallCount == 2
         }
     }
 
-    @MainActor
     func test_destination_address_update_error_alert_retry_action_calls_retryDestinationAddressUpdate() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1550,7 +1532,7 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         viewModel.normalizeAddressVM?.confirmSelectedAddress() // This should fail and set alert
 
         // Then
-        await until {
+        await waitOnMainActor {
             if case .updateDestination(let address) = viewModel.addressErrorState {
                 savedAddress = address
                 return updateCallCount == 1
@@ -1564,12 +1546,11 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         }
 
         // Then
-        await until {
+        await waitOnMainActor {
             updateCallCount == 2
         }
     }
 
-    @MainActor
     func test_addressErrorState_does_not_interfere_with_validation_error_handling() async {
         // Given
         let expectedNameError = "Either Name or Company is required"
@@ -1636,7 +1617,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.canConfirmWithoutVerification)
     }
 
-    @MainActor
     func test_canConfirmWithoutVerification_is_enabled_for_destination_addresses_when_validation_fails() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1675,7 +1655,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.status, .unverified)
     }
 
-    @MainActor
     func test_canConfirmWithoutVerification_remains_false_for_origin_addresses_even_when_validation_fails() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1714,7 +1693,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.status, .missingInformation)
     }
 
-    @MainActor
     func test_canConfirmWithoutVerification_resets_to_false_when_address_fields_change() async {
         // Given
         let stores = MockStoresManager(sessionManager: .testingInstance)
@@ -1754,7 +1732,6 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.status, .missingInformation)
     }
 
-    @MainActor
     func test_updateConfirmedAddress_without_verification_triggers_updateDestinationAddress_with_isVerified_false() async {
         // Given
         let sampleOrderID: Int64 = 123

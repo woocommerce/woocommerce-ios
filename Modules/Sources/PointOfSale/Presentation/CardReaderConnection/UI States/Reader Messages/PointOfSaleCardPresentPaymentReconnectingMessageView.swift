@@ -16,7 +16,7 @@ struct PointOfSaleCardPresentPaymentReconnectingMessageView: View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
-                .frame(width: Constants.spinnerDimension, height: Constants.spinnerDimension)
+                .frame(width: POSMetrics.loadingIndicatorSize, height: POSMetrics.loadingIndicatorSize)
 
             Spacer()
                 .frame(height: dynamicSpacing(metrics.spacing.large))
@@ -53,12 +53,6 @@ struct PointOfSaleCardPresentPaymentReconnectingMessageView: View {
         }
 
         return spacing * (1 / scale)
-    }
-}
-
-private extension PointOfSaleCardPresentPaymentReconnectingMessageView {
-    enum Constants {
-        static let spinnerDimension: CGFloat = 160
     }
 }
 

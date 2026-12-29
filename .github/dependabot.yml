@@ -8,3 +8,6 @@ updates:
       ruby-minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    ignore:
+      # Bump by hand after a review, see the comment in `Gemfile`.
+      - dependency-name: "fastlane-plugin-sentry"

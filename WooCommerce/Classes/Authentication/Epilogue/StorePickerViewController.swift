@@ -690,7 +690,7 @@ private extension StorePickerViewController {
     }
 
     func displayExpiredWPComPlanAlert(site: Site) {
-        UIAlertController.presentExpiredWPComPlanAlert(from: self)
+        UIAlertController.presentExpiredWPComPlanAlert(from: self, siteName: site.name, siteAddress: site.url.trimHTTPScheme())
     }
 }
 

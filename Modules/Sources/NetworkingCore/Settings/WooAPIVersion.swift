@@ -50,10 +50,6 @@ public enum WooAPIVersion: String, Sendable {
     ///
     case wooShipping = "wcshipping/v1"
 
-    /// WooCommerce Bookings Plugin V1.
-    ///
-    case wcBookings = "wc-bookings/v2"
-
     /// WooCommerce POS V1.
     ///
     case wcPosV1 = "wc/pos/v1"

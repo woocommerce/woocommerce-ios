@@ -11,7 +11,7 @@ struct MockJustInTimeMessageActionHandler: MockActionHandler {
     func handle(action: ActionType) {
         switch action {
         case .loadMessage(_, _, _, let onCompletion):
-            onCompletion(.success([]))
+            MainActor.assumeIsolated { onCompletion(.success([])) }
         default:
             unimplementedAction(action: action)
         }

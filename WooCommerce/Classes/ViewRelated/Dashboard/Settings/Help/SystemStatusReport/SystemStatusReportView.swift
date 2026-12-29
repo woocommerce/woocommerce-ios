@@ -44,7 +44,7 @@ struct SystemStatusReportView: View {
     var body: some View {
         Group {
             if viewModel.statusReport.isEmpty {
-                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                ProgressView()
             } else {
                 ScrollView {
                     Text(viewModel.statusReport)

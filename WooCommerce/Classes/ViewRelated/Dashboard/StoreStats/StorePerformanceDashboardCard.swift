@@ -114,6 +114,7 @@ private extension StorePerformanceDashboardCard {
             options: DashboardRevenueStatsType.allCases,
             title: revenueTypeTitle
         )
+        .accessibilityIdentifier("performance-revenue-type-picker")
         .disabled(viewModel.syncingData)
     }
 

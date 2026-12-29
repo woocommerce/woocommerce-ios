@@ -8,16 +8,18 @@ struct PointOfSaleCardPresentPaymentBluetoothRequiredAlertViewModel: Hashable {
     let dismissButtonViewModel: CardPresentPaymentsModalButtonViewModel
     let errorDetails: String
 
+    @MainActor
     init(error: Error, endSearch: @escaping () -> Void) {
         self.openSettingsButtonViewModel = CardPresentPaymentsModalButtonViewModel(
             title: Localization.openDeviceSettings,
-            actionHandler: Self.openDeviceSettings)
+            actionHandler: { Self.openDeviceSettings() })
         self.dismissButtonViewModel = CardPresentPaymentsModalButtonViewModel(
             title: Localization.dismiss,
             actionHandler: endSearch)
         self.errorDetails = error.localizedDescription
     }
 
+    @MainActor
     private static func openDeviceSettings() {
         guard let targetURL = URL(string: UIApplication.openSettingsURLString) else {
             return

@@ -160,7 +160,7 @@ struct CouponDetails: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 if viewModel.isDeletionInProgress {
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 } else {
                     Button(action: {
                         showingActionSheet = true

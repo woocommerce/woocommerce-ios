@@ -2,6 +2,7 @@ import Foundation
 import Yosemite
 
 /// View model for FedEx Terms of Service acceptance.
+@MainActor
 final class FedExTermsViewModel: ObservableObject, CarrierTermsViewModel {
     @Published var isTOSAccepted = false
 
@@ -28,7 +29,6 @@ final class FedExTermsViewModel: ObservableObject, CarrierTermsViewModel {
         self.stores = stores
     }
 
-    @MainActor
     func confirmAcceptance() async throws -> Bool {
         isConfirming = true
         defer {

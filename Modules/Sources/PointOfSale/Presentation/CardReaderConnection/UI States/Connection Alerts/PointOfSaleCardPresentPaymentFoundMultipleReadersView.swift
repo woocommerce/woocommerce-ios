@@ -16,19 +16,14 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.small) {
             if isFullScreenFlow {
                 // The flow header already shows the title.
                 centeredReaders
                     .scrollVerticallyIfNeeded()
             } else {
-                Text(Localization.headline)
-                    .font(.posHeadingBold)
-                    .padding(headerPadding)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-
                 scanningText()
+                    .padding(.bottom, metrics.padding.small)
 
                 List(readerIDs, id: \.self) { readerID in
                     readerRow(readerID: readerID)
@@ -44,11 +39,12 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
                 Text(Localization.cancel)
             }
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-            .padding(buttonPadding)
+            .posModalDismissButton()
+            .padding(.top, metrics.padding.medium)
+            .padding(.bottom, isFullScreenFlow ? metrics.padding.medium : metrics.padding.none)
         }
-        .padding(contentPadding)
         .accessibilityElement(children: .contain)
-        .posModalFlowHeaderTitle(Localization.headline)
+        .posModalStepTitle(Localization.headline)
         .onAppear {
             isTitleFocused = true
         }
@@ -57,7 +53,7 @@ struct PointOfSaleCardPresentPaymentFoundMultipleReadersView: View {
 
 private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
     @ViewBuilder func readerRow(readerID: String) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(readerID)
                 .font(.posBodyLargeRegular())
             Spacer()
@@ -127,21 +123,6 @@ private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
             value: "Cancel",
             comment: "Button to allow the user to close the modal without connecting."
         )
-    }
-}
-
-private extension PointOfSaleCardPresentPaymentFoundMultipleReadersView {
-    var contentPadding: EdgeInsets {
-        let horizontal = isFullScreenFlow ? metrics.padding.none : metrics.padding.medium
-        return .init(top: metrics.padding.none, leading: horizontal, bottom: metrics.padding.none, trailing: horizontal)
-    }
-
-    var headerPadding: EdgeInsets {
-        .init(top: metrics.padding.medium, leading: metrics.padding.xSmall, bottom: metrics.padding.medium, trailing: metrics.padding.xSmall)
-    }
-
-    var buttonPadding: EdgeInsets {
-        .init(top: metrics.padding.medium, leading: metrics.padding.none, bottom: metrics.padding.medium, trailing: metrics.padding.none)
     }
 }
 

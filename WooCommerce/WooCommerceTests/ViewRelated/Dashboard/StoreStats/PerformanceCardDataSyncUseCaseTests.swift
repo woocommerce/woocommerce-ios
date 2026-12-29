@@ -84,6 +84,71 @@ struct PerformanceCardDataSyncUseCaseTests {
         #expect(previousPeriodStats == nil)
         #expect(isCurrentStatsFresh)
     }
+
+    @Test func sync_when_only_visitor_stats_fail_then_throws_their_error_after_requesting_revenue_stats() async {
+        // Given
+        let stores = makeStores(visitStatsError: SiteStatsStoreError.unknown)
+        let useCase = makeUseCase(stores: stores)
+
+        // When
+        let error = await #expect(throws: SiteStatsStoreError.self) {
+            try await useCase.sync()
+        }
+        let isCurrentStatsFresh = DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore)
+
+        // Then
+        #expect(error == .unknown)
+        #expect(revenueStatsRequestCount(in: stores) == 1)
+        // The next reload has to retry, or the missing visitor values would be served as fresh.
+        #expect(!isCurrentStatsFresh)
+    }
+
+    @Test func sync_when_visitor_stats_fail_after_a_full_sync_then_the_earlier_timestamp_is_no_longer_fresh() async throws {
+        // Given
+        try await makeUseCase(stores: makeStores()).sync()
+        #expect(DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+        let useCase = makeUseCase(stores: makeStores(visitStatsError: SiteStatsStoreError.unknown))
+
+        // When
+        await #expect(throws: SiteStatsStoreError.self) {
+            try await useCase.sync()
+        }
+
+        // Then
+        // Revenue stats are newer than the visitor stats now, so the range must sync again on the next reload.
+        #expect(!DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+    }
+
+    @Test func sync_when_revenue_stats_fail_after_a_full_sync_then_the_earlier_timestamp_stays_fresh() async throws {
+        // Given
+        try await makeUseCase(stores: makeStores()).sync()
+        let useCase = makeUseCase(stores: makeStores(delayedRevenueStatsError: NSError(domain: "revenue", code: 1)))
+
+        // When
+        await #expect(throws: NSError.self) {
+            try await useCase.sync()
+        }
+
+        // Then
+        // The stored stats are still the ones from the earlier sync, so they can keep being served as cached data.
+        #expect(DashboardTimestampStore.isTimestampFresh(for: .performance, at: .today, store: timestampStore))
+    }
+
+    @Test func sync_when_visitor_stats_fail_before_revenue_stats_then_throws_the_revenue_stats_error() async {
+        // Given
+        let revenueStatsError = NSError(domain: "revenue", code: 1)
+        let stores = makeStores(delayedRevenueStatsError: revenueStatsError, visitStatsError: SiteStatsStoreError.unknown)
+        let useCase = makeUseCase(stores: stores)
+
+        // When
+        let error = await #expect(throws: NSError.self) {
+            try await useCase.sync()
+        }
+
+        // Then
+        // Revenue stats decide whether the card can show anything, so their failure must not be masked.
+        #expect(error == revenueStatsError)
+    }
 }
 
 private extension PerformanceCardDataSyncUseCaseTests {
@@ -99,13 +164,27 @@ private extension PerformanceCardDataSyncUseCaseTests {
         PerformanceCardDataSyncUseCase(siteID: siteID, siteTimezone: timezone, timeRange: .today, stores: stores, timestampStore: timestampStore)
     }
 
-    func makeStores(previousPeriodResult: Result<OrderStatsV4, Error>) -> MockStoresManager {
+    /// - Parameter delayedRevenueStatsError: Fails the revenue stats request after the other requests have completed.
+    func makeStores(previousPeriodResult: Result<OrderStatsV4, Error> = .success(.fake()),
+                    delayedRevenueStatsError: Error? = nil,
+                    visitStatsError: Error? = nil) -> MockStoresManager {
         let stores = MockStoresManager(sessionManager: .testingInstance)
         stores.whenReceivingAction(ofType: StatsActionV4.self) { action in
             switch action {
-            case let .retrieveStats(_, _, _, _, _, _, _, onCompletion),
-                let .retrieveSiteVisitStats(_, _, _, _, onCompletion):
-                onCompletion(.success(()))
+            case let .retrieveStats(_, _, _, _, _, _, _, onCompletion):
+                if let delayedRevenueStatsError {
+                    DispatchQueue.main.async {
+                        onCompletion(.failure(delayedRevenueStatsError))
+                    }
+                } else {
+                    onCompletion(.success(()))
+                }
+            case let .retrieveSiteVisitStats(_, _, _, _, onCompletion):
+                if let visitStatsError {
+                    onCompletion(.failure(visitStatsError))
+                } else {
+                    onCompletion(.success(()))
+                }
             case let .retrieveSiteSummaryStats(_, _, _, _, _, _, onCompletion):
                 onCompletion(.success(.fake()))
             case let .retrieveCustomStats(_, _, _, _, _, _, _, onCompletion):
@@ -115,6 +194,15 @@ private extension PerformanceCardDataSyncUseCaseTests {
             }
         }
         return stores
+    }
+
+    func revenueStatsRequestCount(in stores: MockStoresManager) -> Int {
+        stores.receivedActions.filter { action in
+            guard case .retrieveStats = action as? StatsActionV4 else {
+                return false
+            }
+            return true
+        }.count
     }
 
     func customStatsRequests(in stores: MockStoresManager) -> [CustomStatsRequest] {

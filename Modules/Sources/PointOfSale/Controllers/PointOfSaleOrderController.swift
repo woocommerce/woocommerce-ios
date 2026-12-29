@@ -9,9 +9,7 @@ import protocol Yosemite.PluginsServiceProtocol
 import struct Yosemite.Order
 import struct Yosemite.OrderItem
 import struct Yosemite.POSCart
-import struct Yosemite.POSCartItem
 import struct Yosemite.POSCustomAmount
-import struct Yosemite.POSCoupon
 import struct Yosemite.POSVariation
 import struct Yosemite.CouponsError
 import enum Yosemite.OrderAction
@@ -54,6 +52,8 @@ protocol PointOfSaleOrderControllerProtocol {
     /// - Returns: The paid order from the server, so the printed receipt shows its payment method.
     @discardableResult
     func markOrderAsPaidManually(note: String?) async throws -> Order
+    /// Completes the cached order without a payment method. Throws when the order total is not zero.
+    func completeFreeOrder() async throws -> Order
     /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
     /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
     /// flipped the status yet. The note is best-effort: only a missing order throws.
@@ -213,6 +213,13 @@ protocol PointOfSaleOrderControllerProtocol {
         }
     }
 
+    func completeFreeOrder() async throws -> Order {
+        guard let order = orderState.order, let total = Decimal(string: order.total), total == 0 else {
+            throw PointOfSaleOrderControllerError.noOrder
+        }
+        return try await orderService.completeFreeOrder(order: order)
+    }
+
     @discardableResult
     func markOrderAsPaidManually(note: String?) async throws -> Order {
         guard let order = orderState.order else {
@@ -332,7 +339,7 @@ private extension PointOfSaleOrderController {
                                       currency: order.currency) ?? "",
             orderTotal: formattedPrice(order.total, currency: order.currency) ?? "",
             taxTotal: formattedPrice(order.totalTax, currency: order.currency) ?? "",
-            orderTotalDecimal: totalsCalculator.orderTotal.decimalValue,
+            orderTotalDecimal: Decimal(string: order.total) ?? totalsCalculator.orderTotal.decimalValue,
             discountTotal: formattedDiscount(totalsCalculator.discountTotal,
                                              currency: order.currency),
             customAmountsTotal: formattedCustomAmounts(totalsCalculator.feesTotal,
@@ -550,19 +557,6 @@ private extension PointOfSaleOrderController {
             errorDescription: error.localizedDescription,
             errorType: errorType
         ))
-    }
-}
-
-// MARK: - Mapping
-
-private extension POSCart {
-    init(cart: Cart) {
-        let items = cart.purchasableItems.compactMap { (purchasableItem: Cart.PurchasableItem) -> POSCartItem? in
-            guard case let .loaded(item) = purchasableItem.state else { return nil }
-            return POSCartItem(item: item, quantity: Decimal(purchasableItem.quantity))
-        }
-        let coupons = cart.coupons.map { POSCoupon(id: $0.posItemIdentifier, code: $0.code, summary: $0.summary) }
-        self.init(items: items, coupons: coupons, customAmounts: cart.customAmounts)
     }
 }
 

@@ -589,7 +589,7 @@ final class CouponStoreTests: XCTestCase {
         network.simulateError(requestUrlSuffix: "coupons", error: expectedError)
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
+        let result: Result<[Yosemite.Coupon], Error> = waitFor { promise in
             let action = CouponAction.searchCoupons(siteID: self.sampleSiteID, keyword: "test keyword", pageNumber: 1, pageSize: 20) { result in
                 promise(result)
             }
@@ -608,7 +608,7 @@ final class CouponStoreTests: XCTestCase {
         network.simulateResponse(requestUrlSuffix: "coupons", filename: "coupons-all")
 
         // When
-        let result: Result<Void, Error> = waitFor { promise in
+        let result: Result<[Yosemite.Coupon], Error> = waitFor { promise in
             let action = CouponAction.searchCoupons(siteID: self.sampleSiteID, keyword: "test keyword", pageNumber: 1, pageSize: 20) { result in
                 promise(result)
             }
@@ -617,11 +617,34 @@ final class CouponStoreTests: XCTestCase {
 
         // Then
         XCTAssertTrue(result.isSuccess)
+        XCTAssertEqual(try result.get().count, 4)
         XCTAssertEqual(storedCouponsCount, 4)
         XCTAssertEqual(storedSearchResultsCount, 1)
         let storedCoupon = viewStorage.loadCoupon(siteID: sampleSiteID, couponID: sampleCouponID)
         XCTAssertNotNil(storedCoupon)
         XCTAssertEqual(storedCoupon?.amount, "10.00") // Updated amount reflecting the response.
+    }
+
+    func test_searchCoupons_when_shouldPersistResults_is_false_then_returns_coupons_without_persisting() {
+        // Given
+        network.simulateResponse(requestUrlSuffix: "coupons", filename: "coupons-all")
+
+        // When
+        let result: Result<[Yosemite.Coupon], Error> = waitFor { promise in
+            let action = CouponAction.searchCoupons(siteID: self.sampleSiteID,
+                                                    keyword: "test keyword",
+                                                    pageNumber: 1,
+                                                    pageSize: 20,
+                                                    shouldPersistResults: false) { result in
+                promise(result)
+            }
+            self.store.onAction(action)
+        }
+
+        // Then
+        XCTAssertEqual(try result.get().count, 4)
+        XCTAssertEqual(storedCouponsCount, 0)
+        XCTAssertEqual(storedSearchResultsCount, 0)
     }
 
     func test_retrieveCoupon_calls_remote_using_correct_request_parameters() {

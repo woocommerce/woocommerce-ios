@@ -40,7 +40,7 @@ public struct OrderTaxLine: Decodable, Equatable, Sendable, GeneratedFakeable, G
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let taxID = try container.decode(Int64.self, forKey: .taxID)
         let rateCode = try container.decode(String.self, forKey: .rateCode)
-        let rateID = try container.decode(Int64.self, forKey: .rateID)
+        let rateID = container.failsafeDecodeInt64(forKey: .rateID)
         let label = try container.decode(String.self, forKey: .label)
         let isCompoundTaxRate = try container.decode(Bool.self, forKey: .isCompoundTaxRate)
         let totalTax = try container.decode(String.self, forKey: .totalTax)

@@ -3,6 +3,7 @@ import Yosemite
 
 /// Displays a scrollable list of child items in POS.
 struct ChildItemList: View {
+    @Environment(\.posMetrics) private var metrics
     private let parentItem: POSItem
     private let title: String
     private var itemsController: PointOfSaleItemsControllerProtocol
@@ -32,7 +33,7 @@ struct ChildItemList: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             switch state {
             case .initial, .loaded([], _), .empty:
                 emptyView
@@ -85,7 +86,7 @@ private extension ChildItemList {
 
     @ViewBuilder
     var emptyView: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.small) {
             headerView
             POSListEmptyView(
                 viewModel: POSListEmptyViewModel(
@@ -101,7 +102,7 @@ private extension ChildItemList {
     @ViewBuilder
     func errorView(error: PointOfSaleErrorState) -> some View {
         ZStack {
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 headerView
                 Spacer()
             }

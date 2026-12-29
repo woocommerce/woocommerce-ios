@@ -22,6 +22,9 @@ struct POSMetrics: Equatable {
     let productCardSize: CGFloat
     let cartRowSize: CGFloat
     let checkboxSize: CGFloat
+    let setupIconSize: CGFloat
+    let pinKeySize: CGFloat
+    let rowImageSize: CGFloat
 
     var menuRowMinHeight: CGFloat {
         self == .compact ? 48 : 64
@@ -47,18 +50,31 @@ struct POSMetrics: Equatable {
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
 
+    static let minimumTapTargetSize: CGFloat = 44
+
+    static let totalsMinWidth: CGFloat = 382
+
+    /// Fits the default `POSProgressViewStyle` ring, whose stroke extends past its own frame.
+    static let loadingIndicatorSize: CGFloat = 160
+
     static let regular = POSMetrics(spacing: .regular,
                                     padding: .regular,
                                     statusIconSize: .regular,
                                     productCardSize: 112,
                                     cartRowSize: 96,
-                                    checkboxSize: 32)
+                                    checkboxSize: 32,
+                                    setupIconSize: 112,
+                                    pinKeySize: 90,
+                                    rowImageSize: 56)
     static let compact = POSMetrics(spacing: .compact,
                                     padding: .compact,
                                     statusIconSize: .compact,
                                     productCardSize: 96,
                                     cartRowSize: 80,
-                                    checkboxSize: 24)
+                                    checkboxSize: 24,
+                                    setupIconSize: 84,
+                                    pinKeySize: 72,
+                                    rowImageSize: 52)
 
     func modalCardPadding(isCompactWidth: Bool) -> CGFloat {
         isCompactWidth ? padding.medium : padding.xLarge

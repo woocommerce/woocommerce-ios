@@ -28,7 +28,6 @@ struct POSAccessControlSetupView: View {
 
 struct POSPINSetupFlowView: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
@@ -173,7 +172,7 @@ private extension POSPINSetupFlowView {
 
     func keySize(fitting size: CGSize) -> CGFloat {
         POSPINEntryViewHelper.lockScreenKeySize(fitting: CGSize(width: size.width, height: size.height - pinContentHeightAboveKeypad),
-                                               preferred: layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize,
+                                               preferred: metrics.pinKeySize,
                                                metrics: metrics)
     }
 
@@ -234,8 +233,6 @@ private extension POSPINSetupFlowView {
 
     enum Constants {
         static let pinEntryTopID = "pin-entry-top"
-        static let regularKeySize: CGFloat = 90
-        static let compactKeySize: CGFloat = 72
         static let messageMaxWidth: CGFloat = 470
         static let offerFadeDuration: TimeInterval = 0.3
         static let offerFade: Animation = .easeInOut(duration: offerFadeDuration)

@@ -5,8 +5,8 @@ struct POSCheckoutMessageTests {
     @Test(arguments: [
         ([POSNonCardPaymentMethod.cash, .scanToPay, .markAsPaid], POSCheckoutMessage.Localization.chooseMethodTitle),
         ([.scanToPay, .cash], POSCheckoutMessage.Localization.chooseMethodTitle),
-        ([.cash], POSCheckoutMessage.Localization.completePaymentTitle),
-        ([.scanToPay], POSCheckoutMessage.Localization.completePaymentTitle),
+        ([.cash], POSCheckoutMessage.Localization.collectPaymentTitle),
+        ([.scanToPay], POSCheckoutMessage.Localization.collectPaymentTitle),
         ([.markAsPaid], POSNonCardPaymentMethod.markAsPaid.title)
     ])
     func test_init_when_cards_are_off_then_title_matches_available_methods(methods: [POSNonCardPaymentMethod], title: String) {

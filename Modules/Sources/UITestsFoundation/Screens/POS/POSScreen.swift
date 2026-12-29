@@ -270,17 +270,13 @@ public final class POSScreen: ScreenObject {
             return self
         }
 
-        let otherPaymentMethodsButton = app.buttons["pos-other-payment-methods-button"]
+        // On iPad, the reader connects from the floating control when checkout shows other payment methods.
+        let connectReaderButton = app.buttons["pos-connect-reader-button"]
         XCTAssertTrue(
-            otherPaymentMethodsButton.waitForIsHittable(timeout: 15),
-            "Card reader payment button or Other payment methods button should be tappable."
+            connectReaderButton.waitForIsHittable(timeout: 15),
+            "Card reader payment button or Connect your reader button should be tappable."
         )
-        otherPaymentMethodsButton.tap()
-
-        let cardReaderSheetRow = app.buttons["pos-other-payments-card-reader"]
-        XCTAssertTrue(cardReaderSheetRow.waitForIsHittable(timeout: 15), "Card reader payment option should be tappable in Other payment methods.")
-
-        cardReaderSheetRow.tap()
+        connectReaderButton.tap()
         return self
     }
 

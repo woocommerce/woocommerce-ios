@@ -50,7 +50,7 @@ struct PointOfSaleBarcodeScannerPairingView: View {
         VStack(spacing: metrics.spacing.xLarge) {
             PointOfSaleAssets.gears.decorativeImage
                 .resizable()
-                .frame(width: Constants.gearIconSize, height: Constants.gearIconSize)
+                .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(Localization.title)
@@ -104,10 +104,6 @@ private extension PointOfSaleBarcodeScannerPairingView {
             value: "Enable Bluetooth and select your %1$@ scanner in the iOS Bluetooth settings. The scanner will beep and show a solid LED when paired.",
             comment: "Instruction for pairing scanner via device settings with feedback indicators. %1$@ is the scanner model name."
         )
-    }
-
-    enum Constants {
-        static let gearIconSize: CGFloat = 112
     }
 }
 

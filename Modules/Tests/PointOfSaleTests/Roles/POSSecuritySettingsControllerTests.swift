@@ -892,6 +892,27 @@ struct POSSecuritySettingsControllerTests {
         #expect(await approval.value == .cancelled)
     }
 
+    @Test func test_approval_when_changing_pin_or_removing_protection_then_asks_for_the_admin_pin() async {
+        // Given
+        let (controller, _, _) = makeSUT()
+        controller.load()
+        #expect(await save("1234", for: .admin, using: controller))
+
+        // When
+        let (changeHandler, change) = await changeRequest(for: controller)
+        let changeTitle = changeHandler.request?.title
+        changeHandler.cancel()
+        _ = await change.value
+        let (removalHandler, removal) = await removalRequest(for: controller)
+        let removalTitle = removalHandler.request?.title
+        removalHandler.cancel()
+        _ = await removal.value
+
+        // Then
+        #expect(changeTitle == "Enter the Admin PIN")
+        #expect(removalTitle == "Enter the Admin PIN")
+    }
+
     @Test func test_removal_when_caller_is_cancelled_before_entry_then_does_not_present_or_write() async {
         // Given
         let (controller, session, _) = makeSUT()

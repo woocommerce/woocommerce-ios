@@ -194,15 +194,10 @@ private extension JetpackConnectionStore {
         self.siteRemote = remote
     }
 
-    func loadWPComAccount(network: Network, onCompletion: @escaping @Sendable (Account?) -> Void) {
+    func loadWPComAccount(network: Network, onCompletion: @escaping @Sendable (Result<Account, Error>) -> Void) {
         let remote = AccountRemote(network: network)
         remote.loadAccount { result in
-            switch result {
-            case .success(let account):
-                onCompletion(account)
-            case .failure:
-                onCompletion(nil)
-            }
+            onCompletion(result)
         }
         self.accountRemote = remote
     }

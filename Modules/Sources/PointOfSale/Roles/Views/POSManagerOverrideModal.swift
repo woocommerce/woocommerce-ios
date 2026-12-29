@@ -83,7 +83,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(),
         capability: .issueRefunds,
-        reason: "Issue a refund for Order #1043"
+        reason: "Enter the Admin PIN to issue a refund for order #1043."
     )
 }
 
@@ -91,7 +91,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(managerApprovalResult: .failure(.invalidPIN)),
         capability: .createCoupons,
-        reason: "Creating coupons requires manager approval",
+        reason: "Enter the Admin PIN to create a coupon.",
         pinEntryState: .error(kind: .invalidPIN)
     )
 }
@@ -132,7 +132,7 @@ private struct POSManagerOverridePreview: View {
 private struct POSManagerOverridePreviewSurface: View {
     var body: some View {
         VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xLarge) {
-            HStack {
+            HStack(spacing: POSMetrics.regular.spacing.none) {
                 VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xSmall) {
                     Text("Order #1043")
                         .font(.posHeadingBold)
@@ -169,7 +169,7 @@ private struct POSManagerOverridePreviewSurface: View {
     }
 
     private func row(title: String, detail: String) -> some View {
-        HStack {
+        HStack(spacing: POSMetrics.regular.spacing.none) {
             Text(title)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurface)

@@ -728,7 +728,7 @@ extension OrderDetailsViewModel {
             onCompletion?(order, nil)
         }
 
-        let action = OrderAction.retrieveOrder(siteID: order.siteID, orderID: order.orderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: order.siteID, orderID: order.orderID) { order, error in
             Task { @MainActor in finish(order, error) }
         }
         stores.dispatch(action)

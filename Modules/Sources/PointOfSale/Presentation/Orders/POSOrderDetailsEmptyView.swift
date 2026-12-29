@@ -5,7 +5,7 @@ struct POSOrderDetailsEmptyView: View {
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     var body: some View {
         ZStack {
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 POSPageHeaderView(
                     title: Localization.title,
                     backButtonConfiguration: nil
@@ -13,7 +13,7 @@ struct POSOrderDetailsEmptyView: View {
                 Spacer()
             }
 
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 Spacer()
 
                 PointOfSaleAssets.noOrders.decorativeImage

@@ -201,7 +201,7 @@ extension PointOfSaleCardPaymentState {
             self = .validatingOrder
         case .show(.preparingForPayment):
             self = .preparingReader
-        case .show(.tapSwipeOrInsertCard):
+        case .show(.tapSwipeOrInsertCard), .show(.displayReaderMessage(.retryPrompt)):
             self = .acceptingCard
         case .show(.cardInserted):
             self = .cardInserted

@@ -27,7 +27,7 @@ struct POSCheckoutMessage: Equatable {
                 title = firstMethod.title
                 message = Localization.markAsPaidMessage
             } else {
-                title = Localization.completePaymentTitle
+                title = Localization.collectPaymentTitle
                 message = nil
             }
         }
@@ -94,9 +94,9 @@ extension POSCheckoutMessage {
             value: "Select how the customer would like to pay.",
             comment: "Message on the Point of Sale checkout when card payments are off and several payment methods are available."
         )
-        static let completePaymentTitle = NSLocalizedString(
-            "pos.checkoutMessage.completePayment.title",
-            value: "Complete payment",
+        static let collectPaymentTitle = NSLocalizedString(
+            "pos.checkoutMessage.collectPayment.title",
+            value: "Collect payment",
             comment: "Title on the Point of Sale checkout when cash or Scan to Pay is the only payment method."
         )
         static let markAsPaidMessage = NSLocalizedString(

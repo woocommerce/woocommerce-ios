@@ -197,6 +197,9 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
     }
 
     func trackPaymentCancelation(cancelationSource: WooAnalyticsEvent.InPersonPayments.CancellationSource) {
+        defer { resetProcessingPaymentTracking() }
+        guard !cancelationSource.isStoppedByPOS else { return }
+
         analytics.track(event: .PointOfSale.cardPresentCollectPaymentCanceled(
             forGatewayID: paymentGatewayAccount?.gatewayID,
             countryCode: configuration.countryCode,
@@ -204,8 +207,6 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
             cancellationSource: cancelationSource.rawValue,
             checkoutTapCount: checkoutTapCount
         ))
-
-        resetProcessingPaymentTracking()
     }
 
     func trackCustomerInteractionStarted() {
@@ -384,5 +385,19 @@ private extension POSCollectOrderPaymentAnalyticsAdaptor {
         latestCardReaderConnected = nil
         resetCheckoutTapCountTracker()
         resetProcessingPaymentTracking()
+    }
+}
+
+private extension WooAnalyticsEvent.InPersonPayments.CancellationSource {
+    /// POS has no button to cancel a card payment. It stops collection itself when the merchant pays another way,
+    /// goes back to the cart or retries. Once a reader is connected, those stops arrive with these sources.
+    var isStoppedByPOS: Bool {
+        switch self {
+        case .paymentValidatingOrder, .paymentPreparingReader, .paymentWaitingForInput, .other:
+            return true
+        case .appleTOSAcceptance, .reader, .selectReaderType, .searchingForReader, .foundReader, .foundSeveralReaders,
+                .connectionError, .readerSoftwareUpdate, .readerSoftwareUpdateError, .locationPermissionDenied:
+            return false
+        }
     }
 }

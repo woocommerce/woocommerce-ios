@@ -4,7 +4,10 @@ import struct Yosemite.Order
 enum POSScanToPayVerificationResult: Equatable {
     /// The order has a paid date.
     case paid(Order)
-    /// The order has no paid date, even if the customer chose a method that they pay later.
+    /// The order is on hold without a paid date. The customer may have authorized a card payment that the store has
+    /// not captured yet, or chosen a method that they pay later, such as a bank transfer.
+    case onHold
+    /// The order has no paid date and is not on hold. The customer may have chosen cash on delivery.
     case pending
 }
 

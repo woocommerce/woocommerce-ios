@@ -1080,11 +1080,11 @@ extension POSPaymentModel {
                     case .paid(let order):
                         await MainActor.run { self.handleScanToPayDetectedPayment(order: order) }
                         return
-                    case .pending:
+                    case .onHold, .pending:
                         await MainActor.run {
                             // Re-check on the main actor to avoid a TOCTOU race against `stop`.
                             guard self.paymentState.scanToPay.isShowingQRCode else { return }
-                            self.paymentState.scanToPay = .showingQRCode(verification: .waiting)
+                            self.paymentState.scanToPay = .showingQRCode(verification: result == .onHold ? .onHold : .waiting)
                         }
                     }
                 } catch {

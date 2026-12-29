@@ -433,6 +433,46 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(tracker.scanToPayOrders.count == 1)
     }
 
+    // MARK: - Order on hold
+
+    @Test
+    func test_startScanToPayPayment_when_order_is_on_hold_then_shows_on_hold_until_paid() async {
+        // Given
+        let sut = makeSUT(pollInterval: 0)
+        verifier.resultQueue = [.success(.onHold), .success(.paid(paidOrder))]
+        var statusBeforeSecondCheck: PointOfSaleScanToPayState?
+        verifier.onCheckPaymentStatusCalled = { [verifier] in
+            guard verifier.checkPaymentStatusCallCount == 2 else { return }
+            statusBeforeSecondCheck = sut.paymentState.scanToPay
+        }
+
+        // When
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { await sut.startScanToPayPayment() }
+        }
+
+        // Then
+        #expect(statusBeforeSecondCheck == .showingQRCode(verification: .onHold))
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(tracker.scanToPayOrders.count == 1)
+    }
+
+    @Test
+    func test_collectCashPayment_when_earlier_QR_order_is_on_hold_then_collects_cash() async throws {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        sut.startCashPayment()
+        verifier.resultQueue = [.success(.onHold)]
+
+        // When
+        try await sut.collectCashPayment(changeDueAmount: nil)
+
+        // Then
+        #expect(cashHandler.completeCashPaymentCalled)
+        #expect(sut.paymentState.cash == .paymentSuccess)
+    }
+
     // MARK: - Payment through an earlier link
 
     @Test

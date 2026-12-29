@@ -1,4 +1,5 @@
 import struct Yosemite.Order
+import enum Yosemite.OrderStatusEnum
 
 /// Polls the backend for the cart order to determine whether scan-to-pay completed.
 ///
@@ -10,6 +11,7 @@ struct POSCartScanToPayVerifier: POSScanToPayVerifying {
 
     func checkPaymentStatus() async throws -> POSScanToPayVerificationResult {
         let order = try await orderController.reloadCurrentOrder()
-        return order.datePaid == nil ? .pending : .paid(order)
+        guard order.datePaid == nil else { return .paid(order) }
+        return order.status == .onHold ? .onHold : .pending
     }
 }

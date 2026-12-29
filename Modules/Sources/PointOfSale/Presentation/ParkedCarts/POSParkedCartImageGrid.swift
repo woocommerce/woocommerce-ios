@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A saved cart's product images, tiled in a 2×2 grid inside one square.
-/// Tiles fill in order; cells beyond the images given show as empty boxes.
+/// Tiles fill in order; cells beyond the images given stay blank, so they don't look like images that failed to load.
 struct POSParkedCartImageGrid: View {
     @Environment(\.posMetrics) private var metrics
 
@@ -10,7 +10,7 @@ struct POSParkedCartImageGrid: View {
     let size: CGFloat
 
     private var tileSize: CGFloat {
-        max(0, (size - metrics.spacing.xSmall * 3) / 2)
+        max(0, (size - metrics.spacing.xSmall) / 2)
     }
 
     var body: some View {
@@ -29,7 +29,6 @@ struct POSParkedCartImageGrid: View {
                 }
             }
         }
-        .padding(metrics.spacing.xSmall)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -53,9 +52,8 @@ struct POSParkedCartImageGrid: View {
     }
 
     private var emptyTile: some View {
-        Color.posSurfaceDim
+        Color.clear
             .frame(width: tileSize, height: tileSize)
-            .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
     }
 
     private enum Constants {

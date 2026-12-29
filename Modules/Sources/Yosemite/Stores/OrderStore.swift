@@ -726,18 +726,17 @@ private extension OrderStoreRequestHandler {
                     onCompletion(result)
                 })
             case .failure(let error):
-                if let dotcomError = error as? DotcomError,
-                   case let .unknown(code, message, _) = dotcomError {
-                    switch code {
-                        case "woocommerce_rest_gift_card_cannot_apply":
-                            return onCompletion(.failure(OrderStore.GiftCardError.cannotApply(reason: message)))
-                        case "woocommerce_rest_gift_card_cannot_parse_data":
-                            return onCompletion(.failure(OrderStore.GiftCardError.invalid(reason: message)))
-                        default:
-                            return onCompletion(result)
-                    }
+                guard let details = RemoteErrorDetails(error: error) else {
+                    return onCompletion(result)
                 }
-                onCompletion(result)
+                switch details.code {
+                    case "woocommerce_rest_gift_card_cannot_apply":
+                        onCompletion(.failure(OrderStore.GiftCardError.cannotApply(reason: details.message)))
+                    case "woocommerce_rest_gift_card_cannot_parse_data":
+                        onCompletion(.failure(OrderStore.GiftCardError.invalid(reason: details.message)))
+                    default:
+                        onCompletion(result)
+                }
         }
     }
 

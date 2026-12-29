@@ -1397,6 +1397,61 @@ final class OrderStoreTests: XCTestCase {
                        .invalid(reason: "Gift card code Z not found."))
     }
 
+    @MainActor
+    func test_createOrder_when_cannot_apply_gift_card_error_is_returned_over_REST_then_returns_cannotApply_error() async throws {
+        // Given
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let body = #"{"code":"woocommerce_rest_gift_card_cannot_apply","message":"Gift card cannot be applied.","data":{"status":400}}"#
+        network.simulateError(requestUrlSuffix: "orders", error: NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(body.utf8)))
+
+        // When
+        let result = try await waitForCompletion { promise in
+            store.onAction(OrderAction.createOrder(siteID: self.sampleSiteID, order: self.sampleOrder(), giftCard: "134") { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? OrderStore.GiftCardError, .cannotApply(reason: "Gift card cannot be applied."))
+    }
+
+    @MainActor
+    func test_createOrder_when_invalid_gift_card_error_is_returned_over_REST_then_returns_invalid_error() async throws {
+        // Given
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let body = #"{"code":"woocommerce_rest_gift_card_cannot_parse_data","message":"Gift card code Z not found.","data":{"status":400}}"#
+        network.simulateError(requestUrlSuffix: "orders", error: NetworkError.unacceptableStatusCode(statusCode: 400, response: Data(body.utf8)))
+
+        // When
+        let result = try await waitForCompletion { promise in
+            store.onAction(OrderAction.createOrder(siteID: self.sampleSiteID, order: self.sampleOrder(), giftCard: "134") { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? OrderStore.GiftCardError, .invalid(reason: "Gift card code Z not found."))
+    }
+
+    @MainActor
+    func test_createOrder_when_unrelated_error_is_returned_over_REST_then_returns_the_original_error() async throws {
+        // Given
+        let store = OrderStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
+        let body = #"{"code":"woocommerce_rest_cannot_create","message":"Sorry, you are not allowed to create resources.","data":{"status":403}}"#
+        let error = NetworkError.unacceptableStatusCode(statusCode: 403, response: Data(body.utf8))
+        network.simulateError(requestUrlSuffix: "orders", error: error)
+
+        // When
+        let result = try await waitForCompletion { promise in
+            store.onAction(OrderAction.createOrder(siteID: self.sampleSiteID, order: self.sampleOrder(), giftCard: "134") { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? NetworkError, error)
+    }
+
     func test_update_simple_payments_order_sends_correct_values() throws {
         // Given
         let feeID: Int64 = 1234

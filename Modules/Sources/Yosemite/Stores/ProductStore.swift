@@ -1696,18 +1696,6 @@ extension ProductDuplicateError: LocalizedError {
     }
 }
 
-/// Jetpack tunnel requests fail with `DotcomError`, direct REST requests with `NetworkError`.
-private func remoteErrorDetails(from error: Error) -> (code: String, message: String?)? {
-    switch error {
-    case let DotcomError.unknown(code, message, _):
-        return (code, message)
-    case let networkError as NetworkError:
-        return networkError.errorCode.map { ($0, networkError.errorMessage) }
-    default:
-        return nil
-    }
-}
-
 /// An error that occurs while updating a Product.
 ///
 /// - duplicatedSKU: the SKU is used by another Product.
@@ -1730,12 +1718,12 @@ public enum ProductUpdateError: Error, Equatable {
     case generic(message: String)
 
     init(error: Error) {
-        guard let (code, message) = remoteErrorDetails(from: error),
-              let errorCode = ErrorCode(rawValue: code) else {
+        guard let details = RemoteErrorDetails(error: error),
+              let errorCode = ErrorCode(rawValue: details.code) else {
             self = .unknown(error: error.toAnyError)
             return
         }
-        self = errorCode.error(with: message)
+        self = errorCode.error(with: details.message)
     }
 
     private enum ErrorCode: String {
@@ -1834,8 +1822,8 @@ public enum ProductLoadError: Error, Equatable {
     case unknown(error: AnyError)
 
     init(underlyingError error: Error) {
-        guard let (code, _) = remoteErrorDetails(from: error),
-              let errorCode = ErrorCode(rawValue: code) else {
+        guard let details = RemoteErrorDetails(error: error),
+              let errorCode = ErrorCode(rawValue: details.code) else {
             self = .unknown(error: error.toAnyError)
             return
         }

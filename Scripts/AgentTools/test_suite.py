@@ -86,24 +86,30 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(order[0], order[1])
             self.assertEqual(order[2], order[3])
 
+    def build(self, graph, name, tests=None):
+        def compile_source(*args, cwd=None, **options):
+            if args[0] == "swiftc":
+                path = (cwd / "files").read_text().splitlines()[0].strip("'")
+                (cwd / f"{name}.swiftmodule").write_text((cwd / path).read_text())
+            elif args[:2] == ("cp", "-cRp"):
+                suite.shutil.copy(args[2], args[-1])
+
+        with mock.patch.object(suite.subprocess, "check_output", return_value="/tools"), mock.patch.object(suite.resource, "setrlimit"), \
+                mock.patch.object(suite, "call", side_effect=compile_source):
+            builder = suite.Builder(graph, tests or {}, {})
+            with builder.uses:
+                return builder.build(name)
+
     def test_cache_tracks_the_compiled_source_and_the_framework_revision(self):
-        with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"), \
-                mock.patch.object(suite.subprocess, "check_output", return_value="/tools"), mock.patch.object(suite.resource, "setrlimit"):
+        with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"):
             source = Path(tmp) / "Total.swift"
             original = "import Vendor\nlet total = 1"
             source.write_text(original)
             graph = mock.Mock(targets={"Store": suite.Target("Store", source.parent, {"sources": [source.name]}, "local")})
 
-            def compile_source(*args, cwd=None, **options):
-                if args[0] == "swiftc":
-                    path = (cwd / "files").read_text().strip("'\n")
-                    (cwd / "Store.swiftmodule").write_text((cwd / path).read_text())
-
             def build(revision):
                 graph.binaries = {"Vendor": Path(tmp) / revision / "ios-arm64-maccatalyst/Vendor.framework"}
-                builder = suite.Builder(graph, {}, {})
-                with builder.uses, mock.patch.object(suite, "call", side_effect=compile_source):
-                    return builder.build("Store")
+                return self.build(graph, "Store")
 
             lock = suite.turn
 
@@ -117,6 +123,39 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(build("v1"), first)
             self.assertEqual((first / "Store.swiftmodule").read_text(), original)
             self.assertNotEqual(build("v2"), first)
+
+    def test_edit_while_waiting_does_not_cache_the_wrong_bundle(self):
+        with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"):
+            order = Path(tmp) / "order.json"
+            order.write_text("963")
+            (Path(tmp) / "Fixture.swift").touch()
+            manifest = {"sources": ["Fixture.swift"], "resources": [{"path": order.name}]}
+            graph = mock.Mock(targets={suite.FIXTURES: suite.Target(suite.FIXTURES, Path(tmp), manifest, "local")})
+            lock = suite.turn
+
+            def edit(name):
+                order.write_text("964")
+                return lock(name)
+
+            with mock.patch.object(suite, "turn", side_effect=edit), self.assertRaises(suite.Unsupported):
+                self.build(graph, suite.FIXTURES)
+            order.write_text("963")
+            self.assertEqual((self.build(graph, suite.FIXTURES) / "bundle/order.json").read_text(), "963")
+
+    def test_comparison_rejects_an_edit_to_an_unselected_helper(self):
+        with TemporaryDirectory(dir=Path.cwd()) as tmp, mock.patch.object(suite, "CACHE", Path(tmp) / "cache"):
+            root = Path(tmp) / "NetworkingTests"
+            root.mkdir()
+            test, helper = root / "LoginTests.swift", root / "MockURLSession.swift"
+            test.write_text("import Testing\nstruct LoginTests { @Test func login() { #expect(MockURLSession.code == 403) } }")
+            helper.write_text("struct MockURLSession { static let code = 403 }")
+            graph = mock.Mock(targets={root.name: suite.Target(root.name, root, {}, "local")}, binaries={})
+            graph.borrowed.return_value = False
+            tests = {test: test.read_text()}
+            self.build(graph, root.name, tests)
+            helper.write_text("struct MockURLSession { static let code = 404 }")
+            with self.assertRaises(suite.Unsupported):
+                self.build(graph, root.name, tests)
 
     def test_a_run_that_stops_quietly_is_invalid(self):
         log = "Test Case '-[M.A one]' started.\nTest Case '-[M.A one]' passed (0.1 seconds).\nTest Case '-[M.A two]' started.\n"

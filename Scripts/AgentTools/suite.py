@@ -271,6 +271,7 @@ class Target:
         self.sources, self.exclude = manifest.get("sources"), manifest.get("exclude", [])
         self.headers = manifest.get("publicHeadersPath") or ("." if manifest.get("type") == "system" else "include")
         self.settings = manifest.get("settings", [])
+        self.test_inputs = None
         self.resources = [root / r["path"] for r in manifest.get("resources", [])]
         # SwiftPM also takes these without a rule.
         for kind in ("xcassets", "xcdatamodeld", "xcmappingmodel"):
@@ -429,12 +430,19 @@ class Builder:
         faces = [(n, (f / "face").read_text()) for n, f in built]
         content = [(relative(p), hashlib.sha1(text.encode()).hexdigest()) for p, text in texts.items()]
         content += stamp(p for p in files if p.suffix != ".swift")
-        bundles = [p for r in target.resources if r.exists() for p in ([r] if r.is_file() else sorted(q for q in r.rglob("*") if q.is_file()))]
+        resources_before = resource_versions(target.resources)
+        bundle_key = digest("bundle 2", RECIPE, stamp(resources_before)) if resources_before else None
         selected = sorted(relative(t) for t in self.tests) if name.endswith("Tests") else []
+        if self.tests and (selected or name == FIXTURES):
+            # Runs share a target. Its helpers and fixtures must stay the same even when production dependencies change.
+            identity = digest(content, bundle_key)
+            if target.test_inputs not in (None, identity):
+                raise Unsupported(f"{name} changed between runs")
+            target.test_inputs = identity
         extra = []
         if name == APP:
             extra = stamp(sorted(q for c in CATALOGS for q in Path(c).resolve().rglob("*.json")))
-        key = digest(self.toolchain, STEPS, selected, content, faces, target.settings, [stamp(bundles), RECIPE] if bundles else [], extra)
+        key = digest(self.toolchain, STEPS, selected, content, faces, target.settings, bundle_key or [], extra)
         out = CACHE / "modules" / f"{name}-{key}"
         if (out / "deps.json").exists():
             with contextlib.suppress(FileNotFoundError):
@@ -451,11 +459,13 @@ class Builder:
             tmp.mkdir()
             if swift:
                 inputs = {"steps": digest(self.toolchain, STEPS), **{n: digest(c) for n, c in content + faces}}
-                self.swift(target, tmp, texts, built, bundles, out, inputs)
+                self.swift(target, tmp, texts, built, bundle_key, out, inputs)
                 face = digest((tmp / f"{name}.swiftmodule").read_bytes(), stamp(f for f in files if f.suffix == ".h"))
             else:
                 self.clang(target, tmp, files, built, out)
                 face = key
+            if resource_versions(target.resources) != resources_before:
+                raise Unsupported(f"{name} resources changed during the build")
             (tmp / "face").write_text(face)
             (tmp / "deps.json").write_text(json.dumps(deps))
             if time.time() - start > 2:
@@ -476,7 +486,7 @@ class Builder:
                 flags += ["-F", place / "frameworks"]
         return flags
 
-    def swift(self, target, out, texts, built, bundles, final, content):
+    def swift(self, target, out, texts, built, bundle_key, final, content):
         """Continue from the nearest compiled version, so an edit or a base run compiles only the files it affects. Other checkouts keep their own versions."""
         work = CACHE / "builds" / target.name
         shutil.rmtree(work, ignore_errors=True)
@@ -486,13 +496,13 @@ class Builder:
                 clone(version / "build", work)
         work.mkdir(parents=True, exist_ok=True)
         try:
-            self.incremental(target, out, texts, built, bundles, final, work)
+            self.incremental(target, out, texts, built, bundle_key, final, work)
             write(out / "content.json", json.dumps(content))
             os.rename(work, out / "build")
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def incremental(self, target, out, texts, built, bundles, final, work):
+    def incremental(self, target, out, texts, built, bundle_key, final, work):
         name, paths = target.name, []
         for p, text in texts.items():
             # Some tests find files of the repo from their own path. The tests start in the root of the repo.
@@ -506,8 +516,8 @@ class Builder:
                      "--generate-swift-asset-symbol-extensions", "NO", "--generate-asset-symbol-index", folder / "index.plist")
             made = unchanged(work / "catalogs", digest(CATALOG, stamp(sorted(p for c in catalogs for p in c.rglob("*") if p.is_file()))), compile_catalogs)
             paths.append(write(work / "AssetSymbols.swift", (made / "symbols").read_text()))
-        if bundles:
-            clone(unchanged(work / "bundle", digest(RECIPE, stamp(bundles)), lambda folder: resources(name, target.resources, folder)), out / "bundle")
+        if bundle_key:
+            clone(unchanged(work / "bundle", bundle_key, lambda folder: resources(name, target.resources, folder)), out / "bundle")
             paths.append(write(work / "ResourceBundle.swift", "import Foundation\nextension Foundation.Bundle { static let module = Bundle(path: "
                                + json.dumps(str(final / "bundle")) + ")! }\n"))
         modules = {n: f / f"{n}.swiftmodule" for n, f in built if not name.endswith("Tests") and (f / f"{n}.swiftmodule").exists()}
@@ -755,6 +765,11 @@ def resources(name, paths, out):
 RECIPE = inspect.getsource(resources)
 
 
+def resource_versions(roots):
+    # A file can change for the copy and change back before publication. Keep the change times out of the shared key.
+    return {p: p.stat().st_ctime_ns for r in roots for p in ([r] if r.is_file() else sorted(r.rglob("*"))) if p.is_file()}
+
+
 def app_info():
     """The Info.plist of the app with local values. Without the URL types, macOS cannot open links with it."""
     info = plistlib.loads(re.sub(r"\$\((\w+)\)", lambda m: "Debug" if m[1] == "CONFIGURATION" else "local", Path("WooCommerce/Resources/Info.plist").read_text()).encode())
@@ -771,7 +786,8 @@ def app_resources():
     screens = [p for d in ("Classes", "WordPressAuthenticator", APP_TESTS) for p in sorted((Path(APP) / d).resolve().rglob("*")) if p.suffix in SCREENS]
     found += screens
     found += [p for p in sorted(roots[1].rglob("*")) if p.suffix in (".json", ".xcassets", ".html", ".txt", ".jpg", ".png") and ".xcassets/" not in str(p)]
-    key = digest("app resources 5", stamp(q for p in found for q in ([p] if p.is_file() else sorted(p.rglob("*"))) if q.is_file()))
+    resources_before = resource_versions(found)
+    key = digest("app resources 6", stamp(resources_before), RECIPE)
     out = CACHE / "modules" / f"AppResources-{key}"
     while True:
         if not (out / "deps.json").exists():
@@ -780,6 +796,8 @@ def app_resources():
                 resources(APP, found, Path(tmp) / "out")
                 # Xcode also adds the icon as a file, and the app loads it by that name.
                 call("sips", "-z", "120", "120", ICON, "--out", Path(tmp) / "out/AppIcon-Default60x60@2x.png")
+                if resource_versions(found) != resources_before:
+                    raise Unsupported("App resources changed during the build")
                 (Path(tmp) / "out/deps.json").write_text("[]")
                 publish(Path(tmp) / "out", out)
             prune(out)

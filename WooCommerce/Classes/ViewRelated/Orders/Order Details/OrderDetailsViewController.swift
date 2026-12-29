@@ -1,4 +1,7 @@
 import UIKit
+#if DEBUG
+import AppIntents
+#endif
 import Gridicons
 import Contacts
 import Yosemite
@@ -96,6 +99,12 @@ final class OrderDetailsViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if DEBUG
+        if #available(iOS 18.4, *) {
+            let storeKey = OrderEntity.storeKey(siteID: viewModel.order.siteID, credentials: ServiceLocator.stores.sessionManager.defaultCredentials)
+            view.appEntityIdentifier = EntityIdentifier(for: OrderEntity(order: viewModel.order, storeKey: storeKey))
+        }
+        #endif
         configureNavigationBar()
         configureTopLoaderView()
         if usesStoreRenderer {

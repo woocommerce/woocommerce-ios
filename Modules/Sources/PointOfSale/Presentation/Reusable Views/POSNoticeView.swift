@@ -43,9 +43,6 @@ struct POSNoticeView<Content: View>: View {
     private let onTap: (() -> Void)?
     private let content: Content?
 
-    /// Set from the notice's own width, so a notice in a narrow pane is stacked on any device.
-    @State private var isStacked = false
-
     init(
         title: String,
         icon: Image,
@@ -63,40 +60,19 @@ struct POSNoticeView<Content: View>: View {
     }
 
     var body: some View {
-        Group {
-            if isStacked {
-                // Narrow: the title gets the card's full width instead of the space between the icon and the X.
-                VStack(alignment: .leading, spacing: metrics.spacing.small) {
-                    HStack(alignment: .center, spacing: metrics.spacing.none) {
-                        iconView
-                        Spacer(minLength: metrics.spacing.medium)
-                        dismissButton
-                    }
-                    textContent
-                }
-            } else {
-                HStack(alignment: .center, spacing: metrics.padding.medium) {
-                    VStack(spacing: metrics.spacing.none) {
-                        Spacer()
-                        iconView
-                            .padding(.horizontal, metrics.padding.small)
-                        Spacer()
-                    }
-                    textContent
-
-                    if onDismiss != nil {
-                        VStack(spacing: metrics.spacing.none) {
-                            dismissButton
-                            Spacer()
-                        }
-                    }
-                }
-            }
+        // The threshold is for the card, so a notice in a narrow pane is stacked on any device.
+        POSNoticeLayout(stackedBelowWidth: Constants.stackedWidthThreshold - metrics.padding.medium * 2,
+                        iconInset: metrics.padding.small,
+                        rowSpacing: metrics.padding.medium,
+                        rowColumnMinimumSpace: Constants.rowColumnMinimumSpace,
+                        stackSpacing: metrics.spacing.small) {
+            iconView
+            textContent
+            dismissButton
         }
         .foregroundColor(style.foregroundColor)
         .padding(metrics.padding.medium)
         .frame(maxWidth: .infinity)
-        .onGeometryChange(for: Bool.self, of: { $0.size.width < Constants.stackedWidthThreshold }) { isStacked = $0 }
         .fixedSize(horizontal: false, vertical: true)
         .background(style.backgroundColor)
         .cornerRadius(Constants.cornerRadius)
@@ -157,8 +133,10 @@ private extension POSNoticeView {
 
 private enum Constants {
     static let titleFont: POSFontStyle = .posBodyLargeBold
-    /// Below this, a title between the icon and the X wraps one or two words per line.
+    /// The card width below which the notice is stacked. See `POSNoticeLayout`.
     static let stackedWidthThreshold: CGFloat = 360
+    /// The default `Spacer` length that the row layout kept around the icon and below the dismiss button.
+    static let rowColumnMinimumSpace: CGFloat = 8
     static let contentFont: POSFontStyle = .posBodySmallRegular()
     static let cornerRadius: CGFloat = POSCornerRadiusStyle.medium.value
     static let dismissIconPadding: CGFloat = 6

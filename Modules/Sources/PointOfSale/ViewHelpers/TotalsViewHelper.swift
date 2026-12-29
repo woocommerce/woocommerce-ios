@@ -10,7 +10,6 @@ struct TotalsViewHelper {
         case cashAndOtherMethods
         case readerAndOtherMethods
         case readerAndCash
-        /// The merchant's payment methods, in their order.
         case choices(POSPaymentChoices)
     }
 

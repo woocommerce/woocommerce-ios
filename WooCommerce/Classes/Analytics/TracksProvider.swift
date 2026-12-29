@@ -336,6 +336,8 @@ private extension TracksProvider {
             WooAnalyticsStat.pointOfSaleCheckoutCashPaymentTapped,
             WooAnalyticsStat.pointOfSaleCashPaymentTapped,
             WooAnalyticsStat.pointOfSaleCashPaymentFailed,
+            WooAnalyticsStat.pointOfSaleCheckoutPaymentMethodsShown,
+            WooAnalyticsStat.pointOfSaleFreeOrderCompleted,
             WooAnalyticsStat.pointOfSaleOtherPaymentMethodsTapped,
             WooAnalyticsStat.pointOfSaleCheckoutScanToPayPaymentTapped,
             WooAnalyticsStat.pointOfSaleScanToPayPaymentTapped,
@@ -461,6 +463,7 @@ private extension TracksProvider {
             WooAnalyticsStat.pointOfSaleSettingsHelpTapped,
             WooAnalyticsStat.pointOfSaleSettingsPaymentsTapped,
             WooAnalyticsStat.pointOfSalePaymentSuccessSoundToggled,
+            WooAnalyticsStat.pointOfSalePaymentMethodsChanged,
             WooAnalyticsStat.pointOfSaleEmptyCartSetupScannerTapped,
 
             // Catalog

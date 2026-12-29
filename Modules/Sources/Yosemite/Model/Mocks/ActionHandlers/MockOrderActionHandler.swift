@@ -15,7 +15,7 @@ struct MockOrderActionHandler: MockActionHandler {
                                       writeStrategy: writeStrategy,
                                       pageSize: pageSize,
                                       onCompletion: onCompletion)
-        case .retrieveOrder(let siteID, let orderID, let onCompletion):
+        case .refreshOrderIfModified(let siteID, let orderID, let onCompletion):
             onCompletion(objectGraph.order(forSiteId: siteID, orderId: orderID), nil)
         case .checkIfStoreHasOrders(_, let onCompletion):
             onCompletion(.success(true))

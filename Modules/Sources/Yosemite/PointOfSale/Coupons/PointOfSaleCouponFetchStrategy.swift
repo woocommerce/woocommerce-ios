@@ -175,7 +175,8 @@ private struct CouponResultsControllerAdapter {
                     code: coupon.code,
                     summary: coupon.summary(currencySettings: currencySettings),
                     dateExpires: coupon.dateExpires,
-                    appliesToWholeCart: coupon.appliesToWholeCart
+                    appliesToWholeCart: coupon.appliesToWholeCart,
+                    mayDiscountCustomAmounts: coupon.mayDiscountCustomAmounts
                 ))
         }
     }

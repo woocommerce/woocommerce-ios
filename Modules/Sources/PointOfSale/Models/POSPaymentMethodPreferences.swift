@@ -8,6 +8,12 @@ enum POSNonCardPaymentMethod: String, CaseIterable {
     case markAsPaid
 }
 
+/// A row in the payment methods settings. One switch controls both the card reader and Tap to Pay.
+enum POSPaymentMethodSetting: Hashable {
+    case card
+    case nonCard(POSNonCardPaymentMethod)
+}
+
 /// The merchant's payment method switches and order. By default, every method is on.
 struct POSPaymentMethodPreferences: Equatable {
     let isCardEnabled: Bool
@@ -30,5 +36,30 @@ struct POSPaymentMethodPreferences: Equatable {
 
     var enabledNonCardMethods: [POSNonCardPaymentMethod] {
         nonCardMethodOrder.filter { !disabledNonCardMethods.contains($0) }
+    }
+
+    func isEnabled(_ method: POSPaymentMethodSetting) -> Bool {
+        switch method {
+        case .card:
+            isCardEnabled
+        case .nonCard(let method):
+            !disabledNonCardMethods.contains(method)
+        }
+    }
+
+    func setting(_ method: POSPaymentMethodSetting, isEnabled: Bool) -> POSPaymentMethodPreferences {
+        switch method {
+        case .card:
+            return .init(isCardEnabled: isEnabled, nonCardMethodOrder: nonCardMethodOrder, disabledNonCardMethods: disabledNonCardMethods)
+        case .nonCard(let method):
+            let disabledMethods = isEnabled ? disabledNonCardMethods.subtracting([method]) : disabledNonCardMethods.union([method])
+            return .init(isCardEnabled: isCardEnabled, nonCardMethodOrder: nonCardMethodOrder, disabledNonCardMethods: disabledMethods)
+        }
+    }
+
+    func moving(_ method: POSNonCardPaymentMethod, to index: Int) -> POSPaymentMethodPreferences {
+        var order = nonCardMethodOrder.filter { $0 != method }
+        order.insert(method, at: min(max(index, 0), order.count))
+        return .init(isCardEnabled: isCardEnabled, nonCardMethodOrder: order, disabledNonCardMethods: disabledNonCardMethods)
     }
 }

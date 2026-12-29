@@ -62,8 +62,11 @@ extension POSSettingsControllerProtocol {
                                                         defaultSiteName: defaultSiteName,
                                                         siteSettings: siteSettings,
                                                         receiptSettingsAdminURL: receiptSettingsAdminURL)
-        self.paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: paymentSettings, analytics: analytics)
-        self.paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: siteID, paymentSettings: paymentSettings)
+        let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: siteID, paymentSettings: paymentSettings)
+        self.paymentMethodPreferences = paymentMethodPreferences
+        self.paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: paymentSettings,
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: analytics)
         self.isLocalCatalogEligible = isLocalCatalogEligible
 
         if let catalogSyncCoordinator, let grdbManager {
@@ -117,10 +120,11 @@ final class POSSettingsPreviewController: POSSettingsControllerProtocol {
                                                                               siteSettings: [],
                                                                               receiptSettingsAdminURL: "")
 
-    var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
-                                                         analytics: EmptyPOSAnalytics())
+    let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: POSPaymentSettingsPreviewService())
 
-    var paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: POSPaymentSettingsPreviewService())
+    lazy var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: EmptyPOSAnalytics())
 
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel?
 

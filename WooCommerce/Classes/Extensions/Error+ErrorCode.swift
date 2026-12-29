@@ -3,6 +3,9 @@ import Alamofire
 import enum Networking.NetworkError
 import enum Networking.DotcomError
 import enum NetworkingCore.WordPressApiError
+import enum Yosemite.PaymentsError
+import enum Yosemite.ProductUpdateError
+import enum Yosemite.ServerSidePaymentCaptureError
 
 extension Error {
     /// Extracts the most relevant error code from the error hierarchy.
@@ -35,6 +38,11 @@ extension Error {
         return (self as NSError).domain
     }
 
+    /// Text for analytics events: the status and error code for a response from the server, otherwise the localized description.
+    var analyticsDescription: String {
+        isFromServer ? "\(self)" : localizedDescription
+    }
+
     /// Technical details for the merchant's own screen, with the whole response if available.
     /// For details that leave the device, use `supportTechnicalDetails`.
     var formattedTechnicalDetails: String {
@@ -50,6 +58,20 @@ extension Error {
 }
 
 private extension Error {
+    /// Whether the error is a response from the server, directly or inside another error.
+    var isFromServer: Bool {
+        switch self as Error {
+        case let PaymentsError.otherError(error), let ProductUpdateError.generic(error), let ProductUpdateError.unknown(error):
+            return error.error.isFromServer
+        case let ServerSidePaymentCaptureError.paymentGateway(error), let ServerSidePaymentCaptureError.terminalPaymentPreparation(error):
+            return error.isFromServer
+        case is NetworkError, is DotcomError, is WordPressApiError, is PaymentsError:
+            return true
+        default:
+            return false
+        }
+    }
+
     var networkError: NetworkError? {
         self as? NetworkError ?? (self as? AFError)?.underlyingError as? NetworkError
     }

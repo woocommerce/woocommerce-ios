@@ -383,16 +383,9 @@ extension WooAnalyticsEvent {
         }
 
         static func updateAttributeFail(productID: Int64, time: Double, error: Error) -> WooAnalyticsEvent {
-            let errorDescription: String = {
-                // The localized description of this case is the message from the store.
-                guard case .generic = error as? ProductUpdateError else {
-                    return error.localizedDescription
-                }
-                return String(describing: error)
-            }()
-            return WooAnalyticsEvent(statName: .updateProductAttributeFail, properties: [Keys.productID: "\(productID)",
-                                                                                         Keys.serverTime: "\(time)",
-                                                                                         Keys.errorDescription: errorDescription])
+            WooAnalyticsEvent(statName: .updateProductAttributeFail, properties: [Keys.productID: "\(productID)",
+                                                                                  Keys.serverTime: "\(time)",
+                                                                                  Keys.errorDescription: error.analyticsDescription])
         }
 
         static func renameAttributeButtonTapped(productID: Int64) -> WooAnalyticsEvent {
@@ -1944,8 +1937,7 @@ extension WooAnalyticsEvent {
             }()
             let errorDescription: String? = {
                 guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, paymentMethod) = error else {
-                    // The localized description of a capture error is the message from the store.
-                    return error is ServerSidePaymentCaptureError ? String(describing: error) : error.localizedDescription
+                    return error.analyticsDescription
                 }
                 switch paymentMethod {
                 case let .cardPresent(details):

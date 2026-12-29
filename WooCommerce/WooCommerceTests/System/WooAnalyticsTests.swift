@@ -7,6 +7,7 @@ import os
 @testable import WooCommerce
 @testable import Yosemite
 @testable import WordPressAuthenticator
+import enum Alamofire.AFError
 import enum Networking.DotcomError
 import enum Networking.NetworkError
 import enum NetworkingCore.JetpackConnectionError
@@ -290,6 +291,24 @@ class WooAnalyticsTests: XCTestCase {
         let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
         XCTAssertTrue(description.contains("[wcpay_capture_error]"), description)
         XCTAssertFalse(description.contains("private-message"), description)
+    }
+
+    func test_collectPaymentFailed_when_capture_request_cannot_connect_then_description_omits_the_request() throws {
+        // Given
+        let connectionError = URLError(.cannotConnectToHost, userInfo: [NSURLErrorFailingURLStringErrorKey: "https://example.com/orders/1"])
+        let requestError = AFError.sessionTaskFailed(error: connectionError)
+        let error = ServerSidePaymentCaptureError.paymentGateway(error: .otherError(error: requestError.toAnyError))
+
+        // When
+        let event = WooAnalyticsEvent.InPersonPayments.collectPaymentFailed(forGatewayID: nil,
+                                                                            error: error,
+                                                                            countryCode: .US,
+                                                                            cardReaderModel: nil,
+                                                                            siteID: 1)
+
+        // Then
+        XCTAssertEqual(event.properties[Constants.testErrorDescriptionKey] as? String, requestError.localizedDescription)
+        XCTAssertFalse("\(event.properties)".contains("example.com"), "\(event.properties)")
     }
 
     func test_updateAttributeFail_when_store_rejects_quantity_then_description_has_only_error_code() throws {

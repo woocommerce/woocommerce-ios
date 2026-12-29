@@ -328,7 +328,7 @@ private extension CartView {
     }
 
     var cartEmptyView: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             Spacer(minLength: headerSize.height + Constants.shoppingBagImageSize + emptyViewImageTextSpacing)
             // By designs, the text should be vertically centred with the image 40px above it.
             // SwiftUI doesn't allow us to absolutely pin a view to the centre then position other views relative to it
@@ -353,7 +353,7 @@ private extension CartView {
                         showBarcodeScanningModal = true
                     }
                 }, label: {
-                    HStack {
+                    HStack(spacing: metrics.spacing.small) {
                         Text(Localization.barcodeScanningSetup)
                             .font(Constants.secondaryFont)
                             .foregroundColor(Color.posOnSurfaceVariantLowest)
@@ -610,7 +610,8 @@ private struct CouponsCartSection: View {
                     couponRowState: viewHelper.couponRowState(
                         orderStage: orderStage,
                         orderState: posModel.orderState,
-                        couponItem: couponItem
+                        couponItem: couponItem,
+                        cart: posModel.cart
                     ),
                     showImage: $shouldShowItemImages,
                     onItemRemoveTapped: orderStage == .building ? {

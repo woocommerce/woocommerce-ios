@@ -165,12 +165,7 @@ class DefaultStoresManager: StoresManager {
     /// Provides access to the session-scoped POS catalog eligibility checker
     ///
     var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? {
-        get {
-            (state as? AuthenticatedState)?.posCatalogEligibilityChecker
-        }
-        set {
-            (state as? AuthenticatedState)?.posCatalogEligibilityChecker = newValue
-        }
+        (state as? AuthenticatedState)?.posCatalogEligibilityChecker
     }
 
     /// Designated Initializer

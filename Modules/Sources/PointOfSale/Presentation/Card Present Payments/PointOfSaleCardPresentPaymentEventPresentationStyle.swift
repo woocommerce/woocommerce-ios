@@ -240,9 +240,12 @@ enum PointOfSaleCardPresentPaymentEventPresentationStyle {
         case .processing:
             self = .message(.processing(viewModel: PointOfSaleCardPresentPaymentProcessingMessageViewModel()))
 
+        case .displayReaderMessage(.retryPrompt(let prompt, _)):
+            self = .message(.tapSwipeOrInsertCard(viewModel: .init(inputMethods: .none, retryPrompt: prompt)))
+
         case .displayReaderMessage(message: let message):
             self = .message(.displayReaderMessage(
-                viewModel: PointOfSaleCardPresentPaymentDisplayReaderMessageMessageViewModel(message: message)))
+                viewModel: PointOfSaleCardPresentPaymentDisplayReaderMessageMessageViewModel(message: message.text)))
 
         case .cancelledOnReader:
             self = .message(.cancelledOnReader(

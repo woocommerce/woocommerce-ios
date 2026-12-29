@@ -606,6 +606,27 @@ struct PointOfSaleOrderControllerTests {
         #expect(mockOrderService.spyCompleteFreeOrder?.orderID == completedOrder?.orderID)
     }
 
+    @Test(arguments: [("5.00", "0.00"), ("0.00", "10.00")])
+    func test_syncOrder_when_local_sum_differs_from_order_total_then_uses_order_total(orderTotal: String, itemTotal: String) async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        let item = OrderItem.fake().copy(subtotal: itemTotal, total: itemTotal)
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 42, total: orderTotal, items: [item])
+
+        // When
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+
+        // Then
+        guard case .loaded(let totals, _, _) = sut.orderState else {
+            Issue.record("Expected the order to be loaded")
+            return
+        }
+        #expect(totals.orderTotalDecimal == Decimal(string: orderTotal))
+    }
+
     @Test func markOrderAsPaidManually_returns_the_paid_order_from_order_service() async throws {
         // Given
         let sut = PointOfSaleOrderController(orderService: mockOrderService,

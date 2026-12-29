@@ -4,7 +4,7 @@ For changes that connect app coordinators, Yosemite services or actors, and Stor
 
 ## Construction and lifetime
 
-Keep UI-facing entry points and requirements on the main actor, pass only `Sendable` values to and from the catalog actor, and configure the catalog actor before it evaluates eligibility. Construct main-actor session services in the main-actor coordinator or factory, check every production construction path before you change initialization order, and pass dependencies at setup instead of looking them up through `ServiceLocator`.
+Keep UI-facing entry points and requirements on the main actor, pass only `Sendable` values to and from the catalog actor, and configure the catalog actor before it evaluates eligibility. Check both session restore and sign-in before changing initialization order. A main-actor service that only stores `Sendable` dependencies can use a `nonisolated init` for synchronous session setup. Pass dependencies at setup instead of looking them up through `ServiceLocator`.
 
 A type-erased Combine publisher does not retain its producer. If a service observes an app-owned state object, retain that object for the service lifetime or use a publisher from an object the session already retains; verify with a weak-reference test.
 

@@ -102,18 +102,22 @@ extension Cart {
         /// Whether the coupon discounts the whole cart (as opposed to specific products
         /// or categories). Used to warn that custom amounts are excluded from the discount.
         let appliesToWholeCart: Bool
+        /// Whether the coupon could discount custom amounts. Only plugin-provided types can.
+        let mayDiscountCustomAmounts: Bool
         let type: CartItemType = .coupon
 
         init(id: UUID,
              posItemIdentifier: POSItemIdentifier,
              code: String,
              summary: String,
-             appliesToWholeCart: Bool = false) {
+             appliesToWholeCart: Bool = false,
+             mayDiscountCustomAmounts: Bool = false) {
             self.id = id
             self.posItemIdentifier = posItemIdentifier
             self.code = code
             self.summary = summary
             self.appliesToWholeCart = appliesToWholeCart
+            self.mayDiscountCustomAmounts = mayDiscountCustomAmounts
         }
 
         init(_ coupon: POSCoupon) {
@@ -121,7 +125,8 @@ extension Cart {
                       posItemIdentifier: coupon.id,
                       code: coupon.code,
                       summary: coupon.summary,
-                      appliesToWholeCart: coupon.appliesToWholeCart)
+                      appliesToWholeCart: coupon.appliesToWholeCart,
+                      mayDiscountCustomAmounts: coupon.mayDiscountCustomAmounts)
         }
     }
 }
@@ -201,6 +206,20 @@ extension Cart {
 
     var isNotEmpty: Bool {
         return !isEmpty
+    }
+
+    var hasOnlyCustomAmounts: Bool {
+        let hasLoadedProduct = purchasableItems.contains {
+            if case .loaded = $0.state { return true }
+            return false
+        }
+        return customAmounts.isNotEmpty && !hasLoadedProduct
+    }
+
+    /// WooCommerce counts a coupon use as soon as the draft order is created, even when the
+    /// discount is zero, so a coupon that cannot discount anything in the cart is not sent.
+    func shouldSendCoupon(_ coupon: CouponItem) -> Bool {
+        !hasOnlyCustomAmounts || coupon.mayDiscountCustomAmounts
     }
 
     /// Total number of entries in the cart across all entry types

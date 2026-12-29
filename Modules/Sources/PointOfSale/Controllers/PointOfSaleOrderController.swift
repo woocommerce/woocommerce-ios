@@ -214,7 +214,6 @@ protocol PointOfSaleOrderControllerProtocol {
     }
 
     func completeFreeOrder() async throws -> Order {
-        // Uses the server's total. `orderTotalDecimal` is a local sum, which can be zero when the order is not free.
         guard let order = orderState.order, let total = Decimal(string: order.total), total == 0 else {
             throw PointOfSaleOrderControllerError.noOrder
         }
@@ -340,7 +339,7 @@ private extension PointOfSaleOrderController {
                                       currency: order.currency) ?? "",
             orderTotal: formattedPrice(order.total, currency: order.currency) ?? "",
             taxTotal: formattedPrice(order.totalTax, currency: order.currency) ?? "",
-            orderTotalDecimal: totalsCalculator.orderTotal.decimalValue,
+            orderTotalDecimal: Decimal(string: order.total) ?? totalsCalculator.orderTotal.decimalValue,
             discountTotal: formattedDiscount(totalsCalculator.discountTotal,
                                              currency: order.currency),
             customAmountsTotal: formattedCustomAmounts(totalsCalculator.feesTotal,

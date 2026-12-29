@@ -64,6 +64,9 @@ final class StorePerformanceViewModel: ObservableObject {
     /// Prevents a late-arriving initial `loadOrderType` from clobbering a user selection.
     private var hasUserSelectedOrderType = false
 
+    /// Keeps chart selection from revealing visitor values that the last sync couldn't load.
+    private var failedToLoadVisitStats = false
+
     let siteID: Int64
     let siteTimezone: TimeZone
     private let stores: StoresManager
@@ -72,6 +75,7 @@ final class StorePerformanceViewModel: ObservableObject {
     private let currencySettings: CurrencySettings
     private let usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter
     private let analytics: Analytics
+    private let analyticsSettings: DashboardAnalyticsSettingsUseCase
 
     private var periodViewModel: StoreStatsPeriodViewModel?
     private(set) var chartViewModel: StoreStatsChartViewModel?
@@ -145,6 +149,7 @@ final class StorePerformanceViewModel: ObservableObject {
         self.currencySettings = currencySettings
         self.usageTracksEventEmitter = usageTracksEventEmitter
         self.analytics = analytics
+        self.analyticsSettings = DashboardAnalyticsSettingsUseCase(siteID: siteID, stores: stores)
 
         // Seed from the locally cached SiteSetting (written by SettingStoreMethods on every
         // successful retrieve/update) to avoid showing the default `.paid` for the network
@@ -193,7 +198,7 @@ final class StorePerformanceViewModel: ObservableObject {
             chartSelectionResetSubject.send()
         }
 
-        if unavailableVisitStatsDueToCustomRange {
+        if unavailableVisitStatsDueToCustomRange, !failedToLoadVisitStats {
             // If time range is less than 2 days, redact data when selected and show when deselected.
             // Otherwise, show data when selected and redact when deselected.
             guard case let .custom(from, to) = timeRange,
@@ -344,16 +349,10 @@ final class StorePerformanceViewModel: ObservableObject {
         orderTypeUpdateError = nil
         defer { updatingOrderType = nil }
         do {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                let action = SettingAction.updateAnalyticsOrderDateType(siteID: siteID, value: newOrderType) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            try await analyticsSettings.updateOrderDateType(newOrderType)
             orderType = newOrderType
             // Tracked only after a successful API update — matches Android, where the event fires on save success.
             analytics.track(event: .Dashboard.performanceCardOrderDateTypeSelected(newOrderType))
-            removePerformanceTimestamps()
             await reloadDataIfNeeded(forceRefresh: true)
         } catch {
             DDLogError("⛔️ Error updating analytics order date type: \(error)")
@@ -580,31 +579,19 @@ private extension StorePerformanceViewModel {
     @MainActor
     func loadOrderType() async {
         do {
-            let dateType: AnalyticsOrderDateType = try await withCheckedThrowingContinuation { continuation in
-                let action = SettingAction.retrieveAnalyticsOrderDateType(siteID: siteID) { result in
-                    continuation.resume(with: result)
-                }
-                stores.dispatch(action)
-            }
+            let dateType = try await analyticsSettings.loadOrderDateType()
             // If the merchant already changed the order type while the initial fetch was in flight,
             // honor their selection rather than overwriting it with the stale server value.
             guard !hasUserSelectedOrderType, dateType != orderType else { return }
             orderType = dateType
             // Changed outside the app: drop old-type caches; refetch only if the shown range served one.
             let showsCachedStats = DashboardTimestampStore.isTimestampFresh(for: .performance, at: timeRange.timestampRange)
-            removePerformanceTimestamps()
+            DashboardAnalyticsSettingsUseCase.removePerformanceTimestamps()
             if showsCachedStats {
                 await reloadDataIfNeeded()
             }
         } catch {
             DDLogWarn("⚠️ Could not fetch analytics order date type, falling back to default: \(error)")
-        }
-    }
-
-    /// The server counts stats by order date type, so a type change makes every range's cache stale.
-    func removePerformanceTimestamps() {
-        for range in DashboardTimestampStore.TimeRange.allCases {
-            DashboardTimestampStore.removeTimestamp(for: .performance, at: range)
         }
     }
 
@@ -661,10 +648,11 @@ private extension StorePerformanceViewModel {
     }
 
     func updateSiteVisitStatMode() {
+        failedToLoadVisitStats = false
         switch timeRange {
         case .custom:
             updateSiteVisitStatModeForCustomRange()
-        case .today, .thisWeek, .thisMonth, .thisYear:
+        case .today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth, .quarterToDate, .lastQuarter, .thisYear, .lastYear:
             siteVisitStatMode = .default
         }
     }
@@ -684,6 +672,7 @@ private extension StorePerformanceViewModel {
     }
 
     func handleSiteStatsStoreError(error: SiteStatsStoreError) {
+        failedToLoadVisitStats = true
         switch error {
         case .noPermission:
             siteVisitStatMode = .hidden
@@ -696,8 +685,9 @@ private extension StorePerformanceViewModel {
                 siteVisitStatMode = .hidden
             }
             trackDashboardStatsSyncComplete()
-        default:
-            loadingError = error
+        case .jetpackNotConnected, .unknown:
+            // Revenue stats did load, so the card stays usable with placeholders for the visitor values.
+            siteVisitStatMode = .hidden
             trackDashboardStatsSyncComplete(withError: error)
         }
     }
@@ -722,6 +712,9 @@ private extension StorePerformanceViewModel {
         /// The wait time before the `StoreStatsUsageTracksEventEmitter.interacted()` is called.
         static let chartValueSelectedEventsDebounce: TimeInterval = 0.5
     }
+}
+
+extension StorePerformanceViewModel {
     enum Localization {
         static let addCustomRange = NSLocalizedString(
             "storePerformanceViewModel.addCustomRange",

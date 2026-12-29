@@ -35,21 +35,21 @@ struct CustomAmountAvatar: View {
 #if DEBUG
 #Preview("96pt — cart row size", traits: .sizeThatFitsLayout) {
     CustomAmountAvatar(name: "Service fee")
-        .frame(width: 96, height: 96)
+        .frame(width: POSMetrics.regular.cartRowSize, height: POSMetrics.regular.cartRowSize)
         .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
         .posPadding(\.medium)
 }
 
 #Preview("56pt — refund row size", traits: .sizeThatFitsLayout) {
     CustomAmountAvatar(name: "Tip")
-        .frame(width: 56, height: 56)
+        .frame(width: POSMetrics.regular.rowImageSize, height: POSMetrics.regular.rowImageSize)
         .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
         .posPadding(\.medium)
 }
 
 #Preview("Empty name fallback", traits: .sizeThatFitsLayout) {
     CustomAmountAvatar(name: "")
-        .frame(width: 96, height: 96)
+        .frame(width: POSMetrics.regular.cartRowSize, height: POSMetrics.regular.cartRowSize)
         .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
         .posPadding(\.medium)
 }

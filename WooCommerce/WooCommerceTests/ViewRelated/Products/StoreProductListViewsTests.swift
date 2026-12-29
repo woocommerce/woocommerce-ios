@@ -1,3 +1,4 @@
+import Kingfisher
 import Testing
 import UIKit
 import Yosemite
@@ -108,6 +109,53 @@ struct StoreProductListViewsTests {
         #expect(!cell.accessibilityTraits.contains(.selected))
     }
 
+    // MARK: - Row thumbnail
+
+    @Test
+    func test_row_when_image_is_http_then_downloads_over_https_and_keeps_http_cache_key() throws {
+        // Given: ATS blocks `http` image URLs, which some stores return
+        let row = makeRow(imageSrc: "http://example.com/hoodie.jpg?w=100")
+
+        // When
+        let resource = try #require(row.imageResource)
+
+        // Then: same cache key as the legacy list, so cached images are shared
+        #expect(resource.downloadURL.absoluteString == "https://example.com/hoodie.jpg?w=100")
+        #expect(resource.cacheKey == "http://example.com/hoodie.jpg?w=100")
+    }
+
+    @Test
+    func test_row_when_image_is_https_then_keeps_the_url() throws {
+        // Given
+        let row = makeRow(imageSrc: "https://example.com/hoodie.jpg")
+
+        // When
+        let resource = try #require(row.imageResource)
+
+        // Then
+        #expect(resource.downloadURL.absoluteString == "https://example.com/hoodie.jpg")
+        #expect(resource.cacheKey == "https://example.com/hoodie.jpg")
+    }
+
+    @Test
+    func test_row_when_image_src_is_empty_then_has_no_image_resource() {
+        // Given
+        let row = makeRow(imageSrc: "")
+
+        // Then: same as the legacy list, so the placeholder shows
+        #expect(row.imageResource == nil)
+        #expect(DefaultImageService.imageResource(from: "") == nil)
+    }
+
+    @Test
+    func test_row_when_product_has_no_image_then_has_no_image_resource() {
+        // Given
+        let row = StoreProductListRow(viewModel: viewModel, isSelected: false, isChecked: nil, showsDivider: true)
+
+        // Then
+        #expect(row.imageResource == nil)
+    }
+
     // MARK: - Error banner
 
     @Test
@@ -160,5 +208,13 @@ struct StoreProductListViewsTests {
 private extension StoreProductListViewsTests {
     func makeCell() -> StoreProductListTableViewCell {
         StoreProductListTableViewCell(style: .default, reuseIdentifier: StoreProductListTableViewCell.reuseIdentifier)
+    }
+
+    func makeRow(imageSrc: String) -> StoreProductListRow {
+        let product = Product.fake().copy(images: [ProductImage.fake().copy(src: imageSrc)])
+        return StoreProductListRow(viewModel: ProductsTabProductViewModel(product: product.toListItem()),
+                                   isSelected: false,
+                                   isChecked: nil,
+                                   showsDivider: true)
     }
 }

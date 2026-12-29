@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Observation
 import struct Yosemite.CardReaderInput
@@ -41,11 +42,17 @@ public enum POSRefundSubmissionState {
 
 public enum POSRefundSubmissionError: Error, Equatable {
     case canceledByUser
+    case outcomeUnconfirmed
     case refundPreviewFailed
 }
 
 @Observable public final class POSRefundSubmissionModel {
-    public var state: POSRefundSubmissionState = .idle
+    @ObservationIgnored private let stateChanged = PassthroughSubject<Void, Never>()
+    var stateChanges: AnyPublisher<Void, Never> { stateChanged.eraseToAnyPublisher() }
+
+    public var state: POSRefundSubmissionState = .idle {
+        didSet { stateChanged.send() }
+    }
 
     public init() {}
 
@@ -57,6 +64,8 @@ public enum POSRefundSubmissionError: Error, Equatable {
 @MainActor
 public protocol POSRefundSubmissionProcessing: AnyObject {
     var stateModel: POSRefundSubmissionModel { get }
+
+    func interruptCardPresentRefundForLock()
 
     func preloadRefund(for order: POSOrder) async
 
@@ -77,6 +86,8 @@ public final class POSNoOpRefundSubmissionProcessor: POSRefundSubmissionProcessi
     public let stateModel = POSRefundSubmissionModel()
 
     nonisolated public init() {}
+
+    public func interruptCardPresentRefundForLock() {}
 
     public func preloadRefund(for order: POSOrder) async {}
 

@@ -4,6 +4,52 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(5)))
 struct POSExitFlowTests {
+    @Test func test_request_when_two_links_arrive_then_only_first_runs_after_confirmation() throws {
+        // Given
+        for session: POSAccessSession in [MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff), UnrestrictedPOSAccessSession()] {
+            let sut = POSExitFlow()
+            var actions: [String] = []
+
+            // When
+            sut.request(session: session) { actions.append("orders") }
+            let request = try #require(sut.confirmation)
+            sut.request(session: session) { actions.append("products") }
+            sut.confirm(request)
+            #expect(actions.isEmpty)
+            sut.confirmationDismissed(request, session: session, reason: "Exit") { actions.append("manual") }
+            sut.confirmationDismissed(request, session: session, reason: "Exit") { actions.append("manual") }
+
+            // Then
+            #expect(actions == ["orders"])
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func test_request_when_cancelled_or_locked_then_manual_exit_does_not_replay_link(locks: Bool) throws {
+        // Given
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let sut = POSExitFlow()
+        var actions: [String] = []
+        sut.request(session: session) { actions.append("orders") }
+        let request = try #require(sut.confirmation)
+
+        // When
+        if locks {
+            sut.confirm(request)
+            session.lock()
+        } else {
+            sut.cancelConfirmation()
+        }
+        sut.confirmationDismissed(request, session: session, reason: "Exit") { actions.append("unexpected") }
+        session.isLocked = false
+        session.currentStaff = POSLocalRole.admin.staff
+        let manual = try beginConfirmation(sut, session: session)
+        sut.confirmationDismissed(manual, session: session, reason: "Exit") { actions.append("manual") }
+
+        // Then
+        #expect(actions == ["manual"])
+    }
+
     @Test func test_request_without_confirmation_when_authorized_then_exits_once() {
         // Given
         for session: POSAccessSession in [MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff), UnrestrictedPOSAccessSession()] {

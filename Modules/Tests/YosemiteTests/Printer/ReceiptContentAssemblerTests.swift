@@ -302,6 +302,20 @@ struct ReceiptContentAssemblerTests {
         // Then
         #expect(content.orderNote == "This note has a link")
     }
+
+    // MARK: - Payment method
+
+    @Test func test_makeContent_then_includes_order_payment_method_title() throws {
+        // Given
+        let parameters = try makeReceiptParameters()
+        let order = makeOrder().copy(paymentMethodTitle: "Pay in Person")
+
+        // When
+        let content = ReceiptContentAssembler().makeContent(order: order, parameters: parameters)
+
+        // Then
+        #expect(content.paymentMethodTitle == "Pay in Person")
+    }
 }
 
 // MARK: - Test Data

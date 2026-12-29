@@ -72,4 +72,18 @@ class ShippingInputTransformerTests: XCTestCase {
         let shippingLine = try XCTUnwrap(updatedOrder.shippingLines.first)
         assertEqual(shippingLine, shipping)
     }
+
+    func test_new_input_updates_instanceID_of_matching_shipping_line() throws {
+        // Given
+        let shipping = ShippingLine.fake().copy(shippingID: sampleShippingID, methodID: "flat_rate", instanceID: "3", total: "10.00")
+        let order = Order.fake().copy(shippingLines: [shipping])
+
+        // When
+        let input = shipping.copy(instanceID: "5")
+        let updatedOrder = ShippingInputTransformer.update(input: input, on: order)
+
+        // Then
+        let updatedShippingLine = try XCTUnwrap(updatedOrder.shippingLines.first)
+        assertEqual("5", updatedShippingLine.instanceID)
+    }
 }

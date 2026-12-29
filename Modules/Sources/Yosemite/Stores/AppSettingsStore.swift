@@ -83,13 +83,6 @@ public class AppSettingsStore: Store {
         return documents!.appendingPathComponent(Constants.productFilterHistory)
     }()
 
-    /// URL to the plist file that we use to determine the booking filters
-    ///
-    private lazy var bookingFiltersURL: URL = {
-        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        return documents!.appendingPathComponent(Constants.bookingFilters)
-    }()
-
     /// Registers for supported Actions.
     ///
     override public func registerSupportedActions(in dispatcher: Dispatcher) {
@@ -186,12 +179,6 @@ public class AppSettingsStore: Store {
             removeFromProductFilterHistory(filter: filter, onCompletion: onCompletion)
         case let .resetProductFilterHistory(siteID, onCompletion):
             resetProductFilterHistory(siteID: siteID, onCompletion: onCompletion)
-        case .loadBookingFilters(let siteID, let onCompletion):
-            loadBookingFilters(siteID: siteID, onCompletion: onCompletion)
-        case .upsertBookingFilters(let siteID, let filters, let onCompletion):
-            upsertBookingFilters(siteID: siteID, filters: filters, onCompletion: onCompletion)
-        case .resetBookingFilters:
-            resetBookingFilters()
         case .setOrderAddOnsFeatureSwitchState(isEnabled: let isEnabled, onCompletion: let onCompletion):
             setOrderAddOnsFeatureSwitchState(isEnabled: isEnabled, onCompletion: onCompletion)
         case .loadOrderAddOnsSwitchState(onCompletion: let onCompletion):
@@ -253,6 +240,10 @@ public class AppSettingsStore: Store {
             setSkippedCashOnDeliveryOnboardingStep(siteID: siteID)
         case .getSkippedCashOnDeliveryOnboardingStep(siteID: let siteID, onCompletion: let completion):
             getSkippedCashOnDeliveryOnboardingStep(siteID: siteID, onCompletion: completion)
+        case .setInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
+            setInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
+        case .getInPersonPaymentsSetupNoticeDismissed(siteID: let siteID, onCompletion: let completion):
+            getInPersonPaymentsSetupNoticeDismissed(siteID: siteID, onCompletion: completion)
         case .setLastSelectedStatsTimeRange(let siteID, let timeRange):
             setLastSelectedStatsTimeRange(siteID: siteID, timeRange: timeRange)
         case .loadLastSelectedStatsTimeRange(let siteID, let onCompletion):
@@ -299,6 +290,10 @@ public class AppSettingsStore: Store {
             setLastSelectedMostActiveCouponsTimeRange(siteID: siteID, timeRange: timeRange)
         case let .loadLastSelectedMostActiveCouponsTimeRange(siteID, onCompletion):
             loadLastSelectedMostActiveCouponsTimeRange(siteID: siteID, onCompletion: onCompletion)
+        case let .setLastSelectedAnalyticsTimeRange(siteID, timeRange):
+            setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: timeRange)
+        case let .loadLastSelectedAnalyticsTimeRange(siteID, onCompletion):
+            loadLastSelectedAnalyticsTimeRange(siteID: siteID, onCompletion: onCompletion)
         case let .setLastSelectedStockType(siteID, type):
             setLastSelectedStockType(siteID: siteID, type: type)
         case let .loadLastSelectedStockType(siteID, onCompletion):
@@ -329,10 +324,10 @@ public class AppSettingsStore: Store {
             setPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
         case .getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: let onCompletion):
             getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: onCompletion)
-        case .setHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
-            setHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
         case .getHasPOSBeenOpenedAtLeastOnce(onCompletion: let onCompletion):
             getHasPOSBeenOpenedAtLeastOnce(onCompletion: onCompletion)
+        case .resetHasPOSBeenOpenedAtLeastOnce:
+            resetHasPOSBeenOpenedAtLeastOnce()
         case .resetPOSSurveyNotificationScheduled(onCompletion: let onCompletion):
             resetPOSSurveyNotificationScheduled(onCompletion: onCompletion)
         case .setPOSLastOpenedDate(siteID: let siteID, date: let date, onCompletion: let onCompletion):
@@ -581,6 +576,17 @@ private extension AppSettingsStore {
     func getSkippedCashOnDeliveryOnboardingStep(siteID: Int64, onCompletion: (Bool) -> Void) {
         let storeSettings = getStoreSettings(for: siteID)
         onCompletion(storeSettings.skippedCashOnDeliveryOnboardingStep)
+    }
+
+    func setInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: @escaping (Result<Void, Error>) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        let newSettings = storeSettings.copy(isInPersonPaymentsSetupNoticeDismissed: true)
+        setStoreSettings(settings: newSettings, for: siteID, onCompletion: onCompletion)
+    }
+
+    func getInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Bool) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        onCompletion(storeSettings.isInPersonPaymentsSetupNoticeDismissed)
     }
 
     func loadFirstInPersonPaymentsTransactionDate(siteID: Int64, using cardReaderType: CardReaderType, onCompletion: (Date?) -> Void) {
@@ -1033,46 +1039,6 @@ private extension AppSettingsStore {
     }
 }
 
-// MARK: - Booking Filters
-//
-private extension AppSettingsStore {
-    func loadBookingFilters(siteID: Int64, onCompletion: (Result<StoredBookingFilters.Filters, Error>) -> Void) {
-        guard let allSavedFilters: StoredBookingFilters = try? fileStorage.data(for: bookingFiltersURL),
-              let filtersUnwrapped = allSavedFilters.filters[siteID] else {
-            let error = AppSettingsStoreErrors.noBookingFilters
-            onCompletion(.failure(error))
-            return
-        }
-
-        onCompletion(.success(filtersUnwrapped))
-    }
-
-    func upsertBookingFilters(siteID: Int64, filters: StoredBookingFilters.Filters, onCompletion: (Error?) -> Void) {
-        var existingFilters: [Int64: StoredBookingFilters.Filters] = [:]
-        if let storedFilters: StoredBookingFilters = try? fileStorage.data(for: bookingFiltersURL) {
-            existingFilters = storedFilters.filters
-        }
-
-        existingFilters[siteID] = filters
-
-        let newStoredBookingFilters = StoredBookingFilters(filters: existingFilters)
-        do {
-            try fileStorage.write(newStoredBookingFilters, to: bookingFiltersURL)
-            onCompletion(nil)
-        } catch {
-            onCompletion(AppSettingsStoreErrors.writeBookingFilters)
-        }
-    }
-
-    func resetBookingFilters() {
-        do {
-            try fileStorage.deleteFile(at: bookingFiltersURL)
-        } catch {
-            DDLogError("⛔️ Deleting the booking filters file failed. Error: \(error)")
-        }
-    }
-}
-
 // MARK: - Store settings
 //
 private extension AppSettingsStore {
@@ -1305,6 +1271,23 @@ private extension AppSettingsStore {
         onCompletion(timeRange)
     }
 
+    func setLastSelectedAnalyticsTimeRange(siteID: Int64, timeRange: StatsTimeRangeV4) {
+        let storeSettings = getStoreSettings(for: siteID)
+        let updatedSettings = storeSettings.copy(lastSelectedAnalyticsTimeRange: timeRange.rawValue)
+        setStoreSettings(settings: updatedSettings, for: siteID)
+    }
+
+    func loadLastSelectedAnalyticsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4) -> Void) {
+        let storeSettings = getStoreSettings(for: siteID)
+        if let timeRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedAnalyticsTimeRange) {
+            return onCompletion(timeRange)
+        }
+        // Seeded and saved once, so later Performance card picks don't move the shared range.
+        let seededRange = StatsTimeRangeV4(rawValue: storeSettings.lastSelectedPerformanceTimeRange) ?? .today
+        setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: seededRange)
+        onCompletion(seededRange)
+    }
+
     func setLastSelectedStockType(siteID: Int64, type: String) {
         let storeSettings = getStoreSettings(for: siteID)
         let updatedSettings = storeSettings.copy(lastSelectedStockType: type)
@@ -1424,17 +1407,16 @@ private extension AppSettingsStore {
         onCompletion(generalAppSettings.value(for: \.isPOSSurveyCurrentMerchantNotificationScheduled))
     }
 
-    func setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void) {
-        do {
-            try generalAppSettings.setValue(true, for: \.hasPOSBeenOpenedAtLeastOnce)
-            onCompletion(.success(()))
-        } catch {
-            onCompletion(.failure(error))
-        }
-    }
-
     func getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void) {
         onCompletion(generalAppSettings.value(for: \.hasPOSBeenOpenedAtLeastOnce))
+    }
+
+    func resetHasPOSBeenOpenedAtLeastOnce() {
+        do {
+            try generalAppSettings.setValue(false, for: \.hasPOSBeenOpenedAtLeastOnce)
+        } catch {
+            DDLogError("⛔️ Unable to reset whether POS has been opened: \(error)")
+        }
     }
 
     // Resets all saved values for POS surveys for easier testing. To be removed in WOOMOB-1480
@@ -1506,8 +1488,6 @@ enum AppSettingsStoreErrors: Error {
     case writeOrderFilterHistory
     case writeProductsSettings
     case writeProductFilterHistory
-    case noBookingFilters
-    case writeBookingFilters
     case noEligibilityErrorInfo
 }
 
@@ -1525,5 +1505,4 @@ private enum Constants {
     static let productsSettings = "products-settings.plist"
     static let orderFilterHistory = "order-filter-history.plist"
     static let productFilterHistory = "product-filter-history.plist"
-    static let bookingFilters = "booking-filters.plist"
 }

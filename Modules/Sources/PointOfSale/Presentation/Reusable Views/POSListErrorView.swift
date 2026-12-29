@@ -7,10 +7,15 @@ struct POSListErrorView: View {
     @Environment(\.posAnalytics) private var analytics
 
     private let error: PointOfSaleErrorState
+    private let iconSize: POSErrorAndAlertIconSize
     private let viewModel: POSErrorViewModel
 
-    init(error: PointOfSaleErrorState, onAction: (() -> Void)? = nil, onExit: (() -> Void)? = nil) {
+    init(error: PointOfSaleErrorState,
+         iconSize: POSErrorAndAlertIconSize = .list,
+         onAction: (() -> Void)? = nil,
+         onExit: (() -> Void)? = nil) {
         self.error = error
+        self.iconSize = iconSize
         let actionButton: POSErrorButtonViewModel? = {
             guard let onAction else { return nil }
             return POSErrorButtonViewModel(title: error.buttonText,
@@ -29,7 +34,7 @@ struct POSListErrorView: View {
 
     var body: some View {
         POSStatusScreenLayout(buttonsWidth: .capped) {
-            POSErrorMessageView(viewModel: viewModel)
+            POSErrorMessageView(viewModel: viewModel, iconSize: iconSize)
         } buttons: {
             if viewModel.hasButtons {
                 POSErrorButtonsView(viewModel: viewModel)

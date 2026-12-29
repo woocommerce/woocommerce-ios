@@ -227,3 +227,19 @@ public enum BottomSheetProductType: Hashable, Identifiable {
         }
     }
 }
+
+extension BottomSheetProductType {
+    /// Product types offered when creating a product or changing the type of an existing one.
+    ///
+    static func selectableTypes(subscriptionProductsEligibilityChecker: WooSubscriptionProductsEligibilityCheckerProtocol) -> [BottomSheetProductType] {
+        [
+            .simple(isVirtual: false),
+            .simple(isVirtual: true),
+            subscriptionProductsEligibilityChecker.canCreateSimpleSubscriptionProducts() ? .subscription : nil,
+            .variable,
+            subscriptionProductsEligibilityChecker.canCreateVariableSubscriptionProducts() ? .variableSubscription : nil,
+            .grouped,
+            .affiliate
+        ].compactMap { $0 }
+    }
+}

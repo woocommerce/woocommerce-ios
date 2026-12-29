@@ -2093,9 +2093,9 @@ final class MigrationTests: XCTestCase {
         XCTAssertNoThrow(try targetContext.save())
 
         XCTAssertEqual(try targetContext.count(entityName: "Booking"), 1)
-        let insertedBooking = try XCTUnwrap(targetContext.firstObject(ofType: Booking.self))
+        let insertedBooking = try XCTUnwrap(targetContext.first(entityName: "Booking"))
         XCTAssertEqual(insertedBooking, booking)
-        XCTAssertEqual(insertedBooking.parentID, 0) // default value
+        XCTAssertEqual(insertedBooking.value(forKey: "parentID") as? Int64, 0) // default value
     }
 
     func test_migrating_127_to_128_adds_new_bookingOrderInfo_entity() throws {
@@ -2792,6 +2792,181 @@ final class MigrationTests: XCTestCase {
 
         XCTAssertEqual(migratedSettings.value(forKey: "crashReportingOptOut") as? Bool, true)
     }
+
+    func test_migrating_from_139_to_140_adds_OrderAdditionalCheckoutField_entity_and_needsFullSync() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 139")
+        let sourceContext = sourceContainer.viewContext
+
+        let order = insertOrder(to: sourceContext)
+        try sourceContext.save()
+
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "OrderAdditionalCheckoutField", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(order.entity.relationshipsByName["additionalCheckoutFields"], "Precondition. Relationship does not exist.")
+        XCTAssertNil(order.entity.attributesByName["needsFullSync"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 140")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        XCTAssertEqual(try targetContext.count(entityName: "Order"), 1)
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 0)
+
+        let migratedOrder = try XCTUnwrap(targetContext.first(entityName: "Order"))
+        XCTAssertEqual(migratedOrder.mutableOrderedSetValue(forKey: "additionalCheckoutFields").count, 0)
+        XCTAssertEqual(migratedOrder.value(forKey: "needsFullSync") as? Bool, true)
+
+        // Verify fields can be inserted, saved and read back in order.
+        let contactField = insertOrderAdditionalCheckoutField(group: "contact", fieldID: "namespace/gift-wrap", to: targetContext)
+        let orderField = insertOrderAdditionalCheckoutField(group: "order", fieldID: "namespace/notes", to: targetContext)
+        migratedOrder.setValue(NSOrderedSet(array: [contactField, orderField]), forKey: "additionalCheckoutFields")
+        try targetContext.save()
+
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 2)
+        XCTAssertEqual(migratedOrder.value(forKey: "additionalCheckoutFields") as? NSOrderedSet, NSOrderedSet(array: [contactField, orderField]))
+        XCTAssertEqual(contactField.value(forKey: "order") as? NSManagedObject, migratedOrder)
+        XCTAssertEqual(contactField.value(forKey: "group") as? String, "contact")
+        XCTAssertEqual(contactField.value(forKey: "fieldID") as? String, "namespace/gift-wrap")
+        XCTAssertEqual(contactField.value(forKey: "label") as? String, "Label")
+        XCTAssertEqual(contactField.value(forKey: "type") as? String, "text")
+        XCTAssertEqual(contactField.value(forKey: "value") as? String, "Value")
+
+        // Verify deleting the order cascades to its fields.
+        targetContext.delete(migratedOrder)
+        try targetContext.save()
+        XCTAssertEqual(try targetContext.count(entityName: "OrderAdditionalCheckoutField"), 0)
+    }
+
+    func test_migrating_from_140_to_141_adds_isWordPressComStagingSite_attribute_to_Site() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let site = insertSite(to: sourceContext)
+        try sourceContext.save()
+
+        XCTAssertNil(site.entity.attributesByName["isWordPressComStagingSite"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        let migratedSite = try XCTUnwrap(targetContext.first(entityName: "Site"))
+        XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, false)
+
+        migratedSite.setValue(true, forKey: "isWordPressComStagingSite")
+        try targetContext.save()
+        XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, true)
+    }
+
+    func test_migrating_from_140_to_141_adds_ShippingZone_entities_and_ShippingLine_instanceID() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let shippingLine = sourceContext.insert(entityName: "ShippingLine", properties: [
+            "shippingID": 1,
+            "methodID": "flat_rate",
+            "methodTitle": "2-Day"
+        ])
+        try sourceContext.save()
+
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "ShippingZone", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(NSEntityDescription.entity(forEntityName: "ShippingZoneMethod", in: sourceContext), "Precondition. Entity does not exist.")
+        XCTAssertNil(shippingLine.entity.attributesByName["instanceID"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZone"), 0)
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
+
+        let migratedShippingLine = try XCTUnwrap(targetContext.first(entityName: "ShippingLine"))
+        XCTAssertNil(migratedShippingLine.value(forKey: "instanceID"))
+        XCTAssertEqual(migratedShippingLine.value(forKey: "methodID") as? String, "flat_rate")
+
+        // Verify the instance ID can be set and saved.
+        migratedShippingLine.setValue("3", forKey: "instanceID")
+
+        // Verify a zone and its methods can be inserted, saved and read back in order.
+        let zone = insertShippingZone(to: targetContext)
+        let flatRate = insertShippingZoneMethod(instanceID: 3, methodID: "flat_rate", cost: "35", to: targetContext)
+        let freeShipping = insertShippingZoneMethod(instanceID: 4, methodID: "free_shipping", cost: nil, to: targetContext)
+        zone.setValue(NSOrderedSet(array: [flatRate, freeShipping]), forKey: "methods")
+        try targetContext.save()
+
+        XCTAssertEqual(migratedShippingLine.value(forKey: "instanceID") as? String, "3")
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 2)
+        XCTAssertEqual(zone.value(forKey: "methods") as? NSOrderedSet, NSOrderedSet(array: [flatRate, freeShipping]))
+        XCTAssertEqual(flatRate.value(forKey: "zone") as? NSManagedObject, zone)
+        XCTAssertEqual(zone.value(forKey: "name") as? String, "US")
+        XCTAssertEqual(zone.value(forKey: "zoneID") as? Int64, 1)
+        XCTAssertEqual(flatRate.value(forKey: "instanceID") as? Int64, 3)
+        XCTAssertEqual(flatRate.value(forKey: "title") as? String, "Method")
+        XCTAssertEqual(flatRate.value(forKey: "cost") as? String, "35")
+        XCTAssertNil(freeShipping.value(forKey: "cost"))
+
+        // Verify deleting the zone cascades to its methods.
+        targetContext.delete(zone)
+        try targetContext.save()
+        XCTAssertEqual(try targetContext.count(entityName: "ShippingZoneMethod"), 0)
+    }
+
+    func test_migrating_from_140_to_141_removes_booking_entities_and_product_booking_attributes() throws {
+        // Given
+        let bookingEntityNames = ["Booking", "BookingOrderInfo", "BookingCustomerInfo", "BookingProductInfo", "BookingPaymentInfo", "BookingResource"]
+        let productBookingAttributes = ["bookingDuration", "bookingDurationUnit", "bookingResourceIDs"]
+
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let booking = insertBooking(to: sourceContext)
+        let orderInfo = insertBookingOrderInfo(to: sourceContext)
+        orderInfo.setValue(insertBookingCustomerInfo(to: sourceContext), forKey: "customerInfo")
+        orderInfo.setValue(insertBookingProductInfo(to: sourceContext), forKey: "productInfo")
+        orderInfo.setValue(insertBookingPaymentInfo(to: sourceContext), forKey: "paymentInfo")
+        booking.setValue(orderInfo, forKey: "orderInfo")
+        _ = insertBookingResource(to: sourceContext)
+
+        let product = insertProduct(to: sourceContext, forModel: 140)
+        product.setValue("Yoga class", forKey: "name")
+        product.setValue(30, forKey: "bookingDuration")
+        product.setValue("minute", forKey: "bookingDurationUnit")
+        product.setValue([1, 2, 3] as NSArray, forKey: "bookingResourceIDs")
+        try sourceContext.save()
+
+        for entityName in bookingEntityNames {
+            XCTAssertEqual(try sourceContext.count(entityName: entityName), 1, "Precondition. \(entityName) exists.")
+        }
+        for attribute in productBookingAttributes {
+            XCTAssertNotNil(product.entity.attributesByName[attribute], "Precondition. \(attribute) exists.")
+        }
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        for entityName in bookingEntityNames {
+            XCTAssertNil(NSEntityDescription.entity(forEntityName: entityName, in: targetContext), "\(entityName) should be removed.")
+        }
+
+        XCTAssertEqual(try targetContext.count(entityName: "Product"), 1)
+        let migratedProduct = try XCTUnwrap(targetContext.first(entityName: "Product"))
+        XCTAssertEqual(migratedProduct.value(forKey: "name") as? String, "Yoga class")
+        for attribute in productBookingAttributes {
+            XCTAssertNil(migratedProduct.entity.attributesByName[attribute], "\(attribute) should be removed.")
+        }
+
+        // Verify the product can still be updated and saved.
+        migratedProduct.setValue("Pilates class", forKey: "name")
+        try targetContext.save()
+        XCTAssertEqual(migratedProduct.value(forKey: "name") as? String, "Pilates class")
+    }
 }
 
 // MARK: - Persistent Store Setup and Migrations
@@ -3460,6 +3635,17 @@ private extension MigrationTests {
     }
 
     @discardableResult
+    func insertOrderAdditionalCheckoutField(group: String, fieldID: String, to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "OrderAdditionalCheckoutField", properties: [
+            "group": group,
+            "fieldID": fieldID,
+            "label": "Label",
+            "type": "text",
+            "value": "Value"
+        ])
+    }
+
+    @discardableResult
     func insertOrderAttributionInfo(to context: NSManagedObjectContext) -> NSManagedObject {
         context.insert(entityName: "OrderAttributionInfo", properties: [
             "sourceType": "referral",
@@ -3617,6 +3803,28 @@ private extension MigrationTests {
             "title": "Flat rate"
         ])
         return method
+    }
+
+    @discardableResult
+    func insertShippingZone(to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "ShippingZone", properties: [
+            "siteID": 1,
+            "zoneID": 1,
+            "name": "US",
+            "order": 0
+        ])
+    }
+
+    func insertShippingZoneMethod(instanceID: Int64, methodID: String, cost: String?, to context: NSManagedObjectContext) -> NSManagedObject {
+        context.insert(entityName: "ShippingZoneMethod", properties: [
+            "siteID": 1,
+            "zoneID": 1,
+            "instanceID": instanceID,
+            "methodID": methodID,
+            "title": "Method",
+            "order": 0,
+            "cost": cost
+        ])
     }
 
     @discardableResult

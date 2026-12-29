@@ -90,7 +90,8 @@ admin password from the notice the site shows in `/wp-admin`, and run:
 
 The first run needs a test account for Jetpack to connect to. Supply it either by filling
 `MAESTRO_WOO_LAB_WPCOM_EMAIL` and `MAESTRO_WOO_LAB_WPCOM_PASSWORD` in `.env.local`
-beforehand, or by letting the script prompt when you run it in a terminal. Once the account
+beforehand, or by letting the script prompt when you run it in a terminal. The script
+reads the account's username itself and writes `MAESTRO_WOO_LAB_WPCOM_USERNAME`. Once the account
 is in `.env.local`, later runs against new sites reuse it and need only `--site`.
 
 Passwords are prompted rather than passed as flags, because command-line arguments are

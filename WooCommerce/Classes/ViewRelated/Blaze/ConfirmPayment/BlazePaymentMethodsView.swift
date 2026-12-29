@@ -18,7 +18,7 @@ struct BlazePaymentMethodsView: View {
                 secureHeader
                     .renderedIf(!viewModel.isLoadingPaymentMethods)
 
-                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                ProgressView()
                     .renderedIf(viewModel.isLoadingPaymentMethods)
 
                 // Empty state when there are no payments methods

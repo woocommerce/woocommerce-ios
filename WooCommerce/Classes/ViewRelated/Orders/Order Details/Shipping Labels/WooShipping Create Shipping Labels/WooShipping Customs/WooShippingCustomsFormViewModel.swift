@@ -4,6 +4,7 @@ import Combine
 import WooFoundation
 import protocol Storage.StorageManagerType
 
+@MainActor
 final class WooShippingCustomsFormViewModel: ObservableObject {
     enum ITNValidationError {
         case missingForTotalShipmentValue

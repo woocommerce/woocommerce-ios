@@ -7,7 +7,7 @@ struct POSErrorView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
-            POSErrorMessageView(viewModel: viewModel)
+            POSErrorMessageView(viewModel: viewModel, iconSize: .fullScreen)
 
             if viewModel.hasButtons {
                 Spacer().frame(height: metrics.spacing.xxLarge)
@@ -22,6 +22,7 @@ struct POSErrorMessageView: View {
     @Environment(\.posMetrics) private var metrics
 
     let viewModel: POSErrorViewModel
+    let iconSize: POSErrorAndAlertIconSize
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
@@ -32,7 +33,7 @@ struct POSErrorMessageView: View {
                     .frame(width: metrics.statusIllustrationSize, height: metrics.statusIllustrationSize)
                     .foregroundColor(.posOnSurfaceVariantHighest)
             } else {
-                POSErrorXMark(size: metrics.statusErrorMarkSize)
+                POSErrorXMark(size: iconSize)
             }
             Spacer().frame(height: metrics.spacing.medium)
 

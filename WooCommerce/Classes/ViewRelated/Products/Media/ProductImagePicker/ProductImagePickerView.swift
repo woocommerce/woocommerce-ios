@@ -65,7 +65,7 @@ struct ProductImagePickerView: View {
                         imageGridView
                     }
                 } else if viewModel.loadingData {
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 } else {
                     EmptyState(title: Localization.emptyStateTitle)
                         .frame(maxHeight: .infinity)

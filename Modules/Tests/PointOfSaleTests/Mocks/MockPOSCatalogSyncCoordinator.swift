@@ -1,11 +1,13 @@
 import Foundation
 @testable import Yosemite
 
+@MainActor
 final class MockPOSCatalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol {
     var performFullSyncInvocationCount = 0
     var performFullSyncSiteID: Int64?
     var performFullSyncResult: Result<Void, Error> = .success(())
-    var lastSyncDate: Date?
+    // A refresh assumes the initial catalog sync has completed. Set nil to simulate a first sync.
+    var lastSyncDate: Date? = Date()
 
     var performIncrementalSyncInvocationCount = 0
     var performIncrementalSyncSiteID: Int64?
@@ -66,7 +68,7 @@ final class MockPOSCatalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol {
     let fullSyncStateModel = POSCatalogSyncStateModel()
 
     func loadLastFullSyncState(for siteID: Int64) async -> POSCatalogSyncState {
-        if let state = await fullSyncStateModel.state[siteID] {
+        if let state = fullSyncStateModel.state[siteID] {
             return state
         }
 
@@ -76,7 +78,7 @@ final class MockPOSCatalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol {
             .syncNeverDone(siteID: siteID)
         }
 
-        await fullSyncStateModel.updateState(state, for: siteID)
+        fullSyncStateModel.updateState(state, for: siteID)
         return state
     }
 

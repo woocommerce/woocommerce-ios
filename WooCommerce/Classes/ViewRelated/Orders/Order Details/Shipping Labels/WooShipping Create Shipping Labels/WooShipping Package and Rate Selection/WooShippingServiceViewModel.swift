@@ -94,9 +94,7 @@ final class WooShippingServiceViewModel: ObservableObject {
                                                    carbonNeutralRate: carbonNeutralRate,
                                                    saturdayDeliveryRate: saturdayDeliveryRate,
                                                    additionalHandlingRate: additionalHandlingRate)
-        self.selectedRate = selectedRate
-        generateServiceTabs()
-        onSelectRate?(selectedRate)
+        applySelectedRate(selectedRate)
         analytics.track(event: .WooShipping.rateSelectionStep(state: .selected))
     }
 
@@ -187,6 +185,7 @@ final class WooShippingServiceViewModel: ObservableObject {
                 saturdayDeliveryRates = rates.saturdayDelivery
                 additionalHandlingRates = rates.additionalHandling
                 updateLoadingState(to: .loaded)
+                preselectFirstRateIfNeeded()
                 analytics.track(event: .WooShipping.rateSelectionStep(state: .loadingSuccess))
                 onLoadingCompletion(.success(()))
             case let .failure(error):
@@ -256,18 +255,7 @@ private extension WooShippingServiceViewModel {
                 guard let carrier = WooShippingCarrier(rawValue: carrierID) else {
                     return nil
                 }
-                let cards = rates
-                    .sorted(by: { lhs, rhs in
-                        switch sortOrder {
-                        case .price:
-                            return lhs.rate < rhs.rate
-                        case .deliveryTime:
-                            guard let lhsDeliveryDays = lhs.deliveryDays, let rhsDeliveryDays = rhs.deliveryDays else {
-                                return lhs.deliveryDays != nil // Sort rates with nil delivery days to the end of the list
-                            }
-                            return lhsDeliveryDays < rhsDeliveryDays
-                        }
-                    })
+                let cards = sorted(rates)
                     .map { rate in
                         let signature = signatureRates.first { rate.title == $0.title }
                         let adultSignature = adultSignatureRates.first { rate.title == $0.title }
@@ -306,6 +294,42 @@ private extension WooShippingServiceViewModel {
                 return WooShippingServiceTab(id: carrier, cards: cards)
             }
             .sorted(by: { $0.id < $1.id })
+    }
+
+    func sorted(_ rates: [ShippingLabelCarrierRate]) -> [ShippingLabelCarrierRate] {
+        rates.sorted(by: { lhs, rhs in
+            switch sortOrder {
+            case .price:
+                return lhs.rate < rhs.rate
+            case .deliveryTime:
+                guard let lhsDeliveryDays = lhs.deliveryDays, let rhsDeliveryDays = rhs.deliveryDays else {
+                    return lhs.deliveryDays != nil // Sort rates with nil delivery days to the end of the list
+                }
+                return lhsDeliveryDays < rhsDeliveryDays
+            }
+        })
+    }
+
+    func applySelectedRate(_ selectedRate: WooShippingSelectedRate) {
+        self.selectedRate = selectedRate
+        generateServiceTabs()
+        onSelectRate?(selectedRate)
+    }
+
+    /// Without a selection the purchase button stays disabled, and merchants may not realize they need to pick a rate.
+    /// Not tracked as a rate selection, since the merchant did not pick it.
+    func preselectFirstRateIfNeeded() {
+        guard selectedRate == nil else {
+            return
+        }
+        if serviceTabs[safe: selectedTabIndex] == nil {
+            selectedTabIndex = 0
+        }
+        guard let carrier = serviceTabs[safe: selectedTabIndex]?.id,
+              let firstRate = sorted(standardRates.filter { $0.carrierID == carrier.rawValue }).first else {
+            return
+        }
+        applySelectedRate(WooShippingSelectedRate(rate: firstRate))
     }
 
     /// Updates view model for provided loading state.

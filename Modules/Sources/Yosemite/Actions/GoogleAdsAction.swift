@@ -13,7 +13,7 @@ public enum GoogleAdsAction: Action {
     ///     - `result.failure(Error)`: error indicates issues fetching the connection details.
     ///
     case checkConnection(siteID: Int64,
-                         onCompletion: (Result<GoogleAdsConnection, Error>) -> Void)
+                         onCompletion: @Sendable (Result<GoogleAdsConnection, Error>) -> Void)
 
     /// Fetches Google ads campaigns for a given site.
     ///
@@ -23,7 +23,7 @@ public enum GoogleAdsAction: Action {
     ///     - `result.failure(Error)`: error indicates issues fetching campaigns.
     ///
     case fetchAdsCampaigns(siteID: Int64,
-                           onCompletion: (Result<[GoogleAdsCampaign], Error>) -> Void)
+                           onCompletion: @Sendable (Result<[GoogleAdsCampaign], Error>) -> Void)
 
     /// Retrieves the Google ads paid campaign stats for the provided siteID, and time range, without saving them to the Storage layer.
     ///
@@ -41,5 +41,5 @@ public enum GoogleAdsAction: Action {
                                timeZone: TimeZone,
                                earliestDateToInclude: Date,
                                latestDateToInclude: Date,
-                               onCompletion: (Result<GoogleAdsCampaignStats, Error>) -> Void)
+                               onCompletion: @Sendable (Result<GoogleAdsCampaignStats, Error>) -> Void)
 }

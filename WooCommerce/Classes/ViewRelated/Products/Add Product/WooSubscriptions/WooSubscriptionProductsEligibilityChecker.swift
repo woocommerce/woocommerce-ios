@@ -5,7 +5,15 @@ import WooFoundation
 
 /// Protocol for checking Woo Subscription Products eligibility for easier unit testing.
 protocol WooSubscriptionProductsEligibilityCheckerProtocol {
+    /// Whether the site supports subscription products. Existing subscription products stay editable
+    /// even when creating new ones is disabled in the store settings.
     func isSiteEligible() -> Bool
+
+    /// Whether new Simple subscription products can be created, or other products converted into one.
+    func canCreateSimpleSubscriptionProducts() -> Bool
+
+    /// Whether new Variable subscription products can be created, or other products converted into one.
+    func canCreateVariableSubscriptionProducts() -> Bool
 }
 
 /// Checks eligibility for adding Woo Subscription products
@@ -36,6 +44,14 @@ final class WooSubscriptionProductsEligibilityChecker: WooSubscriptionProductsEl
     func isSiteEligible() -> Bool {
         return isWooSubscriptionsPluginActive()
     }
+
+    func canCreateSimpleSubscriptionProducts() -> Bool {
+        canCreateProducts(creationSettingID: Constants.simpleSubscriptionCreationSettingID)
+    }
+
+    func canCreateVariableSubscriptionProducts() -> Bool {
+        canCreateProducts(creationSettingID: Constants.variableSubscriptionCreationSettingID)
+    }
 }
 
 private extension WooSubscriptionProductsEligibilityChecker {
@@ -43,5 +59,24 @@ private extension WooSubscriptionProductsEligibilityChecker {
         let activePlugins = resultsController.fetchedObjects
             .compactMap { Plugin(systemPlugin: $0) }
         return activePlugins.contains(.wooSubscriptions)
+    }
+
+    /// Woo Subscriptions 9.0 puts each legacy subscription product type behind its own store setting, off by default.
+    /// Older plugin versions don't report these settings, and the settings may not be synced yet. In both cases
+    /// the type stays creatable, as it was before 9.0, until the store reports it as disabled.
+    func canCreateProducts(creationSettingID: String) -> Bool {
+        guard isWooSubscriptionsPluginActive() else {
+            return false
+        }
+        guard let setting = storage.viewStorage.loadSiteSetting(siteID: siteID, settingID: creationSettingID) else {
+            return true
+        }
+        return setting.value != Constants.disabledSettingValue
+    }
+
+    enum Constants {
+        static let simpleSubscriptionCreationSettingID = "woocommerce_subscriptions_enable_simple_subscription"
+        static let variableSubscriptionCreationSettingID = "woocommerce_subscriptions_enable_variable_subscription"
+        static let disabledSettingValue = "no"
     }
 }

@@ -32,6 +32,7 @@ final class MarkOrderAsReadUseCaseTests: XCTestCase {
         network = MockNetwork()
     }
 
+    @MainActor
     private func setupStoreManagerReceivingNotificationActions(for note: Yosemite.Note, noteStore: NotificationStore) {
         storesManager.whenReceivingAction(ofType: NotificationAction.self) { action in
             switch action {
@@ -40,7 +41,7 @@ final class MarkOrderAsReadUseCaseTests: XCTestCase {
             case let .synchronizeNotification(_, onCompletion):
                 onCompletion(note, nil)
             case let .updateReadStatus(noteID, read, onCompletion):
-                noteStore.updateLocalNoteReadStatus(for: [noteID], read: read) {
+                noteStore.requests.updateLocalNoteReadStatus(for: [noteID], read: read) {
                     onCompletion(nil)
                 }
             default:
@@ -59,7 +60,7 @@ final class MarkOrderAsReadUseCaseTests: XCTestCase {
         setupStoreManagerReceivingNotificationActions(for: unreadNote, noteStore: noteStore)
 
         await withCheckedContinuation { continuation in
-            noteStore.updateLocalNotes(with: [unreadNote]) {
+            noteStore.requests.updateLocalNotes(with: [unreadNote]) {
                 XCTAssertEqual(self.viewStorage.countObjects(ofType: Storage.Note.self), 1)
                 continuation.resume()
             }
@@ -86,7 +87,7 @@ final class MarkOrderAsReadUseCaseTests: XCTestCase {
         setupStoreManagerReceivingNotificationActions(for: readNote, noteStore: noteStore)
 
         await withCheckedContinuation { continuation in
-            noteStore.updateLocalNotes(with: [readNote]) {
+            noteStore.requests.updateLocalNotes(with: [readNote]) {
                 XCTAssertEqual(self.viewStorage.countObjects(ofType: Storage.Note.self), 1)
                 continuation.resume()
             }

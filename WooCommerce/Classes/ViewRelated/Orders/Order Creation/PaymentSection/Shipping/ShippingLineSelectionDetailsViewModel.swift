@@ -8,6 +8,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     private var siteID: Int64
     private let storageManager: StorageManagerType
     private let analytics: Analytics
+    private let currencyFormatter: CurrencyFormatter
 
     /// Closure to be invoked when the shipping line is added or updated.
     ///
@@ -35,6 +36,10 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     ///
     @Published var methodTitle: String
 
+    /// Instance ID of the selected zone method. `"0"` unlinks a line that had an instance.
+    ///
+    @Published private(set) var selectedInstanceID: String?
+
     /// Method title entered by user or placeholder if it's empty.
     ///
     private var finalMethodTitle: String {
@@ -45,6 +50,11 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     private let initialMethodID: String
     private let initialAmount: Decimal?
     private let initialMethodTitle: String
+    private let initialInstanceID: String?
+
+    /// Whether the picker lists shipping zone methods.
+    ///
+    let showsZoneMethods: Bool
 
     /// Returns true when existing shipping line is edited.
     ///
@@ -59,6 +69,13 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         return resultsController
     }()
 
+    private lazy var shippingZoneResultsController: ResultsController<StorageShippingZone> = {
+        let predicate = NSPredicate(format: "siteID == %lld", siteID)
+        // Zones keep `order` 0 until the merchant reorders them, so ties fall back to zone ID like wp-admin.
+        let descriptors = [NSSortDescriptor(key: "order", ascending: true), NSSortDescriptor(key: "zoneID", ascending: true)]
+        return ResultsController<StorageShippingZone>(storageManager: storageManager, matching: predicate, sortedBy: descriptors)
+    }()
+
     /// Placeholder shipping method, when no store shipping method is selected.
     ///
     private let placeholderMethod: ShippingMethod
@@ -66,6 +83,26 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     /// Available shipping methods on the store.
     ///
     var shippingMethods: [ShippingMethod] = []
+
+    /// Shipping zones with their methods, listed above `shippingMethods`.
+    ///
+    @Published private(set) var zoneSections: [ZoneSection] = []
+
+    /// Set once the merchant picks a method, so late zone updates keep their choice.
+    ///
+    private var hasSelectedMethod = false
+
+    /// Zone method currently selected, used to clear the values it filled in when switching to a method type.
+    ///
+    private var selectedZoneOption: ZoneMethodOption?
+
+    /// Key of the selected row in the method picker.
+    ///
+    var selectedMethodKey: MethodKey {
+        let key = MethodKey(methodID: selectedMethod.methodID, instanceID: selectedInstanceID)
+        let isZoneMethod = zoneSections.contains { $0.options.contains { $0.key == key } }
+        return isZoneMethod ? key : MethodKey(methodID: selectedMethod.methodID, instanceID: nil)
+    }
 
     /// Returns true when there are valid pending changes.
     ///
@@ -75,7 +112,9 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
          shippingID: Int64?,
          initialMethodID: String,
          initialMethodTitle: String,
+         initialInstanceID: String? = nil,
          shippingTotal: String,
+         showsZoneMethods: Bool = false,
          locale: Locale = Locale.autoupdatingCurrent,
          storeCurrencySettings: CurrencySettings = ServiceLocator.currencySettings,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
@@ -89,11 +128,17 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         self.isExistingShippingLine = shippingID != nil
         self.initialMethodID = initialMethodID
         self.initialMethodTitle = initialMethodTitle
+        // Ignored when zone methods are off, so saved lines stay as before.
+        let instanceID = showsZoneMethods ? initialInstanceID : nil
+        self.initialInstanceID = instanceID
+        self.selectedInstanceID = instanceID
+        self.showsZoneMethods = showsZoneMethods
         self.methodTitle = initialMethodTitle
         placeholderMethod = ShippingMethod(siteID: siteID, methodID: "", title: Localization.placeholderMethodTitle)
         selectedMethod = placeholderMethod
 
         let currencyFormatter = CurrencyFormatter(currencySettings: storeCurrencySettings)
+        self.currencyFormatter = currencyFormatter
         if isExistingShippingLine, let initialAmount = currencyFormatter.convertToDecimal(shippingTotal) {
             self.initialAmount = initialAmount as Decimal
         } else {
@@ -117,6 +162,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
 
     convenience init(siteID: Int64,
                      shippingLine: ShippingLine?,
+                     showsZoneMethods: Bool = false,
                      locale: Locale = Locale.autoupdatingCurrent,
                      storeCurrencySettings: CurrencySettings = ServiceLocator.currencySettings,
                      storageManager: StorageManagerType = ServiceLocator.storageManager,
@@ -127,7 +173,9 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
                   shippingID: shippingLine?.shippingID,
                   initialMethodID: shippingLine?.methodID ?? "",
                   initialMethodTitle: shippingLine?.methodTitle ?? "",
+                  initialInstanceID: shippingLine?.instanceID,
                   shippingTotal: shippingLine?.total ?? "",
+                  showsZoneMethods: showsZoneMethods,
                   locale: locale,
                   storeCurrencySettings: storeCurrencySettings,
                   storageManager: storageManager,
@@ -140,7 +188,8 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
-                                        total: formattableAmountViewModel.amount,
+                                        instanceID: selectedInstanceID,
+                                        total: formattableAmountViewModel.normalizedAmount,
                                         totalTax: "",
                                         taxes: [])
         didSelectSave(shippingLine)
@@ -154,6 +203,34 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
                                         totalTax: "",
                                         taxes: [])
         didSelectRemove(shippingLine)
+    }
+
+    /// Selects a method type from the "Other methods" list.
+    ///
+    func selectMethod(_ method: ShippingMethod) {
+        hasSelectedMethod = true
+        clearValues(filledBy: selectedZoneOption)
+        selectedZoneOption = nil
+        selectedMethod = method
+        selectedInstanceID = initialInstanceID == nil ? nil : "0"
+        trackShippingMethodSelected(method)
+    }
+
+    /// Selects a zone method and fills the name and amount from it.
+    /// Clears the amount when the cost is not a plain number, so the merchant enters it.
+    ///
+    func selectZoneMethod(_ option: ZoneMethodOption) {
+        hasSelectedMethod = true
+        selectedMethod = ShippingMethod(siteID: siteID, methodID: option.methodID, title: option.title)
+        selectedInstanceID = option.instanceID
+        selectedZoneOption = option
+        methodTitle = option.title
+        if let amount = amount(for: option) {
+            formattableAmountViewModel.presetAmount(amount)
+        } else {
+            formattableAmountViewModel.clearAmountAndPlaceholder()
+        }
+        trackShippingMethodSelected(selectedMethod)
     }
 
     /// Tracks when a shipping method is selected
@@ -170,14 +247,14 @@ private extension ShippingLineSelectionDetailsViewModel {
     ///
     func observeShippingLineDetailsForUIStates(with currencyFormatter: CurrencyFormatter) {
         formattableAmountViewModel.$amount
-            .combineLatest($methodTitle, $selectedMethod)
-            .map { [weak self] amount, methodTitle, selectedMethod in
+            .combineLatest($methodTitle, $selectedMethod, $selectedInstanceID)
+            .map { [weak self] amount, methodTitle, selectedMethod, selectedInstanceID in
                 guard let self, let amountDecimal = currencyFormatter.convertToDecimal(amount) as? Decimal else {
                     return false
                 }
                 let amountUpdated = amountDecimal != self.initialAmount
                 let methodTitleUpdated = methodTitle != self.initialMethodTitle
-                let methodUpdated = selectedMethod.methodID != self.initialMethodID
+                let methodUpdated = selectedMethod.methodID != self.initialMethodID || selectedInstanceID != self.initialInstanceID
                 return amountUpdated || methodTitleUpdated || methodUpdated
         }.assign(to: &$enableDoneButton)
     }
@@ -186,6 +263,9 @@ private extension ShippingLineSelectionDetailsViewModel {
     ///
     func configureShippingMethods() {
         updateShippingMethodResultsController()
+        if showsZoneMethods {
+            configureShippingZoneResultsController()
+        }
         initializeSelectedMethod()
     }
 
@@ -203,14 +283,134 @@ private extension ShippingLineSelectionDetailsViewModel {
         }
     }
 
-    /// Sets the initial selected method using the available shipping methods.
+    /// Fetches shipping zones from storage and keeps listening, as the zone sync can finish after the picker opens.
+    ///
+    func configureShippingZoneResultsController() {
+        shippingZoneResultsController.onDidChangeContent = { [weak self] in
+            self?.refreshZoneSections()
+        }
+        shippingZoneResultsController.onDidResetContent = { [weak self] in
+            self?.refreshZoneSections()
+        }
+        do {
+            try shippingZoneResultsController.performFetch()
+            updateZoneSections()
+        } catch {
+            DDLogError("⛔️ Error fetching shipping zones from storage: \(error)")
+        }
+    }
+
+    func refreshZoneSections() {
+        updateZoneSections()
+        guard !hasSelectedMethod else {
+            return
+        }
+        initializeSelectedMethod()
+    }
+
+    /// The "Locations not covered" zone (ID 0) goes last, as in wp-admin.
+    ///
+    func updateZoneSections() {
+        let zones = shippingZoneResultsController.fetchedObjects
+        zoneSections = (zones.filter { $0.zoneID != 0 } + zones.filter { $0.zoneID == 0 })
+            .map { ZoneSection(zone: $0) }
+            .filter { $0.options.isNotEmpty }
+    }
+
+    /// Sets the initial selected method: the zone method with the line's instance, else the method type.
     ///
     func initializeSelectedMethod() {
-        selectedMethod = shippingMethods.first(where: { $0.methodID == initialMethodID }) ?? placeholderMethod
+        let initialKey = MethodKey(methodID: initialMethodID, instanceID: initialInstanceID)
+        let option = zoneSections.flatMap(\.options).first(where: { $0.key == initialKey })
+        selectedZoneOption = option
+        if let option {
+            selectedMethod = ShippingMethod(siteID: siteID, methodID: option.methodID, title: option.title)
+        } else {
+            selectedMethod = shippingMethods.first(where: { $0.methodID == initialMethodID }) ?? placeholderMethod
+        }
+    }
+
+    /// Clears the name and amount that still hold the zone method's values. Values the merchant edited stay.
+    ///
+    func clearValues(filledBy option: ZoneMethodOption?) {
+        guard let option else {
+            return
+        }
+        if methodTitle == option.title {
+            methodTitle = ""
+        }
+        if let zoneAmount = amount(for: option),
+           currencyFormatter.convertToDecimal(formattableAmountViewModel.amount) as Decimal? == zoneAmount {
+            formattableAmountViewModel.clearAmountAndPlaceholder()
+        }
+    }
+
+    /// Amount to preset for a zone method. `nil` when the cost is not a plain number, like `10 * [qty]`.
+    ///
+    func amount(for option: ZoneMethodOption) -> Decimal? {
+        if option.methodID == Constants.freeShippingMethodID {
+            return 0
+        }
+        guard let cost = option.cost?.trimmingCharacters(in: .whitespaces),
+              cost.isNotEmpty,
+              cost.allSatisfy({ Constants.plainCostCharacters.contains($0) }) else {
+            return nil
+        }
+        return currencyFormatter.convertToDecimal(cost) as Decimal?
+    }
+}
+
+// MARK: Zone methods
+
+extension ShippingLineSelectionDetailsViewModel {
+    /// Identifies a picker row. Method types have no instance ID.
+    ///
+    struct MethodKey: Hashable {
+        let methodID: String
+        let instanceID: String?
+    }
+
+    struct ZoneMethodOption: Hashable, Identifiable {
+        let methodID: String
+        let instanceID: String
+        let title: String
+        let cost: String?
+
+        var id: String { instanceID }
+
+        var key: MethodKey {
+            MethodKey(methodID: methodID, instanceID: instanceID)
+        }
+    }
+
+    struct ZoneSection: Hashable, Identifiable {
+        let id: Int64
+        let title: String
+        let options: [ZoneMethodOption]
+    }
+}
+
+private extension ShippingLineSelectionDetailsViewModel.ZoneSection {
+    init(zone: ShippingZone) {
+        self.init(id: zone.zoneID,
+                  title: zone.name,
+                  options: zone.methods.map {
+            ShippingLineSelectionDetailsViewModel.ZoneMethodOption(methodID: $0.methodID,
+                                                                   instanceID: String($0.instanceID),
+                                                                   title: $0.title,
+                                                                   cost: $0.cost)
+        })
     }
 }
 
 // MARK: Constants
+
+private extension ShippingLineSelectionDetailsViewModel {
+    enum Constants {
+        static let freeShippingMethodID = "free_shipping"
+        static let plainCostCharacters = Set("0123456789.,")
+    }
+}
 
 extension ShippingLineSelectionDetailsViewModel {
     enum Localization {

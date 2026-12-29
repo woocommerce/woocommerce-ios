@@ -78,15 +78,17 @@ public enum OrderAction: Action {
     ///
     case resetStoredOrders(onCompletion: @Sendable () -> Void)
 
-    /// Retrieves the specified OrderID.
-    /// If the order exists in storage, it syncs the order's last modified date and if it is different, it syncs the order remotely.
-    /// Otherwise, the order in storage is returned.
+    /// Returns the stored order if it is complete and its modified date matches the store's.
+    /// Use `retrieveOrderRemotely` for changes that may leave the modified date unchanged.
     ///
-    case retrieveOrder(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Order?, Error?) -> Void)
+    case refreshOrderIfModified(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Order?, Error?) -> Void)
 
     /// Retrieves the specified OrderID remotely.
     ///
     case retrieveOrderRemotely(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Result<Order, Error>) -> Void)
+
+    /// Retrieves an order with unrounded amounts, without storing it. The edit form sends line amounts back.
+    case retrieveOrderForEditing(siteID: Int64, orderID: Int64, onCompletion: @Sendable (Result<Order, Error>) -> Void)
 
     /// Updates a given Order's Status.
     ///

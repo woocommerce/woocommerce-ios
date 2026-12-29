@@ -4,6 +4,7 @@ import Foundation
 import Storage
 import WooFoundation
 
+@MainActor
 @Observable
 final class POSSettingsLocalCatalogViewModel {
     private(set) var catalogSize: String = ""
@@ -29,9 +30,8 @@ final class POSSettingsLocalCatalogViewModel {
         return formatter
     }()
 
-    private var syncStateObservationTask: Task<Void, Never>?
+    @ObservationIgnored private var syncStateObservationTask: Task<Void, Never>?
 
-    @MainActor
     private var currentSyncState: POSCatalogSyncState {
         syncStateModel.state[siteID] ?? .syncNeverDone(siteID: siteID)
     }
@@ -67,15 +67,13 @@ final class POSSettingsLocalCatalogViewModel {
         syncStateObservationTask?.cancel()
     }
 
-    @MainActor
     func setAllowFullSyncOnCellular(_ allowed: Bool, approvalHandler: POSManagerOverrideHandler) {
         guard allowed != allowFullSyncOnCellular else { return }
-        approvalHandler.gate(.manageStoreSettings, reason: Localization.cellularSyncApprovalReason) { _ in
+        approvalHandler.gate(.manageStoreSettings, reason: Localization.cellularSyncApprovalReason(allowing: allowed)) { _ in
             self.allowFullSyncOnCellular = allowed
         }
     }
 
-    @MainActor
     func loadCatalogData() async {
         isLoading = true
         defer { isLoading = false }
@@ -93,7 +91,6 @@ final class POSSettingsLocalCatalogViewModel {
         }
     }
 
-    @MainActor
     func refreshCatalog() async {
         isRefreshingCatalog = true
         catalogRefreshProgress = nil
@@ -120,7 +117,7 @@ final class POSSettingsLocalCatalogViewModel {
 
     /// Starts observing sync state changes to update UI when sync completes in background
     private func startObservingSyncState() {
-        syncStateObservationTask = Task { @MainActor in
+        syncStateObservationTask = Task {
             var previousState = currentSyncState
 
             while !Task.isCancelled {
@@ -161,7 +158,6 @@ final class POSSettingsLocalCatalogViewModel {
 
     /// Waits for the next change to the observed sync state.
     /// Re-registers observation each time it's called.
-    @MainActor
     private func observeNextStateChange() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             withObservationTracking {
@@ -184,10 +180,20 @@ private extension POSSettingsLocalCatalogViewModel {
 
 private extension POSSettingsLocalCatalogViewModel {
     enum Localization {
-        static let cellularSyncApprovalReason = NSLocalizedString(
-            "posSettingsLocalCatalogViewModel.cellularSync.approvalReason",
-            value: "Changing cellular data usage requires approval",
-            comment: "Message in the PIN approval prompt when changing whether POS can sync the catalog using cellular data."
+        static func cellularSyncApprovalReason(allowing allowed: Bool) -> String {
+            allowed ? allowCellularSyncApprovalReason : turnOffCellularSyncApprovalReason
+        }
+
+        static let allowCellularSyncApprovalReason = NSLocalizedString(
+            "posSettingsLocalCatalogViewModel.cellularSync.allow.approvalDescription",
+            value: "Enter the Admin PIN to allow full catalog sync over cellular data.",
+            comment: "Message in the PIN approval prompt when allowing POS to sync the full catalog using cellular data."
+        )
+
+        static let turnOffCellularSyncApprovalReason = NSLocalizedString(
+            "posSettingsLocalCatalogViewModel.cellularSync.turnOff.approvalDescription",
+            value: "Enter the Admin PIN to turn off full catalog sync over cellular data.",
+            comment: "Message in the PIN approval prompt when stopping POS from syncing the full catalog using cellular data."
         )
 
         static let catalogSizeFormat = NSLocalizedString(

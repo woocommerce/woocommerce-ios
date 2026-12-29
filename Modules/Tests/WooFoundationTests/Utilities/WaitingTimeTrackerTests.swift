@@ -110,4 +110,18 @@ final class WaitingTimeTrackerTests: XCTestCase {
         // Then
         XCTAssertEqual(event.statName.rawValue, WooAnalyticsStat.pointOfSaleLoaded.rawValue)
     }
+
+    func test_end_when_additional_properties_are_typed_then_keeps_their_types() {
+        // Given
+        let waitingTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded,
+                                                currentTimestampSeconds: { 0 })
+
+        // When
+        let event = waitingTracker.end(using: .milliseconds,
+                                       additionalProperties: ["access_control_mode": "local", "cashier_pin_configured": false])
+
+        // Then
+        XCTAssertEqual(event.properties["access_control_mode"] as? String, "local")
+        XCTAssertEqual(event.properties["cashier_pin_configured"] as? Bool, false)
+    }
 }

@@ -4,6 +4,7 @@ import protocol Storage.StorageManagerType
 
 /// ViewModel for `ComponentSettings`
 ///
+@MainActor
 final class ComponentSettingsViewModel: ObservableObject {
 
     /// Represents a component option

@@ -32,6 +32,18 @@ final class FormattableAmountTextFieldViewModel: ObservableObject {
         priceFieldFormatter.formattedAmount
     }
 
+    /// `formattedAmount` split where the cursor goes: before a placeholder, or right after the number the merchant entered.
+    ///
+    var formattedAmountAroundCursor: (before: String, after: String) {
+        amount.isEmpty ? ("", formattedAmount) : priceFieldFormatter.formattedAmountAroundCursor
+    }
+
+    /// The amount in the format WooCommerce reads.
+    ///
+    var normalizedAmount: String {
+        priceFieldFormatter.normalizedAmount(amount)
+    }
+
     var numericTextSeparators: Set<Character> {
         priceFieldFormatter.numericTextSeparators
     }
@@ -62,6 +74,13 @@ final class FormattableAmountTextFieldViewModel: ObservableObject {
     }
 
     func reset() {
+        amount = ""
+    }
+
+    /// Clears the amount and makes `formattedAmount` show the zero placeholder instead of the previous amount.
+    func clearAmountAndPlaceholder() {
+        priceFieldFormatter.reset()
+        resetAmountWithNewValue = false
         amount = ""
     }
 

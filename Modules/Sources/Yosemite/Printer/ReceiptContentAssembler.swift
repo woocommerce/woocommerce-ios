@@ -3,7 +3,7 @@ import Networking
 import Hardware
 import WooFoundation
 
-/// Builds a `ReceiptContent` (line items, cart totals, order note) from an `Order` and its
+/// Builds a `ReceiptContent` (line items, cart totals, order note, payment method title) from an `Order` and its
 /// `CardPresentReceiptParameters`.
 ///
 /// Pure and reusable so receipt layout lives in one place: `ReceiptStore` uses it for the
@@ -23,7 +23,8 @@ struct ReceiptContentAssembler {
         return ReceiptContent(parameters: parameters,
                               lineItems: lineItems,
                               cartTotals: cartTotals,
-                              orderNote: note)
+                              orderNote: note,
+                              paymentMethodTitle: order.paymentMethodTitle)
     }
 }
 

@@ -1,15 +1,9 @@
 # Screen Identifiers Reference
 
-This document maps every major screen in the WooCommerce iOS app to the accessibility identifiers that AI agents can use with mobile-mcp's `list_elements_on_screen` to detect which screen is displayed and interact with key elements.
+Accessibility identifiers for the main WooCommerce iOS screens, for detecting the current screen and finding elements with mobile-mcp.
 
-## How to Use This Reference
-
-1. **Identify the current screen**: After navigating, call `list_elements_on_screen` and look for the **Primary Identifier** listed for each screen.
-2. **Find interactive elements**: Use the **Key Elements** table to locate buttons, fields, and views you need to interact with.
-3. **Navigate between screens**: Follow the **Navigation Flows** section to reach any screen from the initial launch.
-4. **Handle overlays**: Check **Common Dialogs and Overlays** to dismiss anything blocking interaction.
-
-**Tip**: Always call `list_elements_on_screen` before every interaction. Coordinates shift between screens and after keyboard appearance. Match by `identifier` field, then use the element's coordinates to tap.
+Call mobile-mcp's element listing before every interaction: coordinates shift between screens and when the keyboard
+appears. Match the **Primary Identifier** to confirm the screen, then tap by the element's current coordinates.
 
 ---
 
@@ -22,7 +16,6 @@ The tab bar is visible on all top-level screens.
 | My Store | `tab-bar-my-store-item` | Dashboard |
 | Orders | `tab-bar-orders-item` | Orders List |
 | Products | `tab-bar-products-item` | Products List |
-| Bookings | `tab-bar-bookings-item` | Bookings List (only if Bookings extension active) |
 | Point of Sale | `tab-bar-pos-item` | POS (only if POS enabled, requires specific launch args) |
 | Menu | `tab-bar-menu-item` | Hub Menu |
 
@@ -71,12 +64,12 @@ The mock server always requires 2FA. Enter any 6-digit code (e.g., `123456`).
 
 ### Dashboard (My Store)
 
-- **Primary Identifier**: `revenue-value` (always visible on Dashboard)
+- **Primary Identifier**: `performance-time-range-menu`
 - **Nav Path**: Tap `tab-bar-my-store-item`
 
 | Element | Identifier | Notes |
 |---------|-----------|-------|
-| Revenue value | `revenue-value` | Revenue display |
+| Revenue value | `revenue-value` | Only when the range has revenue |
 | Time range menu | `performance-time-range-menu` | Date range selector |
 | Stats chart | `store-stats-chart` | Statistics chart |
 | Time range: Today | `time-range-today` | |
@@ -128,7 +121,6 @@ Menu items (vary by store configuration):
 | Coupons | `menu-coupons` | Coupons List |
 | Reviews | `menu-reviews` | Reviews List |
 | Customers | `menu-customers` | Customers List |
-| Bookings | `menu-bookings` | Bookings List |
 
 ---
 
@@ -203,7 +195,7 @@ Menu items (vary by store configuration):
 
 ## Point of Sale (POS)
 
-POS requires additional launch arguments: `bypass-pos-eligibility-checks`, `load-mocked-pos-products`, `bypass-pos-order-syncing`.
+POS requires the additional `launchArgs` of the `pos` feature in `feature-map.json`.
 
 - **Primary Identifier**: `pos-cart-view`
 - **Nav Path**: Tap `tab-bar-pos-item`
@@ -211,7 +203,7 @@ POS requires additional launch arguments: `bypass-pos-eligibility-checks`, `load
 | Element | Identifier | Notes |
 |---------|-----------|-------|
 | Cart view | `pos-cart-view` | Cart container |
-| Checkout button | `pos-checkout-button` | |
+| Checkout button | `pos-checkout-button` | Only with an item in the cart |
 | Product card | `pos-product-card-{productID}` | Dynamic — includes product ID |
 | Variation card | `pos-search-variation-card-{variationID}` | Dynamic — includes variation ID |
 | Total field | `pos-total-field` | |
@@ -255,7 +247,7 @@ These may appear on any screen.
 
 ## Navigation Flows
 
-Step-by-step paths for reaching common screens from the Dashboard.
+Each screen above lists its nav path. These flows add steps:
 
 ### Login (from prologue)
 ```
@@ -268,42 +260,8 @@ Prologue → tap "Prologue Self Hosted Button"
   → Dashboard
 ```
 
-### Orders
-```
-Orders List:       Tap tab "tab-bar-orders-item"
-Order Detail:      Orders List → tap any order row → wait for "order-details-table-view"
-Order Creation:    Orders List → tap "new-order-type-sheet-button" → wait for "order-form-scroll-view"
-```
-
-### Products
-```
-Products List:     Tap tab "tab-bar-products-item"
-Product Detail:    Products List → tap any "single-product-cell" → wait for "product-form"
-Product Creation:  Products List → tap "product-add-button"
-Product Search:    Products List → tap "product-search-button"
-```
-
-### Hub Menu Screens
-```
-Hub Menu:          Tap tab "tab-bar-menu-item"
-Coupons:           Hub Menu → tap "menu-coupons"
-Reviews:           Hub Menu → tap "menu-reviews" → wait for "reviews-table"
-Customers:         Hub Menu → tap "menu-customers"
-Payments:          Hub Menu → tap "menu-payments"
-Blaze:             Hub Menu → tap "menu-blaze"
-Bookings:          Hub Menu → tap "menu-bookings"
-```
-
-### Settings
-```
-Settings:          Hub Menu → tap "dashboard-settings-button"
-Beta Features:     Settings → tap "settings-beta-features-button"
-Logout:            Settings → tap "settings-log-out-button"
-```
-
 ### POS
 ```
-POS:               Tap tab "tab-bar-pos-item" → wait for "pos-cart-view"
 POS Checkout:      POS → add products → tap "pos-checkout-button"
 POS Cash Payment:  Checkout → tap "pos-cash-payment-button" → tap "pos-mark-payment-complete-button"
 POS Exit:          POS → tap "pos-menu-button" → tap "pos-exit-menu-item" → tap "pos-exit-confirm-button"

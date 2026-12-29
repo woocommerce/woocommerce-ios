@@ -250,7 +250,7 @@ extension TopPerformersDashboardView {
 }
 
 #Preview {
-    TopPerformersDashboardView(viewModel: .init(siteID: 123, usageTracksEventEmitter: .init()),
+    TopPerformersDashboardView(viewModel: .init(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: TopPerformersCardDataSyncUseCase.topEarnerStatsLimit),
                                onViewAllAnalytics: { _, _, _ in },
                                onAnalyticsImportUpdateModeInfoTapped: {})
 }

@@ -74,17 +74,26 @@ private extension ReceiptTextRenderer {
             lines.append(String.localizedStringWithFormat(Localization.orderNumber, String(orderID)))
         }
 
-        if let cardDetails {
+        if let paymentMethod = paymentMethodLine(content: content, cardDetails: cardDetails) {
             lines.append(Localization.paymentMethod)
-            let brand = cardDetails.brand.displayName
-            if brand.isEmpty {
-                lines.append(cardDetails.last4)
-            } else {
-                lines.append(String.localizedStringWithFormat(Localization.cardBrandAndLast4, brand, cardDetails.last4))
-            }
+            lines.append(paymentMethod)
         }
 
         return lines.flatMap(wrap)
+    }
+
+    /// Card payments show the brand and last 4 digits. Other payments (cash, Scan to Pay, marked as paid)
+    /// show the order's payment method title, or nothing when the order has none.
+    func paymentMethodLine(content: ReceiptContent, cardDetails: CardPresentTransactionDetails?) -> String? {
+        guard let cardDetails else {
+            let title = content.paymentMethodTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return title.isEmpty ? nil : title
+        }
+        let brand = cardDetails.brand.displayName
+        if brand.isEmpty {
+            return cardDetails.last4
+        }
+        return String.localizedStringWithFormat(Localization.cardBrandAndLast4, brand, cardDetails.last4)
     }
 
     func emvLines(cardDetails: CardPresentTransactionDetails?) -> [String]? {
@@ -248,7 +257,7 @@ private extension ReceiptTextRenderer {
         static let paymentMethod = NSLocalizedString(
             "receipt.paymentMethod",
             value: "Payment Method",
-            comment: "Label above the card payment method on a printed receipt.")
+            comment: "Label above the payment method (card brand and last 4 digits, or the order's payment method title) on a printed receipt.")
 
         static let cardBrandAndLast4 = NSLocalizedString(
             "receipt.cardBrandAndLast4",

@@ -18,7 +18,7 @@ struct BlazeTargetTopicPickerView: View {
             Group {
                 switch viewModel.syncState {
                 case .syncing:
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 case .result(let topics):
                     MultiSelectionList(headerMessage: Localization.message,
                                        allOptionsTitle: Localization.allTitle,

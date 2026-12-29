@@ -410,7 +410,9 @@ final class MockReviewsStoresManager: DefaultStoresManager {
         switch action {
         case .retrieveProducts(_, _, _, _, onCompletion: let onCompletion):
             retrieveProductsIsHit = true
-            onCompletion(.success((products: [], hasNextPage: false)))
+            MainActor.assumeIsolated {
+                onCompletion(.success((products: [], hasNextPage: false)))
+            }
         default:
             return
         }
@@ -420,7 +422,7 @@ final class MockReviewsStoresManager: DefaultStoresManager {
         switch action {
         case .synchronizeNotifications(let onCompletion):
             syncNotificationsIsHit = true
-            onCompletion(nil)
+            MainActor.assumeIsolated { onCompletion(nil) }
         default:
             return
         }

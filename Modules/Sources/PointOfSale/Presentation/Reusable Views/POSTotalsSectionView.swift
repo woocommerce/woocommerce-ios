@@ -121,7 +121,7 @@ struct POSTotalsSectionView: View {
             selectedRefundForDetail = refund
         } label: {
             VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                HStack {
+                HStack(spacing: metrics.spacing.none) {
                     Text(Localization.refundTitle(index + 1))
                         .font(.posBodyLargeBold)
                         .foregroundStyle(Color.posOnSurface)
@@ -155,7 +155,7 @@ struct POSTotalsSectionView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .disabled(isLoadingRefundDetails)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Localization.refundAccessibilityLabel(
@@ -175,7 +175,7 @@ struct POSTotalsSectionView: View {
         titleFont: POSFontStyle = .posBodyMediumRegular(),
         accessibilityLabel: String? = nil
     ) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(title)
                 .font(titleFont)
                 .foregroundStyle(titleColor)

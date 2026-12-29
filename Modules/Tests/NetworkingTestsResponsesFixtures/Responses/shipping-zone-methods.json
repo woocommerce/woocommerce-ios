@@ -1,0 +1,157 @@
+{
+    "data": [
+        {
+            "id": 6,
+            "instance_id": 6,
+            "title": "Local pickup",
+            "order": 4,
+            "enabled": true,
+            "method_id": "local_pickup",
+            "method_title": "Local pickup",
+            "method_description": "<p>Allow customers to pick up orders themselves.</p>",
+            "settings": [],
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/1/methods/6"
+                    }
+                ]
+            }
+        },
+        {
+            "id": 3,
+            "instance_id": 3,
+            "title": "2-Day",
+            "order": 1,
+            "enabled": true,
+            "method_id": "flat_rate",
+            "method_title": "Flat rate",
+            "method_description": "<p>Lets you charge a fixed rate for shipping.</p>",
+            "settings": {
+                "title": {
+                    "id": "title",
+                    "label": "Method title",
+                    "description": "This controls the title which the user sees during checkout.",
+                    "type": "text",
+                    "value": "2-Day",
+                    "default": "Flat rate",
+                    "tip": "This controls the title which the user sees during checkout.",
+                    "placeholder": ""
+                },
+                "tax_status": {
+                    "id": "tax_status",
+                    "label": "Tax status",
+                    "description": "",
+                    "type": "select",
+                    "value": "taxable",
+                    "default": "taxable",
+                    "tip": "",
+                    "placeholder": "",
+                    "options": {
+                        "taxable": "Taxable",
+                        "none": "None"
+                    }
+                },
+                "cost": {
+                    "id": "cost",
+                    "label": "Cost",
+                    "description": "",
+                    "type": "text",
+                    "value": "35",
+                    "default": "0",
+                    "tip": "",
+                    "placeholder": ""
+                }
+            },
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/1/methods/3"
+                    }
+                ]
+            }
+        },
+        {
+            "id": 4,
+            "instance_id": 4,
+            "title": "Standard",
+            "order": 2,
+            "enabled": true,
+            "method_id": "flat_rate",
+            "method_title": "Flat rate",
+            "method_description": "<p>Lets you charge a fixed rate for shipping.</p>",
+            "settings": {
+                "title": {
+                    "id": "title",
+                    "label": "Method title",
+                    "description": "This controls the title which the user sees during checkout.",
+                    "type": "text",
+                    "value": "Standard",
+                    "default": "Flat rate",
+                    "tip": "This controls the title which the user sees during checkout.",
+                    "placeholder": ""
+                },
+                "cost": {
+                    "id": "cost",
+                    "label": "Cost",
+                    "description": "",
+                    "type": "text",
+                    "value": "10 * [qty]",
+                    "default": "0",
+                    "tip": "",
+                    "placeholder": ""
+                }
+            },
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/1/methods/4"
+                    }
+                ]
+            }
+        },
+        {
+            "id": 5,
+            "instance_id": 5,
+            "title": "Free shipping",
+            "order": 3,
+            "enabled": false,
+            "method_id": "free_shipping",
+            "method_title": "Free shipping",
+            "method_description": "<p>Free shipping is a special method which can be triggered with coupons and minimum spends.</p>",
+            "settings": {
+                "title": {
+                    "id": "title",
+                    "label": "Title",
+                    "description": "This controls the title which the user sees during checkout.",
+                    "type": "text",
+                    "value": "Free shipping",
+                    "default": "Free shipping",
+                    "tip": "This controls the title which the user sees during checkout.",
+                    "placeholder": ""
+                },
+                "requires": {
+                    "id": "requires",
+                    "label": "Free shipping requires...",
+                    "description": "",
+                    "type": "select",
+                    "value": "",
+                    "default": "",
+                    "tip": "",
+                    "placeholder": "",
+                    "options": {
+                        "": "N/A",
+                        "coupon": "A valid free shipping coupon"
+                    }
+                }
+            },
+            "_links": {
+                "self": [
+                    {
+                        "href": "https://example.com/wp-json/wc/v3/shipping/zones/1/methods/5"
+                    }
+                ]
+            }
+        }
+    ]
+}

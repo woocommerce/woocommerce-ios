@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import protocol Storage.GRDBManagerProtocol
 
-public protocol POSCatalogSettingsServiceProtocol {
+public protocol POSCatalogSettingsServiceProtocol: Sendable {
     /// Gets catalog information for the specified site.
     /// - Parameter siteID: The site ID to get catalog information for.
     /// - Returns: Catalog information including statistics and sync dates.
@@ -23,7 +23,7 @@ public struct POSCatalogInfo: Sendable {
     }
 }
 
-public class POSCatalogSettingsService: POSCatalogSettingsServiceProtocol {
+public final class POSCatalogSettingsService: POSCatalogSettingsServiceProtocol {
     private let grdbManager: GRDBManagerProtocol
 
     public init(grdbManager: GRDBManagerProtocol) {

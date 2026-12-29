@@ -72,6 +72,7 @@ extension ComponentsListViewModel {
 extension ComponentsListViewModel {
     /// Returns a `ComponentSettingsViewModel` for the provided component.
     ///
+    @MainActor
     func getSettingsViewModel(for component: Component) -> ComponentSettingsViewModel {
         ComponentSettingsViewModel(siteID: siteID, component: component)
     }

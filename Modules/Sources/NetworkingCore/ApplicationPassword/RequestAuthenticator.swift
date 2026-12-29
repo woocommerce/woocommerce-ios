@@ -59,6 +59,8 @@ public struct DefaultRequestAuthenticator: RequestAuthenticator {
 
     private let siteAddress: String?
 
+    private let wordpressApiOrigin: URLOrigin?
+
     /// Sets up the authenticator with optional credentials and application password use case.
     /// `applicationPasswordUseCase` can be injected for unit tests.
     ///
@@ -67,8 +69,10 @@ public struct DefaultRequestAuthenticator: RequestAuthenticator {
          cookieNonceAuthenticationEndpoints: CookieNonceAuthenticationEndpoints? = nil,
          applicationPasswordUseCase: ApplicationPasswordUseCase? = nil,
          applicationPasswordUseCaseFactory: ApplicationPasswordUseCaseFactory = .init(),
-         network: Network? = nil) {
+         network: Network? = nil,
+         wordpressApiBaseURL: String = Settings.wordpressApiBaseURL) {
         self.credentials = credentials
+        self.wordpressApiOrigin = URL(string: wordpressApiBaseURL).flatMap { URLOrigin(url: $0) }
 
         self.applicationPasswordUseCase  = {
             if let applicationPasswordUseCase {
@@ -82,14 +86,14 @@ public struct DefaultRequestAuthenticator: RequestAuthenticator {
                     siteAddress: siteAddress,
                     authenticationEndpoints: cookieNonceAuthenticationEndpoints
                 )
-            case .some(.applicationPassword(_, _, let siteAddress)):
-                return OneTimeApplicationPasswordUseCase(siteAddress: siteAddress)
+            case let .some(.applicationPassword(username, _, siteAddress)):
+                return OneTimeApplicationPasswordUseCase(username: username, siteAddress: siteAddress)
             case .some(.wpcom):
                 guard let network, let selectedSite else {
                     return nil
                 }
                 return DefaultApplicationPasswordUseCase(
-                    type: .wpcom(siteID: selectedSite.siteID),
+                    type: .wpcom(siteID: selectedSite.siteID, siteAddress: selectedSite.siteAddress),
                     network: network
                 )
             default:
@@ -186,10 +190,17 @@ private extension DefaultRequestAuthenticator {
         return absoluteString.hasPrefix(restRoot.trimSlashes())
     }
 
+    /// The WPCOM token is only for the WordPress.com API, so the request has to match the API's scheme, host and port.
+    ///
+    func isWordPressComAPIRequest(_ urlRequest: URLRequest) -> Bool {
+        guard let wordpressApiOrigin, let url = urlRequest.url else { return false }
+        return URLOrigin(url: url) == wordpressApiOrigin
+    }
+
     /// Attempts creating a request with WPCOM token if possible.
     ///
     func authenticateUsingWPCOMTokenIfPossible(_ urlRequest: URLRequest) throws -> URLRequest {
-        guard case let .wpcom(_, authToken, _) = credentials else {
+        guard case let .wpcom(_, authToken, _) = credentials, isWordPressComAPIRequest(urlRequest) else {
             return UnauthenticatedRequest(request: urlRequest).asURLRequest()
         }
 
@@ -205,4 +216,23 @@ private extension DefaultRequestAuthenticator {
 
         return AuthenticatedRESTRequest(applicationPassword: applicationPassword, request: urlRequest).asURLRequest()
     }
+}
+
+private struct URLOrigin: Equatable {
+    let scheme: String
+    let host: String
+    let port: Int
+
+    init?(url: URL) {
+        guard let scheme = url.scheme?.lowercased(),
+              let host = url.host()?.lowercased(), host.isEmpty == false,
+              let port = url.port ?? Self.defaultPorts[scheme] else {
+            return nil
+        }
+        self.scheme = scheme
+        self.host = host
+        self.port = port
+    }
+
+    private static let defaultPorts = ["https": 443, "http": 80]
 }

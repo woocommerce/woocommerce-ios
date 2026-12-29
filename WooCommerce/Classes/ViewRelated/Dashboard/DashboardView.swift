@@ -485,6 +485,11 @@ extension DashboardView {
             value: "My store",
             comment: "Title of the bottom tab item that presents the user's store dashboard, and default title for the store dashboard"
         )
+        static let analyticsHubButtonLabel = NSLocalizedString(
+            "dashboardView.analyticsHubButton.accessibilityLabel",
+            value: "Analytics",
+            comment: "Accessibility label of the My store toolbar button that opens the Analytics Hub"
+        )
         static let done = NSLocalizedString(
             "dashboardView.supportForm.done",
             value: "Done",

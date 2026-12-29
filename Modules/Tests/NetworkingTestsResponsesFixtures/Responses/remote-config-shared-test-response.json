@@ -1,0 +1,22 @@
+{
+  "config": {
+    "known_string": "11.0",
+    "known_int": 5,
+    "known_double": 1,
+    "known_bool": true,
+    "int_given_fraction": 5.5,
+    "string_given_number": 7,
+    "string_given_bool": true,
+    "bool_given_string": "true",
+    "bool_given_number": 1,
+    "int_given_bool": true,
+    "int_given_string": "5",
+    "int_given_whole_float": 5.0,
+    "int_out_of_range": 3000000000,
+    "double_given_string": "1.5",
+    "null_value": null,
+    "future_array": [1, 2],
+    "future_object": { "a": 1 },
+    "unknown_key": "ignored"
+  }
+}

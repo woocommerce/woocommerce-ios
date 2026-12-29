@@ -8,6 +8,7 @@ struct ItemListView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posFeatureFlags) private var featureFlags
+    @Environment(\.posAccessSession) private var session
     @Environment(PointOfSaleAggregateModel.self) private var posModel
     @Environment(\.posCurrencyProvider) private var currencyProvider
     @EnvironmentObject var modalManager: POSModalManager
@@ -160,7 +161,9 @@ struct ItemListView: View {
         .posCouponCreationSheet(isPresented: $showCouponCreationModal,
                                 currencySettings: currencyProvider.currencySettings,
                                 onSuccess: { couponItem in
+            let scope = session.accessScope
             Task { @MainActor in
+                guard session.isCurrent(scope) else { return }
                 posModel.addToCart(couponItem)
                 await posModel.couponsController.refreshItems(base: .root)
             }
@@ -376,9 +379,9 @@ struct ItemListView: View {
 private extension ItemListView {
     @ViewBuilder
     var headerView: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(items: headerViewItems, trailingContent: {
-                HStack {
+                HStack(spacing: metrics.spacing.small) {
                     if isSearching {
                         POSSearchField(
                             searchTerm: $searchTerm,
@@ -603,8 +606,8 @@ private extension ItemListView {
         )
 
         static let couponOverrideDescription = NSLocalizedString(
-            "pos.itemlistview.couponOverrideReason",
-            value: "Creating coupons requires approval",
+            "pos.itemlistview.couponApprovalDescription",
+            value: "Enter the Admin PIN to create a coupon.",
             comment: "Message shown in the manager-override PIN prompt when a staff member without the "
                 + "create-coupons permission tries to create a coupon."
         )

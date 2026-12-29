@@ -97,7 +97,7 @@ extension EnvironmentValues {
         set { self[POSExternalNavigationKey.self] = newValue }
     }
 
-    var posExternalViews: POSExternalViewProviding {
+    public var posExternalViews: POSExternalViewProviding {
         get { self[POSExternalViewKey.self] }
         set { self[POSExternalViewKey.self] = newValue }
     }

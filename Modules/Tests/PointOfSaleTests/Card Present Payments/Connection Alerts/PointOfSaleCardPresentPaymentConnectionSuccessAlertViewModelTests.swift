@@ -33,7 +33,9 @@ final class PointOfSaleCardPresentPaymentConnectionSuccessAlertViewModelTests: X
                 scheduler: testScheduler
             )
             // When the scheduler fires
-            testScheduler.runNextAction()
+            withExtendedLifetime(sut) {
+                testScheduler.runNextAction()
+            }
         }
     }
 
@@ -50,12 +52,14 @@ final class PointOfSaleCardPresentPaymentConnectionSuccessAlertViewModelTests: X
             return XCTFail("The autoDismiss work item wasn't found")
         }
 
+        weak let viewModel = sut
         XCTAssertFalse(autoDismissWorkItem.isCancelled)
 
         // When
         sut = nil
 
         // Then
+        XCTAssertNil(viewModel)
         XCTAssertTrue(autoDismissWorkItem.isCancelled)
     }
 

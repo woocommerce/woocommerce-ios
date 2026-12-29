@@ -5,6 +5,7 @@ enum POSPaymentSelectionSource: String {
     case firstButton = "first_button"
     case secondButton = "second_button"
     case sheet
+    case cardPrompt = "card_prompt"
 }
 
 /// The payment choices that checkout showed for an order, as sent to Tracks.
@@ -42,7 +43,8 @@ struct POSCheckoutImpression: Equatable {
         self.sheetMethods = options?.otherMethods.map(\.analyticsValue) ?? []
 
         var buttons = options?.directMethods.map(\.analyticsValue) ?? []
-        if options?.showsConnectReaderButton == true {
+        // Next to other methods, the connect button is part of the card prompt, which `cardState` reports.
+        if buttons.isEmpty, options?.showsConnectReaderButton == true {
             buttons.append(Constants.connectReader)
         }
         if !sheetMethods.isEmpty {

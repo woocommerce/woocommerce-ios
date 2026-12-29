@@ -845,12 +845,16 @@ extension WooAnalyticsEvent {
             case .scanToPay: .pointOfSaleCheckoutScanToPayPaymentTapped
             case .markAsPaid: .pointOfSaleCheckoutMarkAsPaidTapped
             }
-            let properties: [String: WooAnalyticsEventPropertyType] = if let source {
-                [Key.selectionSource: source.rawValue]
-            } else {
-                [:]
-            }
-            return WooAnalyticsEvent(statName: statName, properties: properties)
+            return WooAnalyticsEvent(statName: statName, properties: properties(for: source))
+        }
+
+        static func checkoutTapToPayTapped(source: POSPaymentSelectionSource?) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleCheckoutTapToPayTapped, properties: properties(for: source))
+        }
+
+        private static func properties(for source: POSPaymentSelectionSource?) -> [String: WooAnalyticsEventPropertyType] {
+            guard let source else { return [:] }
+            return [Key.selectionSource: source.rawValue]
         }
 
         static func checkoutPaymentMethodsShown(_ impression: POSCheckoutImpression) -> WooAnalyticsEvent {

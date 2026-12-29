@@ -3,6 +3,7 @@ import SwiftUI
 /// The checkout buttons for the merchant's payment methods.
 struct POSPaymentChoicesButtons: View {
     enum Action: Equatable {
+        case payWithTapToPay
         case connectReader
         case pay(POSNonCardPaymentMethod, source: POSPaymentSelectionSource)
         case showOtherMethods
@@ -13,6 +14,7 @@ struct POSPaymentChoicesButtons: View {
 
     @Environment(\.posMetrics) private var metrics
     let choices: POSPaymentChoices
+    var showsTapToPayButton = false
     let isCompletingFreeOrder: Bool
     let isDisabled: Bool
     let onAction: (Action) -> Void
@@ -26,10 +28,13 @@ struct POSPaymentChoicesButtons: View {
                 button(Localization.openPaymentSettings, .openPaymentSettings, isPrimary: true, identifier: "pos-open-payment-settings-button")
                 button(Localization.backToCart, .backToCart, isPrimary: false, identifier: "pos-checkout-back-to-cart-button")
             case .methods(let options):
+                if showsTapToPayButton {
+                    POSTapToPayHeroPayButton(onPayTapped: { onAction(.payWithTapToPay) }, isPayDisabled: isDisabled)
+                }
                 if options.showsConnectReaderButton {
                     button(TotalsView.SharedLocalization.connectCardReader, .connectReader, isPrimary: true, identifier: "pos-card-reader-button")
                 }
-                if options.cardPrompt == .readerDisconnected, options.directMethods.isNotEmpty {
+                if options.cardPrompt == .readerDisconnected, !options.showsConnectReaderButton {
                     Text(Localization.payWith)
                         .font(.posBodyMediumRegular())
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
@@ -131,6 +136,11 @@ private extension POSPaymentChoicesButtons {
 #Preview("Reader required") {
     POSPaymentChoicesButtons(choices: .methods(.init(cardPrompt: .readerDisconnected, alternateCardRail: nil, nonCardMethods: [])),
                              isCompletingFreeOrder: false, isDisabled: false, onAction: { _ in })
+}
+
+#Preview("Tap to Pay") {
+    POSPaymentChoicesButtons(choices: .methods(.init(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: [.scanToPay, .cash])),
+                             showsTapToPayButton: true, isCompletingFreeOrder: false, isDisabled: false, onAction: { _ in })
 }
 
 #Preview("No methods") {

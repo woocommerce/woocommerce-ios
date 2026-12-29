@@ -274,6 +274,7 @@ struct POSCardPaymentContentView: View {
 
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var paymentMessageNamespace
     private var paymentMessageAnimation: POSCardPresentPaymentInLineMessageAnimation {
         .init(namespace: messageNamespace ?? paymentMessageNamespace)
@@ -291,7 +292,7 @@ struct POSCardPaymentContentView: View {
             if let readerDisconnectedInstruction {
                 PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(viewModel: .init(instruction: readerDisconnectedInstruction),
                                                                            animation: paymentMessageAnimation,
-                                                                           isCondensed: true)
+                                                                           isCondensed: horizontalSizeClass != .compact)
             } else {
                 PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
             }

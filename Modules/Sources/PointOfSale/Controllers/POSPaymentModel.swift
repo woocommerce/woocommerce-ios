@@ -363,7 +363,7 @@ extension POSPaymentModel {
     /// disconnected, then runs the same auto-collect-on-connect flow Bluetooth uses
     /// — but threaded through with the explicit method so the eventual collect
     /// targets the reader that's actually coming up.
-    func startPaymentWithMethod(_ method: CardReaderConnectionMethod) async {
+    func startPaymentWithMethod(_ method: CardReaderConnectionMethod, source: POSPaymentSelectionSource? = nil) async {
         logInfo("🃏 [CardPayment] startPaymentWithMethod \(method) — status: \(cardReaderConnectionStatus), " +
                 "currentPaymentMethod: \(String(describing: currentPaymentMethod))")
 
@@ -422,7 +422,7 @@ extension POSPaymentModel {
         }
 
         if method == .tapToPay {
-            analytics.track(.pointOfSaleCheckoutTapToPayTapped)
+            analytics.track(event: .PointOfSale.checkoutTapToPayTapped(source: source))
         }
 
         subscribeToPaymentSessionEvents()
@@ -499,8 +499,8 @@ extension POSPaymentModel {
         }
     }
 
-    func startCardPayment(with rail: POSCardPaymentRail) async {
-        await startPaymentWithMethod(rail.connectionMethod)
+    func startCardPayment(with rail: POSCardPaymentRail, source: POSPaymentSelectionSource? = nil) async {
+        await startPaymentWithMethod(rail.connectionMethod, source: source)
     }
 
     /// Pre-connects the built-in Tap to Pay reader without starting collection.

@@ -35,6 +35,30 @@ struct POSCheckoutImpressionTests {
         #expect(impression.cardState == "reader_disconnected")
     }
 
+    @Test func test_init_when_connect_button_is_next_to_other_methods_then_reports_the_method_buttons() throws {
+        // Given
+        let options = POSPaymentOptions(cardPrompt: .readerDisconnected, alternateCardRail: nil, nonCardMethods: [.scanToPay, .cash],
+                                        hasReaderControlOutsideCheckout: false)
+
+        // When
+        let impression = try #require(POSCheckoutImpression(orderID: 7, choices: .methods(options), preferences: .init()))
+
+        // Then
+        #expect(impression.firstButton == "scan_to_pay")
+        #expect(impression.secondButton == "cash")
+        #expect(impression.cardState == "reader_disconnected")
+    }
+
+    @Test(arguments: [(POSPaymentSelectionSource?.some(.cardPrompt), String?.some("card_prompt")), (.some(.sheet), "sheet"), (nil, nil)])
+    func test_checkoutTapToPayTapped_then_sends_where_it_was_picked(source: POSPaymentSelectionSource?, expected: String?) {
+        // When
+        let event = WooAnalyticsEvent.PointOfSale.checkoutTapToPayTapped(source: source)
+
+        // Then
+        #expect(event.statName.rawValue == "checkout_tap_to_pay_tapped")
+        #expect(event.properties["selection_source"] as? String == expected)
+    }
+
     @Test func test_init_when_every_method_is_off_then_reports_no_enabled_methods() throws {
         // Given
         let preferences = POSPaymentMethodPreferences(isCardEnabled: false, disabledNonCardMethods: Set(POSNonCardPaymentMethod.allCases))

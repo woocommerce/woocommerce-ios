@@ -1005,6 +1005,31 @@ struct POSOrderServiceTests {
     }
 
     @Test
+    func test_loadParkedCart_when_jetpack_tunnel_returns_order_invalid_id_then_nil() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .failure(DotcomError.unknown(code: "woocommerce_rest_shop_order_invalid_id",
+                                                                          message: "Invalid ID.",
+                                                                          data: nil))
+
+        // When
+        let cart = try await sut.loadParkedCart(orderID: 9)
+
+        // Then
+        #expect(cart == nil)
+    }
+
+    @Test
+    func test_loadParkedCart_when_jetpack_tunnel_returns_other_error_then_rethrows() async throws {
+        // Given
+        mockOrdersRemote.loadPOSOrderResult = .failure(DotcomError.unknown(code: "rest_forbidden", message: nil, data: nil))
+
+        // When/Then
+        await #expect(throws: DotcomError.self) {
+            try await sut.loadParkedCart(orderID: 9)
+        }
+    }
+
+    @Test
     func test_loadParkedCart_when_remote_returns_other_error_then_rethrows() async throws {
         // Given
         mockOrdersRemote.loadPOSOrderResult = .failure(NetworkError.timeout())
@@ -1012,6 +1037,41 @@ struct POSOrderServiceTests {
         // When/Then
         await #expect(throws: NetworkError.self) {
             try await sut.loadParkedCart(orderID: 9)
+        }
+    }
+
+    @Test
+    func test_deleteOrder_when_remote_returns_404_then_throws_orderNotFound() async {
+        // Given
+        mockOrdersRemote.deletePOSOrderResult = .failure(NetworkError.notFound())
+
+        // When/Then
+        await #expect(throws: POSParkedCartServiceError.orderNotFound) {
+            try await sut.deleteOrder(orderID: 9)
+        }
+    }
+
+    @Test
+    func test_deleteOrder_when_jetpack_tunnel_returns_order_invalid_id_then_throws_orderNotFound() async {
+        // Given
+        mockOrdersRemote.deletePOSOrderResult = .failure(DotcomError.unknown(code: "woocommerce_rest_shop_order_invalid_id",
+                                                                            message: "Invalid ID.",
+                                                                            data: nil))
+
+        // When/Then
+        await #expect(throws: POSParkedCartServiceError.orderNotFound) {
+            try await sut.deleteOrder(orderID: 9)
+        }
+    }
+
+    @Test
+    func test_deleteOrder_when_remote_returns_other_error_then_rethrows() async {
+        // Given
+        mockOrdersRemote.deletePOSOrderResult = .failure(NetworkError.timeout())
+
+        // When/Then
+        await #expect(throws: NetworkError.self) {
+            try await sut.deleteOrder(orderID: 9)
         }
     }
 

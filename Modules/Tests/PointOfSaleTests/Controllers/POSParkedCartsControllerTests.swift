@@ -128,7 +128,6 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.trashOrderWasCalled)
         #expect(orderService.parkCartCallCount == 1)
         #expect(sut.listState.carts?.map(\.id) == [2])
-        #expect(sut.parkedCount == 1)
     }
 
     @Test func test_park_when_save_fails_then_throws_parkFailed_and_leaves_no_order_behind() async {
@@ -158,7 +157,6 @@ struct POSParkedCartsControllerTests {
 
         // Then
         #expect(sut.listState.carts?.map(\.id) == [2, 10])
-        #expect(sut.parkedCount == 2)
     }
 
     @Test func test_park_when_list_never_loaded_then_count_stays_nil() async throws {
@@ -167,7 +165,6 @@ struct POSParkedCartsControllerTests {
 
         // Then
         #expect(sut.listState == .idle)
-        #expect(sut.parkedCount == nil)
     }
 
     @Test func test_park_when_another_park_in_flight_then_throws_parkFailed_without_network_calls() async throws {
@@ -212,7 +209,6 @@ struct POSParkedCartsControllerTests {
 
         // Then
         #expect(sut.listState == .loaded(carts))
-        #expect(sut.parkedCount == 2)
     }
 
     @Test func test_loadParkedCarts_when_fails_then_state_is_error_and_count_unchanged() async {
@@ -226,7 +222,6 @@ struct POSParkedCartsControllerTests {
 
         // Then
         #expect(sut.listState == .error)
-        #expect(sut.parkedCount == 1)
     }
 
     // MARK: - Resume
@@ -324,7 +319,6 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.spyLoadParkedCartOrderID == 5)
         #expect(orderService.spyDeleteOrderID == 5)
         #expect(sut.listState.carts?.map(\.id) == [4])
-        #expect(sut.parkedCount == 1)
         #expect(sut.deletingCartIDs.isEmpty)
     }
 
@@ -412,7 +406,6 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.spyLoadParkedCartOrderID == 2)
         #expect(orderService.spyDeleteOrderID == 2)
         #expect(sut.listState == .loaded([second]))
-        #expect(sut.parkedCount == 1)
     }
 
     @Test func test_delete_when_order_gone_before_delete_then_returns_false_and_removes_row() async throws {
@@ -448,7 +441,6 @@ struct POSParkedCartsControllerTests {
         #expect(orderService.spyLoadParkedCartOrderID == 2)
         #expect(orderService.deleteOrderWasCalled == false)
         #expect(sut.listState == .loaded([second]))
-        #expect(sut.parkedCount == 1)
     }
 
     @Test func test_delete_when_recheck_fails_then_throws_deleteFailed_without_deleting_and_keeps_row() async {
@@ -464,7 +456,6 @@ struct POSParkedCartsControllerTests {
         }
         #expect(orderService.deleteOrderWasCalled == false)
         #expect(sut.listState == .loaded([parkedCart]))
-        #expect(sut.parkedCount == 1)
     }
 
     @Test func test_delete_when_fails_then_throws_deleteFailed_and_keeps_row() async {
@@ -481,7 +472,6 @@ struct POSParkedCartsControllerTests {
         }
         #expect(orderService.spyDeleteOrderID == 2)
         #expect(sut.listState == .loaded([parkedCart]))
-        #expect(sut.parkedCount == 1)
     }
 
     @Test func test_delete_when_in_flight_then_cart_is_deleting_and_second_delete_or_resume_makes_no_requests() async throws {

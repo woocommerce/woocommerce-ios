@@ -106,14 +106,12 @@ struct CartView: View {
                 .posModal(isPresented: $showBarcodeScanningModal, style: .barcodeScannerSetup) {
                     POSBarcodeScannerSetup(isPresented: $showBarcodeScanningModal, analytics: analytics)
                 }
-                // The park screen shows the item count only: the order controller can hold an order from an earlier
-                // checkout that no longer matches the cart, and there is no signal that says it is current.
                 .posFullScreenCover(isPresented: $showParkCart, onDismiss: {
                     // Shown once the cover has gone, so the notice is not spent behind it.
                     showCartParkedNotice = cartWasParked
                     cartWasParked = false
                 }) {
-                    POSParkCartView(itemCount: posModel.cart.parkedItemCount, onPark: parkCart, onClose: { showParkCart = false })
+                    POSParkCartView(onPark: parkCart, onClose: { showParkCart = false })
                         .background(Color.posSurfaceBright.ignoresSafeArea())
                 }
                 // The short-lived "Cart saved" notice stays an overlay: it shows on an empty cart, and in the layout

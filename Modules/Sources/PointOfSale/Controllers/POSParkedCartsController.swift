@@ -36,8 +36,6 @@ struct POSResumedCart {
 @MainActor
 protocol POSParkedCartsControllerProtocol: AnyObject {
     var listState: POSParkedCartsListState { get }
-    /// nil until the list has loaded once.
-    var parkedCount: Int? { get }
     var isParking: Bool { get }
     /// Carts whose order is being deleted, by a delete or after a resume. They stay in the list until the store confirms the delete.
     var deletingCartIDs: Set<Int64> { get }
@@ -58,7 +56,6 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
 @MainActor
 @Observable final class POSParkedCartsController: POSParkedCartsControllerProtocol {
     private(set) var listState: POSParkedCartsListState = .idle
-    private(set) var parkedCount: Int?
     private(set) var isParking = false
     private(set) var deletingCartIDs: Set<Int64> = []
 
@@ -235,7 +232,6 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
 private extension POSParkedCartsController {
     func setLoaded(_ carts: [POSParkedCart]) {
         listState = .loaded(carts)
-        parkedCount = carts.count
     }
 
     func removeFromList(_ orderID: Int64) {

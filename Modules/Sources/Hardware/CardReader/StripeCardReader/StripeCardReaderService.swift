@@ -921,9 +921,14 @@ private extension StripeCardReaderService {
                         // This payment intent can be used, we lost context to get an error with a PI that requires capture
                         self.activePaymentIntent = nil
                         return promise(.success(paymentIntent))
-                    case (_, .some(let paymentMethod)):
+                    case (_, .cardPresent(let details)):
                         return promise(.failure(CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: underlyingError,
-                                                                                                       paymentMethod: paymentMethod)))
+                                                                                                       paymentMethodType: .cardPresent,
+                                                                                                       cardBrand: details.brand)))
+                    case (_, .interacPresent(let details)):
+                        return promise(.failure(CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: underlyingError,
+                                                                                                       paymentMethodType: .interacPresent,
+                                                                                                       cardBrand: details.brand)))
                     default:
                         return promise(.failure(CardReaderServiceError.paymentCapture(underlyingError: underlyingError)))
                     }

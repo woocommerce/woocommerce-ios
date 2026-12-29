@@ -91,7 +91,8 @@ nonisolated final class POSOrderServiceUITestMock: POSOrderServiceProtocol {
 
     private func makeOrderItem(from cartItem: POSCartItem, itemID: Int64) -> OrderItem {
         let productIdentifiers = productIdentifiers(for: cartItem.item)
-        let price = NSDecimalNumber(string: productIdentifiers.price)
+        // Products without a price have an empty string, which is not a number.
+        let price = NSDecimalNumber(string: productIdentifiers.price.isEmpty ? "0" : productIdentifiers.price)
         let quantity = cartItem.quantity
         let subtotal = price.multiplying(by: NSDecimalNumber(decimal: quantity)).stringValue
 

@@ -5,8 +5,11 @@ import Foundation
 import enum WooFoundation.CurrencyCode
 
 /// A store that answers a request only when the test tells it to.
+/// POSCart is not Sendable. Checkout and this fake store both run on the main actor.
 @MainActor
-final class MockCheckoutStore: POSOrderServiceProtocol {
+final class MockCheckoutStore: @preconcurrency POSOrderServiceProtocol {
+    struct Rejection: Error {}
+
     enum RequestKind: String {
         case createOrder = "the new order"
         case completeCash = "the cash payment"
@@ -16,17 +19,19 @@ final class MockCheckoutStore: POSOrderServiceProtocol {
     }
 
     struct Request {
+        let id: Int
         let kind: RequestKind
         fileprivate let continuation: CheckedContinuation<Bool, Never>
     }
 
+    private var nextID = 0
     private(set) var requests: [Request] = []
     private(set) var orders: [Int64: [Int64: Decimal]] = [:]
     private(set) var answeredCreations = 0
     var payments: [Int64] = []
 
-    func answer(_ kind: RequestKind, succeeds: Bool) {
-        guard let index = requests.firstIndex(where: { $0.kind == kind }) else { return }
+    func answer(_ id: Int, succeeds: Bool) {
+        guard let index = requests.firstIndex(where: { $0.id == id }) else { return }
         requests.remove(at: index).continuation.resume(returning: succeeds)
     }
 
@@ -38,10 +43,11 @@ final class MockCheckoutStore: POSOrderServiceProtocol {
 
     private func waitForAnswer(to kind: RequestKind) async throws {
         let succeeds = await withCheckedContinuation { continuation in
-            requests.append(Request(kind: kind, continuation: continuation))
+            nextID += 1
+            requests.append(Request(id: nextID, kind: kind, continuation: continuation))
         }
         if !succeeds {
-            throw CheckoutError.failedByTest
+            throw Rejection()
         }
     }
 
@@ -96,7 +102,7 @@ final class MockCheckoutStore: POSOrderServiceProtocol {
     }
 }
 
-enum CheckoutError: Error {
+private enum CheckoutError: Error {
     case failedByTest
     case notNeeded
     case noActivePayment
@@ -278,8 +284,7 @@ final class MockCheckoutReader: CardPresentPaymentFacade {
         abandoned = []
         connection?.resume(returning: .canceled)
         connection = nil
-        cancellation?.continuations.forEach { $0.resume() }
-        cancellation = nil
+        finishCancellation()
     }
 
     /// The real service does not return from `collectPayment` after most cancellations.
@@ -293,11 +298,11 @@ final class MockCheckoutReader: CardPresentPaymentFacade {
     // MARK: CardPresentPaymentFacade
 
     var paymentEventPublisher: AnyPublisher<CardPresentPaymentEvent, Never> {
-        events.receiveOnMainThread()
+        receiveOnMainThread(events)
     }
 
     var readerConnectionStatusPublisher: AnyPublisher<CardPresentPaymentReaderConnectionStatus, Never> {
-        status.receiveOnMainThread()
+        receiveOnMainThread(status)
     }
 
     var cardReaderUpdateStatePublisher: AnyPublisher<CardReaderSoftwareUpdateState, Never> {
@@ -375,15 +380,4 @@ final class MockCheckoutReader: CardPresentPaymentFacade {
 
     func cancelReconnection() async {}
     func updateCardReaderSoftware() async throws {}
-}
-
-private extension Publisher where Failure == Never {
-    /// Like `receive(on: DispatchQueue.main)` in the real service. The explorer must know the tasks that the subscribers start.
-    func receiveOnMainThread() -> AnyPublisher<Output, Never> {
-        flatMap { value in
-            Future { promise in
-                MainThreadWork.add { promise(.success(value)) }
-            }
-        }.eraseToAnyPublisher()
-    }
 }

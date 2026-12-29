@@ -2,19 +2,25 @@ import Foundation
 @testable import PointOfSale
 
 enum CheckoutEvent: Hashable, CustomStringConvertible {
-    case addProduct(Int), removeRow, checkOut, goBackToCart, openOrders, startNewOrder, retryOrder
+    case addProduct, removeRow, checkOut, goBackToCart, openOrders, startNewOrder, retryOrder
     case startCash, confirmCash, leaveCash
     case startScanToPay, confirmScanToPay, leaveScanToPay
     case startMarkAsPaid, confirmMarkAsPaid, leaveMarkAsPaid
     case connectReader, disconnectReader, retryCard, leaveCardError, closeConnectionAlert, lock, unlock
-    case storeAccepts(MockCheckoutStore.RequestKind), storeRejects(MockCheckoutStore.RequestKind)
+    case storeAccepts(MockCheckoutStore.RequestKind, Int), storeRejects(MockCheckoutStore.RequestKind, Int = 0)
     case readerConnects, readerSearchEnds, readerConnectionDrops, readerConfirmsCancellation
     case cardStep(MockCheckoutReader.Stage), bankApproves, bankDeclines, bankIsNotReached, presentedCardIsCharged
     case orderCheckFails, chargeAnswerIsLost, paymentIsNotCreated, customerCancelsOnReader
 
+    // A rejection uses the same failure allowance whichever request the store answers first.
+    var budget: CheckoutEvent {
+        if case .storeRejects(let kind, _) = self { return .storeRejects(kind) }
+        return self
+    }
+
     var description: String {
         switch self {
-        case .addProduct(let id): "The merchant adds product \(id)"
+        case .addProduct: "The merchant adds a product"
         case .removeRow: "The merchant removes the first row"
         case .checkOut: "The merchant taps Check out"
         case .goBackToCart: "The merchant goes back to the cart"
@@ -37,8 +43,8 @@ enum CheckoutEvent: Hashable, CustomStringConvertible {
         case .closeConnectionAlert: "The merchant closes the message that the reader is connected"
         case .lock: "Point of Sale locks"
         case .unlock: "The merchant unlocks Point of Sale"
-        case .storeAccepts(let kind): "The store accepts \(kind.rawValue)"
-        case .storeRejects(let kind): "The store rejects \(kind.rawValue)"
+        case .storeAccepts(let kind, let id): "The store accepts \(kind.rawValue) (request \(id))"
+        case .storeRejects(let kind, let id): "The store rejects \(kind.rawValue) (request \(id))"
         case .readerConnects: "The reader connects"
         case .readerSearchEnds: "The reader search ends without a reader"
         case .readerConnectionDrops: "The reader loses its connection"
@@ -76,6 +82,7 @@ final class CheckoutWorld {
         var isLoading = false
     }
 
+    private static let product = MockPointOfSaleItemService.makeInitialItems()[0]
     private let scenario: Scenario
     private let store = MockCheckoutStore()
     private let reader: MockCheckoutReader
@@ -86,6 +93,7 @@ final class CheckoutWorld {
 
     private var counts: [CheckoutEvent: Int] = [:]
     private var screen = PaymentScreen()
+    private var confirmationError: Error?
     /// The first payment and the first order of the sale on screen. A sale starts with an empty cart.
     private var salePaymentIndex = 0
     private var saleFirstOrderID: Int64 = 1
@@ -125,13 +133,11 @@ final class CheckoutWorld {
     // MARK: Events
 
     var possibleEvents: [CheckoutEvent] {
-        ((lockState.isLocked ? [.unlock] : merchantEvents) + storeEvents + readerEvents).filter {
-            counts[$0, default: 0] < scenario.limits[$0] ?? .max && (canFail || !scenario.failures.contains($0)) && !leadsToKnownDefect($0)
+        let canFail = scenario.failureLimit == .max || counts.reduce(0) { $0 + (scenario.failures.contains($1.key) ? $1.value : 0) } < scenario.failureLimit
+        return ((lockState.isLocked ? [.unlock] : merchantEvents) + storeEvents + readerEvents).filter {
+            let key = $0.budget
+            return counts[key, default: 0] < scenario.limits[key] ?? .max && (canFail || !scenario.failures.contains(key)) && !leadsToKnownDefect($0)
         }
-    }
-
-    private var canFail: Bool {
-        counts.reduce(0) { $0 + (scenario.failures.contains($1.key) ? $1.value : 0) } < scenario.failureLimit
     }
 
     /// Event orders that break a rule in the app today. They are left out so that the test finds new defects. Remove a case together with its fix.
@@ -163,6 +169,8 @@ final class CheckoutWorld {
             return false
         }
     }
+
+    var successfulPayment: PointOfSalePaymentMethod? { payment.isSuccess ? payment.activePaymentMethod : nil }
 
     private var payment: PointOfSalePaymentState { model.paymentState }
     private var isBuilding: Bool { model.orderStage == .building }
@@ -197,7 +205,7 @@ final class CheckoutWorld {
     private var merchantEvents: [CheckoutEvent] {
         var events: [CheckoutEvent] = []
         if isBuilding {
-            events += [.addProduct(1), .addProduct(2)]
+            events.append(.addProduct)
             if model.cart.purchasableItems.isNotEmpty {
                 events.append(.removeRow)
             }
@@ -263,11 +271,7 @@ final class CheckoutWorld {
     }
 
     private var storeEvents: [CheckoutEvent] {
-        var kinds: [MockCheckoutStore.RequestKind] = []
-        for request in store.requests where !kinds.contains(request.kind) {
-            kinds.append(request.kind)
-        }
-        return kinds.flatMap { [.storeAccepts($0), .storeRejects($0)] }
+        store.requests.flatMap { [.storeAccepts($0.kind, $0.id), .storeRejects($0.kind, $0.id)] }
     }
 
     private var readerEvents: [CheckoutEvent] {
@@ -304,14 +308,16 @@ final class CheckoutWorld {
     }
 
     func perform(_ event: CheckoutEvent, settle: () -> Void) {
-        counts[event, default: 0] += 1
+        if scenario.limits[event.budget] != nil {
+            counts[event.budget, default: 0] += 1
+        }
         for work in eventsSinceStart.keys {
             eventsSinceStart[work]?.insert(event)
         }
         start(event)
         settle()
 
-        let work = store.requests.map(\.kind.rawValue) + (reader.isSearching ? ["search"] : []) + (reader.isCancelling ? ["cancel"] : [])
+        let work = store.requests.map { "request \($0.id)" } + (reader.isSearching ? ["search"] : []) + (reader.isCancelling ? ["cancel"] : [])
             + (reader.attempt == nil ? [] : ["card"])
         eventsSinceStart = Dictionary(work.map { ($0, eventsSinceStart[$0] ?? []) }, uniquingKeysWith: { first, _ in first })
         if isBuilding, model.cart.isEmpty {
@@ -323,8 +329,8 @@ final class CheckoutWorld {
 
     private func start(_ event: CheckoutEvent) {
         switch event {
-        case .addProduct(let id):
-            model.addToCart(MockPointOfSaleItemService.makeInitialItems()[id - 1])
+        case .addProduct:
+            model.addToCart(Self.product)
         case .removeRow:
             model.remove(cartItem: model.cart.purchasableItems[0])
         case .checkOut:
@@ -379,10 +385,10 @@ final class CheckoutWorld {
         case .unlock:
             lockState.isLocked = false
             Task { await model.paymentModel.restartCardPaymentAfterUnlock() }
-        case .storeAccepts(let kind):
-            store.answer(kind, succeeds: true)
-        case .storeRejects(let kind):
-            store.answer(kind, succeeds: false)
+        case .storeAccepts(_, let id):
+            store.answer(id, succeeds: true)
+        case .storeRejects(_, let id):
+            store.answer(id, succeeds: false)
         case .readerConnects:
             reader.finishSearch(isConnected: true)
         case .readerSearchEnds:
@@ -414,7 +420,13 @@ final class CheckoutWorld {
         let screen = screen
         screen.isLoading = true
         Task {
-            try? await pay(model)
+            do {
+                try await pay(model)
+            } catch is MockCheckoutStore.Rejection {
+                // The store rejected the payment. The merchant can retry.
+            } catch {
+                confirmationError = error
+            }
             screen.isLoading = false
         }
     }
@@ -445,6 +457,9 @@ final class CheckoutWorld {
         let salePayments = store.payments.dropFirst(salePaymentIndex)
         let hasWork = store.requests.isNotEmpty || reader.isCancelling || reader.isSearching
 
+        if let confirmationError {
+            broken.append("Unexpected payment confirmation error: \(confirmationError)")
+        }
         if salePayments.count > 1 {
             broken.append("A sale is paid at most once")
         }
@@ -529,7 +544,7 @@ final class CheckoutWorld {
         let order = orderController.orderState.order
         let status = model.paymentModel
         let attempt = reader.attempt
-        return State(counts: counts.filter { scenario.limits[$0.key] != nil },
+        return State(counts: counts,
                      pending: eventsSinceStart, cart: cartContents, requests: store.requests.map(\.kind), payments: store.payments,
                      orders: store.orders,
                      model: """

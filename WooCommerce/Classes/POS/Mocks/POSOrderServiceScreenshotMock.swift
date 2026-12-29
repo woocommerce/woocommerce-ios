@@ -115,6 +115,8 @@ nonisolated final class POSOrderServiceScreenshotMock: POSOrderServiceProtocol {
 
     func markOrderAsCompletedManually(order: Order) async throws -> Order { order }
 
+    func completeFreeOrder(order: Order) async throws -> Order { order }
+
     func promoteOrderToPending(order: Order) async throws -> Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}

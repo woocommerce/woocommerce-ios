@@ -74,7 +74,7 @@ final class OrderDetailsPaymentAlerts: OrderDetailsPaymentAlertsProtocol {
     }
 
     func displayReaderMessage(message: String) {
-        let viewModel = alertsProvider.displayReaderMessage(message: message)
+        let viewModel = alertsProvider.displayReaderMessage(message: .generic(message))
         presentViewModel(viewModel: viewModel)
     }
 

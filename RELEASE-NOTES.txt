@@ -3,6 +3,7 @@
 
 26.4
 -----
+- [*] Orders: You can now add shipping without typing an amount, for example for Local pickup. It is added at 0. [https://github.com/woocommerce/woocommerce-ios/pull/18771]
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
 - [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
 - [*] Analytics: Comparisons for custom date ranges now include the last day of the previous period, so the percentage changes are correct. [https://github.com/woocommerce/woocommerce-ios/pull/18703]
@@ -54,6 +55,7 @@
 - [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
 - [*] POS: Settings › Hardware › Receipt printers now shows whether the connected printer is ready, low on paper, out of paper or has its cover open, and its firmware version when the printer reports it. [https://github.com/woocommerce/woocommerce-ios/pull/18537]
+- [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
 
 
 26.3

@@ -96,7 +96,7 @@ final class ULAccountMismatchViewControllerTests: XCTestCase {
         let primaryButtonTitle = viewController.getPrimaryActionButton().title(for: .normal)
 
         // Then
-        XCTAssertEqual(primaryButtonTitle, viewModel.primaryButtonTitle)
+        XCTAssertEqual(primaryButtonTitle, "Primary")
     }
 
     func test_viewcontroller_assigns_title_provided_by_viewmodel_to_secondary_button() throws {
@@ -269,7 +269,9 @@ private final class MismatchViewModel: ULAccountMismatchViewModel {
 
     let auxiliaryButtonTitle: String = "Aux"
 
-    let primaryButtonTitle: String = "Primary"
+    var primaryButtonTitle: AnyPublisher<String, Never> {
+        Just("Primary").eraseToAnyPublisher()
+    }
 
     var viewLoaded: Bool = false
     var rightBarButtonItemTitle: String?

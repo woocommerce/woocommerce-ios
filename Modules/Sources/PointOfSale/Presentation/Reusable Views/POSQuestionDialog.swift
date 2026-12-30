@@ -7,6 +7,8 @@ struct POSQuestionDialog {
     let message: String
     let primaryAction: Action
     let cancelAction: Action
+    /// Shows progress on the primary button, and blocks the other ways out of the dialog until it ends.
+    var isPrimaryActionLoading: Bool = false
 }
 
 extension POSModalStyle {
@@ -54,7 +56,8 @@ struct POSQuestionDialogView: View {
         }
         .posModalCardPadding()
         .posModalStepTitle(dialog.title)
-        .posModalDismissButton()
+        .if(!dialog.isPrimaryActionLoading) { $0.posModalDismissButton() }
+        .posInteractiveDismissDisabled(dialog.isPrimaryActionLoading)
     }
 
     private var message: some View {
@@ -68,12 +71,13 @@ struct POSQuestionDialogView: View {
 
     private var primaryButton: some View {
         button(for: dialog.primaryAction)
-            .buttonStyle(POSFilledButtonStyle(size: .normal))
+            .buttonStyle(POSFilledButtonStyle(size: .normal, isLoading: dialog.isPrimaryActionLoading))
     }
 
     private var cancelButton: some View {
         button(for: dialog.cancelAction)
             .buttonStyle(POSTextButtonStyle(size: .normal))
+            .disabled(dialog.isPrimaryActionLoading)
     }
 
     @ViewBuilder

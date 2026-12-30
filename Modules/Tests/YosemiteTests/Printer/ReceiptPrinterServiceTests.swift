@@ -31,6 +31,23 @@ struct ReceiptPrinterServiceTests {
         #expect(status == .connected(device))
     }
 
+    @Test func test_printerStatusUpdates_forwards_service_stream() async {
+        // Given
+        let sut = makeService()
+        let status = PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2")
+        printerDiscoveryService.emitPrinterStatus(status)
+
+        // When
+        var received: PrinterStatus?
+        for await update in sut.printerStatusUpdates() {
+            received = update
+            break
+        }
+
+        // Then
+        #expect(received == status)
+    }
+
     @Test func test_discover_forwards_service_stream_yielding_devices() async throws {
         // Given
         let sut = makeService()

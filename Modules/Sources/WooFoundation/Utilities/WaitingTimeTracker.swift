@@ -41,11 +41,14 @@ public class WaitingTimeTracker {
         return .WaitingTime.waitingFinished(scenario: trackScenario, elapsedTime: elapsedTime, additionalProperties: additionalProperties)
     }
 
-    /// Calculates elapsed time in the specified tracking unit.
+    /// Calculates elapsed time in the specified tracking unit, rounded to 3 decimals.
+    ///
+    /// Zendesk can mistake the long decimals of an unrounded value in the application log for a credit card number and redact them.
     ///
     private func calculateElapsedTime(in trackingUnit: TrackingUnit) -> TimeInterval {
         let elapsedTime = currentTimestampSeconds() - waitingStartedTimestamp
-        return trackingUnit == .milliseconds ? elapsedTime * 1000 : elapsedTime
+        let elapsedTimeInUnit = trackingUnit == .milliseconds ? elapsedTime * 1000 : elapsedTime
+        return (elapsedTimeInUnit * 1000).rounded() / 1000
     }
 }
 

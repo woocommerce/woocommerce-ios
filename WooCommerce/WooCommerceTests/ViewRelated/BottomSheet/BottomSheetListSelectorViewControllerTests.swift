@@ -1,6 +1,5 @@
 import Testing
 import UIKit
-import WordPressUI
 @testable import WooCommerce
 
 @MainActor
@@ -8,6 +7,8 @@ final class BottomSheetListSelectorViewControllerTests {
     private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 800))
 
     @Test func test_viewDidLayoutSubviews_when_laid_out_then_preferredContentSize_matches_content() {
+        defer { cleanUp() }
+
         // Given
         let container = ResizingContainerViewController(child: makeListSelector(), widths: [400])
 
@@ -21,6 +22,8 @@ final class BottomSheetListSelectorViewControllerTests {
     }
 
     @Test func test_viewDidLayoutSubviews_when_container_resizes_on_every_size_change_then_does_not_recurse() {
+        defer { cleanUp() }
+
         // Given
         // Like an iPad popover, the container lays out the list again as soon as its preferred size changes. The width never settles.
         let container = ResizingContainerViewController(child: makeListSelector(), widths: [400, 380])
@@ -33,6 +36,8 @@ final class BottomSheetListSelectorViewControllerTests {
     }
 
     @Test func test_viewDidLayoutSubviews_when_width_changes_later_then_updates_preferredContentSize() {
+        defer { cleanUp() }
+
         // Given
         let container = ResizingContainerViewController(child: makeListSelector(), widths: [400])
         show(container)
@@ -66,8 +71,13 @@ private extension BottomSheetListSelectorViewControllerTests {
 
     func show(_ container: UIViewController) {
         window.rootViewController = container
-        window.makeKeyAndVisible()
+        window.isHidden = false
         window.layoutIfNeeded()
+    }
+
+    func cleanUp() {
+        window.isHidden = true
+        window.rootViewController = nil
     }
 
     /// Resizes and lays out the list immediately when the list's preferred size changes, cycling through the given widths.

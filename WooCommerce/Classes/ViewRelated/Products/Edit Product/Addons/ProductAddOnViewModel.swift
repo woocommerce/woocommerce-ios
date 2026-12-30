@@ -85,7 +85,7 @@ extension ProductAddOnViewModel {
          currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings)) {
         name = addOn.name
         description = addOn.description
-        price = currencyFormatter.formatAmount(addOn.price) ?? ""
+        price = Self.formatPrice(addOn.price, type: addOn.priceType, currencyFormatter: currencyFormatter)
 
         // Convert options and filter empty ones.
         options = addOn.options.enumerated().compactMap { index, option in
@@ -93,19 +93,22 @@ extension ProductAddOnViewModel {
                 return nil
             }
             return Option(name: option.label ?? "",
-                          price: ProductAddOnViewModel.formatPrice(option: option, currencyFormatter: currencyFormatter),
+                          price: Self.formatPrice(option.price ?? "", type: option.priceType, currencyFormatter: currencyFormatter),
                           offSetDivider: index < (addOn.options.count - 1))
         }
     }
 
-    /// Returns the option price with specific format depending on its price type.
+    /// Returns the price with specific format depending on its price type.
     ///
-    private static func formatPrice(option: ProductAddOnOption, currencyFormatter: CurrencyFormatter) -> String {
-        switch option.priceType {
+    static func formatPrice(_ price: String, type: AddOnPriceType?, currencyFormatter: CurrencyFormatter) -> String {
+        guard price.isNotEmpty else {
+            return ""
+        }
+        switch type {
         case .percentageBased:
-            return "\(option.price ?? "")%"
+            return "\(price)%"
         default:
-            return currencyFormatter.formatAmount(option.price ?? "") ?? ""
+            return currencyFormatter.formatAmount(price) ?? ""
         }
     }
 }

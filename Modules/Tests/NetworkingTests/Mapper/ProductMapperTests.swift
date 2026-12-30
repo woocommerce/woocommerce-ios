@@ -293,6 +293,28 @@ final class ProductMapperTests: XCTestCase {
         }
     }
 
+    func test_product_add_ons_are_parsed_when_they_include_a_date_picker_and_have_no_options() throws {
+        // Given
+        let metadata = Data("""
+        [{"key": "_product_addons", "value": [
+            {"name": "Engraving", "title_format": "label", "description_enable": 0, "description": "", "type": "custom_text",
+             "display": "select", "position": 0, "required": 0, "restrictions": 0, "restrictions_type": "any_text",
+             "adjust_price": 0, "price_type": "flat_fee", "price": "", "min": 0, "max": 0},
+            {"name": "Delivery date", "title_format": "label", "description_enable": 0, "description": "", "type": "datepicker",
+             "display": "select", "position": 1, "required": 1, "restrictions": 0, "restrictions_type": "any_text",
+             "adjust_price": 1, "price_type": "percentage_based", "price": "10", "min": 0, "max": 0}
+        ]}]
+        """.utf8)
+
+        // When
+        let addOns = try JSONDecoder().decode(ProductAddOnEnvelope.self, from: metadata).revolve()
+
+        // Then
+        XCTAssertEqual(addOns.map(\.name), ["Engraving", "Delivery date"])
+        XCTAssertEqual(addOns.map(\.type), [.customText, .datePicker])
+        XCTAssertTrue(addOns.allSatisfy { $0.options.isEmpty })
+    }
+
     func test_product_image_alt_is_nil_when_malformed() throws {
         // Given
         let product = try XCTUnwrap(mapLoadProductWithMalformedImageAltAndVariations())

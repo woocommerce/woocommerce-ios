@@ -124,6 +124,56 @@ final class CouponAmountInputFormatterTests: XCTestCase {
         XCTAssertEqual(formatter.format(input: input), "189293891203.20")
     }
 
+    func test_formatting_trims_decimals_to_the_store_number_of_decimals() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 2))
+
+        XCTAssertEqual(formatter.format(input: "1.2345"), "1.23")
+        XCTAssertEqual(formatter.format(input: "1.23"), "1.23")
+        XCTAssertEqual(formatter.format(input: "1.2"), "1.2")
+        XCTAssertEqual(formatter.format(input: "1."), "1.")
+    }
+
+    func test_formatting_trims_decimals_with_comma_as_store_decimal_separator() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(decimalSeparator: ",", numberOfDecimals: 2))
+
+        XCTAssertEqual(formatter.format(input: "1.2345"), "1,23")
+        XCTAssertEqual(formatter.format(input: "1,2345"), "1,23")
+    }
+
+    func test_typing_decimals_does_not_change_the_integer_part_when_store_has_no_decimals() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 0))
+
+        // Formats the text after each typed character, like the text field does.
+        let result = "10.5".reduce(into: "") { text, character in
+            text = formatter.format(input: text + String(character))
+        }
+
+        XCTAssertEqual(result, "10.")
+        XCTAssertEqual(formatter.value(from: result), NSNumber(value: 10))
+    }
+
+    func test_formatting_keeps_saved_amount_until_it_is_edited() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 0), savedAmount: "10.50")
+
+        XCTAssertEqual(formatter.format(input: "10.50"), "10.50")
+        XCTAssertEqual(formatter.format(input: "10.5"), "10.")
+        XCTAssertEqual(formatter.format(input: "20.50"), "20.")
+    }
+
+    func test_formatting_keeps_saved_amount_with_comma_as_store_decimal_separator() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(decimalSeparator: ",", numberOfDecimals: 0),
+                                                   savedAmount: "10.50")
+
+        XCTAssertEqual(formatter.format(input: "10.50"), "10,50")
+        XCTAssertEqual(formatter.format(input: "10,50"), "10,50")
+    }
+
+    func test_formatting_keeps_all_decimals_when_decimals_are_not_limited() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 0), limitsDecimals: false)
+
+        XCTAssertEqual(formatter.format(input: "12.345"), "12.345")
+    }
+
     func test_value_is_correct() {
         // When
         let pointValue = "0.00"
@@ -148,5 +198,13 @@ final class CouponAmountInputFormatterTests: XCTestCase {
 
         // Then
         XCTAssertEqual(formatter.value(from: emptyValue), NSNumber(value: 0))
+    }
+
+    private func makeCurrencySettings(decimalSeparator: String = ".", numberOfDecimals: Int) -> CurrencySettings {
+        CurrencySettings(currencyCode: .USD,
+                         currencyPosition: .leftSpace,
+                         thousandSeparator: "",
+                         decimalSeparator: decimalSeparator,
+                         numberOfDecimals: numberOfDecimals)
     }
 }

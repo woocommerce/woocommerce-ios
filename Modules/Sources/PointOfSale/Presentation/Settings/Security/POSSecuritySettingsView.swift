@@ -1,5 +1,4 @@
 import SwiftUI
-import struct WooFoundation.SafariView
 
 struct POSSecuritySettingsView: View {
     @Environment(\.posMetrics) private var metrics
@@ -9,12 +8,12 @@ struct POSSecuritySettingsView: View {
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
     let source: POSSecurityOpenSource
+    let presentSecurityGuide: () -> Void
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
     @State private var isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
     @State private var didTrackVisit = false
-    @State private var showRolesDocumentation = false
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
@@ -77,9 +76,6 @@ struct POSSecuritySettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
-        }
-        .posFullScreenCover(isPresented: $showRolesDocumentation) {
-            SafariView(url: POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL())
         }
         .posModal(item: presentationBinding,
                   style: presentation.destination?.modalStyle ?? .pinApproval,
@@ -190,7 +186,7 @@ struct POSSecuritySettingsView: View {
     }
 
     private func openSecurityGuide() {
-        controller.openSecurityGuide { showRolesDocumentation = true }
+        controller.openSecurityGuide(present: presentSecurityGuide)
     }
 
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
@@ -520,7 +516,7 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
                                                                      lockSettings: POSLockSettings(siteID: 0)),
-                            source: .settings)
+                            source: .settings, presentSecurityGuide: {})
         .disabled(true)
 }
 #endif

@@ -426,6 +426,25 @@ import WordPressUI
         return true
     }
 
+    /// Checks that a WordPress.com link has a token and a supported flow, and counts it as opened.
+    /// Call it once when the link arrives, before the account is checked. Every later step (sign-in,
+    /// cancel, expiry) happens without tracking the link again.
+    ///
+    /// - Returns: the link's token, or nil when the link can't be used.
+    ///
+    public func trackOpenedMagicLink(_ url: URL) -> String? {
+        guard let link = Self.parseAuthenticationURL(url, restoresSiteAddress: false) else {
+            return nil
+        }
+        switch link.flow {
+        case .signup:
+            Self.track(.signupMagicLinkOpened)
+        case .login:
+            Self.track(.loginMagicLinkOpened)
+        }
+        return link.authToken
+    }
+
     private class func parseAuthenticationURL(
         _ url: URL,
         restoresSiteAddress: Bool) -> (authToken: String, flow: NUXLinkAuthViewController.Flow, loginFields: LoginFields)? {
@@ -462,17 +481,15 @@ import WordPressUI
         case .signup:
             flow = .signup
             loginFields.meta.emailMagicLinkSource = .signup
-            Self.track(.signupMagicLinkOpened)
         case .login:
             flow = .login
             loginFields.meta.emailMagicLinkSource = .login
             // Restore the entered store address only for the email magic-link flow. QR login shares
             // this case (its callback carries no `flow`) but never saved an address, so it must not
             // consume a stale one — hence the explicit opt-in rather than always consuming here.
-            if restoresSiteAddress, let siteAddress = MagicLinkSiteAddressStorage.shared.consume() {
+            if restoresSiteAddress, let siteAddress = MagicLinkRequestStorage.shared.consume()?.siteAddress {
                 loginFields.siteAddress = siteAddress
             }
-            Self.track(.loginMagicLinkOpened)
         default:
             WPAuthenticatorLogError("Magic link error: the flow should be either `signup` or `login`. We can't handle an unsupported flow.")
             return nil
@@ -523,6 +540,40 @@ import WordPressUI
         path.removeSuffix("/")
 
         return path
+    }
+
+    /// The site address as login screens show it: the host that requests to the site go to,
+    /// then the port and the path, if any.
+    ///
+    /// The host is read from the parsed address, the way the login request reads it, so the
+    /// name shown is always the host of the request.
+    ///
+    /// - Returns: The address without its scheme, or the whole text when it has no host.
+    ///
+    public class func displaySiteAddress(for siteAddress: String) -> String {
+        // `baseSiteURL` only helps with text that has no scheme yet. It encodes the host with its
+        // own rules, so an address that already parses is read as it is.
+        guard let components = webAddressComponents(siteAddress) ?? webAddressComponents(baseSiteURL(string: siteAddress)),
+              let host = components.encodedHost?.lowercased() else {
+            return siteAddress
+        }
+        let defaultPort = components.scheme?.lowercased() == "https" ? 443 : 80
+        let port = components.port.flatMap { $0 == defaultPort ? nil : ":\($0)" } ?? ""
+        var path = components.percentEncodedPath
+        while path.hasSuffix("/") {
+            path.removeLast()
+        }
+        return host + port + path
+    }
+
+    private class func webAddressComponents(_ string: String) -> URLComponents? {
+        guard let url = URL(string: string),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              components.encodedHost?.isEmpty == false else {
+            return nil
+        }
+        return components
     }
 
     // MARK: - Other Helpers

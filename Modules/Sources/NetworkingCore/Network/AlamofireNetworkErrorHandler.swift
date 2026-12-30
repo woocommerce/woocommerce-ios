@@ -20,13 +20,16 @@ final class AlamofireNetworkErrorHandler: Sendable {
     nonisolated(unsafe) private let userDefaults: UserDefaults
     private let credentials: Credentials?
     private let notificationCenter: NotificationCenter
+    private let connectionErrorRecorder: StoreConnectionErrorRecording
 
     init(credentials: Credentials?,
          userDefaults: UserDefaults = .standard,
-         notificationCenter: NotificationCenter = .default) {
+         notificationCenter: NotificationCenter = .default,
+         connectionErrorRecorder: StoreConnectionErrorRecording = StoreConnectionErrorMonitor.shared) {
         self.credentials = credentials
         self.userDefaults = userDefaults
         self.notificationCenter = notificationCenter
+        self.connectionErrorRecorder = connectionErrorRecorder
     }
 
     // MARK: - Public interface
@@ -115,6 +118,7 @@ final class AlamofireNetworkErrorHandler: Sendable {
     func handleFailureForDirectRequestIfNeeded(originalRequest: URLRequestConvertible,
                                                convertedRequest: URLRequestConvertible,
                                                failure: Error?,
+                                               statusCode: Int?,
                                                onRetry: @escaping () -> Void,
                                                onCompletion: @escaping () -> Void) {
         if shouldRetryJetpackRequest(originalRequest: originalRequest,
@@ -123,7 +127,24 @@ final class AlamofireNetworkErrorHandler: Sendable {
             onRetry()
         } else {
             flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: originalRequest, failure: failure)
+            recordConnectionIfNeeded(convertedRequest: convertedRequest, statusCode: statusCode)
             onCompletion()
+        }
+    }
+
+    /// Records that a site signed in without WordPress.com accepts its application password, as any direct request it
+    /// answers normally shows. `Remote` judges the Jetpack tunnel instead, which these sites don't have.
+    ///
+    /// `statusCode` is `nil` when the request failed before the site answered, which `networkingError` doesn't report.
+    func recordConnectionIfNeeded(convertedRequest: URLRequestConvertible, statusCode: Int?) {
+        guard let statusCode, (200..<300).contains(statusCode), convertedRequest is RESTRequest else {
+            return
+        }
+        switch credentials {
+        case .wporg, .applicationPassword:
+            connectionErrorRecorder.recordSuccessfulConnection(siteID: WooConstants.placeholderSiteID)
+        case .wpcom, .none:
+            break
         }
     }
 

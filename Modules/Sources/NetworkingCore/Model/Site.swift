@@ -59,6 +59,10 @@ public struct Site: Decodable, Equatable, Hashable, Sendable, GeneratedFakeable,
     ///
     public let isWordPressComStore: Bool
 
+    /// Whether the site is a WordPress.com staging site. Its plan is held by its production site, so `plan` is the free plan.
+    ///
+    public let isWordPressComStagingSite: Bool
+
     /// For Jetpack CP sites (connected to Jetpack with Jetpack Connection Package instead of Jetpack-the-plugin), this property contains
     /// a list of active plugins with Jetpack Connection Package (e.g. WooPayments, Jetpack Backup).
     ///
@@ -118,6 +122,7 @@ public struct Site: Decodable, Equatable, Hashable, Sendable, GeneratedFakeable,
         let isJetpackThePluginInstalled = try siteContainer.decode(Bool.self, forKey: .isJetpackThePluginInstalled)
         let isJetpackConnected = try siteContainer.decode(Bool.self, forKey: .isJetpackConnected)
         let wasEcommerceTrial = try siteContainer.decode(Bool.self, forKey: .wasEcommerceTrial)
+        let isWordPressComStagingSite = siteContainer.failsafeDecodeIfPresent(booleanForKey: .isWordPressComStagingSite) ?? false
         let optionsContainer = try siteContainer.nestedContainer(keyedBy: OptionKeys.self, forKey: .options)
         let isWordPressComStore = try optionsContainer.decode(Bool.self, forKey: .isWordPressComStore)
         let isWooCommerceActive = try optionsContainer.decode(Bool.self, forKey: .isWooCommerceActive)
@@ -160,6 +165,7 @@ public struct Site: Decodable, Equatable, Hashable, Sendable, GeneratedFakeable,
                   isJetpackConnected: isJetpackConnected,
                   isWooCommerceActive: isWooCommerceActive,
                   isWordPressComStore: isWordPressComStore,
+                  isWordPressComStagingSite: isWordPressComStagingSite,
                   jetpackConnectionActivePlugins: jetpackConnectionActivePlugins,
                   timezone: timezone,
                   gmtOffset: gmtOffset,
@@ -188,6 +194,7 @@ public struct Site: Decodable, Equatable, Hashable, Sendable, GeneratedFakeable,
                 isJetpackConnected: Bool,
                 isWooCommerceActive: Bool,
                 isWordPressComStore: Bool,
+                isWordPressComStagingSite: Bool,
                 jetpackConnectionActivePlugins: [String],
                 timezone: String,
                 gmtOffset: Double,
@@ -211,6 +218,7 @@ public struct Site: Decodable, Equatable, Hashable, Sendable, GeneratedFakeable,
         self.isJetpackThePluginInstalled = isJetpackThePluginInstalled
         self.isJetpackConnected = isJetpackConnected
         self.isWordPressComStore = isWordPressComStore
+        self.isWordPressComStagingSite = isWordPressComStagingSite
         self.isWooCommerceActive = isWooCommerceActive
         self.jetpackConnectionActivePlugins = jetpackConnectionActivePlugins
         self.timezone = timezone
@@ -247,7 +255,7 @@ public extension Site {
     /// Whether the site has been reverted to a simple site
     ///
     var isSimpleSite: Bool {
-        plan == WooConstants.freePlanSlug
+        plan == WooConstants.freePlanSlug && !isWordPressComStagingSite
     }
 }
 
@@ -266,6 +274,7 @@ private extension Site {
         case isJetpackThePluginInstalled = "jetpack"
         case isJetpackConnected          = "jetpack_connection"
         case wasEcommerceTrial           = "was_ecommerce_trial"
+        case isWordPressComStagingSite   = "is_wpcom_staging_site"
         case jetpackModules = "jetpack_modules"
     }
 

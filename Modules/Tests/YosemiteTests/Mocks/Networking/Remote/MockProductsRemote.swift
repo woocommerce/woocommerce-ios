@@ -405,15 +405,6 @@ extension MockProductsRemote: ProductsRemoteProtocol {
         // no-op
     }
 
-    nonisolated func loadProductIDs(for siteID: Int64,
-                                    pageNumber: Int,
-                                    pageSize: Int,
-                                    productStatus: ProductStatus?,
-                                    productType: ProductType?,
-                                    completion: @escaping @Sendable (Result<[Int64], Error>) -> Void) {
-        // no-op
-    }
-
     func loadNumberOfProducts(siteID: Int64) async throws -> Int64 {
         guard let result = loadNumberOfProductsResultsBySiteID[siteID] else {
             throw NetworkError.notFound()

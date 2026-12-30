@@ -3,6 +3,7 @@ import enum Yosemite.SubscriptionPeriod
 
 /// Use case to handle product subscription period settings.
 ///
+@MainActor
 final class ProductSubscriptionPeriodPickerUseCase: NSObject {
     enum Component: Int, CaseIterable {
         case interval

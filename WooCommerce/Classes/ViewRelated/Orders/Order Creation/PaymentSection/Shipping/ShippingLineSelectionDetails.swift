@@ -1,5 +1,6 @@
 import SwiftUI
 import WooFoundation
+import Yosemite
 
 /// View to add/edit a single shipping line in an order, including shipping method selection, with the option to remove it.
 ///
@@ -86,13 +87,21 @@ struct ShippingLineSelectionDetails: View {
                     .background(Color(.systemBackground), ignoresSafeAreaEdges: .bottom)
                 })
                 .navigationDestination(isPresented: $isMethodPickerPresented) {
-                    SingleSelectionList(title: Localization.methodTitle,
-                                        items: viewModel.shippingMethods,
-                                        contentKeyPath: \.title,
-                                        selected: $viewModel.selectedMethod,
-                                        showDoneButton: false,
-                                        backgroundColor: nil) { method in
-                        viewModel.trackShippingMethodSelected(method)
+                    if viewModel.zoneSections.isNotEmpty {
+                        ShippingMethodPickerList(zoneSections: viewModel.zoneSections,
+                                                 otherMethods: viewModel.shippingMethods,
+                                                 selectedKey: viewModel.selectedMethodKey,
+                                                 onZoneMethodSelection: viewModel.selectZoneMethod,
+                                                 onMethodSelection: viewModel.selectMethod)
+                    } else {
+                        SingleSelectionList(title: Localization.methodTitle,
+                                            items: viewModel.shippingMethods,
+                                            contentKeyPath: \.title,
+                                            selected: $viewModel.selectedMethod,
+                                            showDoneButton: false,
+                                            backgroundColor: nil) { method in
+                            viewModel.selectMethod(method)
+                        }
                     }
                 }
                 .navigationTitle(Localization.shipping)
@@ -120,6 +129,52 @@ private extension ShippingLineSelectionDetails {
     }
 }
 
+/// Method picker with a section per shipping zone above the "Other methods" section.
+///
+private struct ShippingMethodPickerList: View {
+    typealias ViewModel = ShippingLineSelectionDetailsViewModel
+
+    let zoneSections: [ViewModel.ZoneSection]
+    let otherMethods: [ShippingMethod]
+    let selectedKey: ViewModel.MethodKey
+    let onZoneMethodSelection: (ViewModel.ZoneMethodOption) -> Void
+    let onMethodSelection: (ShippingMethod) -> Void
+
+    var body: some View {
+        List {
+            ForEach(zoneSections) { zone in
+                Section(zone.title) {
+                    ForEach(zone.options) { option in
+                        row(title: option.title, selected: option.key == selectedKey) {
+                            onZoneMethodSelection(option)
+                        }
+                    }
+                }
+            }
+            Section(ShippingLineSelectionDetails.Localization.otherMethodsSection) {
+                ForEach(otherMethods, id: \.self) { method in
+                    row(title: method.title, selected: ViewModel.MethodKey(methodID: method.methodID, instanceID: nil) == selectedKey) {
+                        onMethodSelection(method)
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .mask(Rectangle().ignoresSafeArea(.container, edges: .bottom))
+        .navigationTitle(ShippingLineSelectionDetails.Localization.methodTitle)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(title: String, selected: Bool, onTap: @escaping () -> Void) -> some View {
+        SelectableItemRow(title: title,
+                          selected: selected,
+                          displayMode: .compact,
+                          alignment: .trailing)
+        .onTapGesture(perform: onTap)
+        .listRowInsets(.zero)
+    }
+}
+
 private extension ShippingLineSelectionDetails {
     enum Layout {
         static let footerBottomPadding: CGFloat = 16
@@ -140,6 +195,11 @@ private extension ShippingLineSelectionDetails {
         static let amountTitle = NSLocalizedString("order.shippingLineDetails.amount",
                                                  value: "Amount",
                                                  comment: "Title above the amount field on the Shipping Line Details screen")
+
+        static let otherMethodsSection = NSLocalizedString("order.shippingLineDetails.otherMethodsSection",
+                                                           value: "Other methods",
+                                                           comment: "Title of the section with shipping method types, below the shipping zone sections, " +
+                                                           "in the shipping method picker on the Shipping Line Details screen")
 
         static let nameTitle = NSLocalizedString("order.shippingLineDetails.name",
                                                  value: "Name",
@@ -190,4 +250,25 @@ private extension ShippingLineSelectionDetails {
                                                                                   shippingTotal: "10.00",
                                                                                   didSelectSave: { _ in },
                                                                                   didSelectRemove: { _ in }))
+}
+
+#Preview("Method picker with zones") {
+    NavigationStack {
+        ShippingMethodPickerList(zoneSections: [
+            .init(id: 1, title: "United States", options: [
+                .init(methodID: "flat_rate", instanceID: "3", title: "2-Day", cost: "35"),
+                .init(methodID: "free_shipping", instanceID: "4", title: "Free shipping", cost: nil)
+            ]),
+            .init(id: 0, title: "Locations not covered by your other zones", options: [
+                .init(methodID: "flat_rate", instanceID: "5", title: "Intl", cost: "50")
+            ])
+        ],
+                                 otherMethods: [
+                                    ShippingMethod(siteID: 1, methodID: "flat_rate", title: "Flat rate"),
+                                    ShippingMethod(siteID: 1, methodID: "other", title: "Other")
+                                 ],
+                                 selectedKey: .init(methodID: "flat_rate", instanceID: "3"),
+                                 onZoneMethodSelection: { _ in },
+                                 onMethodSelection: { _ in })
+    }
 }

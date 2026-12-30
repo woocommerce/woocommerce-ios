@@ -1,7 +1,8 @@
 import SwiftUI
 
 public struct POSLaunchView<Content: View>: View {
-    @State private var session: POSAccessSession?
+    @State private var context: POSExternalViewContext?
+    private var session: POSAccessSession? { context?.session }
     @State private var lockSettings: POSLockSettings
     @State private var guidedAccessActive: Bool?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -53,6 +54,7 @@ public struct POSLaunchView<Content: View>: View {
                     content().posApprovedExit(onExit: onExit)
                 }
                     .environment(\.posAccessSession, session)
+                    .environment(\.posExternalViewContext, context)
                     .environment(\.posLaunchLockSettings, lockSettings)
             } else if isReopening {
                 Color.posSurfaceContainerLow.ignoresSafeArea()
@@ -74,7 +76,7 @@ public struct POSLaunchView<Content: View>: View {
                 created.endSession()
                 return
             }
-            session = created
+            self.context = context
             observeGuidedAccess()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.guidedAccessStatusDidChangeNotification)) { _ in
@@ -107,5 +109,6 @@ private enum POSLaunchLayout {
 }
 
 extension EnvironmentValues {
+    @Entry var posExternalViewContext: POSExternalViewContext?
     @Entry var posLaunchLockSettings: POSLockSettings?
 }

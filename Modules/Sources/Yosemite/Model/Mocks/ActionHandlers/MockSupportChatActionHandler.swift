@@ -11,9 +11,9 @@ struct MockSupportChatActionHandler: MockActionHandler {
     func handle(action: ActionType) {
         switch action {
         case let .sendMessage(_, _, _, _, _, completion):
-            completion(.success(Self.emptyResponse))
+            MainActor.assumeIsolated { completion(.success(Self.emptyResponse)) }
         case let .fetchChat(_, _, _, completion):
-            completion(.success(Self.emptyResponse))
+            MainActor.assumeIsolated { completion(.success(Self.emptyResponse)) }
         case let .registerChat(_, _, _, _, _, _, onCompletion):
             onCompletion()
         case let .touchChat(_, _, onCompletion):
@@ -27,7 +27,7 @@ struct MockSupportChatActionHandler: MockActionHandler {
         case let .markResolved(_, onCompletion):
             onCompletion()
         case let .submitFeedback(_, _, _, _, _, onCompletion):
-            onCompletion(.success(()))
+            MainActor.assumeIsolated { onCompletion(.success(())) }
         }
     }
 

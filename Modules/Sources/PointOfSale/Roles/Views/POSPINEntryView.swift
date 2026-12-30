@@ -580,9 +580,8 @@ extension POSPINEntryView {
     static var lockScreenStatusRowHeight: CGFloat { LockScreenConstants.statusRowHeight }
 }
 
-extension POSModalCompactStyle {
-    /// PIN screens show their title above the dots, so the phone header keeps only its buttons.
-    static let pinEntry = POSModalCompactStyle.fullScreen(title: "")
+extension POSModalStyle {
+    static let pinSetup = POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen())
 }
 
 // MARK: - Preview
@@ -599,7 +598,7 @@ extension POSPINEntryView {
 
 private extension POSPINEntryView.Style {
     static var previewApproval: Self {
-        .approval(keySize: 72, spacing: POSMetrics.regular.spacing.large)
+        .approval(keySize: POSMetrics.compact.pinKeySize, spacing: POSMetrics.regular.spacing.large)
     }
 }
 

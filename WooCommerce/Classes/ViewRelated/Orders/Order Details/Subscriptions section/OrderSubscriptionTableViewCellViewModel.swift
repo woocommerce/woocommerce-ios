@@ -82,6 +82,10 @@ struct OrderSubscriptionTableViewCellViewModel {
         return String.localizedStringWithFormat(Localization.priceFormat, formattedPrice)
     }
 
+    var status: SubscriptionStatus {
+        subscription.status
+    }
+
     /// The status badge color and text
     ///
     var statusPresentation: SubscriptionStatusPresentation {

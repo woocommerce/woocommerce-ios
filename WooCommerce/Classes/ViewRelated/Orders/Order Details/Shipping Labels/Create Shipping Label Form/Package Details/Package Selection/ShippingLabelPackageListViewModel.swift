@@ -1,6 +1,7 @@
 import Foundation
 import Yosemite
 
+@MainActor
 protocol ShippingLabelPackageSelectionDelegate: AnyObject {
     func didSelectPackage(id: String)
     func didSyncPackages(packagesResponse: ShippingLabelPackagesResponse?)
@@ -8,6 +9,7 @@ protocol ShippingLabelPackageSelectionDelegate: AnyObject {
 
 /// View model for `ShippingLabelPackageList` and `ShippingLabelPackageSelection`.
 ///
+@MainActor
 final class ShippingLabelPackageListViewModel: ObservableObject {
     @Published private(set) var selectedCustomPackage: ShippingLabelCustomPackage?
     @Published private(set) var selectedPredefinedPackage: ShippingLabelPredefinedPackage?

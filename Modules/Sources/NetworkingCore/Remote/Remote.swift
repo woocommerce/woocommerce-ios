@@ -478,7 +478,7 @@ private extension Remote {
     /// caller used, so it is where a store is flagged as unreachable and — just as importantly — where
     /// the flag is cleared again once the store answers normally.
     ///
-    /// Nothing outside this method may record a successful connection. Judging that per overload is what
+    /// Nothing outside this method may record a successful tunneled connection. Judging that per overload is what
     /// produced a run of bugs where a store was marked reachable off a failed request: only here are both
     /// halves of the evidence in hand, the body having been validated and the caller's own outcome.
     ///

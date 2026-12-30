@@ -17,10 +17,6 @@ public struct SiteAPI: Decodable, Equatable, Sendable, GeneratedFakeable {
     ///
     public let applicationPasswordAvailable: Bool
 
-    /// Available REST API routes. Nil unless the request asked for routes.
-    ///
-    public let routes: [String]?
-
     /// Highest Woo API version installed on the site
     ///
     public var highestWooVersion: WooAPIVersion {
@@ -63,18 +59,15 @@ public struct SiteAPI: Decodable, Equatable, Sendable, GeneratedFakeable {
         let authentication = try? siteAPIContainer.decode(Authentication.self, forKey: .authentication)
         let applicationPasswordAvailable = authentication?.applicationPasswords?.endpoints?.authorization != nil
 
-        let routes = (try? siteAPIContainer.decodeIfPresent([String: AnyDecodable].self, forKey: .routes))?.keys.sorted()
-
-        self.init(siteID: siteID, namespaces: namespaces, applicationPasswordAvailable: applicationPasswordAvailable, routes: routes)
+        self.init(siteID: siteID, namespaces: namespaces, applicationPasswordAvailable: applicationPasswordAvailable)
     }
 
     /// Designated Initializer.
     ///
-    public init(siteID: Int64, namespaces: [String], applicationPasswordAvailable: Bool, routes: [String]? = nil) {
+    public init(siteID: Int64, namespaces: [String], applicationPasswordAvailable: Bool) {
         self.siteID = siteID
         self.namespaces = namespaces
         self.applicationPasswordAvailable = applicationPasswordAvailable
-        self.routes = routes
     }
 }
 
@@ -85,7 +78,6 @@ private extension SiteAPI {
 
     enum SiteAPIKeys: String, CodingKey {
         case namespaces
-        case routes
         case authentication
     }
 

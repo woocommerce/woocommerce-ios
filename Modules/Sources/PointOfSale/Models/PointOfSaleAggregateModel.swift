@@ -12,6 +12,7 @@ import struct Yosemite.OrderItem
 import struct Yosemite.POSCoupon
 import enum Hardware.HIDBarcodeParserError
 import struct Yosemite.POSCustomAmount
+import struct Yosemite.POSParkedCart
 import enum Yosemite.POSItem
 import enum Yosemite.SystemStatusAction
 import protocol Yosemite.POSSearchHistoryProviding
@@ -73,7 +74,17 @@ protocol PointOfSaleAggregateModelProtocol {
     /// Lives on the model because add starts in the products pane and edit starts in the cart.
     var customAmountFlow: POSCustomAmountFlow?
 
+    /// Coupon codes a resumed parked cart could not apply. The cart shows them in a notice until dismissed.
+    private(set) var unavailableResumedCouponCodes: [String] = []
+
+    /// A problem with a resume that the cart found after the list closed. The cart shows it until dismissed.
+    private(set) var resumedCartNotice: POSResumedCartNotice?
+
+    /// True while the current cart is saved before a resumed cart replaces it.
+    private(set) var isSavingCartBeforeResume = false
+
     var orderState: PointOfSaleOrderState { orderController.orderState.externalState }
+    var orderID: Int64? { orderController.orderState.order?.orderID }
 
     let entryPointController: POSEntryPointController
     let purchasableItemsController: PointOfSaleItemsControllerProtocol
@@ -95,6 +106,9 @@ protocol PointOfSaleAggregateModelProtocol {
 
     private let soundPlayer: PointOfSaleSoundPlayerProtocol
     private let cartProductObserver: POSCartProductObserving?
+
+    /// nil when parking is unavailable (feature flag off or local catalog not in use).
+    let parkedCartsController: POSParkedCartsControllerProtocol?
 
     /// Indicates whether the local catalog feature is enabled for this store
     let isLocalCatalogEligible: Bool
@@ -170,7 +184,9 @@ protocol PointOfSaleAggregateModelProtocol {
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
          customAmountTaxPreferences: POSCustomAmountTaxPreferenceStoring = POSCustomAmountTaxPreferences(),
-         isPOSLocked: @escaping @MainActor () -> Bool = { false }) {
+         isPOSLocked: @escaping @MainActor () -> Bool = { false },
+         isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true },
+         parkedCartsController: POSParkedCartsControllerProtocol? = nil) {
         self.entryPointController = entryPointController
         self.purchasableItemsController = itemsController
         self.purchasableItemsSearchController = purchasableItemsSearchController
@@ -189,6 +205,7 @@ protocol PointOfSaleAggregateModelProtocol {
         self.customAmountTaxPreferences = customAmountTaxPreferences
         self.catalogSyncCoordinator = catalogSyncCoordinator
         self.cartProductObserver = cartProductObserver
+        self.parkedCartsController = parkedCartsController
         self.isLocalCatalogEligible = isLocalCatalogEligible
         self.tapToPayAvailabilityController = tapToPayAvailabilityController
         self.receiptPrinter = receiptPrinter
@@ -203,6 +220,7 @@ protocol PointOfSaleAggregateModelProtocol {
             scanToPayHandler: POSCartScanToPayHandler(orderController: orderController),
             scanToPayVerifier: POSCartScanToPayVerifier(orderController: orderController),
             markAsPaidHandler: POSCartMarkAsPaidHandler(orderController: orderController),
+            freeOrderHandler: { try await orderController.completeFreeOrder() },
             receiptSender: receiptSender,
             receiptPrinter: receiptPrinter,
             configuration: .cart(
@@ -217,10 +235,12 @@ protocol PointOfSaleAggregateModelProtocol {
             preferredConnectionMethod: preferredConnectionMethod,
             cardPaymentSelectionMode: cardPaymentSelectionMode,
             paymentState: paymentState,
-            isPOSLocked: isPOSLocked)
+            isPOSLocked: isPOSLocked,
+            isCardPaymentEnabled: isCardPaymentEnabled)
         weakSelf = self
 
         setupReaderReconnectionObservation()
+        observeCardPaymentAvailability(isCardPaymentEnabled)
         setupPaymentSuccessObservation()
         subscribeToCartProductUpdates()
         performInitialSyncIfNeeded()
@@ -295,6 +315,8 @@ extension PointOfSaleAggregateModel {
     }
 
     func startNewCart() {
+        unavailableResumedCouponCodes = []
+        resumedCartNotice = nil
         collectOrderPaymentAnalyticsTracker.resetCheckoutTiming()
         removeAllItemsFromCart()
         orderController.clearOrder()
@@ -349,6 +371,89 @@ extension PointOfSaleAggregateModel {
             }
         }
     }
+}
+
+// MARK: - Parked carts
+extension PointOfSaleAggregateModel {
+    var isParkingAvailable: Bool {
+        parkedCartsController != nil
+    }
+
+    var canParkCart: Bool {
+        isParkingAvailable && orderStage == .building && cart.hasLoadedItems
+    }
+
+    func parkCart(name: String?) async throws(POSParkedCartsError) {
+        guard let parkedCartsController, canParkCart else {
+            throw .parkFailed
+        }
+        try await parkedCartsController.park(cart: cart, name: name, heldOrder: orderController.orderState.order)
+        startNewCart()
+        analytics.track(.pointOfSaleCartParked)
+    }
+
+    /// Checks that `parkedCart` can be resumed, from local data only, and throws if not. The returned task then replaces the cart.
+    /// With `savingCurrentCart`, the task saves the current cart first, so a failed resume leaves it saved rather than lost.
+    /// After the cart shows, the task deletes the saved order; a failure there leaves the cart and sets `resumedCartNotice`.
+    @discardableResult
+    func resumeParkedCart(_ parkedCart: POSParkedCart, savingCurrentCart: Bool = false) async throws(POSParkedCartsError) -> Task<Void, Never> {
+        // Resuming over a cart that is being paid for would orphan its order.
+        guard let parkedCartsController, orderStage == .building else {
+            throw .resumeFailed
+        }
+        let resumed = try await parkedCartsController.prepareResume(parkedCart)
+        resumedCartNotice = nil
+        return Task { [weak self] in
+            await self?.finishResume(parkedCart, resumed: resumed, savingCurrentCart: savingCurrentCart, controller: parkedCartsController)
+        }
+    }
+
+    func dismissResumedCartNotice() {
+        resumedCartNotice = nil
+    }
+
+    func dismissUnavailableResumedCouponsNotice() {
+        unavailableResumedCouponCodes = []
+    }
+}
+
+private extension PointOfSaleAggregateModel {
+    func finishResume(_ parkedCart: POSParkedCart,
+                      resumed: POSResumedCart,
+                      savingCurrentCart: Bool,
+                      controller: POSParkedCartsControllerProtocol) async {
+        if savingCurrentCart {
+            isSavingCartBeforeResume = true
+            defer { isSavingCartBeforeResume = false }
+            do {
+                try await parkCart(name: nil)
+            } catch {
+                resumedCartNotice = .saveCurrentCartFailed
+                return
+            }
+        }
+
+        startNewCart()
+        cart = resumed.cart
+        unavailableResumedCouponCodes = resumed.missingCouponCodes
+        analytics.track(.pointOfSaleParkedCartResumed)
+
+        do {
+            try await controller.finishResume(parkedCart)
+        } catch {
+            resumedCartNotice = error == .alreadyResumed ? .alreadyGone : .notRemoved
+        }
+    }
+}
+
+enum POSResumedCartNotice: Equatable {
+    /// The current cart could not be saved, so the saved cart was not resumed.
+    case saveCurrentCartFailed
+    /// The store no longer has the saved cart: it was resumed or deleted elsewhere.
+    /// The store's answer is the same in both cases, so the cart can't say which.
+    case alreadyGone
+    /// The saved cart is still in the list, so it could be resumed again.
+    case notRemoved
 }
 
 // MARK: - Barcode Scanning
@@ -570,6 +675,19 @@ extension PointOfSaleAggregateModel {
         paymentModel.trackCardPaymentsOnboardingShown()
     }
 
+    private func observeCardPaymentAvailability(_ isCardPaymentEnabled: @escaping @MainActor () -> Bool) {
+        withObservationTracking {
+            _ = isCardPaymentEnabled()
+        } onChange: { [weak self] in
+            // `onChange` runs before the new value is set.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                observeCardPaymentAvailability(isCardPaymentEnabled)
+                await paymentModel.cardPaymentAvailabilityChanged()
+            }
+        }
+    }
+
     private func setupReaderReconnectionObservation() {
         withObservationTracking { [weak self] in
             guard let self else { return }
@@ -599,6 +717,7 @@ extension PointOfSaleAggregateModel {
         let syncOrderResult = await orderController.syncOrder(for: cart, retryHandler: { [weak self] in
             await self?.checkOut()
         })
+        let orderCreatedAt = ContinuousClock.now
 
         guard checkoutGeneration == currentCheckoutGeneration else {
             return
@@ -612,7 +731,11 @@ extension PointOfSaleAggregateModel {
         }
 
         triggerIncrementalSyncIfPriceChanged()
-        await paymentModel.startPayment()
+        if case .success(.newOrder) = syncOrderResult {
+            await paymentModel.startPayment(orderCreatedAt: orderCreatedAt)
+        } else {
+            await paymentModel.startPayment()
+        }
     }
 
     /// Triggers an incremental catalog sync if the order response indicates product prices have changed.

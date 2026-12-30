@@ -12,7 +12,6 @@ struct POSRefundErrorView: View {
     let onCancel: () -> Void
     let onClose: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     init(title: String,
@@ -42,7 +41,7 @@ struct POSRefundErrorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
     }
 }
 

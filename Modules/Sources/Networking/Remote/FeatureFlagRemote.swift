@@ -2,7 +2,7 @@ import Foundation
 
 /// Protocol for `FeatureFlagsRemote` mainly used for mocking.
 ///
-public protocol FeatureFlagRemoteProtocol {
+public protocol FeatureFlagRemoteProtocol: Sendable {
     func loadAllFeatureFlags() async throws -> [RemoteFeatureFlag: Bool]
 }
 
@@ -49,9 +49,10 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
     case posLocalCatalogM1
     case wooPosTabletPromoBanner
     case selfDrivenPushNotificationsM1
-    case pointOfSaleScanToPay
     case wooAIAssistant
     case qrCodeLogin
+    case analyticsCardsRedesign
+    case orderShippingZoneMethods
 
     init?(rawValue: String) {
         switch rawValue {
@@ -63,12 +64,14 @@ public enum RemoteFeatureFlag: CaseIterable, Hashable, Decodable, Sendable {
             self = .wooPosTabletPromoBanner
         case "woo_self_driven_push_notifications_m1":
             self = .selfDrivenPushNotificationsM1
-        case "woo_pos_scan_to_pay":
-            self = .pointOfSaleScanToPay
         case "woo_mobile_ai_assistant":
             self = .wooAIAssistant
         case "woo_qr_code_login":
             self = .qrCodeLogin
+        case "woo_analytics_cards_redesign":
+            self = .analyticsCardsRedesign
+        case "woo_order_shipping_zone_methods":
+            self = .orderShippingZoneMethods
         default:
             return nil
         }

@@ -1,4 +1,5 @@
 import XCTest
+import Fakes
 @testable import Networking
 @testable import NetworkingCore
 
@@ -52,6 +53,34 @@ final class SiteListMapperTests: XCTestCase {
         XCTAssertEqual(site.adminURL, "https://insecure-site.testing.blog/wp-admin/")
         XCTAssertEqual(site.loginURL, "https://insecure-site.testing.blog/wp-login.php")
         XCTAssertEqual(site.wasURLNormalizedToHTTPS, true)
+    }
+
+    func test_staging_site_on_free_plan_is_parsed_as_staging_site_and_not_simple_site() throws {
+        // Given
+        let sites = mapSiteListData(from: "sites-staging")
+
+        // Then
+        let site = try XCTUnwrap(sites.first)
+        XCTAssertEqual(site.plan, "free_plan")
+        XCTAssertTrue(site.isWordPressComStagingSite)
+        XCTAssertFalse(site.isSimpleSite)
+    }
+
+    func test_site_without_staging_site_key_is_not_parsed_as_staging_site() throws {
+        // Given
+        let sites = mapLoadSiteListResponse()
+
+        // Then
+        let site = try XCTUnwrap(sites.first)
+        XCTAssertFalse(site.isWordPressComStagingSite)
+    }
+
+    func test_isSimpleSite_when_free_plan_site_is_not_a_staging_site_then_returns_true() {
+        // Given
+        let site = Site.fake().copy(plan: "free_plan", isWordPressComStagingSite: false)
+
+        // Then
+        XCTAssertTrue(site.isSimpleSite)
     }
 }
 

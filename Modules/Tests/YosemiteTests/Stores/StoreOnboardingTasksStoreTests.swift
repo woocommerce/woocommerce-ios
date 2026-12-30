@@ -1,8 +1,10 @@
 import XCTest
+import TestKit
 import YosemiteTestHelpers
 @testable import Networking
 @testable import Yosemite
 
+@MainActor
 final class StoreOnboardingTasksStoreTests: XCTestCase {
     /// Mock Dispatcher.
     private var dispatcher: Dispatcher!
@@ -16,8 +18,8 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
     private var remote: MockStoreOnboardingTasksRemote!
     private var store: StoreOnboardingTasksStore!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         dispatcher = Dispatcher()
         storageManager = MockStorageManager()
         network = MockNetwork()
@@ -28,24 +30,24 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
                                           remote: remote)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store = nil
         remote = nil
         network = nil
         storageManager = nil
         dispatcher = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
 
     // MARK: - `loadOnboardingTasks`
 
-    func test_loadOnboardingTasks_returns_tasks_on_success() throws {
+    func test_loadOnboardingTasks_returns_tasks_on_success() async throws {
         // Given
         remote.whenLoadingOnboardingTasks(thenReturn: .success([.init(isComplete: true, type: .launchStore)]))
 
         // When
-        let result: Result<[StoreOnboardingTask], Error> = waitFor { promise in
+        let result: Result<[StoreOnboardingTask], Error> = try await waitForCompletion { promise in
             let action = StoreOnboardingTasksAction.loadOnboardingTasks(siteID: 0) { result in
                 promise(result)
             }
@@ -58,7 +60,7 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
         XCTAssertEqual(tasks, [.init(isComplete: true, type: .launchStore)])
     }
 
-    func test_loadOnboardingTasks_returns_sorted_tasks_with_wcpay_before_launchStore_on_success() throws {
+    func test_loadOnboardingTasks_returns_sorted_tasks_with_wcpay_before_launchStore_on_success() async throws {
         // Given
         let unsortedTasks: [StoreOnboardingTask] = [.init(isComplete: true, type: .unsupported("")),
                                                     .init(isComplete: true, type: .launchStore),
@@ -68,7 +70,7 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
         remote.whenLoadingOnboardingTasks(thenReturn: .success(unsortedTasks))
 
         // When
-        let result: Result<[StoreOnboardingTask], Error> = waitFor { promise in
+        let result: Result<[StoreOnboardingTask], Error> = try await waitForCompletion { promise in
             let action = StoreOnboardingTasksAction.loadOnboardingTasks(siteID: 0) { result in
                 promise(result)
             }
@@ -85,7 +87,7 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
                                .init(isComplete: true, type: .unsupported(""))])
     }
 
-    func test_loadOnboardingTasks_returns_sorted_tasks_with_payments_after_launchStore_on_success() throws {
+    func test_loadOnboardingTasks_returns_sorted_tasks_with_payments_after_launchStore_on_success() async throws {
         // Given
         let unsortedTasks: [StoreOnboardingTask] = [.init(isComplete: true, type: .unsupported("")),
                                                     .init(isComplete: true, type: .launchStore),
@@ -95,7 +97,7 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
         remote.whenLoadingOnboardingTasks(thenReturn: .success(unsortedTasks))
 
         // When
-        let result: Result<[StoreOnboardingTask], Error> = waitFor { promise in
+        let result: Result<[StoreOnboardingTask], Error> = try await waitForCompletion { promise in
             let action = StoreOnboardingTasksAction.loadOnboardingTasks(siteID: 0) { result in
                 promise(result)
             }
@@ -112,12 +114,12 @@ final class StoreOnboardingTasksStoreTests: XCTestCase {
                                .init(isComplete: true, type: .unsupported(""))])
     }
 
-    func test_loadOnboardingTasks_returns_error_on_failure() throws {
+    func test_loadOnboardingTasks_returns_error_on_failure() async throws {
         // Given
         remote.whenLoadingOnboardingTasks(thenReturn: .failure(NetworkError.timeout()))
 
         // When
-        let result: Result<[StoreOnboardingTask], Error> = waitFor { promise in
+        let result: Result<[StoreOnboardingTask], Error> = try await waitForCompletion { promise in
             let action = StoreOnboardingTasksAction.loadOnboardingTasks(siteID: 0) { result in
                 promise(result)
             }

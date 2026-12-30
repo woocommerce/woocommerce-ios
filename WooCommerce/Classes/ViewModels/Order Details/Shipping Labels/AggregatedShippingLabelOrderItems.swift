@@ -31,7 +31,9 @@ struct AggregatedShippingLabelOrderItems {
         aggregateProductsToOrderItems(shippingLabels: shippingLabels, orderItems: orderItems, products: products, productVariations: productVariations)
     }
 
-    static let empty: AggregatedShippingLabelOrderItems = .init(shippingLabels: [], orderItems: [], products: [], productVariations: [])
+    static var empty: AggregatedShippingLabelOrderItems {
+        .init(shippingLabels: [], orderItems: [], products: [], productVariations: [])
+    }
 
     /// Returns an array of order items for a shipping label.
     func orderItems(of shippingLabel: ShippingLabel) -> [AggregateOrderItem] {

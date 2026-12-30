@@ -6,6 +6,7 @@ import UserNotifications
 /// MockUserNotificationsCenterAdapter: UNUserNotificationCenter Mock
 ///
 final class MockUserNotificationsCenterAdapter: UserNotificationsCenterAdapter {
+    nonisolated init() {}
 
     /// User Notifications Authorization Status
     ///
@@ -31,13 +32,13 @@ final class MockUserNotificationsCenterAdapter: UserNotificationsCenterAdapter {
 
     /// "Simulates" an UNUserNotificationCenter Load Status OP
     ///
-    func loadAuthorizationStatus(queue: DispatchQueue, completion: @escaping (_ status: UNAuthorizationStatus) -> Void) {
+    func loadAuthorizationStatus(completion: @escaping @MainActor @Sendable (_ status: UNAuthorizationStatus) -> Void) {
         completion(authorizationStatus)
     }
 
     /// "Simulates" a UNUserNotificationCenter Status Request OP
     ///
-    func requestAuthorization(queue: DispatchQueue, includesProvisionalAuth: Bool, completion: @escaping (Bool) -> Void) {
+    func requestAuthorization(includesProvisionalAuth: Bool, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         requestAuthorizationWasCalled = true
         completion(requestAuthorizationIsSuccessful)
     }

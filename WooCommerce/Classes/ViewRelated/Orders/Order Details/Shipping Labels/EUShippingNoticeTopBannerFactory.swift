@@ -1,5 +1,6 @@
 import Foundation
 
+@MainActor
 final class EUShippingNoticeTopBannerFactory {
     static func createTopBanner(infoType: InfoType,
                                 onDismissPressed: @escaping () -> Void,

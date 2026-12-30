@@ -162,7 +162,11 @@ struct KeychainPOSSecureStorage: POSSecureStorage {
     }
 
     func removeAll() throws {
-        try POSSecureStorageFence.clear(service) {
+        try removeAll(if: { true })
+    }
+
+    func removeAll(if shouldClear: @Sendable () -> Bool) throws {
+        try POSSecureStorageFence.clear(service, if: shouldClear) {
             try keychain.removeAll()
         }
     }

@@ -23,6 +23,7 @@ extension Storage.Site: ReadOnlyConvertible {
         isJetpackConnected = site.isJetpackConnected
         isWooCommerceActive = NSNumber(booleanLiteral: site.isWooCommerceActive)
         isWordPressStore = NSNumber(booleanLiteral: site.isWordPressComStore)
+        isWordPressComStagingSite = site.isWordPressComStagingSite
         jetpackConnectionActivePlugins = site.jetpackConnectionActivePlugins
         timezone = site.timezone
         gmtOffset = site.gmtOffset
@@ -50,6 +51,7 @@ extension Storage.Site: ReadOnlyConvertible {
                     isJetpackConnected: isJetpackConnected,
                     isWooCommerceActive: isWooCommerceActive?.boolValue ?? false,
                     isWordPressComStore: isWordPressStore?.boolValue ?? false,
+                    isWordPressComStagingSite: isWordPressComStagingSite,
                     jetpackConnectionActivePlugins: jetpackConnectionActivePlugins ?? [],
                     timezone: timezone ?? "",
                     gmtOffset: gmtOffset,

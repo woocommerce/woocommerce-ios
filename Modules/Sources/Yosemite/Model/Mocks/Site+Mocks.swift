@@ -18,6 +18,7 @@ public extension Site {
             isJetpackConnected: true,
             isWooCommerceActive: true,
             isWordPressComStore: false,
+            isWordPressComStagingSite: false,
             jetpackConnectionActivePlugins: [],
             timezone: "UTC",
             gmtOffset: 0,

@@ -88,3 +88,24 @@ extension RefundedProductsViewModel {
         dataSource.reloadSections()
     }
 }
+
+
+// MARK: - UITableViewDelegate methods
+//
+extension RefundedProductsViewModel {
+    /// Handle taps on cells
+    ///
+    func tableView(_ tableView: UITableView,
+                   in viewController: UIViewController,
+                   didSelectRowAt indexPath: IndexPath) {
+        switch dataSource.sections[indexPath.section].rows[indexPath.row] {
+        case .orderItemRefunded:
+            let item = dataSource.refundedProducts[indexPath.row]
+            let loaderViewController = ProductLoaderViewController(model: .init(aggregateOrderItem: item),
+                                                                   siteID: order.siteID,
+                                                                   forceReadOnly: true)
+            let navController = WooNavigationController(rootViewController: loaderViewController)
+            viewController.present(navController, animated: true, completion: nil)
+        }
+    }
+}

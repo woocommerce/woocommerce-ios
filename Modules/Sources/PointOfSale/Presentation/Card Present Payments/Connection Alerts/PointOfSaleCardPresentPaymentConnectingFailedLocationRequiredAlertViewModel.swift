@@ -8,6 +8,7 @@ struct PointOfSaleCardPresentPaymentConnectingFailedLocationRequiredAlertViewMod
     let primaryButtonViewModel: CardPresentPaymentsModalButtonViewModel
     let cancelButtonViewModel: CardPresentPaymentsModalButtonViewModel
 
+    @MainActor
     init(cancelSearchAction: @escaping () -> Void) {
         self.cancelButtonViewModel = CardPresentPaymentsModalButtonViewModel(
             title: Localization.cancel,

@@ -9,8 +9,8 @@
 # - On non-PR builds (trunk, release branches): always run, so the latest
 #   merged state is validated.
 
-if [[ "${BUILDKITE_PULL_REQUEST:-false}" =~ ^[0-9]+$ ]]; then
-  if ! pr_changed_files --any-match 'fastlane/**'; then
+if [[ "${CI_FULL_BUILD:-}" != 1 && "${BUILDKITE_PULL_REQUEST:-false}" =~ ^[0-9]+$ ]]; then
+  if relevant=$(pr_changed_files --stdout --any-match 'fastlane/**') && [[ "$relevant" == false ]]; then
     echo "--- :fast_forward: Skipping — no fastlane/ changes in this PR"
     exit 0
   fi

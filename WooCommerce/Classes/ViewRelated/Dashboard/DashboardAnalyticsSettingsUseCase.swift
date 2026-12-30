@@ -32,6 +32,18 @@ struct DashboardAnalyticsSettingsUseCase {
         }
     }
 
+    func loadAnalyticsTimeRange() -> StatsTimeRangeV4 {
+        var timeRange: StatsTimeRangeV4 = .today
+        // The store answers synchronously; `.today` stays only if nothing answered.
+        stores.dispatch(AppSettingsAction.loadLastSelectedAnalyticsTimeRange(siteID: siteID) { timeRange = $0 })
+        return timeRange
+    }
+
+    func saveAnalyticsTimeRange(_ timeRange: StatsTimeRangeV4) {
+        stores.dispatch(AppSettingsAction.setLastSelectedAnalyticsTimeRange(siteID: siteID, timeRange: timeRange))
+        DashboardTimestampStore.timeRangeSelected(timeRange)
+    }
+
     func loadUpdateMode() async throws -> AnalyticsImportUpdateMode {
         try await withCheckedThrowingContinuation { continuation in
             stores.dispatch(SettingAction.retrieveAnalyticsImportUpdateMode(siteID: siteID) { result in

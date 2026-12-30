@@ -17,6 +17,7 @@ protocol POSSettingsControllerProtocol {
     var connectedCardReader: CardPresentPaymentCardReader? { get }
     var storeViewModel: POSSettingsStoreViewModel { get }
     var paymentsViewModel: POSSettingsPaymentsViewModel { get }
+    var paymentMethodPreferences: POSPaymentMethodPreferencesModel { get }
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel? { get }
     var isLocalCatalogEligible: Bool { get }
 
@@ -37,6 +38,7 @@ extension POSSettingsControllerProtocol {
     private(set) var securityController: POSSecuritySettingsController?
     let storeViewModel: POSSettingsStoreViewModel
     let paymentsViewModel: POSSettingsPaymentsViewModel
+    let paymentMethodPreferences: POSPaymentMethodPreferencesModel
     let localCatalogViewModel: POSSettingsLocalCatalogViewModel?
     let isLocalCatalogEligible: Bool
     let printerConnectionController: POSPrinterConnectionController?
@@ -52,6 +54,7 @@ extension POSSettingsControllerProtocol {
          isLocalCatalogEligible: Bool,
          receiptSettingsAdminURL: String,
          analytics: POSAnalyticsProviding,
+         paymentSettings: POSPaymentSettingsServiceProtocol = POSPaymentSettingsService(),
          printerConnectionController: POSPrinterConnectionController? = nil) {
         self.storeViewModel = POSSettingsStoreViewModel(siteID: siteID,
                                                         settingsService: settingsService,
@@ -59,7 +62,11 @@ extension POSSettingsControllerProtocol {
                                                         defaultSiteName: defaultSiteName,
                                                         siteSettings: siteSettings,
                                                         receiptSettingsAdminURL: receiptSettingsAdminURL)
-        self.paymentsViewModel = POSSettingsPaymentsViewModel(analytics: analytics)
+        let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: siteID, paymentSettings: paymentSettings)
+        self.paymentMethodPreferences = paymentMethodPreferences
+        self.paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: paymentSettings,
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: analytics)
         self.isLocalCatalogEligible = isLocalCatalogEligible
 
         if let catalogSyncCoordinator, let grdbManager {
@@ -113,8 +120,11 @@ final class POSSettingsPreviewController: POSSettingsControllerProtocol {
                                                                               siteSettings: [],
                                                                               receiptSettingsAdminURL: "")
 
-    var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
-                                                         analytics: EmptyPOSAnalytics())
+    let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: POSPaymentSettingsPreviewService())
+
+    lazy var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: EmptyPOSAnalytics())
 
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel?
 
@@ -137,12 +147,21 @@ final class MockPointOfSaleSettingsService: PointOfSaleSettingsServiceProtocol {
     }
 }
 
-/// Keeps the setting in memory so previews don't write to the device's app settings.
+/// Keeps the settings in memory so previews don't write to the device's app settings.
 final class POSPaymentSettingsPreviewService: POSPaymentSettingsServiceProtocol {
     private(set) var isPaymentSuccessSoundEnabled = true
+    private var paymentMethodPreferences = POSPaymentMethodPreferences()
 
     func setPaymentSuccessSoundEnabled(_ isEnabled: Bool) {
         isPaymentSuccessSoundEnabled = isEnabled
+    }
+
+    func paymentMethodPreferences(for siteID: Int64) -> POSPaymentMethodPreferences {
+        paymentMethodPreferences
+    }
+
+    func setPaymentMethodPreferences(_ preferences: POSPaymentMethodPreferences, for siteID: Int64) {
+        paymentMethodPreferences = preferences
     }
 }
 

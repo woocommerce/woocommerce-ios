@@ -73,6 +73,32 @@ final class RequirementsCheckerTests: XCTestCase {
         XCTAssertEqual(checkResult, .expiredWPComPlan)
     }
 
+    func test_checkSiteEligibility_when_free_plan_site_is_a_staging_site_then_returns_validWCVersion() {
+        // Given
+        let site = Site.fake().copy(siteID: 123, plan: freePlan, isWordPressComStagingSite: true)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(defaultSite: site))
+        let checker = RequirementsChecker(stores: stores)
+
+        stores.whenReceivingAction(ofType: SettingAction.self) { action in
+            switch action {
+            case .retrieveSiteAPI(_, _, let onCompletion):
+                onCompletion(.success(SiteAPI(siteID: site.siteID, namespaces: ["wc/v3"], applicationPasswordAvailable: true)))
+            default:
+                break
+            }
+        }
+
+        // When
+        let checkResult: Result<RequirementCheckResult, Error> = waitFor { promise in
+            checker.checkSiteEligibility(for: site) { result in
+                promise(result)
+            }
+        }
+
+        // Then
+        XCTAssertEqual(try checkResult.get(), .validWCVersion)
+    }
+
     func test_checkSiteEligibility_returns_validWCVersion_if_highest_Woo_version_is_3() {
         // Given
         let site = Site.fake().copy(siteID: 123)
@@ -223,5 +249,25 @@ final class RequirementsCheckerTests: XCTestCase {
         waitUntil {
             self.viewController.presentedViewController is UIAlertController
         }
+    }
+
+    func test_checkEligibilityForDefaultStore_when_plan_expired_then_alert_names_the_store() throws {
+        // Given
+        let site = Site.fake().copy(siteID: 123, name: "The Pocket", url: "https://thepocket.example.com", plan: freePlan)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, defaultSite: site))
+        let checker = RequirementsChecker(stores: stores, baseViewController: viewController)
+
+        // When
+        checker.checkEligibilityForDefaultStore()
+
+        // Then
+        waitUntil {
+            self.viewController.presentedViewController is UIAlertController
+        }
+        let alert = try XCTUnwrap(viewController.presentedViewController as? UIAlertController)
+        let message = try XCTUnwrap(alert.message)
+        XCTAssertTrue(message.contains("The Pocket"))
+        XCTAssertTrue(message.contains("thepocket.example.com"))
+        XCTAssertFalse(message.contains("https://"))
     }
 }

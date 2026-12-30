@@ -54,7 +54,7 @@ struct PrintCustomsFormsView: View {
                                 Text(String(format: Localization.packageNumber, index + 1))
                                 Spacer()
                                 if printingInvoicePath == url {
-                                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                                    ProgressView()
                                 } else {
                                     Button(Localization.printButton) {
                                         showPrintingView(for: url)

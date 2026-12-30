@@ -228,7 +228,6 @@ extension NetworkingCore.Order {
         paymentMethodTitle: CopiableProp<String> = .copy,
         paymentURL: NullableCopiableProp<URL> = .copy,
         chargeID: NullableCopiableProp<String> = .copy,
-        paymentStatusMetadata: NullableCopiableProp<String> = .copy,
         fulfillmentStatus: CopiableProp<OrderFulfillmentStatus> = .copy,
         items: CopiableProp<[OrderItem]> = .copy,
         billingAddress: NullableCopiableProp<Address> = .copy,
@@ -239,6 +238,7 @@ extension NetworkingCore.Order {
         fees: CopiableProp<[OrderFeeLine]> = .copy,
         taxes: CopiableProp<[OrderTaxLine]> = .copy,
         customFields: CopiableProp<[MetaData]> = .copy,
+        additionalCheckoutFields: CopiableProp<[OrderAdditionalCheckoutField]> = .copy,
         renewalSubscriptionID: NullableCopiableProp<String> = .copy,
         appliedGiftCards: CopiableProp<[OrderGiftCard]> = .copy,
         attributionInfo: NullableCopiableProp<OrderAttributionInfo> = .copy,
@@ -272,7 +272,6 @@ extension NetworkingCore.Order {
         let paymentMethodTitle = paymentMethodTitle ?? self.paymentMethodTitle
         let paymentURL = paymentURL ?? self.paymentURL
         let chargeID = chargeID ?? self.chargeID
-        let paymentStatusMetadata = paymentStatusMetadata ?? self.paymentStatusMetadata
         let fulfillmentStatus = fulfillmentStatus ?? self.fulfillmentStatus
         let items = items ?? self.items
         let billingAddress = billingAddress ?? self.billingAddress
@@ -283,6 +282,7 @@ extension NetworkingCore.Order {
         let fees = fees ?? self.fees
         let taxes = taxes ?? self.taxes
         let customFields = customFields ?? self.customFields
+        let additionalCheckoutFields = additionalCheckoutFields ?? self.additionalCheckoutFields
         let renewalSubscriptionID = renewalSubscriptionID ?? self.renewalSubscriptionID
         let appliedGiftCards = appliedGiftCards ?? self.appliedGiftCards
         let attributionInfo = attributionInfo ?? self.attributionInfo
@@ -317,7 +317,6 @@ extension NetworkingCore.Order {
             paymentMethodTitle: paymentMethodTitle,
             paymentURL: paymentURL,
             chargeID: chargeID,
-            paymentStatusMetadata: paymentStatusMetadata,
             fulfillmentStatus: fulfillmentStatus,
             items: items,
             billingAddress: billingAddress,
@@ -328,12 +327,37 @@ extension NetworkingCore.Order {
             fees: fees,
             taxes: taxes,
             customFields: customFields,
+            additionalCheckoutFields: additionalCheckoutFields,
             renewalSubscriptionID: renewalSubscriptionID,
             appliedGiftCards: appliedGiftCards,
             attributionInfo: attributionInfo,
             shippingLabels: shippingLabels,
             fulfillments: fulfillments,
             createdVia: createdVia
+        )
+    }
+}
+
+extension NetworkingCore.OrderAdditionalCheckoutField {
+    public func copy(
+        group: CopiableProp<OrderAdditionalCheckoutField.Group> = .copy,
+        fieldID: CopiableProp<String> = .copy,
+        label: CopiableProp<String> = .copy,
+        type: CopiableProp<String> = .copy,
+        value: CopiableProp<String> = .copy
+    ) -> NetworkingCore.OrderAdditionalCheckoutField {
+        let group = group ?? self.group
+        let fieldID = fieldID ?? self.fieldID
+        let label = label ?? self.label
+        let type = type ?? self.type
+        let value = value ?? self.value
+
+        return NetworkingCore.OrderAdditionalCheckoutField(
+            group: group,
+            fieldID: fieldID,
+            label: label,
+            type: type,
+            value: value
         )
     }
 }
@@ -964,6 +988,7 @@ extension NetworkingCore.ShippingLine {
         shippingID: CopiableProp<Int64> = .copy,
         methodTitle: CopiableProp<String> = .copy,
         methodID: NullableCopiableProp<String> = .copy,
+        instanceID: NullableCopiableProp<String> = .copy,
         total: CopiableProp<String> = .copy,
         totalTax: CopiableProp<String> = .copy,
         taxes: CopiableProp<[ShippingLineTax]> = .copy,
@@ -972,6 +997,7 @@ extension NetworkingCore.ShippingLine {
         let shippingID = shippingID ?? self.shippingID
         let methodTitle = methodTitle ?? self.methodTitle
         let methodID = methodID ?? self.methodID
+        let instanceID = instanceID ?? self.instanceID
         let total = total ?? self.total
         let totalTax = totalTax ?? self.totalTax
         let taxes = taxes ?? self.taxes
@@ -981,6 +1007,7 @@ extension NetworkingCore.ShippingLine {
             shippingID: shippingID,
             methodTitle: methodTitle,
             methodID: methodID,
+            instanceID: instanceID,
             total: total,
             totalTax: totalTax,
             taxes: taxes,
@@ -1005,6 +1032,7 @@ extension NetworkingCore.Site {
         isJetpackConnected: CopiableProp<Bool> = .copy,
         isWooCommerceActive: CopiableProp<Bool> = .copy,
         isWordPressComStore: CopiableProp<Bool> = .copy,
+        isWordPressComStagingSite: CopiableProp<Bool> = .copy,
         jetpackConnectionActivePlugins: CopiableProp<[String]> = .copy,
         timezone: CopiableProp<String> = .copy,
         gmtOffset: CopiableProp<Double> = .copy,
@@ -1030,6 +1058,7 @@ extension NetworkingCore.Site {
         let isJetpackConnected = isJetpackConnected ?? self.isJetpackConnected
         let isWooCommerceActive = isWooCommerceActive ?? self.isWooCommerceActive
         let isWordPressComStore = isWordPressComStore ?? self.isWordPressComStore
+        let isWordPressComStagingSite = isWordPressComStagingSite ?? self.isWordPressComStagingSite
         let jetpackConnectionActivePlugins = jetpackConnectionActivePlugins ?? self.jetpackConnectionActivePlugins
         let timezone = timezone ?? self.timezone
         let gmtOffset = gmtOffset ?? self.gmtOffset
@@ -1056,6 +1085,7 @@ extension NetworkingCore.Site {
             isJetpackConnected: isJetpackConnected,
             isWooCommerceActive: isWooCommerceActive,
             isWordPressComStore: isWordPressComStore,
+            isWordPressComStagingSite: isWordPressComStagingSite,
             jetpackConnectionActivePlugins: jetpackConnectionActivePlugins,
             timezone: timezone,
             gmtOffset: gmtOffset,

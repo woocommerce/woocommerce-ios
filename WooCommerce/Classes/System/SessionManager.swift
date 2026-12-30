@@ -283,7 +283,6 @@ final class SessionManager: SessionManagerProtocol {
         defaults[.applicationPasswordUnsupportedList] = nil
         defaults[.hideWPComConnectionOnDashboard] = nil
         defaults[.hasOpenedDashboardAnalyticsUpdateModeInfo] = nil
-        defaults[.debugMinWooVersionForSelfDrivenPushNotifications] = nil
         PendingAuthFlowStorage(userDefaults: defaults).clear()
         // Removing by owner keeps passwords saved for other stores, which the next account mustn't inherit.
         ApplicationPasswordStorage(keychain: keychain).removeApplicationPassword()

@@ -6,6 +6,7 @@ import Networking
 //
 public class InboxNotesStore: Store {
     private let remote: InboxNotesRemote
+    private let writer = InboxNoteWriter()
 
     override public init(dispatcher: Dispatcher, storageManager: StorageManagerType, network: Network) {
         self.remote = InboxNotesRemote(network: network)
@@ -57,6 +58,11 @@ public class InboxNotesStore: Store {
 //
 private extension InboxNotesStore {
 
+    // The remote delivers parsed results and network errors on the main queue.
+    static func finish<T: Sendable>(_ completion: @MainActor @Sendable (Result<T, Error>) -> Void, with error: Error) {
+        MainActor.assumeIsolated { completion(.failure(error)) }
+    }
+
     /// Retrieves all of the `InboxNote`s from the API.
     ///
     func loadAllInboxNotes(for siteID: Int64,
@@ -65,12 +71,12 @@ private extension InboxNotesStore {
                            orderBy: InboxNotesRemote.OrderBy = .date,
                            type: [InboxNotesRemote.NoteType]? = nil,
                            status: [InboxNotesRemote.Status]? = nil,
-                           completion: @escaping (Result<[InboxNote], Error>) -> ()) {
+                           completion: @escaping @MainActor @Sendable (Result<[InboxNote], Error>) -> ()) {
         remote.loadAllInboxNotes(for: siteID, pageNumber: pageNumber, pageSize: pageSize, orderBy: orderBy, type: type, status: status) { [weak self] result in
             guard let self else { return }
             switch result {
             case .failure(let error):
-                completion(.failure(error))
+                Self.finish(completion, with: error)
 
             case .success(let inboxNotes):
                 self.upsertStoredInboxNotesInBackground(readOnlyInboxNotes: inboxNotes,
@@ -87,11 +93,11 @@ private extension InboxNotesStore {
     ///
     func dismissInboxNote(for siteID: Int64,
                           noteID: Int64,
-                          completion: @escaping (Result<Void, Error>) -> ()) {
+                          completion: @escaping @MainActor @Sendable (Result<Void, Error>) -> ()) {
         remote.dismissInboxNote(for: siteID, noteID: noteID) { [weak self] result in
             switch result {
             case .failure(let error):
-                completion(.failure(error))
+                Self.finish(completion, with: error)
 
             case .success:
                 self?.deleteStoredInboxNoteInBackground(siteID: siteID, noteID: noteID, onCompletion: {
@@ -110,7 +116,7 @@ private extension InboxNotesStore {
                               orderBy: InboxNotesRemote.OrderBy = .date,
                               type: [InboxNotesRemote.NoteType]? = nil,
                               status: [InboxNotesRemote.Status]? = nil,
-                              completion: @escaping (Result<Void, Error>) -> ()) {
+                              completion: @escaping @MainActor @Sendable (Result<Void, Error>) -> ()) {
         remote.dismissAllInboxNotes(for: siteID,
                                     pageNumber: pageNumber,
                                     pageSize: pageSize,
@@ -119,7 +125,7 @@ private extension InboxNotesStore {
                                     status: status) { [weak self] result in
             switch result {
             case .failure(let error):
-                completion(.failure(error))
+                Self.finish(completion, with: error)
 
             case .success:
                 self?.deleteStoredInboxNotesInBackground(siteID: siteID, onCompletion: {
@@ -135,11 +141,11 @@ private extension InboxNotesStore {
     func markInboxNoteAsActioned(for siteID: Int64,
                                  noteID: Int64,
                                  actionID: Int64,
-                                 completion: @escaping (Result<InboxNote, Error>) -> ()) {
+                                 completion: @escaping @MainActor @Sendable (Result<InboxNote, Error>) -> ()) {
         remote.markInboxNoteAsActioned(for: siteID, noteID: noteID, actionID: actionID) { [weak self] result in
             switch result {
             case .failure(let error):
-                completion(.failure(error))
+                Self.finish(completion, with: error)
 
             case .success(let inboxNote):
                 self?.upsertStoredInboxNotesInBackground(readOnlyInboxNotes: [inboxNote], siteID: siteID, shouldDeleteExistingNotes: false) {
@@ -160,19 +166,20 @@ private extension InboxNotesStore {
     func upsertStoredInboxNotesInBackground(readOnlyInboxNotes: [Networking.InboxNote],
                                             siteID: Int64,
                                             shouldDeleteExistingNotes: Bool,
-                                            onCompletion: @escaping () -> Void) {
-        storageManager.performAndSave({ [weak self] storage in
-            guard let self else { return }
+                                            onCompletion: @escaping @MainActor @Sendable () -> Void) {
+        storageManager.performAndSave({ [weak writer] storage in
+            guard let writer else { return }
 
             if shouldDeleteExistingNotes {
-                self.deleteStoredInboxNotes(siteID: siteID, in: storage)
+                storage.deleteInboxNotes(siteID: siteID)
             }
-            self.upsertStoredInboxNotes(readOnlyInboxNotes: readOnlyInboxNotes,
-                                        in: storage,
-                                        siteID: siteID)
-        }, completion: onCompletion, on: .main)
+            writer.upsertStoredInboxNotes(readOnlyInboxNotes: readOnlyInboxNotes, in: storage, siteID: siteID)
+        }, completion: { MainActor.assumeIsolated { onCompletion() } }, on: .main)
     }
+}
 
+// Keep the queued upsert tied to the store lifetime without sharing the dispatcher with the storage queue.
+private final class InboxNoteWriter: Sendable {
     /// Updates or Inserts the specified Inbox Note entities
     ///
     func upsertStoredInboxNotes(readOnlyInboxNotes: [Networking.InboxNote],
@@ -203,32 +210,28 @@ private extension InboxNotesStore {
         }
         storageInboxNote.actions = Set(storageInboxActions)
     }
+}
 
+private extension InboxNotesStore {
     /// Deletes a single Inbox Note Entity in a background thread
     /// `onCompletion` will be called on the main thread.
     ///
     func deleteStoredInboxNoteInBackground(siteID: Int64,
                                            noteID: Int64,
-                                           onCompletion: @escaping () -> Void) {
+                                           onCompletion: @escaping @MainActor @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             storage.deleteInboxNote(siteID: siteID, id: noteID)
-        }, completion: onCompletion, on: .main)
+        }, completion: { MainActor.assumeIsolated { onCompletion() } }, on: .main)
     }
 
     /// Deletes all Inbox Notes Entities in a background thread
     /// `onCompletion` will be called on the main thread.
     ///
     func deleteStoredInboxNotesInBackground(siteID: Int64,
-                                            onCompletion: @escaping () -> Void) {
+                                            onCompletion: @escaping @MainActor @Sendable () -> Void) {
         storageManager.performAndSave({ storage in
             storage.deleteInboxNotes(siteID: siteID)
-        }, completion: onCompletion, on: .main)
-    }
-
-    /// Deletes all Storage.InboxNote with the specified `siteID`
-    ///
-    func deleteStoredInboxNotes(siteID: Int64, in storage: StorageType) {
-        storage.deleteInboxNotes(siteID: siteID)
+        }, completion: { MainActor.assumeIsolated { onCompletion() } }, on: .main)
     }
 }
 

@@ -308,6 +308,115 @@ final class POSLockPresentationTests {
         #expect(source.isKeyWindow)
     }
 
+    @Test func test_detach_before_pin_window_creation_then_restores_source() async throws {
+        // Given
+        defer { unmount() }
+        let source = try await mount(WindowPresentationState())
+        let coordinator = POSLockPresentationCoordinator()
+        coordinator.update(session: MockPOSAccessSession(isLocked: true), content: AnyView(Color.clear))
+        coordinator.attach(to: source)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+
+        // When
+        coordinator.detach()
+
+        // Then
+        #expect(source.isUserInteractionEnabled)
+        #expect(!source.accessibilityElementsHidden)
+        #expect(source.isKeyWindow)
+        #expect(pinWindow(in: source) == nil)
+    }
+
+    @Test(arguments: [POSLockReason.manual, .inactivity, .afterSale])
+    func test_foreground_lock_when_scene_deactivates_then_removes_sale_snapshot_and_keeps_pin_window(_ reason: POSLockReason) async throws {
+        // Given
+        defer { unmount() }
+        let host = try await mount(WindowPresentationState())
+        let scene = try #require(host.windowScene)
+        let source = SnapshotWindow(windowScene: scene)
+        source.rootViewController = UIViewController()
+        source.makeKeyAndVisible()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let coordinator = POSLockPresentationCoordinator()
+        defer { coordinator.detach(); source.isHidden = true }
+        coordinator.update(session: session, content: AnyView(Color.posSurfaceBright))
+        coordinator.attach(to: source)
+
+        // When
+        session.lock(reason: reason)
+        let gate = try #require(pinWindow(in: source))
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+        if scene.activationState == .foregroundActive && UIView.areAnimationsEnabled && !UIAccessibility.isReduceMotionEnabled {
+            #expect(source.snapshot.window === gate)
+            #expect(!source.snapshot.isUserInteractionEnabled)
+            #expect(source.snapshot.accessibilityElementsHidden)
+        } else {
+            #expect(source.snapshot.superview == nil)
+        }
+        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
+
+        // Then
+        #expect(source.snapshot.superview == nil)
+        #expect(gate.isKeyWindow)
+        #expect(session.isLocked)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+    }
+
+    @Test func test_background_during_unlock_then_keeps_new_lock_after_transition_cleanup() async throws {
+        // Given
+        defer { unmount() }
+        let state = WindowPresentationState()
+        state.session.isPINProtectionEnabled = false
+        let source = try await mount(state)
+        let scene = try #require(source.windowScene)
+        let session = MockPOSAccessSession(isLocked: true)
+        let coordinator = POSLockPresentationCoordinator()
+        defer { coordinator.detach() }
+        coordinator.update(session: session, content: AnyView(Color.posSurfaceBright), locksInBackground: { true })
+        let originalSubviews = source.subviews.count
+        coordinator.attach(to: source)
+        #expect(source.subviews.count == originalSubviews + 1)
+        #expect(source.subviews.last?.isOpaque == true)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+        try await waitUntil { self.pinWindow(in: source)?.isKeyWindow == true }
+        let originalGate = try #require(pinWindow(in: source))
+
+        // When
+        try await session.signIn(withPIN: "1234")
+        // Synchronize in this turn so the new lock interrupts the exit before its completion runs.
+        NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
+        #expect(source.isKeyWindow)
+        #expect(source.isUserInteractionEnabled)
+        #expect(!source.accessibilityElementsHidden)
+        // UIKit can dismiss immediately if the scene is inactive or no snapshot is available.
+        if let outgoingScene = originalGate.windowScene {
+            #expect(outgoingScene === scene)
+            #expect(!UIAccessibility.isReduceMotionEnabled)
+            #expect(!originalGate.isUserInteractionEnabled)
+            #expect(originalGate.accessibilityElementsHidden)
+        } else {
+            #expect(originalGate.isHidden)
+            #expect(originalGate.rootViewController == nil)
+        }
+        NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: scene)
+        NotificationCenter.default.post(name: UIScene.didEnterBackgroundNotification, object: scene)
+        let newGate = try #require(scene.keyWindow)
+        NotificationCenter.default.post(name: UIScene.didActivateNotification, object: scene)
+
+        // Then
+        try await waitUntil { originalGate.windowScene == nil }
+        #expect(newGate !== originalGate)
+        #expect(pinWindow(in: source) === newGate)
+        #expect(newGate.isKeyWindow)
+        #expect(session.isLocked)
+        #expect(!source.isUserInteractionEnabled)
+        #expect(source.accessibilityElementsHidden)
+    }
+
     @Test func test_deactivate_when_background_lock_is_off_then_covers_the_source_without_locking() async throws {
         // Given
         defer { unmount() }
@@ -482,6 +591,14 @@ final class POSLockPresentationTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(condition())
+    }
+}
+
+private final class SnapshotWindow: UIWindow {
+    let snapshot = UIView()
+
+    override func snapshotView(afterScreenUpdates afterUpdates: Bool) -> UIView? {
+        snapshot
     }
 }
 

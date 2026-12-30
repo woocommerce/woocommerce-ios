@@ -79,13 +79,13 @@ struct POSSettingsHardwareDetailView: View {
         .onChange(of: posModel.cardReaderConnectionStatus) {
             isCancellingReconnection = false
         }
-        .posModal(item: $posModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
+        .posModal(item: $posModel.cardPresentPaymentAlertViewModel, style: .cardReaderConnection, onDismiss: {
             posModel.cardPresentPaymentAlertViewModel?.onDismiss?()
         }, content: { alertType in
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         })
-        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+        .posModal(item: $posModel.cardPresentPaymentOnboardingViewContainer, style: .cardPaymentsOnboarding, onDismiss: {
             posModel.cancelCardPaymentsOnboarding()
         }, content: { viewContainer in
             paymentsOnboardingView(from: viewContainer)
@@ -192,7 +192,7 @@ private struct POSSettingsCardReadersDetailView: View {
                 }
             }
 
-            Divider()
+            POSDivider()
                 .padding(.top, metrics.padding.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -318,7 +318,7 @@ private struct POSSettingsPrintersDetailView: View {
                                 action: { showPrinterSetupModal = true })
             }
         }
-        .posModal(isPresented: $showPrinterSetupModal, compactStyle: .receiptPrinterSetup) {
+        .posModal(isPresented: $showPrinterSetupModal, style: .receiptPrinterSetup) {
             POSPrinterSetupModal(isPresented: $showPrinterSetupModal, controller: controller, source: .settings)
         }
     }
@@ -471,7 +471,7 @@ private struct POSSettingsScannersDetailView: View {
 
             Spacer()
         }
-        .posModal(isPresented: $showBarcodeScanningSetupModal, compactStyle: .barcodeScannerSetup) {
+        .posModal(isPresented: $showBarcodeScanningSetupModal, style: .barcodeScannerSetup) {
             POSBarcodeScannerSetup(isPresented: $showBarcodeScanningSetupModal, analytics: analytics)
         }
         .posFullScreenCover(isPresented: $showBarcodeScanningDocumentationModal) {
@@ -801,6 +801,10 @@ private extension POSSettingsPrintersDetailView {
 
 private extension POSSettingsCardReadersDetailView {
     struct POSSettingsCardWithIcon: View {
+        private enum Constants {
+            static let iconSize: CGFloat = 36
+        }
+
         @Environment(\.posMetrics) private var metrics
         let title: String
         let subtitle: String
@@ -815,7 +819,7 @@ private extension POSSettingsCardReadersDetailView {
                 Image(systemName: "info.circle")
                     .font(.posBodyLargeBold)
                     .foregroundStyle(Color.posOnSurface)
-                    .frame(width: 36, height: 36)
+                    .frame(width: Constants.iconSize, height: Constants.iconSize)
 
                 VStack(alignment: .leading, spacing: metrics.padding.xSmall) {
                     Text(title)

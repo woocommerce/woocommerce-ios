@@ -4,6 +4,7 @@ struct SimpleProductsOnlyInformation: View {
     @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     @Environment(\.posExternalNavigation) private var navigation
+    @Environment(\.posModalDismissAction) private var dismissModal
 
     init(isPresented: Binding<Bool>) {
         self._isPresented = isPresented
@@ -22,6 +23,7 @@ struct SimpleProductsOnlyInformation: View {
                 Spacer().frame(height: metrics.spacing.small)
 
                 Button {
+                    dismissModal?()
                     navigation.navigateToCreateOrder()
                 } label: {
                     Label(Localization.modalAction, systemImage: "plus")

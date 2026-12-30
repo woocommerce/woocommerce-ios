@@ -19,7 +19,7 @@ struct BlazeTargetLanguagePickerView: View {
             Group {
                 switch viewModel.syncState {
                 case .syncing:
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 case .result(let languages):
                     MultiSelectionList(allOptionsTitle: Localization.allTitle,
                                        contents: languages,

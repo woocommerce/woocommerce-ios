@@ -18,7 +18,14 @@ extension StatsTimeRangeV4 {
             // the plugin would return the maximum values available for the required granularity.
             // https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/
             return 100
+        case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+            return AnalyticsHubTimeRangeSelection.SelectionType(self).intervalSize
         }
+    }
+
+    /// Number of `summaryStatsGranularity` periods the visitors request covers: 3 for quarters, else 1.
+    var summaryStatsQuantity: Int {
+        AnalyticsHubTimeRangeSelection.SelectionType(self).quantity
     }
 
     /// The title of a time range tab.
@@ -38,6 +45,8 @@ extension StatsTimeRangeV4 {
                 value: "Custom Range",
                 comment: "Tab selector title that shows the statistics for today"
             )
+        case .yesterday, .lastWeek, .lastMonth, .quarterToDate, .lastQuarter, .lastYear:
+            return AnalyticsHubTimeRangeSelection.SelectionType(self).description
         }
     }
 }

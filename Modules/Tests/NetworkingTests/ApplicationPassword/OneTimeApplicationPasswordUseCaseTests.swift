@@ -137,6 +137,40 @@ final class OneTimeApplicationPasswordUseCaseTests: XCTestCase {
         XCTAssertEqual((error as? NetworkError)?.errorCode, "incorrect_password")
     }
 
+    func test_validateApplicationPassword_when_the_store_refuses_it_with_its_own_code_then_returns_rejected() async throws {
+        // Given
+        let response = Data(#"{"code":"invalid_application_credentials","message":"Error: API login for user disabled."}"#.utf8)
+        mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: 401)
+        let sut = createSUT(password: createTestPassword())
+
+        // When
+        let result = try await sut.validateApplicationPassword()
+
+        // Then
+        guard case .rejected(let rejection) = result else {
+            return XCTFail("Expected a rejection, got \(result)")
+        }
+        XCTAssertEqual(rejection, .init(code: "invalid_application_credentials", message: "Error: API login for user disabled."))
+    }
+
+    func test_validateApplicationPassword_when_application_passwords_are_disabled_then_returns_invalid() async throws {
+        // WordPress answers 401 when they're off for the user, and 501 when they're off for the whole site.
+        for (code, statusCode) in [("application_passwords_disabled_for_user", 401), ("application_passwords_disabled", 501)] {
+            // Given
+            let response = Data(#"{"code":"\#(code)","message":"Application passwords are not available."}"#.utf8)
+            mockSession.simulateResponse(for: introspectURL(), data: response, statusCode: statusCode)
+            let sut = createSUT(password: createTestPassword())
+
+            // When
+            let result = try await sut.validateApplicationPassword()
+
+            // Then
+            guard case .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled) = result else {
+                return XCTFail("Expected application passwords to be disabled for \(code), got \(result)")
+            }
+        }
+    }
+
     func test_validateApplicationPassword_throws_when_introspection_fails_with_unrelated_server_error() async throws {
         // Given
         mockSession.simulateResponse(for: introspectURL(), statusCode: 500)

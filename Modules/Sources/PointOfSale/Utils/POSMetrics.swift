@@ -22,6 +22,9 @@ struct POSMetrics: Equatable {
     let productCardSize: CGFloat
     let cartRowSize: CGFloat
     let checkboxSize: CGFloat
+    let setupIconSize: CGFloat
+    let pinKeySize: CGFloat
+    let rowImageSize: CGFloat
 
     var menuRowMinHeight: CGFloat {
         self == .compact ? 48 : 64
@@ -32,26 +35,50 @@ struct POSMetrics: Equatable {
         self == .compact ? 60 : 80
     }
 
-    /// The onboarding guide only shows on iPhone, so its sizes depend on orientation rather than the layout scale.
-    static func onboardingGuideIllustrationHeight(isVerticallyCompact: Bool) -> CGFloat {
-        isVerticallyCompact ? 64 : 120
+    /// Smaller on a landscape phone, where there's little height.
+    func onboardingGuideIllustrationHeight(isVerticallyCompact: Bool) -> CGFloat {
+        if isVerticallyCompact {
+            return 64
+        }
+        return self == .compact ? 120 : 154
+    }
+
+    func onboardingGuideVideoThumbnailHeight(availableHeight: CGFloat, isVerticallyCompact: Bool) -> CGFloat {
+        min(max(availableHeight, isVerticallyCompact ? 64 : 96), self == .compact ? 190 : 244)
     }
 
     /// Before Dynamic Type scaling. As in the design, it keeps the guide's titles in line across steps.
     static let onboardingGuideTextMinHeight: CGFloat = 144
+
+    static let minimumTapTargetSize: CGFloat = 44
+
+    static let totalsMinWidth: CGFloat = 382
+
+    /// Fits the default `POSProgressViewStyle` ring, whose stroke extends past its own frame.
+    static let loadingIndicatorSize: CGFloat = 160
 
     static let regular = POSMetrics(spacing: .regular,
                                     padding: .regular,
                                     statusIconSize: .regular,
                                     productCardSize: 112,
                                     cartRowSize: 96,
-                                    checkboxSize: 32)
+                                    checkboxSize: 32,
+                                    setupIconSize: 112,
+                                    pinKeySize: 90,
+                                    rowImageSize: 56)
     static let compact = POSMetrics(spacing: .compact,
                                     padding: .compact,
                                     statusIconSize: .compact,
                                     productCardSize: 96,
                                     cartRowSize: 80,
-                                    checkboxSize: 24)
+                                    checkboxSize: 24,
+                                    setupIconSize: 84,
+                                    pinKeySize: 72,
+                                    rowImageSize: 52)
+
+    func modalCardPadding(isCompactWidth: Bool) -> CGFloat {
+        isCompactWidth ? padding.medium : padding.xLarge
+    }
 
     static func metrics(for layoutScale: POSLayoutScale) -> POSMetrics {
         switch layoutScale {

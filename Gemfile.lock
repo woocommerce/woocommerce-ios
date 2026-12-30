@@ -410,7 +410,7 @@ DEPENDENCIES
   dotenv
   fastlane (~> 2.242)
   fastlane-plugin-firebase_app_distribution (~> 1.0)
-  fastlane-plugin-sentry (~> 2.8)
+  fastlane-plugin-sentry (= 2.8.1)
   fastlane-plugin-wpmreleasetoolkit (~> 15.4)
   openssl (~> 4.0)
   rake (~> 13.4)

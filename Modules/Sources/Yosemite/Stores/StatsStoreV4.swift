@@ -235,7 +235,7 @@ private extension StatsStoreV4 {
     }
 
     /// Retrieves the site summary stats for the provided site ID, period(s), and date.
-    /// Conditionally saves them to storage, if a single period is retrieved.
+    /// Saves them to storage when `saveInStorage` is set.
     ///
     func retrieveSiteSummaryStats(siteID: Int64,
                                   siteTimezone: TimeZone,
@@ -271,7 +271,7 @@ private extension StatsStoreV4 {
                                                  siteTimezone: siteTimezone,
                                                  unit: period,
                                                  latestDateToInclude: latestDateToInclude,
-                                                 quantity: quantity) { result in
+                                                 quantity: quantity) { [weak self] result in
                 switch result {
                 case .success(let siteVisitStats):
                     let totalViews = siteVisitStats.items?.map({ $0.views }).reduce(0, +) ?? 0
@@ -281,7 +281,13 @@ private extension StatsStoreV4 {
                                                         period: siteVisitStats.granularity,
                                                         visitors: totalVisitors,
                                                         views: totalViews)
-                    onCompletion(.success(summaryStats))
+                    guard saveInStorage, let self else {
+                        return onCompletion(.success(summaryStats))
+                    }
+                    let date = Self.summaryStatsDate(latestDate: latestDateToInclude, siteTimezone: siteTimezone, quantity: quantity)
+                    self.upsertStoredSiteSummaryStats(readOnlyStats: summaryStats.copy(date: date)) {
+                        onCompletion(.success(summaryStats))
+                    }
                 case .failure(let error):
                     onCompletion(.failure(SiteStatsStoreError(error: error)))
                 }
@@ -586,17 +592,27 @@ private extension StatsStoreV4 {
 //
 public extension StatsStoreV4 {
 
+    /// Storage date of a site summary; summed periods stay apart from the single period ending that day.
+    ///
+    static func summaryStatsDate(latestDate: Date, siteTimezone: TimeZone, quantity: Int) -> String {
+        let day = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: latestDate)
+        return quantity > 1 ? "\(day)_\(quantity)" : day
+    }
+
     /// Converts a Date into the appropriately formatted string based on the `timeRange`
     ///
     static func buildDateString(from date: Date, timeRange: StatsTimeRangeV4) -> String {
         switch timeRange {
-        case .today:
+        case .today, .yesterday:
             return DateFormatter.Stats.statsDayFormatter.string(from: date)
-        case .thisWeek:
+        case .thisWeek, .lastWeek:
             return DateFormatter.Stats.statsWeekFormatter.string(from: date)
-        case .thisMonth:
+        case .thisMonth, .lastMonth:
             return DateFormatter.Stats.statsMonthFormatter.string(from: date)
-        case .thisYear:
+        case .quarterToDate, .lastQuarter:
+            // Quarters share the month granularity, so they need their own date to be stored apart.
+            return "Q-" + DateFormatter.Stats.statsMonthFormatter.string(from: date)
+        case .thisYear, .lastYear:
             return DateFormatter.Stats.statsYearFormatter.string(from: date)
         case let .custom(from, to):
             let fromDate = DateFormatter.Stats.statsDayFormatter.string(from: from)

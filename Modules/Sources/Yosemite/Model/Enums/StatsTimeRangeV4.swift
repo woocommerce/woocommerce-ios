@@ -8,11 +8,18 @@ import Foundation
 /// - thisMonth: daily data starting 1st of this month until now.
 /// - thisYear: monthly data starting January of this year until now.
 /// - custom: Data for a custom date range.
+/// The other cases match the Analytics Hub ranges of the same name.
 public enum StatsTimeRangeV4: Sendable {
     case today
+    case yesterday
     case thisWeek
+    case lastWeek
     case thisMonth
+    case lastMonth
+    case quarterToDate
+    case lastQuarter
     case thisYear
+    case lastYear
     case custom(from: Date, to: Date)
 }
 
@@ -28,6 +35,18 @@ extension StatsTimeRangeV4: RawRepresentable, Hashable {
             self = .thisMonth
         case Value.thisYear:
             self = .thisYear
+        case Value.yesterday:
+            self = .yesterday
+        case Value.lastWeek:
+            self = .lastWeek
+        case Value.lastMonth:
+            self = .lastMonth
+        case Value.quarterToDate:
+            self = .quarterToDate
+        case Value.lastQuarter:
+            self = .lastQuarter
+        case Value.lastYear:
+            self = .lastYear
         default:
             guard let dates = CustomRangeFormatter.dates(from: rawValue) else {
                 return nil
@@ -43,6 +62,12 @@ extension StatsTimeRangeV4: RawRepresentable, Hashable {
         case .thisWeek: return Value.thisWeek
         case .thisMonth: return Value.thisMonth
         case .thisYear: return Value.thisYear
+        case .yesterday: return Value.yesterday
+        case .lastWeek: return Value.lastWeek
+        case .lastMonth: return Value.lastMonth
+        case .quarterToDate: return Value.quarterToDate
+        case .lastQuarter: return Value.lastQuarter
+        case .lastYear: return Value.lastYear
         case .custom(let from, let to):
             return CustomRangeFormatter.rangeFrom(from: from, to: to)
         }
@@ -50,10 +75,10 @@ extension StatsTimeRangeV4: RawRepresentable, Hashable {
 
     public var isCustomTimeRange: Bool {
         switch self {
-        case .today, .thisWeek, .thisMonth, .thisYear:
-            false
         case .custom:
             true
+        default:
+            false
         }
     }
 
@@ -93,6 +118,12 @@ extension StatsTimeRangeV4: RawRepresentable, Hashable {
         static let thisWeek = "thisWeek"
         static let thisMonth = "thisMonth"
         static let thisYear = "thisYear"
+        static let yesterday = "yesterday"
+        static let lastWeek = "lastWeek"
+        static let lastMonth = "lastMonth"
+        static let quarterToDate = "quarterToDate"
+        static let lastQuarter = "lastQuarter"
+        static let lastYear = "lastYear"
         static let custom = "custom"
     }
 }
@@ -101,13 +132,15 @@ extension StatsTimeRangeV4 {
     /// Represents the period unit of the store stats using Stats v4 API given a time range.
     public var intervalGranularity: StatsGranularityV4 {
         switch self {
-        case .today:
+        case .today, .yesterday:
             return .hourly
-        case .thisWeek:
+        case .thisWeek, .lastWeek:
             return .daily
-        case .thisMonth:
+        case .thisMonth, .lastMonth:
             return .daily
-        case .thisYear:
+        case .quarterToDate, .lastQuarter:
+            return .weekly
+        case .thisYear, .lastYear:
             return .monthly
         case .custom(let from, let to):
             guard let differenceInDays = StatsTimeRangeV4.differenceInDays(startDate: from, endDate: to) else {
@@ -131,9 +164,11 @@ extension StatsTimeRangeV4 {
     /// Represents the period unit of the site visit stats given a time range.
     public var siteVisitStatsGranularity: StatGranularity {
         switch self {
-        case .today, .thisWeek, .thisMonth:
+        case .today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth:
             return .day
-        case .thisYear:
+        case .quarterToDate, .lastQuarter:
+            return .week
+        case .thisYear, .lastYear:
             return .month
         case .custom(let from, let to):
             guard let differenceInDays = StatsTimeRangeV4.differenceInDays(startDate: from, endDate: to) else {
@@ -155,13 +190,13 @@ extension StatsTimeRangeV4 {
     /// Represents the period unit of the top earners stats given a time range.
     public var topEarnerStatsGranularity: StatGranularity {
         switch self {
-        case .today:
+        case .today, .yesterday:
             return .day
-        case .thisWeek:
+        case .thisWeek, .lastWeek:
             return .week
-        case .thisMonth:
+        case .thisMonth, .lastMonth, .quarterToDate, .lastQuarter:
             return .month
-        case .thisYear:
+        case .thisYear, .lastYear:
             return .year
         case .custom(let from, let to):
             guard let differenceInDays = StatsTimeRangeV4.differenceInDays(startDate: from, endDate: to) else {
@@ -183,13 +218,13 @@ extension StatsTimeRangeV4 {
     /// Represents the period unit of the summary stats given a time range.
     public var summaryStatsGranularity: StatGranularity {
         switch self {
-        case .today:
+        case .today, .yesterday:
             return .day
-        case .thisWeek:
+        case .thisWeek, .lastWeek:
             return .week
-        case .thisMonth:
+        case .thisMonth, .lastMonth, .quarterToDate, .lastQuarter:
             return .month
-        case .thisYear:
+        case .thisYear, .lastYear:
             return .year
         case .custom(let from, let to):
             guard let differenceInDays = StatsTimeRangeV4.differenceInDays(startDate: from, endDate: to) else {
@@ -225,21 +260,29 @@ extension StatsTimeRangeV4 {
         case .thisYear:
             return 12
         case let .custom(start, end):
-            switch siteVisitStatsGranularity {
-            case .day:
-                let difference = calendar.dateComponents([.day], from: start, to: end).day ?? 0
-                return difference + 1 // to include stats for both start and end date
-            case .week:
-                let difference = calendar.dateComponents([.day], from: start, to: end).day ?? 0
-                // Using days divided by 7 to calculate week difference because the week components in calendar are not applicable.
-                return difference/7 + 1
-            case .month:
-                let difference = calendar.dateComponents([.month], from: start, to: end).month ?? 0
-                return difference + 1
-            case .year:
-                let difference = calendar.dateComponents([.year], from: start, to: end).year ?? 0
-                return difference + 1
-            }
+            return siteVisitStatsQuantity(from: start, to: end, calendar: calendar)
+        case .quarterToDate, .lastQuarter:
+            return 14 // The weeks a quarter can touch; the card drops a leading extra week.
+        case .yesterday, .lastWeek, .lastMonth, .lastYear:
+            return siteVisitStatsQuantity(from: earliestDate(latestDate: date, siteTimezone: siteTimezone), to: date, calendar: calendar)
+        }
+    }
+
+    private func siteVisitStatsQuantity(from start: Date, to end: Date, calendar: Calendar) -> Int {
+        switch siteVisitStatsGranularity {
+        case .day:
+            let difference = calendar.dateComponents([.day], from: start, to: end).day ?? 0
+            return difference + 1 // to include stats for both start and end date
+        case .week:
+            let difference = calendar.dateComponents([.day], from: start, to: end).day ?? 0
+            // Using days divided by 7 to calculate week difference because the week components in calendar are not applicable.
+            return difference/7 + 1
+        case .month:
+            let difference = calendar.dateComponents([.month], from: start, to: end).month ?? 0
+            return difference + 1
+        case .year:
+            let difference = calendar.dateComponents([.year], from: start, to: end).year ?? 0
+            return difference + 1
         }
     }
 
@@ -312,6 +355,19 @@ public extension StatsTimeRangeV4 {
             return currentDate.endOfYear(timezone: siteTimezone)!
         case .custom(_, let toDate):
             return toDate.endOfDay(timezone: siteTimezone)
+        case .quarterToDate:
+            return currentDate.endOfQuarter(timezone: siteTimezone)!
+        // A past period ends one second before the current one starts, as the `endOf…` helpers do.
+        case .yesterday:
+            return currentDate.startOfDay(timezone: siteTimezone).addingTimeInterval(-1)
+        case .lastWeek:
+            return currentDate.startOfWeek(timezone: siteTimezone)!.addingTimeInterval(-1)
+        case .lastMonth:
+            return currentDate.startOfMonth(timezone: siteTimezone)!.addingTimeInterval(-1)
+        case .lastQuarter:
+            return currentDate.startOfQuarter(timezone: siteTimezone)!.addingTimeInterval(-1)
+        case .lastYear:
+            return currentDate.startOfYear(timezone: siteTimezone)!.addingTimeInterval(-1)
         }
     }
 
@@ -322,13 +378,15 @@ public extension StatsTimeRangeV4 {
     ///   - siteTimezone: site time zone, which the stats data are based on
     func earliestDate(latestDate: Date, siteTimezone: TimeZone) -> Date {
         switch self {
-        case .today:
+        case .today, .yesterday:
             return latestDate.startOfDay(timezone: siteTimezone)
-        case .thisWeek:
+        case .thisWeek, .lastWeek:
             return latestDate.startOfWeek(timezone: siteTimezone)!
-        case .thisMonth:
+        case .thisMonth, .lastMonth:
             return latestDate.startOfMonth(timezone: siteTimezone)!
-        case .thisYear:
+        case .quarterToDate, .lastQuarter:
+            return latestDate.startOfQuarter(timezone: siteTimezone)!
+        case .thisYear, .lastYear:
             return latestDate.startOfYear(timezone: siteTimezone)!
         case .custom(let startDate, _):
             return startDate.startOfDay(timezone: siteTimezone)

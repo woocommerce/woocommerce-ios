@@ -8,9 +8,10 @@ final class SiteAddressViewController: LoginViewController {
     /// Private properties.
     ///
     @IBOutlet private weak var tableView: UITableView!
-    @IBOutlet var bottomContentConstraint: NSLayoutConstraint?
+    @IBOutlet private weak var containingView: UIView!
 
     // Required for `NUXKeyboardResponder` but unused here.
+    var bottomContentConstraint: NSLayoutConstraint?
     var verticalCenterConstraint: NSLayoutConstraint?
 
     private var rows = [Row]()
@@ -83,6 +84,7 @@ final class SiteAddressViewController: LoginViewController {
 
         removeGoogleWaitingView()
         configureNavBar()
+        configureKeyboardConstraint()
         setupTable()
         localizePrimaryButton()
         registerTableViewCells()
@@ -297,6 +299,14 @@ private extension SiteAddressViewController {
     func configureNavBar() {
         navigationItem.title = WordPressAuthenticator.shared.displayStrings.logInTitle
         styleNavigationBar(forUnified: true)
+    }
+
+    /// Keeps the content above the keyboard.
+    ///
+    /// On iPad this screen can be in a sheet that the keyboard only partly covers. The layout guide
+    /// follows the part that is covered, while the full keyboard height would push the field out of view.
+    func configureKeyboardConstraint() {
+        containingView.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor).isActive = true
     }
 
     func setupTable() {

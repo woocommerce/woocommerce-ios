@@ -836,17 +836,6 @@ final class EditableOrderViewModel: ObservableObject {
         resetAddressForm()
     }
 
-    /// Returns the customer's addresses, or addresses with only the account email when the customer has no billing and shipping details.
-    /// The email is set in both, like in guest customers, so the address form doesn't treat them as different addresses.
-    ///
-    private static func createAddressesInputIfPossible(customer: Customer) -> OrderSyncAddressesInput? {
-        guard customer.billing?.isEmpty == true, customer.shipping?.isEmpty == true, customer.email.isNotEmpty else {
-            return createAddressesInputIfPossible(billingAddress: customer.billing, shippingAddress: customer.shipping)
-        }
-        let address = Address.empty.copy(email: customer.email)
-        return OrderSyncAddressesInput(billing: address, shipping: address)
-    }
-
     private func removeCustomerFromOrder() {
         orderSynchronizer.removeCustomerID.send(())
         let input = Self.createAddressesInputIfPossible(billingAddress: .empty, shippingAddress: .empty)
@@ -2149,6 +2138,17 @@ private extension EditableOrderViewModel {
         }
 
         return OrderSyncAddressesInput(billing: billingAddress, shipping: shippingAddress)
+    }
+
+    /// Returns the customer's addresses, or addresses with only the account email when the customer has no billing and shipping details.
+    /// The email is set in both, as for guest customers, so the address form doesn't treat them as different addresses.
+    ///
+    static func createAddressesInputIfPossible(customer: Customer) -> OrderSyncAddressesInput? {
+        guard customer.billing?.isEmpty == true, customer.shipping?.isEmpty == true, customer.email.isNotEmpty else {
+            return createAddressesInputIfPossible(billingAddress: customer.billing, shippingAddress: customer.shipping)
+        }
+        let address = Address.empty.copy(email: customer.email)
+        return OrderSyncAddressesInput(billing: address, shipping: address)
     }
 
     /// Creates a new `OrderSyncProductInput` type meant to update an existing input from `OrderSynchronizer`

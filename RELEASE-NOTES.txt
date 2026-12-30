@@ -53,6 +53,7 @@
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
 - [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
+- [Internal] Point of Sale: Card payment cancellation is no longer tracked when the cashier pays by cash or goes back to the cart. [https://github.com/woocommerce/woocommerce-ios/pull/18779]
 
 
 26.3

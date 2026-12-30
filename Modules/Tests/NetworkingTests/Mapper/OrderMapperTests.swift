@@ -510,6 +510,29 @@ final class OrderMapperTests: XCTestCase {
         ])
     }
 
+    func test_order_line_item_date_addons_use_the_formatted_date_sent_by_the_store() throws {
+        // Given
+        let metaData = """
+        [
+            {"id": 1, "key": "Date", "value": "1799884800", "display_key": "Date", "display_value": "<p>January 14, 2027</p>"},
+            {"id": 2, "key": "Date", "value": 1799971200, "display_key": "Date", "display_value": "January 15, 2027"},
+            {"id": 3, "key": "Code", "value": "1799884800", "display_key": "Code", "display_value": "Formatted code"},
+            {"id": 4, "key": "_pao_ids", "value": [
+                {"key": "Date", "value": 1799971200, "id": 10, "timestamp": 1799971200, "offset": -1},
+                {"key": "Date", "value": 1799884800, "id": 10, "timestamp": 1799884800, "offset": -1},
+                {"key": "Code", "value": "1799884800", "id": 11},
+                {"key": "Unmatched date", "value": 1799884800, "id": 12, "timestamp": 1799884800, "offset": -1}
+            ]}
+        ]
+        """
+
+        // When
+        let addOns = try orderItem(metaData: metaData).addOns
+
+        // Then
+        assertEqual(["January 15, 2027", "January 14, 2027", "1799884800", "1799884800"], addOns.map { $0.value })
+    }
+
     // MARK: - Additional Checkout Fields
 
     func test_additionalCheckoutFields_when_all_groups_are_sent_then_valid_fields_are_parsed_in_group_order() throws {
@@ -769,6 +792,18 @@ private extension OrderMapperTests {
     /// Returns the Order output with a line item with a product add-on but no ID.
     func mapLoadOrderWithAddOnButNoAddIDResponse() -> Order? {
         mapOrder(from: "order-with-subscription-renewal")
+    }
+
+    /// Returns an order item with the given `meta_data` JSON.
+    func orderItem(metaData: String) throws -> OrderItem {
+        let json = """
+        {
+            "id": 1, "name": "Shades", "product_id": 2, "variation_id": 0, "quantity": 1, "price": 10, "sku": "",
+            "subtotal": "10.00", "subtotal_tax": "0.00", "tax_class": "", "taxes": [], "total": "10.00", "total_tax": "0.00",
+            "meta_data": \(metaData)
+        }
+        """
+        return try JSONDecoder().decode(OrderItem.self, from: Data(json.utf8))
     }
 
     /// Returns the Order output with a line item with all types of product add-ons.

@@ -99,13 +99,11 @@ struct POSCollectOrderPaymentAnalyticsTests {
         tracker.trackProcessingCompletion(intent: .fake(), recordPaymentConfirmation: true)
         now = 750
         withExtendedLifetime(useCase) { heldCancellation(.success(())) }
-        let canceled = try #require(analytics.events.last { $0.eventName == "card_present_collect_payment_canceled" })
         now = 800
         tracker.trackSuccessfulCardPayment(capturedPaymentData: .init(paymentMethod: .cardPresent(details: .fake()), receiptParameters: nil))
 
         // Then
-        #expect(canceled.properties["sync_strategy"] == nil)
-        #expect(!canceled.properties.keys.contains { ($0 as? String)?.hasPrefix("pos_time_since_") == true })
+        #expect(!analytics.events.contains { $0.eventName == "card_present_collect_payment_canceled" })
         let succeeded = try #require(analytics.events.last)
         #expect(succeeded.properties["sync_strategy"] as? String == "local_catalog")
         #expect(succeeded.properties["pos_time_since_checkout_started_ms"] as? Int == (newCheckout ? 300 : 800))
@@ -579,12 +577,12 @@ struct POSCollectOrderPaymentAnalyticsTests {
         }
 
         // When
-        sut.trackPaymentCancelation(cancelationSource: .paymentWaitingForInput)
+        sut.trackPaymentCancelation(cancelationSource: .reader)
 
         // Then
         let event = try #require(analytics.events.last)
         #expect(event.eventName == "card_present_collect_payment_canceled")
-        #expect(event.properties["cancellation_source"] as? String == "payment_waiting_for_input")
+        #expect(event.properties["cancellation_source"] as? String == "card_reader")
         #expect(event.properties["country"] as? String == "US")
         #expect(event.properties["checkout_tap_count"] as? String == (stagesReached ? "1" : "0"))
         #expect(event.properties["sync_strategy"] == nil)
@@ -592,6 +590,25 @@ struct POSCollectOrderPaymentAnalyticsTests {
             guard let key = $0 as? String else { return false }
             return key.hasPrefix("milliseconds_since_") || key.hasPrefix("pos_time_since_")
         })
+    }
+
+    @Test(arguments: [
+        WooAnalyticsEvent.InPersonPayments.CancellationSource.paymentValidatingOrder,
+        .paymentPreparingReader,
+        .paymentWaitingForInput,
+        .other
+    ]) @MainActor
+    func test_track_payment_cancelation_when_pos_stopped_collection_then_does_not_track(
+        source: WooAnalyticsEvent.InPersonPayments.CancellationSource
+    ) {
+        // Given
+        let sut = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics)
+
+        // When
+        sut.trackPaymentCancelation(cancelationSource: source)
+
+        // Then
+        #expect(!analytics.events.contains { $0.eventName == "card_present_collect_payment_canceled" })
     }
 
     @Test @MainActor func test_track_payment_failure_when_timing_markers_are_set_then_reports_correct_elapsed_milliseconds() {
@@ -1040,7 +1057,7 @@ struct POSCollectOrderPaymentAnalyticsTests {
 
         // When
         clock.now = 1005
-        sut.trackPaymentCancelation(cancelationSource: .other)
+        sut.trackPaymentCancelation(cancelationSource: .reader)
 
         // Then
         let event = analytics.events.first { $0.eventName == "card_present_collect_payment_canceled" }

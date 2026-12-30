@@ -108,7 +108,9 @@ The app clears confirmation when it abandons collection, before asynchronous SDK
 
 If cancellation fails and the payment succeeds without another processing-completion callback, the success event omits `pos_time_since_payment_confirmed_ms`. After cancellation fails, a later processing-completion callback can set the timestamp again.
 
-Removing the four legacy durations matches the current Android POS cancellation event. The cash flow also cancels card collection when the merchant selects cash. A cancellation event can therefore record automatic cleanup, rather than a merchant ending checkout. The legacy durations do not distinguish these cases and can mislead a cancellation latency comparison. The event still records that card collection was canceled.
+Removing the four legacy durations matches the current Android POS cancellation event.
+
+The event does not fire when the app stops card collection itself, for example when the merchant selects cash or goes back to the cart. The `cancellation_source` is `card_reader` when the payment is canceled on the reader.
 
 All other legacy fields keep their definitions, types and units. Event names, checkout counter rules and payment behavior stay the same.
 

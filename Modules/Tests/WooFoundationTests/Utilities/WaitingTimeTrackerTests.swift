@@ -99,6 +99,32 @@ final class WaitingTimeTrackerTests: XCTestCase {
         XCTAssertEqual(event.properties["waiting_time"] as? TimeInterval, expectedReceivedWaitingTime)
     }
 
+    func test_end_when_elapsed_time_has_many_decimals_then_rounds_waiting_time_to_three_decimals() throws {
+        // Given
+        var timestamps = [0, 0.28969812393188477]
+        let waitingTracker = WaitingTimeTracker(trackScenario: .dashboardMainStats) { timestamps.removeFirst() }
+
+        // When
+        let event = waitingTracker.end()
+
+        // Then
+        let waitingTime = try XCTUnwrap(event.properties["waiting_time"])
+        XCTAssertEqual("\(waitingTime)", "0.29")
+    }
+
+    func test_end_when_tracking_in_milliseconds_then_rounds_elapsed_time_to_three_decimals() throws {
+        // Given
+        var timestamps = [0, 1.2345678901234567]
+        let waitingTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded) { timestamps.removeFirst() }
+
+        // When
+        let event = waitingTracker.end(using: .milliseconds)
+
+        // Then
+        let elapsedTime = try XCTUnwrap(event.properties["milliseconds_time_elapsed_in_splash_screen"])
+        XCTAssertEqual("\(elapsedTime)", "1234.568")
+    }
+
     func test_track_scenario_triggers_expected_analytics_stat_in_milliseconds() {
         // Given
         let waitingTracker = WaitingTimeTracker(trackScenario: .pointOfSaleLoaded,

@@ -158,6 +158,39 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel.enableDoneButton)
     }
 
+    func test_view_model_when_method_is_picked_without_an_amount_then_enables_done_button_and_saves_zero() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let localPickupMethod = ShippingMethod(siteID: sampleSiteID, methodID: "local_pickup", title: "Local pickup")
+        insert(localPickupMethod)
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
+        XCTAssertFalse(viewModel.enableDoneButton)
+
+        // When
+        viewModel.selectMethod(localPickupMethod)
+        viewModel.saveData()
+
+        // Then
+        XCTAssertTrue(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.methodID, "local_pickup")
+        XCTAssertEqual(savedShippingLine?.total, "0")
+    }
+
+    func test_view_model_when_existing_amount_is_cleared_then_enables_done_button_only_if_it_was_not_zero() {
+        // Given
+        let paidLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Flat Rate", methodID: "", total: "11.30")
+        let paidViewModel = makeZoneViewModel(shippingLine: paidLine)
+        let freeViewModel = makeZoneViewModel(shippingLine: paidLine.copy(total: "0.00"))
+
+        // When
+        paidViewModel.formattableAmountViewModel.updateAmount("")
+        freeViewModel.formattableAmountViewModel.updateAmount("")
+
+        // Then
+        XCTAssertTrue(paidViewModel.enableDoneButton)
+        XCTAssertFalse(freeViewModel.enableDoneButton)
+    }
+
     func test_view_model_disables_done_button_for_prefilled_data_and_enables_with_amount_changes() {
         // Given
         let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Flat Rate", methodID: "", total: "$11.30")
@@ -527,20 +560,23 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(savedShippingLine?.instanceID, "3")
     }
 
-    func test_selectZoneMethod_when_cost_is_a_formula_then_clears_amount() throws {
+    func test_selectZoneMethod_when_cost_is_a_formula_then_clears_amount_and_saves_zero() throws {
         // Given
+        var savedShippingLine: Yosemite.ShippingLine?
         insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "10 * [qty]")]))
-        let viewModel = makeZoneViewModel(shippingLine: nil)
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
         viewModel.formattableAmountViewModel.updateAmount("12")
         let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
 
         // When
         viewModel.selectZoneMethod(option)
+        viewModel.saveData()
 
         // Then
         XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
         XCTAssertEqual(viewModel.methodTitle, "Standard")
-        XCTAssertFalse(viewModel.enableDoneButton)
+        XCTAssertTrue(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.total, "0")
     }
 
     func test_selectZoneMethod_when_cost_is_empty_then_clears_amount() throws {
@@ -555,7 +591,7 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
 
         // Then
         XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
-        XCTAssertFalse(viewModel.enableDoneButton)
+        XCTAssertTrue(viewModel.enableDoneButton)
 
         // When
         viewModel.formattableAmountViewModel.updateAmount("15")
@@ -662,9 +698,10 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(viewModel.methodTitle, "")
         XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
-        XCTAssertFalse(viewModel.enableDoneButton)
+        XCTAssertTrue(viewModel.enableDoneButton)
         XCTAssertEqual(savedShippingLine?.methodID, "flat_rate")
         XCTAssertNil(savedShippingLine?.instanceID)
+        XCTAssertEqual(savedShippingLine?.total, "0")
     }
 
     func test_selectMethod_when_name_was_edited_after_picking_a_zone_method_then_keeps_name_and_clears_amount() throws {

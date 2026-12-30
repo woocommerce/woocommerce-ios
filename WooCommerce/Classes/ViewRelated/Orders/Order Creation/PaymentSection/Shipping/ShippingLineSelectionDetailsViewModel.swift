@@ -184,12 +184,15 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
                   didSelectRemove: didSelectRemove)
     }
 
+    /// Saves the shipping line. An empty amount is saved as 0, the amount its placeholder shows.
+    ///
     func saveData() {
+        let amount = formattableAmountViewModel.amount.isEmpty ? "0" : formattableAmountViewModel.normalizedAmount
         let shippingLine = ShippingLine(shippingID: shippingID,
                                         methodTitle: finalMethodTitle,
                                         methodID: selectedMethod.methodID,
                                         instanceID: selectedInstanceID,
-                                        total: formattableAmountViewModel.normalizedAmount,
+                                        total: amount,
                                         totalTax: "",
                                         taxes: [])
         didSelectSave(shippingLine)
@@ -217,7 +220,7 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     }
 
     /// Selects a zone method and fills the name and amount from it.
-    /// Clears the amount when the cost is not a plain number, so the merchant enters it.
+    /// Clears the amount when the cost is not a plain number. It is saved as 0 unless the merchant enters one.
     ///
     func selectZoneMethod(_ option: ZoneMethodOption) {
         hasSelectedMethod = true
@@ -249,10 +252,18 @@ private extension ShippingLineSelectionDetailsViewModel {
         formattableAmountViewModel.$amount
             .combineLatest($methodTitle, $selectedMethod, $selectedInstanceID)
             .map { [weak self] amount, methodTitle, selectedMethod, selectedInstanceID in
-                guard let self, let amountDecimal = currencyFormatter.convertToDecimal(amount) as? Decimal else {
+                guard let self else {
                     return false
                 }
-                let amountUpdated = amountDecimal != self.initialAmount
+                let amountUpdated: Bool
+                if amount.isEmpty {
+                    // An empty amount counts as 0, so on its own it is not a change to a new line.
+                    amountUpdated = (self.initialAmount ?? 0) != 0
+                } else if let amountDecimal = currencyFormatter.convertToDecimal(amount) as? Decimal {
+                    amountUpdated = amountDecimal != self.initialAmount
+                } else {
+                    return false
+                }
                 let methodTitleUpdated = methodTitle != self.initialMethodTitle
                 let methodUpdated = selectedMethod.methodID != self.initialMethodID || selectedInstanceID != self.initialInstanceID
                 return amountUpdated || methodTitleUpdated || methodUpdated

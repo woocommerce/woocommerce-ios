@@ -217,7 +217,11 @@ struct TotalsView: View {
                 isCardReaderAvailable: isCardReaderRowAvailableInOtherMethodsSheet,
                 isCardReaderEnabled: isCardReaderRowEnabledInOtherMethodsSheet,
                 onCardReader: {
-                    startCardPayment(with: .bluetoothReader, source: .sheet)
+                    if paymentOptions?.cardPrompt == .orderOnHold {
+                        startPaymentWithConnectedReader()
+                    } else {
+                        startCardPayment(with: .bluetoothReader, source: .sheet)
+                    }
                 },
                 methods: otherMethodsInSheet,
                 onSelectMethod: { startPayment(with: $0, source: paymentChoices == nil ? nil : .sheet) }
@@ -437,6 +441,10 @@ extension TotalsView {
             "pos.totalsView.connectCardReader.button.title.1",
             value: "Connect card reader",
             comment: "Title for the primary Point of Sale checkout button that starts the card reader connection flow.")
+        static let useCardReader = NSLocalizedString(
+            "pos.totalsView.cardSwitch.useCardReader",
+            value: "Use card reader",
+            comment: "Button on the Point of Sale checkout that switches card payments from Tap to Pay on iPhone to an external card reader.")
         static let cashPaymentTitle = NSLocalizedString(
             "pos.totalsView.cash.button.title",
             value: "Cash payment",
@@ -468,10 +476,6 @@ private extension TotalsView {
     }
 
     enum Localization {
-        static let useCardReader = NSLocalizedString(
-            "pos.totalsView.cardSwitch.useCardReader",
-            value: "Use card reader",
-            comment: "Button on the Point of Sale checkout that switches card payments from Tap to Pay on iPhone to an external card reader.")
         static let useTapToPay = NSLocalizedString(
             "pos.totalsView.cardSwitch.useTapToPay",
             value: "Use Tap to Pay",
@@ -917,8 +921,16 @@ private extension TotalsView {
                                  eligibleNonCardMethods: Set(POSNonCardPaymentMethod.allCases),
                                  cardState: POSCardCollectionState(supportedRails: isTapToPayAvailable ? [.bluetoothReader, .tapToPay] : [.bluetoothReader],
                                                                    selectedRail: selectedCardPaymentRail,
-                                                                   isReaderConnected: isReaderConnected),
+                                                                   isReaderConnected: isReaderConnected,
+                                                                   isOrderOnHold: isWaitingForCardChoice),
                                  hasReaderControlOutsideCheckout: horizontalSizeClass != .compact)
+    }
+
+    var isWaitingForCardChoice: Bool {
+        totalsViewHelper.isWaitingForCardChoice(isOrderOnHold: paymentModel.isOrderOnHold,
+                                                paymentState: displayPaymentState,
+                                                cardReaderConnectionStatus: paymentModel.cardReaderConnectionStatus,
+                                                inlineMessage: paymentModel.cardPresentPaymentInlineMessage)
     }
 
     /// Only compact layouts keep a selection. Large ones use Tap to Pay until a Bluetooth reader connects.
@@ -1017,6 +1029,12 @@ private extension TotalsView {
         }
     }
 
+    func startPaymentWithConnectedReader() {
+        startPayment {
+            await paymentModel.startPaymentWithConnectedReader()
+        }
+    }
+
     func handleTapToPayTapped(source: POSPaymentSelectionSource) {
         startCardPayment(with: .tapToPay, source: source)
     }
@@ -1051,6 +1069,8 @@ private extension TotalsView {
             handleTapToPayTapped(source: .cardPrompt)
         case .connectReader:
             handlePaymentMethodSelection(.cardReader)
+        case .useConnectedReader:
+            startPaymentWithConnectedReader()
         case .pay(let method, let source):
             startPayment(with: method, source: source)
         case .showOtherMethods:
@@ -1104,7 +1124,7 @@ private extension TotalsView {
         Button {
             startCardPayment(with: rail, source: .cardPrompt)
         } label: {
-            Text(rail == .tapToPay ? Localization.useTapToPay : Localization.useCardReader)
+            Text(rail == .tapToPay ? Localization.useTapToPay : SharedLocalization.useCardReader)
                 .font(.posBodyMediumBold)
                 .foregroundStyle(isStartingPayment ? Color.posOnDisabledContainer : Color.posPrimary)
         }

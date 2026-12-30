@@ -135,12 +135,25 @@ struct TotalsViewHelper {
             return paymentState.allowsSecondaryPaymentMethod ? .choices(choices) : .hidden
         case .methods where isTapToPayHeroVisible:
             return .choices(choices)
+        case .methods(let options) where options.cardPrompt == .orderOnHold:
+            return .choices(choices)
         case .methods(let options):
             guard options.showsConnectReaderButton || options.directMethods.isNotEmpty else { return .hidden }
             return shouldShowCollectCashPaymentButton(orderState: orderState,
                                                       paymentState: paymentState,
                                                       cardReaderConnectionStatus: cardReaderConnectionStatus) ? .choices(choices) : .hidden
         }
+    }
+
+    func isWaitingForCardChoice(isOrderOnHold: Bool,
+                                paymentState: PointOfSalePaymentState,
+                                cardReaderConnectionStatus: CardPresentPaymentReaderConnectionStatus,
+                                inlineMessage: PointOfSaleCardPresentPaymentMessageType?) -> Bool {
+        guard isOrderOnHold, paymentState.card == .idle, inlineMessage == nil,
+              case .connected = cardReaderConnectionStatus else {
+            return false
+        }
+        return true
     }
 
     /// The card option to switch to, while checkout still offers other payment methods.
@@ -150,7 +163,7 @@ struct TotalsViewHelper {
                         cardReaderConnectionStatus: CardPresentPaymentReaderConnectionStatus,
                         isTapToPayHeroVisible: Bool) -> POSCardPaymentRail? {
         guard options.showsCardSwitchAction,
-              isTapToPayHeroVisible || shouldShowCollectCashPaymentButton(orderState: orderState,
+              isTapToPayHeroVisible || options.cardPrompt == .orderOnHold || shouldShowCollectCashPaymentButton(orderState: orderState,
                                                                          paymentState: paymentState,
                                                                          cardReaderConnectionStatus: cardReaderConnectionStatus) else {
             return nil

@@ -5,6 +5,7 @@ struct POSPaymentChoicesButtons: View {
     enum Action: Equatable {
         case payWithTapToPay
         case connectReader
+        case useConnectedReader
         case pay(POSNonCardPaymentMethod, source: POSPaymentSelectionSource)
         case showOtherMethods
         case completeFreeOrder
@@ -33,6 +34,9 @@ struct POSPaymentChoicesButtons: View {
                 }
                 if options.showsConnectReaderButton {
                     button(TotalsView.SharedLocalization.connectCardReader, .connectReader, isPrimary: true, identifier: "pos-card-reader-button")
+                }
+                if options.cardPrompt == .orderOnHold {
+                    button(TotalsView.SharedLocalization.useCardReader, .useConnectedReader, isPrimary: true, identifier: "pos-use-card-reader-button")
                 }
                 if options.cardPrompt == .readerDisconnected, !options.showsConnectReaderButton {
                     Text(Localization.payWith)
@@ -135,6 +139,11 @@ private extension POSPaymentChoicesButtons {
 
 #Preview("Reader required") {
     POSPaymentChoicesButtons(choices: .methods(.init(cardPrompt: .readerDisconnected, alternateCardRail: nil, nonCardMethods: [])),
+                             isCompletingFreeOrder: false, isDisabled: false, onAction: { _ in })
+}
+
+#Preview("Order on hold") {
+    POSPaymentChoicesButtons(choices: .methods(.init(cardPrompt: .orderOnHold, alternateCardRail: nil, nonCardMethods: [.cash, .scanToPay, .markAsPaid])),
                              isCompletingFreeOrder: false, isDisabled: false, onAction: { _ in })
 }
 

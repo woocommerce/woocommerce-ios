@@ -454,6 +454,254 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(sut.paymentState.cash == .paymentSuccess)
     }
 
+    // MARK: - Card payment after the order went on hold
+
+    @Test(arguments: [POSCardPaymentSelectionMode.large, .compact])
+    func test_cancelScanToPayPayment_when_order_is_on_hold_then_waits_for_card_choice(mode: POSCardPaymentSelectionMode) async {
+        // Given / When
+        let sut = await makeSUTWaitingForCardChoice(mode: mode)
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(!sut.isPaymentSessionActive)
+        #expect(sut.isOrderOnHold)
+        #expect(sut.paymentState == .idle)
+        #expect(sut.cardPresentPaymentInlineMessage == nil)
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.large, .compact])
+    func test_startPaymentWithConnectedReader_when_order_is_on_hold_then_collects_without_disconnecting(mode: POSCardPaymentSelectionMode) async {
+        // Given a reader that the model did not connect itself
+        let sut = await makeSUTWaitingForCardChoice(mode: mode)
+        #expect(sut.lastConnectedMethod == nil)
+        verifier.resultQueue = [.success(.onHold)]
+
+        // When
+        await sut.startPaymentWithConnectedReader()
+
+        // Then
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(service.spyCollectPaymentMethods == [.bluetooth])
+        #expect(service.disconnectReaderCallCount == 0)
+    }
+
+    @Test
+    func test_startPaymentWithConnectedReader_when_cards_are_off_then_does_not_collect() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        cardSwitch.isOn = false
+
+        // When
+        await sut.startPaymentWithConnectedReader()
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(!sut.isPaymentSessionActive)
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.large, .compact])
+    func test_connectCardReader_when_order_is_on_hold_then_still_waits_for_card_choice(mode: POSCardPaymentSelectionMode) async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR(mode: mode)
+        sut.observeReaderReconnection()
+        await settle()
+        verifier.resultQueue = onHoldResults
+
+        // When
+        sut.connectCardReader()
+        await settle()
+
+        // Then
+        #expect(service.connectReaderCallCount == 1)
+        #expect(verifier.checkPaymentStatusCallCount > 0)
+        #expect(!service.collectPaymentWasCalled)
+        #expect(!sut.isPaymentSessionActive)
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.large, .compact])
+    func test_reader_reconnection_when_waiting_for_card_choice_then_still_waits(mode: POSCardPaymentSelectionMode) async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice(mode: mode)
+        sut.observeReaderReconnection()
+        verifier.resultQueue = onHoldResults
+
+        // When
+        service.connectedReader = nil
+        await settle()
+        service.connectedReader = .test
+        await settle()
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(!sut.isPaymentSessionActive)
+        #expect(sut.isOrderOnHold)
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.large, .compact])
+    func test_startCardPayment_when_reader_connects_after_card_choice_then_collects_order_on_hold(mode: POSCardPaymentSelectionMode) async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR(mode: mode)
+        sut.observeReaderReconnection()
+        await settle()
+        verifier.resultQueue = onHoldResults
+
+        // When
+        await sut.startCardPayment(with: .bluetoothReader)
+        await settle()
+
+        // Then
+        #expect(service.connectReaderCallCount == 1)
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(service.disconnectReaderCallCount == 0)
+    }
+
+    @Test
+    func test_cancelScanToPayPayment_when_check_fails_after_polling_saw_hold_then_waits_for_card_choice() async {
+        // Given
+        service.connectedReader = .test
+        let sut = makeSUT(pollInterval: 0)
+        verifier.resultQueue = [.success(.onHold), .success(.pending), .failure(URLError(.notConnectedToInternet))]
+
+        // When the cashier goes back during the second poll
+        await fireOnce { fire in
+            verifier.onCheckPaymentStatusInFlight = { [verifier] in
+                guard verifier.checkPaymentStatusCallCount == 2 else { return }
+                await sut.cancelScanToPayPayment()
+                fire()
+            }
+            Task { await sut.startScanToPayPayment() }
+        }
+        await settle()
+
+        // Then
+        #expect(verifier.checkPaymentStatusCallCount == 3)
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.isOrderOnHold)
+    }
+
+    @Test
+    func test_startPayment_when_order_is_no_longer_on_hold_then_collects() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        verifier.resultQueue = [.success(.pending)]
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(!sut.isOrderOnHold)
+    }
+
+    @Test
+    func test_startPaymentWithConnectedReader_when_customer_paid_while_waiting_then_finishes_as_scan_to_pay() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        verifier.resultQueue = [.success(.paid(paidOrder))]
+
+        // When
+        await sut.startPaymentWithConnectedReader()
+        await settle()
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(tracker.scanToPayOrders.count == 1)
+    }
+
+    @Test
+    func test_startPayment_when_on_hold_check_is_running_then_keeps_showing_order_on_hold() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        verifier.resultQueue = [.success(.onHold)]
+        var isOnHoldDuringCheck: Bool?
+        verifier.onCheckPaymentStatusInFlight = { isOnHoldDuringCheck = sut.isOrderOnHold }
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(isOnHoldDuringCheck == true)
+        #expect(sut.isOrderOnHold)
+    }
+
+    @Test
+    func test_cancelThenCollectPayment_when_cashier_chose_card_then_collects_again_without_new_choice() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        verifier.resultQueue = onHoldResults
+        await sut.startPaymentWithConnectedReader()
+
+        // When
+        await sut.cancelThenCollectPayment()
+
+        // Then
+        #expect(service.spyCollectPaymentOrders == [order, order])
+    }
+
+    @Test
+    func test_cancelThenCollectPayment_when_order_went_on_hold_after_automatic_start_then_waits_for_card_choice() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        service.connectedReader = .test
+        verifier.resultQueue = [.success(.pending), .success(.onHold)]
+        service.collectPaymentOverride = { [service] in
+            service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap], cancelPayment: {}))
+            return .success(CardPresentPaymentTransaction())
+        }
+        await sut.startPayment()
+        #expect(sut.paymentState.card == .acceptingCard)
+
+        // When
+        await sut.cancelThenCollectPayment()
+
+        // Then
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(sut.paymentState == .idle)
+        #expect(sut.cardPresentPaymentInlineMessage == nil)
+        #expect(!sut.isPaymentSessionActive)
+    }
+
+    @Test
+    func test_cancelCashPayment_when_cashier_chose_card_before_cash_then_waits_for_card_choice_again() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        verifier.resultQueue = onHoldResults
+        service.collectPaymentOverride = { .success(CardPresentPaymentTransaction()) }
+        await sut.startPaymentWithConnectedReader()
+        sut.startCashPayment()
+
+        // When
+        await sut.cancelCashPayment()
+
+        // Then
+        #expect(service.spyCollectPaymentOrders == [order])
+        #expect(!sut.isPaymentSessionActive)
+    }
+
+    @Test
+    func test_startPayment_when_same_order_is_reopened_then_waits_and_next_order_collects() async {
+        // Given
+        let sut = await makeSUTWaitingForCardChoice()
+        let nextOrder = order.copy(orderID: 43)
+
+        // When
+        sut.reset()
+        verifier.resultQueue = [.success(.onHold)]
+        await sut.startPayment()
+        let collectedSameOrder = service.collectPaymentWasCalled
+        let sameOrderIsOnHold = sut.isOrderOnHold
+        sut.reset()
+        provider.orderToReturn = nextOrder
+        await sut.startPayment()
+
+        // Then
+        #expect(!collectedSameOrder)
+        #expect(sameOrderIsOnHold)
+        #expect(service.spyCollectPaymentOrders == [nextOrder])
+        #expect(!sut.isOrderOnHold)
+    }
+
     // MARK: - Payment through an earlier link
 
     @Test
@@ -828,8 +1076,23 @@ private extension POSPaymentModelCollectionLifecycleTests {
         return sut
     }
 
-    func makeSUTAfterCancelledQR(checkBeforeChargeTimeLimit: Duration = .seconds(10)) async -> POSPaymentModel {
-        let sut = makeSUT(checkBeforeChargeTimeLimit: checkBeforeChargeTimeLimit)
+    var onHoldResults: [Result<POSScanToPayVerificationResult, Error>] {
+        Array(repeating: .success(.onHold), count: 10)
+    }
+
+    /// The reader stays connected while the cashier leaves the QR code of an order that is on hold.
+    func makeSUTWaitingForCardChoice(mode: POSCardPaymentSelectionMode = .large) async -> POSPaymentModel {
+        service.connectedReader = .test
+        let sut = makeSUT(mode: mode)
+        await sut.startScanToPayPayment()
+        verifier.resultQueue = [.success(.onHold)]
+        await sut.cancelScanToPayPayment()
+        return sut
+    }
+
+    func makeSUTAfterCancelledQR(mode: POSCardPaymentSelectionMode = .large,
+                                 checkBeforeChargeTimeLimit: Duration = .seconds(10)) async -> POSPaymentModel {
+        let sut = makeSUT(mode: mode, checkBeforeChargeTimeLimit: checkBeforeChargeTimeLimit)
         await sut.startScanToPayPayment()
         await sut.cancelScanToPayPayment()
         #expect(sut.paymentState == .idle)

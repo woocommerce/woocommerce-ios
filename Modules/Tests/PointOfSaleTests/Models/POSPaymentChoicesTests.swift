@@ -181,6 +181,44 @@ struct POSPaymentChoicesTests {
         #expect(!choices.allowsCardCollection)
     }
 
+    // MARK: - Order on hold
+
+    @Test(arguments: [
+        (POSCardPaymentRail.bluetoothReader, true, POSPaymentOptions.CardPrompt.orderOnHold),
+        (.bluetoothReader, false, .readerDisconnected),
+        (.tapToPay, true, .tapToPay)
+    ])
+    func test_init_when_order_is_on_hold_then_changes_only_connected_reader_prompt(selected: POSCardPaymentRail,
+                                                                                  isReaderConnected: Bool,
+                                                                                  prompt: POSPaymentOptions.CardPrompt) {
+        // Given
+        let cardState = POSCardCollectionState(supportedRails: [.bluetoothReader, .tapToPay],
+                                               selectedRail: selected,
+                                               isReaderConnected: isReaderConnected,
+                                               isOrderOnHold: true)
+
+        // When
+        let choices = makeChoices(cardState: cardState)
+
+        // Then
+        #expect(choices.options?.cardPrompt == prompt)
+    }
+
+    @Test
+    func test_init_when_order_is_on_hold_and_cards_are_off_then_has_no_card_prompt() {
+        // Given
+        let cardState = POSCardCollectionState(supportedRails: [.bluetoothReader],
+                                               selectedRail: .bluetoothReader,
+                                               isReaderConnected: true,
+                                               isOrderOnHold: true)
+
+        // When
+        let choices = makeChoices(preferences: .init(isCardEnabled: false), cardState: cardState)
+
+        // Then
+        #expect(choices.options?.cardPrompt == nil)
+    }
+
     // MARK: - Preferences
 
     @Test

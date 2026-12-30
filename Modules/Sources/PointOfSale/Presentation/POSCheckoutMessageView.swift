@@ -6,7 +6,7 @@ struct POSCheckoutMessage: Equatable {
     let title: String
     let message: String?
 
-    /// Returns nil with card payments on, because the card prompt then has its own content.
+    /// Returns nil when a card prompt has its own content.
     init?(choices: POSPaymentChoices) {
         switch choices {
         case .completeFreeOrder:
@@ -17,6 +17,10 @@ struct POSCheckoutMessage: Equatable {
             illustration = .noPaymentMethods
             title = Localization.noMethodsTitle
             message = Localization.noMethodsMessage
+        case .methods(let options) where options.cardPrompt == .orderOnHold:
+            illustration = .exclamationMark
+            title = PointOfSaleScanToPayView.Localization.statusOnHoldTitle
+            message = PointOfSaleScanToPayView.Localization.statusOnHoldMessage
         case .methods(let options):
             guard options.cardPrompt == nil, let firstMethod = options.directMethods.first else { return nil }
             illustration = .cashRegister
@@ -151,6 +155,13 @@ extension POSCheckoutMessage {
 #if DEBUG
 #Preview("Choose a method") {
     let options = POSPaymentOptions(cardPrompt: nil, alternateCardRail: nil, nonCardMethods: [.cash, .scanToPay, .markAsPaid])
+    if let message = POSCheckoutMessage(choices: .methods(options)) {
+        POSCheckoutMessageView(message: message)
+    }
+}
+
+#Preview("Order on hold") {
+    let options = POSPaymentOptions(cardPrompt: .orderOnHold, alternateCardRail: nil, nonCardMethods: [.cash, .scanToPay, .markAsPaid])
     if let message = POSCheckoutMessage(choices: .methods(options)) {
         POSCheckoutMessageView(message: message)
     }

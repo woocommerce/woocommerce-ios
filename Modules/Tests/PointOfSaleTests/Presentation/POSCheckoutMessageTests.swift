@@ -27,4 +27,17 @@ struct POSCheckoutMessageTests {
         // When / Then
         #expect(POSCheckoutMessage(choices: choices) == nil)
     }
+
+    @Test(arguments: [[], [POSNonCardPaymentMethod.cash, .scanToPay, .markAsPaid]])
+    func test_init_when_order_is_on_hold_then_uses_scan_to_pay_texts(methods: [POSNonCardPaymentMethod]) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .orderOnHold, alternateCardRail: nil, nonCardMethods: methods))
+
+        // When
+        let message = POSCheckoutMessage(choices: choices)
+
+        // Then
+        #expect(message?.title == PointOfSaleScanToPayView.Localization.statusOnHoldTitle)
+        #expect(message?.message == PointOfSaleScanToPayView.Localization.statusOnHoldMessage)
+    }
 }

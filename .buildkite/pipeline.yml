@@ -151,12 +151,22 @@ steps:
           queue: linter
 
       - label: ":closed_lock_with_key: Gitleaks"
+        key: gitleaks-full
         command: gitleaks
         notify:
           - github_commit_status:
               context: Gitleaks
         agents:
-          queue: linter
+          queue: linter-staging
+
+      - label: ":closed_lock_with_key: Gitleaks (changed files)"
+        key: gitleaks-changed
+        depends_on: gitleaks-full
+        if: build.pull_request.id != null
+        command: gitleaks
+        agents: { queue: linter-staging }
+        env:
+          GITLEAKS_OPTION_CHANGED_FILES_ONLY: "true"
 
 
       - label: 🧹 Lint Translations

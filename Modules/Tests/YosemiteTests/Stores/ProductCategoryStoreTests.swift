@@ -452,6 +452,44 @@ final class ProductCategoryStoreTests: XCTestCase {
         }
     }
 
+    func test_synchronizeProductCategory_when_rest_api_returns_term_invalid_then_returns_category_does_not_exist_error() throws {
+        // Given
+        let categoryID: Int64 = 123
+        let response = Data(#"{"code":"woocommerce_rest_term_invalid","message":"Resource does not exist.","data":{"status":404}}"#.utf8)
+        network.simulateError(requestUrlSuffix: "products/categories/\(categoryID)", error: NetworkError.notFound(response: response))
+
+        // When
+        let result = waitFor { promise in
+            self.store.onAction(ProductCategoryAction.synchronizeProductCategory(siteID: self.sampleSiteID, categoryID: categoryID) { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        let error = try XCTUnwrap(result.failure as? ProductCategoryActionError)
+        guard case .categoryDoesNotExistRemotely = error else {
+            return XCTFail("Expected a category does not exist error")
+        }
+    }
+
+    func test_synchronizeProductCategory_when_rest_api_returns_another_not_found_error_then_preserves_error() {
+        // Given
+        let categoryID: Int64 = 123
+        let response = Data(#"{"code":"rest_no_route","message":"No route was found.","data":{"status":404}}"#.utf8)
+        let expectedError = NetworkError.notFound(response: response)
+        network.simulateError(requestUrlSuffix: "products/categories/\(categoryID)", error: expectedError)
+
+        // When
+        let result = waitFor { promise in
+            self.store.onAction(ProductCategoryAction.synchronizeProductCategory(siteID: self.sampleSiteID, categoryID: categoryID) { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        XCTAssertEqual(result.failure as? NetworkError, expectedError)
+    }
+
     func test_updateProductCategory_success_returns_product_category() throws {
         // Given
         let categoryID: Int64 = 104

@@ -227,14 +227,14 @@ struct QRLoginViewModelTests {
         #expect(analytics.clicks == [.submit])
     }
 
-    @Test func cancelStoreConfirmation_then_nothing_is_sent() async {
+    @Test func cancel_when_store_is_not_confirmed_then_nothing_is_sent_and_dismiss_is_tracked_once() async {
         // Given
         let strategy = MockQRLoginStrategy()
         let analytics = SpyAnalytics()
         let viewModel = QRLoginViewModel(strategy: strategy, siteAddressToConfirm: "shop.example", analytics: analytics, pollIntervalSeconds: 0)
 
         // When
-        viewModel.cancelStoreConfirmation()
+        viewModel.cancel()
         viewModel.cancel()
         await viewModel.start()
 

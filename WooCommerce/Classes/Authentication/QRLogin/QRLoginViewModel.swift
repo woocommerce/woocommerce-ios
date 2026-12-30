@@ -71,6 +71,9 @@ final class QRLoginViewModel {
     /// poll.
     private var lastGrant: String?
 
+    /// Both the Cancel button and the screen going away call `cancel()`, but the store is only declined once.
+    private var hasTrackedDeclinedStore = false
+
     /// - Parameter siteAddressToConfirm: when set, the merchant has to accept this address before the flow starts.
     init(strategy: QRLoginStrategy,
          siteAddressToConfirm: String? = nil,
@@ -98,12 +101,6 @@ final class QRLoginViewModel {
         analytics.trackClick(.submit)
         state = .idle
         await start()
-    }
-
-    /// The merchant did not accept the store's address. The question stays, as the caller closes the screen.
-    func cancelStoreConfirmation() {
-        guard case .confirmStore = state else { return }
-        analytics.trackClick(.dismiss)
     }
 
     /// Kicks the flow off from `idle`. Idempotent — calling `start()` while
@@ -171,7 +168,13 @@ final class QRLoginViewModel {
         switch state {
         case .authenticating, .numberMatch:
             state = .idle
-        case .confirmStore, .idle, .done, .handedOff, .error:
+        case .confirmStore:
+            // The question stays, as the caller closes the screen.
+            if hasTrackedDeclinedStore == false {
+                hasTrackedDeclinedStore = true
+                analytics.trackClick(.dismiss)
+            }
+        case .idle, .done, .handedOff, .error:
             break
         }
     }

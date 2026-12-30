@@ -35,7 +35,7 @@ struct QRLoginHostView: View {
                         Task { await viewModel.confirmStore() }
                     },
                     onCancel: {
-                        viewModel.cancelStoreConfirmation()
+                        viewModel.cancel()
                         onCancel()
                     }
                 )

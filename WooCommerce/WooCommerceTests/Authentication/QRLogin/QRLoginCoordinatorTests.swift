@@ -88,7 +88,8 @@ struct QRLoginCoordinatorTests {
         let nav = UINavigationController(rootViewController: loginRoot)
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = nav
-        let coordinator = makeCoordinator(mode: .deepLink(payload: try selfHostedPayload()), navigationController: nav, spies: Spies())
+        let spy = Spies()
+        let coordinator = makeCoordinator(mode: .deepLink(payload: try selfHostedPayload()), navigationController: nav, spies: spy)
         coordinator.start()
 
         // When
@@ -98,6 +99,7 @@ struct QRLoginCoordinatorTests {
         #expect(nav.viewControllers.count == 2)
         #expect(nav.viewControllers.first === loginRoot)
         #expect(try hostView(in: nav).viewModel.state == .confirmStore(siteAddress: "other.example"))
+        #expect(spy.analytics.clicks == [.dismiss])
         #expect(coordinator.isNavigationStackShowingQRFlow)
     }
 

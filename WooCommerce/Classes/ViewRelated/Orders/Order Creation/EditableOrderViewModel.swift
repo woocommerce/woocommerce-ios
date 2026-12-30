@@ -828,12 +828,23 @@ final class EditableOrderViewModel: ObservableObject {
     }
 
     func addCustomerAddressToOrder(customer: Customer) {
-        let input = Self.createAddressesInputIfPossible(billingAddress: customer.billing, shippingAddress: customer.shipping)
+        let input = Self.createAddressesInputIfPossible(customer: customer)
         // The customer ID needs to be set before the addresses, so that the customer ID doesn't get overridden by the API response (customer_id = 0
         // by default) from updating the order's addresses remotely.
         orderSynchronizer.setCustomerID.send(customer.customerID)
         orderSynchronizer.setAddresses.send(input)
         resetAddressForm()
+    }
+
+    /// Returns the customer's addresses, or addresses with only the account email when the customer has no billing and shipping details.
+    /// The email is set in both, like in guest customers, so the address form doesn't treat them as different addresses.
+    ///
+    private static func createAddressesInputIfPossible(customer: Customer) -> OrderSyncAddressesInput? {
+        guard customer.billing?.isEmpty == true, customer.shipping?.isEmpty == true, customer.email.isNotEmpty else {
+            return createAddressesInputIfPossible(billingAddress: customer.billing, shippingAddress: customer.shipping)
+        }
+        let address = Address.empty.copy(email: customer.email)
+        return OrderSyncAddressesInput(billing: address, shipping: address)
     }
 
     private func removeCustomerFromOrder() {

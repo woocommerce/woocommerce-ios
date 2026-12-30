@@ -2376,6 +2376,57 @@ final class EditableOrderViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.customerNavigationScreen == .selector)
     }
 
+    func test_addCustomerAddressToOrder_when_billing_and_shipping_are_empty_then_uses_the_account_email() {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        let customer = Customer.fake().copy(
+            email: "account@example.com",
+            billing: .empty,
+            shipping: .empty
+        )
+
+        // When
+        viewModel.addCustomerAddressToOrder(customer: customer)
+
+        // Then
+        XCTAssertEqual(viewModel.addressFormViewModel.fields.email, "account@example.com")
+        XCTAssertFalse(viewModel.addressFormViewModel.showDifferentAddressForm)
+        XCTAssertTrue(viewModel.customerDataViewModel.isDataAvailable)
+        XCTAssertTrue(viewModel.customerNavigationScreen == .form)
+    }
+
+    func test_addCustomerAddressToOrder_when_billing_has_an_email_then_keeps_the_billing_email() {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        let customer = Customer.fake().copy(
+            email: "account@example.com",
+            billing: .empty.copy(email: "billing@example.com"),
+            shipping: .empty
+        )
+
+        // When
+        viewModel.addCustomerAddressToOrder(customer: customer)
+
+        // Then
+        XCTAssertEqual(viewModel.addressFormViewModel.fields.email, "billing@example.com")
+    }
+
+    func test_addCustomerAddressToOrder_when_only_shipping_has_details_then_does_not_use_the_account_email() {
+        // Given
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
+        let customer = Customer.fake().copy(
+            email: "account@example.com",
+            billing: .empty,
+            shipping: sampleAddress1()
+        )
+
+        // When
+        viewModel.addCustomerAddressToOrder(customer: customer)
+
+        // Then
+        XCTAssertEqual(viewModel.addressFormViewModel.fields.email, "")
+    }
+
     func test_resetAddressForm_discards_pending_address_field_changes() {
         // Given
         let featureFlagService = MockFeatureFlagService()

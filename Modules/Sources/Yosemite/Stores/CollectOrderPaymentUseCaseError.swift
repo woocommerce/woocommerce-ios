@@ -5,6 +5,7 @@ public enum CollectOrderPaymentUseCaseError: LocalizedError {
     case paymentGatewayNotFound
     case orderTotalChanged
     case couldNotRefreshOrder(Error)
+    case couldNotCheckOrderBeforeCharge(Error)
     case orderAlreadyPaid
 
     public var errorDescription: String? {
@@ -15,9 +16,11 @@ public enum CollectOrderPaymentUseCaseError: LocalizedError {
             return Localization.paymentGatewayNotFoundLocalizedDescription
         case .orderTotalChanged:
             return Localization.orderTotalChangedLocalizedDescription
-        case .couldNotRefreshOrder(let error as LocalizedError):
+        case .couldNotRefreshOrder(let error as LocalizedError),
+                .couldNotCheckOrderBeforeCharge(let error as LocalizedError):
             return error.errorDescription
-        case .couldNotRefreshOrder(let error):
+        case .couldNotRefreshOrder(let error),
+                .couldNotCheckOrderBeforeCharge(let error):
             return String.localizedStringWithFormat(Localization.couldNotRefreshOrderLocalizedDescription, error.localizedDescription)
         case .orderAlreadyPaid:
             return Localization.orderAlreadyPaidLocalizedDescription

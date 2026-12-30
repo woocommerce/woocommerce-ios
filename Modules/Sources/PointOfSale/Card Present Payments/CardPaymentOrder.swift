@@ -11,11 +11,16 @@ public struct CardPaymentOrder {
     private static let skipFetchWindow: Duration = .seconds(10)
 
     public let order: Order
+    public let checkBeforeCharge: (@MainActor () async throws -> Void)?
     private let receivedAt: ContinuousClock.Instant?
     private let isFirstAttempt: () -> Bool
 
-    public init(order: Order, receivedAt: ContinuousClock.Instant?, isFirstAttempt: @escaping () -> Bool) {
+    public init(order: Order,
+                receivedAt: ContinuousClock.Instant?,
+                isFirstAttempt: @escaping () -> Bool,
+                checkBeforeCharge: (@MainActor () async throws -> Void)? = nil) {
         self.order = order
+        self.checkBeforeCharge = checkBeforeCharge
         self.receivedAt = receivedAt
         self.isFirstAttempt = isFirstAttempt
     }

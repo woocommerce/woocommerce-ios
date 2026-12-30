@@ -41,7 +41,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let paymentSiteID = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(siteID, _, _, _, _, _, _, _) = action {
+                if case let .collectPayment(siteID, _, _, _, _, _, _, _, _) = action {
                     promise(siteID)
                 }
             }
@@ -78,7 +78,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let paymentOrderID = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, orderID, _, _, _, _, _, _) = action {
+                if case let .collectPayment(_, orderID, _, _, _, _, _, _, _) = action {
                     promise(orderID)
                 }
             }
@@ -115,7 +115,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let countryCode = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, _, countryCode, _, _, _, _) = action {
+                if case let .collectPayment(_, _, _, countryCode, _, _, _, _, _) = action {
                     promise(countryCode)
                 }
             }
@@ -152,7 +152,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let terminalPaymentPreparationEnabled = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, _, _, terminalPaymentPreparationEnabled, _, _, _) = action {
+                if case let .collectPayment(_, _, _, _, terminalPaymentPreparationEnabled, _, _, _, _) = action {
                     promise(terminalPaymentPreparationEnabled)
                 }
             }
@@ -189,7 +189,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let paymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -226,7 +226,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let paymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -271,7 +271,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let paymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -330,7 +330,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let parameters: PaymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -372,7 +372,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let parameters: PaymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -415,7 +415,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         // When
         let parameters: PaymentParameters = waitFor { promise in
             self.stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-                if case let .collectPayment(_, _, parameters, _, _, _, _, _) = action {
+                if case let .collectPayment(_, _, parameters, _, _, _, _, _, _) = action {
                     promise(parameters)
                 }
             }
@@ -451,7 +451,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         var processingCompletion: ((PaymentIntent) -> Void)?
         var recordedOrdersAtProcessing: [Order] = []
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-            if case let .collectPayment(_, _, _, _, _, _, onProcessingCompletion, _) = action {
+            if case let .collectPayment(_, _, _, _, _, _, _, onProcessingCompletion, _) = action {
                 processingCompletion = onProcessingCompletion
             }
         }
@@ -492,9 +492,9 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         var recordedOrdersAtProcessing: [Order] = []
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
             switch action {
-            case let .collectPayment(_, _, _, _, _, _, _, onCompletion):
+            case let .collectPayment(_, _, _, _, _, _, _, _, onCompletion):
                 onCompletion(.failure(NSError(domain: "test", code: 1)))
-            case let .retryPayment(_, _, _, _, _, onProcessingCompletion, _):
+            case let .retryPayment(_, _, _, _, _, _, onProcessingCompletion, _):
                 retryProcessingCompletion = onProcessingCompletion
             default:
                 break
@@ -539,7 +539,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         var inputs: [CardReaderInput] = []
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
             switch action {
-            case .collectPayment(_, _, _, _, _, let handler, _, _), .retryPayment(_, _, _, _, let handler, _, _):
+            case .collectPayment(_, _, _, _, _, _, let handler, _, _), .retryPayment(_, _, _, _, _, let handler, _, _):
                 readerMessage = handler
             default:
                 break
@@ -585,7 +585,7 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         var waitingForInputCount = 0
         var processingMessageCount = 0
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-            guard case let .collectPayment(_, _, _, _, _, readerMessage, _, _) = action else { return }
+            guard case let .collectPayment(_, _, _, _, _, _, readerMessage, _, _) = action else { return }
             onCardReaderMessage = readerMessage
         }
         sut.collectPayment(
@@ -626,9 +626,9 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
         var waitingForInputCount = 0
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
             switch action {
-            case .collectPayment(_, _, _, _, _, let readerMessage, _, _):
+            case .collectPayment(_, _, _, _, _, _, let readerMessage, _, _):
                 initialReaderMessage = readerMessage
-            case .retryPayment(_, _, _, _, let readerMessage, _, _):
+            case .retryPayment(_, _, _, _, _, let readerMessage, _, _):
                 retryReaderMessage = readerMessage
             default:
                 break
@@ -661,6 +661,51 @@ final class PaymentCaptureOrchestratorTests: XCTestCase {
 
         // Then
         XCTAssertEqual(waitingForInputCount, 1)
+    }
+
+    @MainActor
+    func test_collectPayment_when_check_before_charge_is_given_then_passes_it_on_collect_and_retry() async throws {
+        // Given
+        var collectCheck: (@MainActor () async throws -> Void)?
+        var retryCheck: (@MainActor () async throws -> Void)?
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            switch action {
+            case .collectPayment(_, _, _, _, _, let checkBeforeCharge, _, _, _):
+                collectCheck = checkBeforeCharge
+            case .retryPayment(_, _, _, _, let checkBeforeCharge, _, _, _):
+                retryCheck = checkBeforeCharge
+            default:
+                break
+            }
+        }
+        var checkCount = 0
+
+        // When
+        sut.collectPayment(
+            for: .fake(),
+            orderTotal: 1,
+            paymentGatewayAccount: .fake(),
+            readerType: .stripeM2,
+            paymentMethodTypes: [.cardPresent],
+            stripeSmallestCurrencyUnitMultiplier: 100,
+            countryCode: .US,
+            terminalPaymentPreparationEnabled: false,
+            checkBeforeCharge: { checkCount += 1 },
+            channel: .pos,
+            onPreparingReader: {},
+            onWaitingForInput: { _ in },
+            onCardInserted: {},
+            onProcessingMessage: {},
+            onDisplayMessage: { _ in },
+            onProcessingCompletion: { _ in },
+            onCompletion: { _ in }
+        )
+        sut.retryPayment(for: .fake(), onCompletion: { _ in })
+
+        // Then
+        try await XCTUnwrap(collectCheck)()
+        try await XCTUnwrap(retryCheck)()
+        XCTAssertEqual(checkCount, 2)
     }
 }
 

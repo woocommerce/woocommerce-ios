@@ -117,6 +117,7 @@ public final class CardPresentPaymentStore: Store {
                              let parameters,
                              let countryCode,
                              let terminalPaymentPreparationEnabled,
+                             let checkBeforeCharge,
                              let event,
                              let processPaymentCompletion,
                              let completion):
@@ -125,6 +126,7 @@ public final class CardPresentPaymentStore: Store {
                            parameters: parameters,
                            countryCode: countryCode,
                            terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
+                           checkBeforeCharge: checkBeforeCharge,
                            onCardReaderMessage: event,
                            onProcessingCompletion: processPaymentCompletion,
                            onCompletion: completion)
@@ -132,6 +134,7 @@ public final class CardPresentPaymentStore: Store {
                            let orderID,
                            let countryCode,
                            let terminalPaymentPreparationEnabled,
+                           let checkBeforeCharge,
                            let event,
                            let processPaymentCompletion,
                            let completion):
@@ -139,6 +142,7 @@ public final class CardPresentPaymentStore: Store {
                                orderID: orderID,
                                countryCode: countryCode,
                                terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
+                               checkBeforeCharge: checkBeforeCharge,
                                onCardReaderMessage: event,
                                onProcessingCompletion: processPaymentCompletion,
                                onCompletion: completion)
@@ -295,6 +299,7 @@ private extension CardPresentPaymentStore {
                         parameters: PaymentParameters,
                         countryCode: CountryCode,
                         terminalPaymentPreparationEnabled: Bool,
+                        checkBeforeCharge: (@MainActor () async throws -> Void)?,
                         onCardReaderMessage: @escaping (CardReaderEvent) -> Void,
                         onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                         onCompletion: @escaping (Result<PaymentIntent, Error>) -> Void) {
@@ -304,11 +309,13 @@ private extension CardPresentPaymentStore {
         }
 
         paymentCancellable = handlePaymentEvents(from: cardReaderService.capturePayment(parameters) { intent in
-            self.prepareTerminalPayment(siteID: siteID,
-                                        orderID: orderID,
-                                        paymentIntent: intent,
-                                        countryCode: countryCode,
-                                        terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled)
+            self.runCheckBeforeCharge(checkBeforeCharge) {
+                self.prepareTerminalPayment(siteID: siteID,
+                                            orderID: orderID,
+                                            paymentIntent: intent,
+                                            countryCode: countryCode,
+                                            terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled)
+            }
         },
                                                  readerEventsSubscription: readerEventsSubscription,
                                                  siteID: siteID,
@@ -363,6 +370,7 @@ private extension CardPresentPaymentStore {
                             orderID: Int64,
                             countryCode: CountryCode,
                             terminalPaymentPreparationEnabled: Bool,
+                            checkBeforeCharge: (@MainActor () async throws -> Void)?,
                             onCardReaderMessage: @escaping (CardReaderEvent) -> Void,
                             onProcessingCompletion: @escaping (PaymentIntent) -> Void,
                             onCompletion: @escaping (Result<PaymentIntent, Error>) -> Void) {
@@ -371,11 +379,13 @@ private extension CardPresentPaymentStore {
         }
 
         paymentCancellable = handlePaymentEvents(from: cardReaderService.retryActivePaymentIntent { intent in
-            self.prepareTerminalPayment(siteID: siteID,
-                                        orderID: orderID,
-                                        paymentIntent: intent,
-                                        countryCode: countryCode,
-                                        terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled)
+            self.runCheckBeforeCharge(checkBeforeCharge) {
+                self.prepareTerminalPayment(siteID: siteID,
+                                            orderID: orderID,
+                                            paymentIntent: intent,
+                                            countryCode: countryCode,
+                                            terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled)
+            }
         },
                                                  readerEventsSubscription: readerEventsSubscription,
                                                  siteID: siteID,
@@ -383,6 +393,27 @@ private extension CardPresentPaymentStore {
                                                  onCardReaderMessage: onCardReaderMessage,
                                                  onProcessingCompletion: onProcessingCompletion,
                                                  onCompletion: onCompletion)
+    }
+
+    private func runCheckBeforeCharge(_ checkBeforeCharge: (@MainActor () async throws -> Void)?,
+                                      then nextStep: @escaping () -> AnyPublisher<Void, Error>) -> AnyPublisher<Void, Error> {
+        guard let checkBeforeCharge else {
+            return nextStep()
+        }
+
+        return Future<Void, Error> { promise in
+            nonisolated(unsafe) let promise = promise
+            Task { @MainActor in
+                do {
+                    try await checkBeforeCharge()
+                    promise(.success(()))
+                } catch {
+                    promise(.failure(error))
+                }
+            }
+        }
+        .flatMap { nextStep() }
+        .eraseToAnyPublisher()
     }
 
     func cancelPayment(onCompletion: ((Result<Void, Error>) -> Void)?) {

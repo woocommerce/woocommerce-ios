@@ -1,4 +1,5 @@
 import XCTest
+import enum Yosemite.CollectOrderPaymentUseCaseError
 @testable import PointOfSale
 
 final class PointOfSaleCardPresentPaymentEventPresentationStyleTests: XCTestCase {
@@ -180,6 +181,28 @@ final class PointOfSaleCardPresentPaymentEventPresentationStyleTests: XCTestCase
 
         viewModel.buttonViewModel.actionHandler()
         XCTAssertTrue(spyDismissReaderConnectionModalActionCalled)
+    }
+
+    @MainActor
+    func test_presentationStyle_when_order_check_before_charge_fails_then_is_validatingOrderError_with_retry() {
+        // Given
+        var didRetry = false
+        let eventDetails = CardPresentPaymentEventDetails.paymentError(
+            error: CollectOrderPaymentUseCaseError.couldNotCheckOrderBeforeCharge(URLError(.timedOut)),
+            retryApproach: .tryAgain(retryAction: { didRetry = true }),
+            cancelPayment: {})
+
+        // When
+        let presentationStyle = PointOfSaleCardPresentPaymentEventPresentationStyle(
+            for: eventDetails,
+            dependencies: createPresentationStyleDependencies())
+
+        // Then
+        guard case .message(.validatingOrderError(let viewModel)) = presentationStyle else {
+            return XCTFail("Expected validating order error message not found")
+        }
+        viewModel.tryAgainButtonViewModel?.actionHandler()
+        XCTAssertTrue(didRetry)
     }
 
     func createPresentationStyleDependencies(

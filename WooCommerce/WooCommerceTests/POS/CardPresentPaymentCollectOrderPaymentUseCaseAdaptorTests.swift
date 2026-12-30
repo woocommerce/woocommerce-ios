@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 import PointOfSale
 import Testing
 import WooFoundation
@@ -156,6 +157,37 @@ struct CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
         let result = try await paymentTask.value
         #expect(result == .cancellation)
     }
+
+    @Test func test_collectPayment_when_order_with_check_is_already_paid_then_throws_without_card_success() async throws {
+        // Given
+        let paidOrder = Order.fake().copy(siteID: 123, orderID: 456, currency: "USD", datePaid: Date(), total: "10.00")
+        let stores = makeStores()
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
+            completion(.success(paidOrder))
+        }
+        let alertsPresenter = CardPresentPaymentsAlertPresenterAdaptor()
+        var didShowCardSuccess = false
+        let subscription = alertsPresenter.paymentEventPublisher.sink { event in
+            if case .show(.paymentSuccess) = event { didShowCardSuccess = true }
+        }
+        defer { subscription.cancel() }
+        let (paymentTask, preflightController) = await startPayment(events: PassthroughSubject(),
+                                                                    stores: stores,
+                                                                    alertsPresenter: alertsPresenter,
+                                                                    checkBeforeCharge: {})
+
+        // When
+        preflightController.completeConnection(reader: MockCardReader.bbposChipper2XBT(), gatewayID: WCPayAccount.gatewayID)
+
+        // Then
+        do {
+            let result = try await paymentTask.value
+            Issue.record("Unexpected result: \(result)")
+        } catch CollectOrderPaymentUseCaseError.orderAlreadyPaid {
+            #expect(!didShowCardSuccess)
+        }
+    }
 }
 
 private extension CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
@@ -178,7 +210,8 @@ private extension CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
     func startPayment(events: PassthroughSubject<CardPresentPaymentEvent, Never>,
                       order: Order = Order.fake().copy(siteID: 123, orderID: 456, currency: "USD", total: "10.00"),
                       stores: MockStoresManager? = nil,
-                      alertsPresenter: CardPresentPaymentsAlertPresenterAdaptor? = nil)
+                      alertsPresenter: CardPresentPaymentsAlertPresenterAdaptor? = nil,
+                      checkBeforeCharge: (@MainActor () async throws -> Void)? = nil)
     async -> (Task<CardPresentPaymentAdaptedCollectOrderPaymentResult, Error>, MockCardPresentPaymentPreflightController) {
         let stores = stores ?? makeStores()
         let alertsPresenter = alertsPresenter ?? CardPresentPaymentsAlertPresenterAdaptor()
@@ -197,7 +230,7 @@ private extension CardPresentPaymentCollectOrderPaymentUseCaseAdaptorTests {
         let preflightController = MockCardPresentPaymentPreflightController()
         let paymentTask = await withCheckedContinuation { continuation in
             let task = adaptor.collectPaymentTask(
-                for: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
+                for: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }, checkBeforeCharge: checkBeforeCharge),
                 using: .bluetooth,
                 siteID: 123,
                 preflightController: preflightController,

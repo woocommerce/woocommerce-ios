@@ -199,6 +199,7 @@ enum PointOfSaleCardPresentPaymentEventPresentationStyle {
         case .paymentError(error: let error, retryApproach: let retryApproach, _):
             switch error {
             case CollectOrderPaymentUseCaseError.couldNotRefreshOrder,
+                CollectOrderPaymentUseCaseError.couldNotCheckOrderBeforeCharge,
                 CollectOrderPaymentUseCaseError.orderTotalChanged,
                 CollectOrderPaymentUseCaseNotValidAmountError.belowMinimumAmount,
                 CollectOrderPaymentUseCaseNotValidAmountError.other:

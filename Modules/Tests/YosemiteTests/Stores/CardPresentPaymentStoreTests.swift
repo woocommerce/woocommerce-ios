@@ -1099,6 +1099,90 @@ final class CardPresentPaymentStoreTests: XCTestCase {
         XCTAssertFalse(mockCardReaderService.didHitWaitForInsertedCardToBeRemoved)
     }
 
+    func test_collectPayment_when_check_before_charge_passes_then_check_runs_before_terminal_preparation() throws {
+        // Given
+        mockSuccessfulInteracPayment()
+        var requestCountAtCheck: Int?
+
+        // When
+        let result = collectInteracPayment(checkBeforeCharge: { [self] in
+            requestCountAtCheck = network.requestsForResponseData.count
+        })
+
+        // Then
+        XCTAssertNoThrow(try result.get())
+        XCTAssertEqual(requestCountAtCheck, 0)
+        XCTAssertEqual(requestedPaths(), [
+            "payments/orders/\(sampleOrderID)/prepare_terminal_payment",
+            "payments/orders/\(sampleOrderID)/capture_terminal_payment"
+        ])
+    }
+
+    func test_collectPayment_when_check_before_charge_fails_then_does_not_prepare_confirm_or_capture() throws {
+        // Given
+        mockSuccessfulInteracPayment()
+
+        // When
+        let result = collectInteracPayment(checkBeforeCharge: { throw CollectOrderPaymentUseCaseError.orderAlreadyPaid },
+                                           onProcessingCompletion: { XCTFail("The payment must not be confirmed") })
+
+        // Then
+        guard case .orderAlreadyPaid = result.failure as? CollectOrderPaymentUseCaseError else {
+            return XCTFail("Unexpected result: \(result)")
+        }
+        XCTAssertTrue(requestedPaths().isEmpty)
+    }
+
+    func test_retryPayment_when_check_before_charge_fails_then_does_not_confirm_or_capture() throws {
+        // Given
+        mockSuccessfulInteracPayment()
+
+        // When
+        let result: Result<PaymentIntent, Error> = waitFor { [self] promise in
+            cardPresentStore.onAction(CardPresentPaymentAction.retryPayment(
+                siteID: sampleSiteID,
+                orderID: sampleOrderID,
+                countryCode: .CA,
+                terminalPaymentPreparationEnabled: true,
+                checkBeforeCharge: { throw CollectOrderPaymentUseCaseError.orderAlreadyPaid },
+                onCardReaderMessage: { _ in },
+                onProcessingCompletion: { _ in XCTFail("The payment must not be confirmed") },
+                onCompletion: { promise($0) }))
+        }
+
+        // Then
+        guard case .orderAlreadyPaid = result.failure as? CollectOrderPaymentUseCaseError else {
+            return XCTFail("Unexpected result: \(result)")
+        }
+        XCTAssertTrue(requestedPaths().isEmpty)
+    }
+
+    private func mockSuccessfulInteracPayment() {
+        let intent = paymentIntent(collectedPaymentMethod: .interacPresent(details: cardPresentDetails(brand: .interac)))
+        mockCardReaderService.whenCapturingPayment(thenReturn: Just(intent).setFailureType(to: Error.self).eraseToAnyPublisher())
+        mockCardReaderService.whenWaitForInsertedCardToBeRemoved(thenReturn: Just(()))
+        network.simulateResponse(requestUrlSuffix: "payments/orders/\(sampleOrderID)/prepare_terminal_payment",
+                                 filename: "wcpay-payment-intent-requires-confirmation")
+        network.simulateResponse(requestUrlSuffix: "payments/orders/\(sampleOrderID)/capture_terminal_payment",
+                                 filename: "wcpay-payment-intent-succeeded")
+    }
+
+    private func collectInteracPayment(checkBeforeCharge: @escaping @MainActor () async throws -> Void,
+                                       onProcessingCompletion: @escaping () -> Void = {}) -> Result<PaymentIntent, Error> {
+        waitFor { [self] promise in
+            cardPresentStore.onAction(CardPresentPaymentAction.collectPayment(
+                siteID: sampleSiteID,
+                orderID: sampleOrderID,
+                parameters: .init(amount: 2.5, currency: "CAD", stripeSmallestCurrencyUnitMultiplier: 100),
+                countryCode: .CA,
+                terminalPaymentPreparationEnabled: true,
+                checkBeforeCharge: checkBeforeCharge,
+                onCardReaderMessage: { _ in },
+                onProcessingCompletion: { _ in onProcessingCompletion() },
+                onCompletion: { promise($0) }))
+        }
+    }
+
     /// Verifies that `CardReaderEvent.cardRemovedAfterPaymentCapture` is sent after card reader finishes capturing payment, the card is removed successfully
     /// and before the site captures payment.
     ///

@@ -22,6 +22,7 @@ final class MockPaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
     var spyCollectPaymentStripeSmallestCurrencyUnitMultiplier: Decimal? = nil
     var spyCollectPaymentCountryCode: CountryCode? = nil
     var spyTerminalPaymentPreparationEnabled: Bool?
+    var spyCheckBeforeCharge: (@MainActor () async throws -> Void)?
     var spyChannel: PaymentChannel? = nil
     func collectPayment(for order: Order,
                         orderTotal: NSDecimalNumber,
@@ -31,6 +32,7 @@ final class MockPaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                         stripeSmallestCurrencyUnitMultiplier: Decimal,
                         countryCode: CountryCode,
                         terminalPaymentPreparationEnabled: Bool,
+                        checkBeforeCharge: (@MainActor () async throws -> Void)?,
                         channel: PaymentChannel,
                         onPreparingReader: () -> Void,
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
@@ -48,6 +50,7 @@ final class MockPaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
         spyCollectPaymentStripeSmallestCurrencyUnitMultiplier = stripeSmallestCurrencyUnitMultiplier
         spyCollectPaymentCountryCode = countryCode
         spyTerminalPaymentPreparationEnabled = terminalPaymentPreparationEnabled
+        spyCheckBeforeCharge = checkBeforeCharge
         spyChannel = channel
 
         mockCollectPaymentHandler?(onPreparingReader,

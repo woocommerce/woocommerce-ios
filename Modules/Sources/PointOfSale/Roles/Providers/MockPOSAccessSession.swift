@@ -1,5 +1,6 @@
 #if DEBUG
 
+import Combine
 import Observation
 
 @Observable
@@ -7,8 +8,12 @@ import Observation
 final class MockPOSAccessSession: POSAccessSession {
     var currentStaff: POSStaff?
     var isLocked: Bool
+    private let didLock = PassthroughSubject<POSLockReason, Never>()
+    var lockEvents: AnyPublisher<POSLockReason, Never> { didLock.eraseToAnyPublisher() }
     var isPINProtectionEnabled: Bool
     var accessScope = POSPINSessionTokens.Token()
+    @ObservationIgnored var rolesAnalytics: POSAnalyticsProviding = EmptyPOSAnalytics()
+    var isCurrentPINSession = true
     var signInResult: Result<POSStaff, POSAuthError>
     var managerApprovalResult: Result<Void, POSAuthError>
     var checkLockoutResult: Result<Void, POSAuthError>
@@ -67,10 +72,12 @@ final class MockPOSAccessSession: POSAccessSession {
         }
     }
 
-    func lock() {
+    func lock(reason: POSLockReason) {
+        let wasLocked = isLocked
         isLocked = true
         accessScope = POSPINSessionTokens.Token()
         lockCallCount += 1
+        if !wasLocked { didLock.send(reason) }
     }
 
     func endSession() {

@@ -11,6 +11,8 @@ final class RequestProcessorTests: XCTestCase {
     private var sut: RequestProcessor!
     private var session: Alamofire.Session!
     private var mockNotificationCenter: MockNotificationCenter!
+    private var creationGate: ApplicationPasswordCreationGate!
+    private var connectionErrorRecorder: MockStoreConnectionErrorRecorder!
 
     private let url = URL(string: "https://test.com/")!
 
@@ -20,8 +22,12 @@ final class RequestProcessorTests: XCTestCase {
         session = Alamofire.Session(configuration: URLSessionConfiguration.default)
         mockRequestAuthenticator = MockRequestAuthenticator()
         mockNotificationCenter = MockNotificationCenter()
+        creationGate = ApplicationPasswordCreationGate()
+        connectionErrorRecorder = MockStoreConnectionErrorRecorder()
         sut = RequestProcessor(requestAuthenticator: mockRequestAuthenticator,
-                               notificationCenter: mockNotificationCenter)
+                               notificationCenter: mockNotificationCenter,
+                               creationGate: creationGate,
+                               connectionErrorRecorder: connectionErrorRecorder)
     }
 
     override func tearDown() {
@@ -29,6 +35,8 @@ final class RequestProcessorTests: XCTestCase {
         mockRequestAuthenticator = nil
         session = nil
         mockNotificationCenter = nil
+        creationGate = nil
+        connectionErrorRecorder = nil
 
         super.tearDown()
     }
@@ -334,6 +342,89 @@ final class RequestProcessorTests: XCTestCase {
         XCTAssertTrue(retryResults.allSatisfy { $0.retryRequired == false })
     }
 
+    func test_retry_when_the_store_rejects_a_password_that_cannot_be_replaced_then_records_it_without_logging_out() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanGenerateApplicationPassword = false
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .rejected(rejection)
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertFalse(result.retryRequired)
+        XCTAssertEqual(connectionErrorRecorder.rejections, [.init(siteID: -1, reason: .applicationPasswordRejected(rejection))])
+        XCTAssertNil(mockNotificationCenter.notificationName)
+    }
+
+    // MARK: Check the application password before replacing it
+    //
+    func test_retry_when_the_store_rejects_a_replaceable_password_then_keeps_it_and_records_the_rejection() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .rejected(rejection)
+
+        // When
+        let results = try [retryResult(), retryResult()]
+
+        // Then
+        for result in results {
+            guard case .doNotRetry = result else {
+                return XCTFail("Expected the original error to be kept, got \(result)")
+            }
+        }
+        // The second request checks again, so the rejection didn't pause anything.
+        XCTAssertEqual(mockRequestAuthenticator.validateApplicationPasswordCallCount, 2)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertEqual(connectionErrorRecorder.rejections.last, .init(siteID: -1, reason: .applicationPasswordRejected(rejection)))
+        XCTAssertTrue(mockNotificationCenter.notifications.isEmpty)
+    }
+
+    func test_retry_when_the_saved_password_is_valid_then_retries_without_replacing_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .valid
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertTrue(result.retryRequired)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertTrue(connectionErrorRecorder.rejections.isEmpty)
+    }
+
+    func test_retry_when_the_saved_password_is_wrong_or_cannot_be_checked_then_replaces_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .invalid(NetworkError.unacceptableStatusCode(statusCode: 401))
+
+        // When
+        let wrongPasswordResult = try retryResult()
+        mockRequestAuthenticator.mockErrorWhileValidatingPassword = NetworkError.timeout()
+        let failedCheckResult = try retryResult()
+
+        // Then
+        XCTAssertTrue(wrongPasswordResult.retryRequired)
+        XCTAssertTrue(failedCheckResult.retryRequired)
+        XCTAssertEqual(mockRequestAuthenticator.generateApplicationPasswordCallCount, 2)
+    }
+
+    func test_retry_when_application_passwords_are_disabled_for_the_user_then_posts_invalidation_without_replacing_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled)
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertFalse(result.retryRequired)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertEqual(mockNotificationCenter.notifications.map(\.name), [.ApplicationPasswordInvalidated])
+        XCTAssertEqual(mockNotificationCenter.notificationObject as? ApplicationPasswordUseCaseError, .applicationPasswordsDisabled)
+    }
+
     // MARK: Notification center
     //
     func test_notification_is_posted_when_application_password_generation_is_successful() throws {
@@ -437,6 +528,130 @@ final class RequestProcessorTests: XCTestCase {
         XCTAssertEqual(mockNotificationCenter.notifications.map(\.name), [.ApplicationPasswordsGenerationFailed])
     }
 
+    // MARK: Creation shared between processors
+    //
+    @MainActor
+    func test_retry_when_two_processors_need_a_password_at_the_same_time_then_creates_it_once() async throws {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let processors = makeProcessorsSharingCreation(gate: gate)
+        let completions = expectation(description: "Both processors' requests complete")
+        completions.expectedFulfillmentCount = 2
+        var results: [RetryResult] = []
+
+        // When
+        for processor in processors {
+            processor.sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                results.append(result)
+                completions.fulfill()
+            }
+        }
+        await fulfillment(of: [completions], timeout: 2)
+
+        // Then
+        XCTAssertEqual(processors.map { $0.authenticator.generateApplicationPasswordCallCount }.reduce(0, +), 1)
+        XCTAssertTrue(results.allSatisfy { $0.retryRequired })
+        XCTAssertEqual(processors.flatMap { $0.notificationCenter.notifications }.map(\.name), [.ApplicationPasswordsNewPasswordCreated])
+    }
+
+    @MainActor
+    func test_retry_when_a_shared_creation_fails_then_both_requests_fail_and_only_one_failure_is_reported() async throws {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let failure = NSError(domain: "ApplicationPasswordCreation", code: 1)
+        let processors = makeProcessorsSharingCreation(gate: gate, afterJoin: { _ in throw failure })
+        let completions = expectation(description: "Both processors' requests complete")
+        completions.expectedFulfillmentCount = 2
+        var results: [RetryResult] = []
+
+        // When
+        for processor in processors {
+            processor.sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                results.append(result)
+                completions.fulfill()
+            }
+        }
+        await fulfillment(of: [completions], timeout: 2)
+
+        // Then
+        XCTAssertEqual(processors.map { $0.authenticator.generateApplicationPasswordCallCount }.reduce(0, +), 1)
+        XCTAssertTrue(results.allSatisfy { $0.retryRequired == false && $0.error != nil })
+        XCTAssertEqual(processors.flatMap { $0.notificationCenter.notifications }.map(\.name), [.ApplicationPasswordsGenerationFailed])
+    }
+
+    @MainActor
+    func test_retry_when_a_shared_creation_recovers_from_a_duplicate_name_then_both_processors_retry() async throws {
+        // Given
+        let gate = ApplicationPasswordCreationGate()
+        let processors = makeProcessorsSharingCreation(gate: gate, afterJoin: { attempt in
+            if attempt == 1 {
+                throw NetworkError.unacceptableStatusCode(statusCode: 409, response: nil)
+            }
+        })
+        let completions = expectation(description: "Both processors' requests complete")
+        completions.expectedFulfillmentCount = 2
+        var results: [RetryResult] = []
+
+        // When
+        for processor in processors {
+            processor.sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                results.append(result)
+                completions.fulfill()
+            }
+        }
+        await fulfillment(of: [completions], timeout: 2)
+
+        // Then
+        let creator = try XCTUnwrap(processors.first { $0.authenticator.generateApplicationPasswordCallCount > 0 })
+        XCTAssertEqual(processors.map { $0.authenticator.generateApplicationPasswordCallCount }.reduce(0, +), 2)
+        XCTAssertTrue(creator.authenticator.deleteApplicationPasswordCalled)
+        XCTAssertTrue(results.allSatisfy { $0.retryRequired })
+        XCTAssertEqual(processors.flatMap { $0.notificationCenter.notifications }.map(\.name),
+                       [.ApplicationPasswordsGenerationFailed, .ApplicationPasswordsNewPasswordCreated])
+    }
+
+    @MainActor
+    func test_retry_when_a_creation_for_the_same_store_succeeded_after_the_request_found_no_password_then_retries_without_creating_one() async throws {
+        // Given
+        mockRequestAuthenticator.jetpackSiteID = 123
+        sut.updateAuthenticator(mockRequestAuthenticator)
+        let completion = expectation(description: "Request completes")
+        var retryResult: RetryResult?
+
+        // When
+        sut.retry(try mockRequest(), for: session, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+            retryResult = result
+            completion.fulfill()
+        }
+        // Another processor's creation for the same store finishes before this processor's attempt starts.
+        creationGate.finish(key: RequestProcessor.creationKey(for: mockRequestAuthenticator), with: .success(()))
+        await fulfillment(of: [completion], timeout: 2)
+
+        // Then
+        XCTAssertEqual(retryResult?.retryRequired, true)
+        XCTAssertEqual(mockRequestAuthenticator.generateApplicationPasswordCallCount, 0)
+        XCTAssertTrue(mockNotificationCenter.notifications.isEmpty)
+    }
+
+    @MainActor
+    func test_retry_when_the_saved_password_is_rejected_then_creates_a_new_one() async throws {
+        // Given
+        mockRequestAuthenticator.jetpackSiteID = 123
+        sut.updateAuthenticator(mockRequestAuthenticator)
+        let completion = expectation(description: "Request completes")
+
+        // When
+        let error = AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 401))
+        sut.retry(try mockRequest(), for: session, dueTo: error) { _ in
+            completion.fulfill()
+        }
+        creationGate.finish(key: RequestProcessor.creationKey(for: mockRequestAuthenticator), with: .success(()))
+        await fulfillment(of: [completion], timeout: 2)
+
+        // Then
+        XCTAssertEqual(mockRequestAuthenticator.generateApplicationPasswordCallCount, 1)
+    }
+
     @MainActor
     func test_updateAuthenticator_when_store_changes_during_pause_then_next_request_attempts_creation() async throws {
         // Given
@@ -529,6 +744,37 @@ final class RequestProcessorTests: XCTestCase {
         await fulfillment(of: [storeACompletion, storeBCompletion], timeout: 2)
 
         // Then
+        XCTAssertEqual(authenticatorA.generateApplicationPasswordCallCount, 1)
+        XCTAssertEqual(authenticatorB.generateApplicationPasswordCallCount, 1)
+    }
+
+    @MainActor
+    func test_retry_when_new_store_finds_no_password_during_previous_store_creation_then_it_creates_its_own() async throws {
+        // Given
+        let processor = try XCTUnwrap(sut)
+        let testSession = try XCTUnwrap(session)
+        let authenticatorA = MockRequestAuthenticator()
+        authenticatorA.jetpackSiteID = 123
+        let authenticatorB = MockRequestAuthenticator()
+        authenticatorB.jetpackSiteID = 456
+        processor.updateAuthenticator(authenticatorA)
+        let storeBRequest = try mockRequest()
+        let storeBCompletion = expectation(description: "Store B's request completes")
+        // Store A's creation succeeds after the switch, so the shared keychain slot holds store A's password.
+        authenticatorA.onGenerate = {
+            processor.updateAuthenticator(authenticatorB)
+            processor.retry(storeBRequest, for: testSession, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { result in
+                XCTAssertTrue(result.retryRequired)
+                storeBCompletion.fulfill()
+            }
+        }
+
+        // When
+        processor.retry(try mockRequest(), for: testSession, dueTo: RequestAuthenticatorError.applicationPasswordNotAvailable) { _ in }
+        await fulfillment(of: [storeBCompletion], timeout: 2)
+
+        // Then
+        // Store B's request is retried only after store B's own creation, never with store A's password.
         XCTAssertEqual(authenticatorA.generateApplicationPasswordCallCount, 1)
         XCTAssertEqual(authenticatorB.generateApplicationPasswordCallCount, 1)
     }
@@ -1005,6 +1251,18 @@ final class RequestProcessorTests: XCTestCase {
 // MARK: Helpers
 //
 private extension RequestProcessorTests {
+    var rejection: ApplicationPasswordRejection {
+        ApplicationPasswordRejection(code: "invalid_application_credentials", message: "Error: API login for user disabled.")
+    }
+
+    func retryResult() throws -> RetryResult {
+        let request = try mockRequest()
+        let error = AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 401))
+        return waitFor { promise in
+            self.sut.retry(request, for: self.session, dueTo: error) { promise($0) }
+        }
+    }
+
     func mockRequest(url: URL? = nil) throws -> MockRequest {
         let urlRequest = URLRequest(url: url ?? self.url)
         return MockRequest(
@@ -1016,7 +1274,33 @@ private extension RequestProcessorTests {
             delegate: session
         )
     }
+
+    /// Two processors for the same site and account, like two `AlamofireNetwork`s in the app.
+    /// On its first attempt, whichever processor creates the password waits until the other has joined,
+    /// so their creations overlap. `afterJoin` receives the attempt number and can throw to fail it.
+    func makeProcessorsSharingCreation(gate: ApplicationPasswordCreationGate,
+                                       afterJoin: @escaping @MainActor (_ attempt: Int) throws -> Void = { _ in })
+    -> [(sut: RequestProcessor, authenticator: MockRequestAuthenticator, notificationCenter: MockNotificationCenter)] {
+        (0..<2).map { _ in
+            let authenticator = MockRequestAuthenticator()
+            authenticator.jetpackSiteID = 123
+            authenticator.onGenerate = { [weak authenticator] in
+                let attempt = authenticator?.generateApplicationPasswordCallCount ?? 0
+                if attempt == 1 {
+                    guard await gate.waitForJoinedCallers() else {
+                        throw NoCallerJoinedError()
+                    }
+                }
+                try afterJoin(attempt)
+            }
+            let notificationCenter = MockNotificationCenter()
+            let sut = RequestProcessor(requestAuthenticator: authenticator, notificationCenter: notificationCenter, creationGate: gate)
+            return (sut, authenticator, notificationCenter)
+        }
+    }
 }
+
+private struct NoCallerJoinedError: Error {}
 
 private class MockRequestAuthenticator: RequestAuthenticator, @unchecked Sendable {
     var mockedShouldRetryValue: Bool?

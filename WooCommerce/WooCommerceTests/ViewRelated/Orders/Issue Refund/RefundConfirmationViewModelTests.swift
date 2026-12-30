@@ -238,7 +238,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             }
         }
         dispatcher.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 onCompletion(order, nil)
             }
         }
@@ -282,7 +282,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
         let orderUpdated: Bool = waitFor { promise in
             // Capture order updated value
             dispatcher.whenReceivingAction(ofType: OrderAction.self) { action in
-                if case let .retrieveOrder(_, _, onCompletion) = action {
+                if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                     onCompletion(order, nil)
                     promise(true)
                 }
@@ -435,7 +435,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             }
         }
         dispatcher.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 onCompletion(order, nil)
             }
         }
@@ -603,7 +603,7 @@ final class RefundConfirmationViewModelTests: XCTestCase {
             }
         }
         dispatcher.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 onCompletion(order, nil)
             }
         }

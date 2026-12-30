@@ -50,11 +50,13 @@ final class ShippingLabelSummaryTableViewCell: UITableViewCell {
 
     override func awakeFromNib() {
         super.awakeFromNib()
-        configureStyle()
-        configureLabels()
-        configureSwitch()
-        configureButton()
-        discountView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(discountViewTapped)))
+        MainActor.assumeIsolated {
+            configureStyle()
+            configureLabels()
+            configureSwitch()
+            configureButton()
+            discountView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(discountViewTapped)))
+        }
     }
 
     func configure(state: ShippingLabelFormStepTableViewCell.State,

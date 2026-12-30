@@ -14,6 +14,7 @@ final class DashboardViewModelTests: XCTestCase {
     private var analyticsProvider: MockAnalyticsProvider!
     private var stores: MockStoresManager!
     private var userDefaults: UserDefaults!
+    private var storedAnalyticsTimeRange: StatsTimeRangeV4?
 
     private let blazeEligibilityChecker = MockBlazeEligibilityChecker(isSiteEligible: true)
 
@@ -55,8 +56,12 @@ final class DashboardViewModelTests: XCTestCase {
         let storesManager = targetStores ?? stores!
 
         // AppSettingsAction - dispatched by child view models during init and data loading
-        storesManager.whenReceivingAction(ofType: AppSettingsAction.self) { action in
+        storesManager.whenReceivingAction(ofType: AppSettingsAction.self) { [weak self] action in
             switch action {
+            case let .loadLastSelectedAnalyticsTimeRange(_, onCompletion):
+                onCompletion(self?.storedAnalyticsTimeRange ?? .today)
+            case let .setLastSelectedAnalyticsTimeRange(_, timeRange):
+                self?.storedAnalyticsTimeRange = timeRange
             case let .loadLastSelectedPerformanceTimeRange(_, onCompletion):
                 onCompletion(nil)
             case let .loadLastSelectedTopPerformersTimeRange(_, onCompletion):
@@ -297,6 +302,195 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_showsRedesignedAnalyticsCards_when_created_then_uses_saved_value_and_refreshes_for_next_launch() async throws {
+        // Given
+        let redesignChecker = MockAnalyticsCardsRedesignChecker(isEnabled: true)
+
+        // When
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           storageManager: storageManager,
+                                           blazeEligibilityChecker: blazeEligibilityChecker,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           analyticsCardsRedesignChecker: redesignChecker)
+        let showsCardsAtCreation = viewModel.showsRedesignedAnalyticsCards
+        redesignChecker.isEnabled = false
+        try await assertEventually { redesignChecker.refreshCallCount == 1 }
+
+        // Then
+        // Reading the saved value at creation keeps My store from swapping cards after the fetch lands.
+        XCTAssertTrue(showsCardsAtCreation)
+        XCTAssertTrue(viewModel.showsRedesignedAnalyticsCards)
+    }
+
+    // MARK: - Shared analytics time range
+
+    @MainActor
+    func test_analyticsTimeRangeOptions_when_read_then_lists_the_eleven_ranges_in_design_order() {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // When
+        let identifiers = viewModel.analyticsTimeRangeOptions.map(\.menuAccessibilityIdentifier)
+
+        // Then
+        XCTAssertEqual(identifiers, [
+            "time-range-custom",
+            "time-range-today",
+            "time-range-yesterday",
+            "time-range-last-week",
+            "time-range-last-month",
+            "time-range-last-quarter",
+            "time-range-last-year",
+            "time-range-this-week",
+            "time-range-this-month",
+            "time-range-quarter-to-date",
+            "time-range-this-year"
+        ])
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_created_with_redesign_on_then_uses_stored_range_without_saving_it() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+
+        // When
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // Then
+        XCTAssertEqual(viewModel.analyticsTimeRange, .lastQuarter)
+        XCTAssertEqual(savedAnalyticsTimeRanges, [])
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_redesign_is_off_then_shared_range_is_neither_loaded_nor_saved() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false)
+
+        // When
+        viewModel.analyticsTimeRange = .lastYear
+
+        // Then
+        // Loading seeds the shared range once, so flag off must not seed it from a stale Performance pick.
+        XCTAssertFalse(hasLoadedAnalyticsTimeRange)
+        XCTAssertEqual(savedAnalyticsTimeRanges, [])
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_set_to_new_range_then_saves_it() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        XCTAssertEqual(savedAnalyticsTimeRanges, [.lastWeek])
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_set_to_current_range_then_saves_nothing() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // When
+        viewModel.analyticsTimeRange = .lastQuarter
+
+        // Then
+        XCTAssertEqual(savedAnalyticsTimeRanges, [])
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_on_then_follows_shared_range_at_creation_and_on_change() {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+        let rangeAtCreation = viewModel.topPerformersViewModel.timeRange
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // Both analytics cards show one range, so Top Performers must never load a range of its own.
+        XCTAssertEqual(rangeAtCreation, .lastQuarter)
+        XCTAssertEqual(viewModel.topPerformersViewModel.timeRange, .lastWeek)
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_top_performers_card_is_not_shown_then_does_not_load_its_stats() async throws {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // A hidden card must not send requests or loading events when the range changes on another card.
+        try await assertNoStatsSync()
+    }
+
+    @MainActor
+    func test_analyticsTimeRange_when_top_performers_card_is_shown_then_loads_the_new_range() async throws {
+        // Given
+        storedAnalyticsTimeRange = .lastQuarter
+        insertSampleOrder(readOnlyOrder: Order.fake().copy(siteID: sampleSiteID))
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true)
+        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastQuarter) }
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // My store is the only place that loads a shown card for the range picked on the other card.
+        try await assertEventually { requestedTopEarnerStatsRanges.contains(.lastWeek) }
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_off_then_keeps_its_own_range() async throws {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false)
+
+        // When
+        viewModel.analyticsTimeRange = .lastWeek
+
+        // Then
+        // With the flag off, the card keeps today's own saved range.
+        try await assertEventually { hasLoadedTopPerformersTimeRange }
+        XCTAssertEqual(viewModel.topPerformersViewModel.timeRange, .today)
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_on_then_requests_the_remote_config_count() async {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: true,
+                                      remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
+
+        // When
+        await viewModel.topPerformersViewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        // 7 rather than the default 3 shows the card size comes from remote config.
+        XCTAssertEqual(requestedTopEarnerStatsQuantities, [7])
+    }
+
+    @MainActor
+    func test_topPerformersViewModel_when_redesign_is_off_then_requests_five_whatever_the_remote_config_count() async {
+        // Given
+        let viewModel = makeViewModel(analyticsCardsRedesignEnabled: false,
+                                      remoteConfig: MockRemoteConfig(values: ["analytics_top_performers_count": .int(7)]))
+
+        // When
+        await viewModel.topPerformersViewModel.reloadDataIfNeeded(forceRefresh: true)
+
+        // Then
+        // The legacy card keeps its 5-item request until the redesign ships.
+        XCTAssertEqual(requestedTopEarnerStatsQuantities, [5])
+    }
+
+    @MainActor
     func test_fetch_failure_analytics_logged_when_just_in_time_message_errors() async {
         // Given
         let error = DotcomError.noRestRoute()
@@ -378,6 +572,25 @@ final class DashboardViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(analyticsProvider.receivedEvents.filter { $0 == "dashboard_share_your_store_button_tapped" }.count, 1)
+    }
+
+    @MainActor
+    func test_trackAnalyticsHubButtonTapped_when_range_picked_on_cards_then_tracks_that_range() throws {
+        // Given
+        let viewModel = DashboardViewModel(siteID: sampleSiteID,
+                                           stores: stores,
+                                           analytics: analytics,
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
+        viewModel.analyticsTimeRange = .thisMonth
+
+        // When
+        viewModel.trackAnalyticsHubButtonTapped()
+
+        // Then
+        let eventIndex = try XCTUnwrap(analyticsProvider.receivedEvents.firstIndex(of: "dashboard_analytics_hub_button_tapped"))
+        let properties = try XCTUnwrap(analyticsProvider.receivedProperties[eventIndex] as? [String: AnyHashable])
+        XCTAssertEqual(properties["range"], "months")
     }
 
     @MainActor
@@ -620,7 +833,9 @@ final class DashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
-    private func makeViewModel(application: ApplicationAdapter) -> DashboardViewModel {
+    private func makeViewModel(application: ApplicationAdapter = MockApplicationAdapter(),
+                               analyticsCardsRedesignEnabled: Bool = false,
+                               remoteConfig: RemoteConfigProviding = MockRemoteConfig()) -> DashboardViewModel {
         DashboardViewModel(siteID: sampleSiteID,
                            stores: stores,
                            storageManager: storageManager,
@@ -628,7 +843,44 @@ final class DashboardViewModelTests: XCTestCase {
                            blazeEligibilityChecker: blazeEligibilityChecker,
                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
+                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
+                           remoteConfig: remoteConfig,
                            application: application)
+    }
+
+    private var requestedTopEarnerStatsRanges: [StatsTimeRangeV4] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveTopEarnerStats(_, timeRange, _, _, _, _, _, _, _) = action as? StatsActionV4 else { return nil }
+            return timeRange
+        }
+    }
+
+    private var requestedTopEarnerStatsQuantities: [Int] {
+        stores.receivedActions.compactMap { action in
+            guard case let .retrieveTopEarnerStats(_, _, _, _, _, quantity, _, _, _) = action as? StatsActionV4 else { return nil }
+            return quantity
+        }
+    }
+
+    private var savedAnalyticsTimeRanges: [StatsTimeRangeV4] {
+        stores.receivedActions.compactMap { action in
+            guard case let .setLastSelectedAnalyticsTimeRange(_, timeRange) = action as? AppSettingsAction else { return nil }
+            return timeRange
+        }
+    }
+
+    private var hasLoadedAnalyticsTimeRange: Bool {
+        stores.receivedActions.contains { action in
+            guard case .loadLastSelectedAnalyticsTimeRange = action as? AppSettingsAction else { return false }
+            return true
+        }
+    }
+
+    private var hasLoadedTopPerformersTimeRange: Bool {
+        stores.receivedActions.contains { action in
+            guard case .loadLastSelectedTopPerformersTimeRange = action as? AppSettingsAction else { return false }
+            return true
+        }
     }
 
     private var hasSyncedStats: Bool {

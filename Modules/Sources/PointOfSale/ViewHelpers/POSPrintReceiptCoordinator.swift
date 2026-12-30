@@ -1,5 +1,6 @@
 import Foundation
 import CocoaLumberjackSwift
+import struct WooFoundation.WooAnalyticsEvent
 
 /// What the merchant chose in the print failure modal.
 enum POSPrintReceiptFailureAction {
@@ -17,27 +18,33 @@ enum POSPrintReceiptFailureAction {
 @MainActor
 struct POSPrintReceiptCoordinator {
     private let analytics: POSAnalyticsProviding
+    private let refreshReceiptStoreInformation: () async -> Void
     private let printReceipt: () async throws -> Void
     private let presentPrinterSetup: @MainActor () -> Void
     private let presentEmailReceipt: @MainActor () -> Void
     private let isOnSuccessScreen: @MainActor () -> Bool
     private let presentFailure: @MainActor (POSPrintReceiptFailure) -> Void
     private let updateButtonState: @MainActor (POSButtonState) -> Void
+    private let now: @MainActor () -> ContinuousClock.Instant
 
     init(analytics: POSAnalyticsProviding,
+         refreshReceiptStoreInformation: @escaping () async -> Void,
          printReceipt: @escaping () async throws -> Void,
          presentPrinterSetup: @escaping @MainActor () -> Void,
          presentEmailReceipt: @escaping @MainActor () -> Void,
          isOnSuccessScreen: @escaping @MainActor () -> Bool,
          presentFailure: @escaping @MainActor (POSPrintReceiptFailure) -> Void,
-         updateButtonState: @escaping @MainActor (POSButtonState) -> Void) {
+         updateButtonState: @escaping @MainActor (POSButtonState) -> Void,
+         now: @escaping @MainActor () -> ContinuousClock.Instant = { ContinuousClock.now }) {
         self.analytics = analytics
+        self.refreshReceiptStoreInformation = refreshReceiptStoreInformation
         self.printReceipt = printReceipt
         self.presentPrinterSetup = presentPrinterSetup
         self.presentEmailReceipt = presentEmailReceipt
         self.isOnSuccessScreen = isOnSuccessScreen
         self.presentFailure = presentFailure
         self.updateButtonState = updateButtonState
+        self.now = now
     }
 
     /// Merchant tapped Print. Prints immediately when a printer is connected, otherwise presents
@@ -83,18 +90,28 @@ struct POSPrintReceiptCoordinator {
 
     private func performPrint() async {
         updateButtonState(.loading)
+        await refreshReceiptStoreInformation()
+        // Timed after the settings refresh, so a slow store request doesn't count as print time.
+        let printStartedAt = now()
         do {
             try await printReceipt()
-            analytics.track(.receiptPrintSuccess)
+            analytics.track(event: .PointOfSale.receiptPrintSuccess(
+                millisecondsSincePrintStarted: milliseconds(since: printStartedAt)))
             updateButtonState(.success)
         } catch {
             DDLogError("⛔️ POS receipt print failed: \(error)")
-            analytics.track(.receiptPrintFailed, parameters: [:], error: error)
+            analytics.track(event: .PointOfSale.receiptPrintFailed(
+                millisecondsSincePrintStarted: milliseconds(since: printStartedAt),
+                error: error))
             updateButtonState(.idle)
             // A print can fail after the merchant moved on to emailing the receipt, which must not be interrupted.
             if isOnSuccessScreen() {
                 presentFailure(POSPrintReceiptFailure(error: error))
             }
         }
+    }
+
+    private func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        Int(start.duration(to: now()) / .milliseconds(1))
     }
 }

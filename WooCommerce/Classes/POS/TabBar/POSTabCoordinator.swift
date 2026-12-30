@@ -48,12 +48,7 @@ final class POSTabCoordinator {
 
     private lazy var posSyncDispatcher = ForegroundPOSCatalogSyncDispatcher()
 
-    /// Local catalog eligibility service - created asynchronously during init
     private let localCatalogEligibilityService: POSLocalCatalogEligibilityServiceProtocol?
-
-    /// Main-actor service for the authenticated session. It is attached to the local catalog
-    /// actor before that actor evaluates eligibility or starts a sync.
-    private let localCatalogSystemStatusService: POSSystemStatusServiceProtocol?
 
     /// Creates item fetch strategy factory with current local catalog eligibility
     private func createItemFetchStrategyFactory(isLocalCatalogEnabled: Bool) -> PointOfSaleItemFetchStrategyFactory {
@@ -145,18 +140,6 @@ final class POSTabCoordinator {
         self.localCatalogEligibilityService = localCatalogEligibilityService
         self.httpsConfigurationNoticeProvider = httpsConfigurationNoticeProvider
 
-        if localCatalogEligibilityService != nil {
-            self.localCatalogSystemStatusService = POSSystemStatusService(
-                credentials: credentials,
-                selectedSite: defaultSitePublisher,
-                appPasswordSupportState: isAppPasswordSupported,
-                storageManager: storageManager,
-                appPasswordSupportStateOwner: appPasswordSupportState
-            )
-        } else {
-            self.localCatalogSystemStatusService = nil
-        }
-
         tabContainerController.wrappedController = POSTabViewController()
     }
 
@@ -165,7 +148,6 @@ final class POSTabCoordinator {
     func updatePOSEligibility(isPOSTabVisible: Bool) {
         Task { @MainActor [weak self] in
             guard let self, let catalogEligibilityService = self.localCatalogEligibilityService else { return }
-            await configureLocalCatalogSystemStatusService()
 
             // If POS tab is not visible, mark as ineligible
             guard isPOSTabVisible else {
@@ -198,41 +180,37 @@ final class POSTabCoordinator {
 
     func openPOS(entryPoint: POSAnalyticsEntryPoint) {
         TracksProvider.setPOSEntryPoint(entryPoint)
-        setPOSHasBeenOpened()
-        presentPOSView(siteID: siteID)
+        setPOSLastOpenedDate()
+        presentPOSView(siteID: siteID, entryPoint: entryPoint)
     }
 }
 
 private extension POSTabCoordinator {
-    func setPOSHasBeenOpened() {
+    func setPOSLastOpenedDate() {
         Task { @MainActor in
-            let action = AppSettingsAction.setHasPOSBeenOpenedAtLeastOnce { _ in }
-            storesManager.dispatch(action)
-
             // Track last opened date for sync eligibility
             let lastOpenedAction = AppSettingsAction.setPOSLastOpenedDate(siteID: siteID, date: Date()) {}
             storesManager.dispatch(lastOpenedAction)
         }
     }
 
-    func presentPOSView(siteID: Int64) {
-        let httpsConfigurationNotice = httpsConfigurationNoticeProvider()
-        let hostingController = POSHostingController(
-            rootView: POSPresentationRootView(posView: nil)
-        )
-        hostingController.modalPresentationStyle = .fullScreen
-        viewControllerToPresent.present(hostingController, animated: true, completion: nil)
-
-        Task { @MainActor [weak self, weak hostingController] in
+    func presentPOSView(siteID: Int64, entryPoint: POSAnalyticsEntryPoint) {
+        guard viewControllerToPresent.presentedViewController == nil else { return }
+        let isReopening = entryPoint == .autoReopen
+        let preparation = POSPreparation()
+        let hostingController = POSHostingController(rootView: AnyView(PointOfSaleLoadingEntryPointView()))
+        let services = POSServiceLocatorAdaptor(entryPoint: entryPoint)
+        let prepare: @MainActor () async -> Void = { [weak self, weak hostingController] in
             guard let self, let hostingController else { return }
-            await configureLocalCatalogSystemStatusService()
+            let httpsConfigurationNotice = httpsConfigurationNoticeProvider()
+            guard !Task.isCancelled else { return }
 
             // Get local catalog eligibility as bool from service
             let isLocalCatalogEligible: Bool
             if let service = localCatalogEligibilityService {
                 // Resolve POS eligibility before deciding the fetch strategy
-                let posState = await eligibilityChecker.checkEligibility(forceRemoteCheck: false)
-                try? await service.updatePOSEligibility(isEligible: posState == .eligible, for: siteID)
+                let eligibility = await eligibilityChecker.checkEligibility(forceRemoteCheck: false)
+                try? await service.updatePOSEligibility(isEligible: eligibility == .eligible, for: siteID)
 
                 // Retry transient failures before using the value
                 do {
@@ -243,10 +221,10 @@ private extension POSTabCoordinator {
                     isLocalCatalogEligible = try await service.catalogEligibility(for: siteID) == .eligible
                 } catch {
                     DDLogError("⛔️ Failed to resolve local catalog eligibility: \(error)")
+                    preparation.state = .unavailable
                     return
                 }
             } else {
-                // Service not ready yet (rare race condition), assume ineligible
                 isLocalCatalogEligible = false
             }
 
@@ -256,8 +234,7 @@ private extension POSTabCoordinator {
             let catalogSyncStrategy = POSCheckoutCatalogStrategy(isLocalCatalogEligible: isLocalCatalogEligible,
                                                                 hasDatabase: grdbManager != nil,
                                                                 hasSyncCoordinator: catalogSyncCoordinator != nil)
-            let serviceAdaptor = POSServiceLocatorAdaptor()
-            let collectPaymentAnalyticsAdaptor = POSCollectOrderPaymentAnalyticsAdaptor(analytics: serviceAdaptor.analytics,
+            let collectPaymentAnalyticsAdaptor = POSCollectOrderPaymentAnalyticsAdaptor(analytics: services.analytics,
                                                                                       catalogSyncStrategy: catalogSyncStrategy)
 
             let cardPresentPaymentService: CardPresentPaymentFacade
@@ -310,7 +287,7 @@ private extension POSTabCoordinator {
                     orderService = posOrderService
                 } else {
                     DDLogError("POSOrderService not provided")
-                    await hostingController.dismiss(animated: true)
+                    preparation.state = .unavailable
                     return
                 }
 
@@ -346,7 +323,7 @@ private extension POSTabCoordinator {
                     refundService = posRefundService
                 } else {
                     DDLogError("RefundService not provided")
-                    await hostingController.dismiss(animated: true)
+                    preparation.state = .unavailable
                     return
                 }
 
@@ -380,7 +357,7 @@ private extension POSTabCoordinator {
                         selectedSite: defaultSitePublisher,
                         appPasswordSupportState: isAppPasswordSupported,
                         currencyFormatter: CurrencyFormatter(currencySettings: currencySettings),
-                        analytics: POSOrderListFetchAnalytics(analytics: serviceAdaptor.analytics)
+                        analytics: POSOrderListFetchAnalytics(analytics: services.analytics)
                     ),
                     orderService: orderService,
                     refundsService: refundsService,
@@ -406,7 +383,7 @@ private extension POSTabCoordinator {
                     tapToPayAvailabilityChecker: tapToPayAvailabilityChecker,
                     preferredConnectionMethod: preferredConnectionMethod,
                     receiptPrinter: receiptPrinter,
-                    services: serviceAdaptor,
+                    services: services,
                     httpsConfigurationNotice: httpsConfigurationNotice,
                     itemProvider: itemProvider,
                     registerOnDismiss: { [weak hostingController] cleanup in
@@ -418,54 +395,86 @@ private extension POSTabCoordinator {
                     }
                 )
 
-                guard hostingController.presentingViewController != nil else {
-                    return
-                }
-                hostingController.rootView = POSPresentationRootView(posView: posView)
+                guard !Task.isCancelled, hostingController.presentingViewController != nil else { return }
+                preparation.state = .ready(posView)
             } else {
-                await hostingController.dismiss(animated: true)
+                preparation.state = .unavailable
             }
         }
+
+        hostingController.rootView = AnyView(POSLaunchView(siteID: siteID, featureFlags: services.featureFlags, pinRecovery: services.pinRecovery,
+                                                           analytics: services.analytics,
+                                                           isReopening: isReopening, registerSession: {
+            [weak hostingController] context, endSession in
+            guard let hostingController, !hostingController.isBeingDismissed, hostingController.presentingViewController != nil else { return false }
+            hostingController.accessContext = context
+            hostingController.endSession = endSession
+            return true
+        }, onExit: { [weak hostingController] in
+            hostingController?.dismiss(animated: true)
+        }) {
+            POSPresentationRootView(preparation: preparation, prepare: prepare)
+        })
+        hostingController.modalPresentationStyle = .fullScreen
+        viewControllerToPresent.present(hostingController, animated: !isReopening)
     }
 }
 
 
 /// Temporary payment coverage must not end the POS presentation.
-private final class POSHostingController: UIHostingController<POSPresentationRootView> {
+final class POSHostingController: UIHostingController<AnyView> {
+    var accessContext: POSExternalViewContext?
+    var endSession: (() -> Void)?
     var onDismiss: (() -> Void)?
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        finishIfDismissed()
+    }
+
+    func finishIfDismissed() {
         guard isBeingDismissed || presentingViewController == nil else { return }
         let cleanup = onDismiss
+        let endSession = self.endSession
         onDismiss = nil
+        self.endSession = nil
+        accessContext = nil
+        endSession?()
         cleanup?()
     }
 }
 
 
-struct POSPresentationRootView: View {
-    let posView: PointOfSaleEntryPointView?
+@MainActor
+private final class POSPreparation: ObservableObject {
+    enum State {
+        case loading
+        case ready(PointOfSaleEntryPointView)
+        case unavailable
+    }
+
+    @Published var state: State = .loading
+}
+
+private struct POSPresentationRootView: View {
+    @ObservedObject var preparation: POSPreparation
+    let prepare: @MainActor () async -> Void
 
     var body: some View {
-        if let posView {
-            posView
-        } else {
+        switch preparation.state {
+        case .loading:
             PointOfSaleLoadingEntryPointView()
+                .task { await prepare() }
+        case .ready(let posView):
+            posView
+        case .unavailable:
+            POSLaunchIneligibleView(onRefresh: prepare)
         }
     }
 }
 
 
 private extension POSTabCoordinator {
-    func configureLocalCatalogSystemStatusService() async {
-        guard let localCatalogEligibilityService,
-              let localCatalogSystemStatusService else {
-            return
-        }
-        await localCatalogEligibilityService.configure(systemStatusService: localCatalogSystemStatusService)
-    }
-
     func makeMockPOSOrderService(currency: String) -> POSOrderServiceProtocol? {
         #if DEBUG
         if ProcessConfiguration.shouldUsePOSUITestMocks {

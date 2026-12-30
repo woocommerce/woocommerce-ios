@@ -4,6 +4,7 @@ import protocol Storage.StorageManagerType
 
 /// ViewModel for `BundledProductsList`
 ///
+@MainActor
 final class BundledProductsListViewModel: ObservableObject {
 
     /// Represents a bundled product

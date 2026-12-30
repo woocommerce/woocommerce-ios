@@ -1,3 +1,4 @@
+import TestKit
 import XCTest
 @testable import Yosemite
 
@@ -317,5 +318,58 @@ final class StatsTimeRangeTests: XCTestCase {
 
         // Then
         XCTAssertEqual(range.rawValue, "custom_\(fromDateString)_\(toDateString)")
+    }
+
+    // MARK: Options shared with the Analytics Hub
+
+    func test_rawValue_when_restored_then_returns_the_same_option_for_every_option() {
+        // Given
+        let ranges: [StatsTimeRangeV4] = [.today, .yesterday, .thisWeek, .lastWeek, .thisMonth, .lastMonth,
+                                          .quarterToDate, .lastQuarter, .thisYear, .lastYear]
+
+        // When
+        let restored = ranges.map { StatsTimeRangeV4(rawValue: $0.rawValue) }
+
+        // Then
+        XCTAssertEqual(restored, ranges)
+        XCTAssertEqual(Set(ranges.map(\.rawValue)).count, ranges.count)
+        // Selections saved by earlier versions must still load.
+        XCTAssertEqual([StatsTimeRangeV4.today, .thisWeek, .thisMonth, .thisYear].map(\.rawValue), ["today", "thisWeek", "thisMonth", "thisYear"])
+    }
+
+    func test_siteVisitStatsQuantity_when_option_is_new_then_covers_every_interval_of_the_period() throws {
+        // Given
+        let timezone = try XCTUnwrap(TimeZone(identifier: "GMT"))
+        // 15 Mar 2024, 12:00 GMT, after a leap February
+        let currentDate = Date(timeIntervalSince1970: 1_710_504_000)
+        let expectedQuantities: [(range: StatsTimeRangeV4, quantity: Int)] = [
+            (.yesterday, 1), (.lastWeek, 7), (.lastMonth, 29), (.lastYear, 12),
+            // A quarter can touch 14 weeks; the card drops a leading extra week when it touches 13.
+            (.quarterToDate, 14),
+            (.lastQuarter, 14)
+        ]
+
+        for expected in expectedQuantities {
+            // When
+            let latestDate = expected.range.latestDate(currentDate: currentDate, siteTimezone: timezone)
+            let quantity = expected.range.siteVisitStatsQuantity(date: latestDate, siteTimezone: timezone)
+
+            // Then
+            XCTAssertEqual(quantity, expected.quantity, expected.range.rawValue)
+        }
+    }
+
+    func test_buildDateString_when_option_is_a_quarter_then_differs_from_the_month_ending_on_the_same_day() {
+        // Given
+        let endOfQuarter = DateFormatter.dateFromString(with: "2025-12-31T23:59:59")
+
+        // When
+        let quarterDates = [StatsTimeRangeV4.quarterToDate, .lastQuarter].map { StatsStoreV4.buildDateString(from: endOfQuarter, timeRange: $0) }
+        let monthDates = [StatsTimeRangeV4.thisMonth, .lastMonth].map { StatsStoreV4.buildDateString(from: endOfQuarter, timeRange: $0) }
+
+        // Then
+        // Top performers are keyed by granularity and date, so a shared key would mix quarter and month.
+        XCTAssertEqual(StatsTimeRangeV4.quarterToDate.topEarnerStatsGranularity, StatsTimeRangeV4.thisMonth.topEarnerStatsGranularity)
+        XCTAssertTrue(Set(quarterDates).isDisjoint(with: monthDates))
     }
 }

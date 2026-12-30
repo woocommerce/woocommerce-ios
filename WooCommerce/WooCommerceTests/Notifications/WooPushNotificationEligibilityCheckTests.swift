@@ -7,16 +7,16 @@ final class WooPushNotificationEligibilityCheckTests: XCTestCase {
     private var storesManager: MockStoresManager!
     private var featureFlagService: MockFeatureFlagService!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         storesManager = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         featureFlagService = MockFeatureFlagService()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         storesManager = nil
         featureFlagService = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - checkEligibility

@@ -3,14 +3,15 @@ import XCTest
 @testable import WooCommerce
 @testable import Yosemite
 
+@MainActor
 final class ProductInventorySettingsViewModelTests: XCTestCase {
     typealias Section = ProductInventorySettingsViewController.Section
 
     private var cancellable: AnyCancellable?
 
-    override func tearDown() {
+    override func tearDown() async throws {
         cancellable = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - Initialization

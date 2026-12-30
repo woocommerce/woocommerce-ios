@@ -1,4 +1,3 @@
-import Experiments
 import Testing
 import Yosemite
 @testable import WooCommerce
@@ -8,26 +7,9 @@ import Yosemite
 struct AIAssistantEligibilityCheckerTests {
 
     @Test
-    func test_isEligible_when_feature_flag_off_then_returns_false() {
+    func test_isEligible_when_site_nil_then_returns_false() {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = false
-        let sut = AIAssistantEligibilityChecker(featureFlagService: flagService)
-        let site = Site.fake().copy(isAIAssistantFeatureActive: true, isWordPressComStore: true)
-
-        // When
-        let result = sut.isEligible(for: site)
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test
-    func test_isEligible_when_feature_flag_on_and_site_nil_then_returns_false() {
-        // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
-        let sut = AIAssistantEligibilityChecker(featureFlagService: flagService)
+        let sut = AIAssistantEligibilityChecker()
 
         // When
         let result = sut.isEligible(for: nil)
@@ -37,11 +19,9 @@ struct AIAssistantEligibilityCheckerTests {
     }
 
     @Test
-    func test_isEligible_when_feature_flag_on_and_site_is_wpcom_then_returns_true() {
+    func test_isEligible_when_site_is_wpcom_then_returns_true() {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
-        let sut = AIAssistantEligibilityChecker(featureFlagService: flagService)
+        let sut = AIAssistantEligibilityChecker()
         let site = Site.fake().copy(isAIAssistantFeatureActive: false,
                                     isJetpackConnected: false,
                                     isWordPressComStore: true)
@@ -54,11 +34,9 @@ struct AIAssistantEligibilityCheckerTests {
     }
 
     @Test
-    func test_isEligible_when_feature_flag_on_and_site_has_ai_feature_active_then_returns_true() {
+    func test_isEligible_when_site_has_ai_feature_active_then_returns_true() {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
-        let sut = AIAssistantEligibilityChecker(featureFlagService: flagService)
+        let sut = AIAssistantEligibilityChecker()
         let site = Site.fake().copy(isAIAssistantFeatureActive: true,
                                     isJetpackConnected: false,
                                     isWordPressComStore: false)
@@ -71,11 +49,9 @@ struct AIAssistantEligibilityCheckerTests {
     }
 
     @Test
-    func test_isEligible_when_feature_flag_on_and_site_is_jetpack_only_then_returns_false() {
+    func test_isEligible_when_site_is_jetpack_only_then_returns_false() {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
-        let sut = AIAssistantEligibilityChecker(featureFlagService: flagService)
+        let sut = AIAssistantEligibilityChecker()
         let site = Site.fake().copy(isAIAssistantFeatureActive: false,
                                     isJetpackConnected: true,
                                     isWordPressComStore: false)
@@ -90,11 +66,11 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_when_local_check_fails_then_returns_false_without_dispatching() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = false
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
-        let sut = makeSUT(flagService: flagService, stores: stores)
-        let site = Site.fake().copy(isWordPressComStore: true)
+        let sut = makeSUT(stores: stores)
+        let site = Site.fake().copy(isAIAssistantFeatureActive: false,
+                                    isJetpackConnected: true,
+                                    isWordPressComStore: false)
 
         // When
         let result = await sut.isEligible(for: site, useCache: true)
@@ -107,8 +83,6 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_when_local_eligible_and_remote_enabled_then_true() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
@@ -118,7 +92,7 @@ struct AIAssistantEligibilityCheckerTests {
                 completion(nil)
             }
         }
-        let sut = makeSUT(flagService: flagService, stores: stores)
+        let sut = makeSUT(stores: stores)
         let site = Site.fake().copy(isWordPressComStore: true)
 
         // When
@@ -131,8 +105,6 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_when_local_eligible_and_remote_disabled_then_false() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
@@ -142,7 +114,7 @@ struct AIAssistantEligibilityCheckerTests {
                 completion(nil)
             }
         }
-        let sut = makeSUT(flagService: flagService, stores: stores)
+        let sut = makeSUT(stores: stores)
         let site = Site.fake().copy(isWordPressComStore: true)
 
         // When
@@ -155,8 +127,6 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_when_local_eligible_and_useCache_false_then_dispatches_with_useCache_false() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
@@ -166,7 +136,7 @@ struct AIAssistantEligibilityCheckerTests {
                 completion(nil)
             }
         }
-        let sut = makeSUT(flagService: flagService, stores: stores)
+        let sut = makeSUT(stores: stores)
         let site = Site.fake().copy(isWordPressComStore: true)
 
         // When
@@ -186,8 +156,6 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_uses_useCache_true_by_default() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
@@ -197,7 +165,7 @@ struct AIAssistantEligibilityCheckerTests {
                 completion(nil)
             }
         }
-        let sut = makeSUT(flagService: flagService, stores: stores)
+        let sut = makeSUT(stores: stores)
         let site = Site.fake().copy(isWordPressComStore: true)
 
         // When
@@ -216,8 +184,6 @@ struct AIAssistantEligibilityCheckerTests {
     @Test
     func test_async_isEligible_when_remote_action_uses_defaultValue_true() async {
         // Given
-        let flagService = MockFeatureFlagService()
-        flagService.isFeatureFlagEnabledReturnValue[.wooAIAssistant] = true
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
@@ -227,7 +193,7 @@ struct AIAssistantEligibilityCheckerTests {
                 completion(nil)
             }
         }
-        let sut = makeSUT(flagService: flagService, stores: stores)
+        let sut = makeSUT(stores: stores)
         let site = Site.fake().copy(isWordPressComStore: true)
 
         // When
@@ -243,7 +209,6 @@ struct AIAssistantEligibilityCheckerTests {
     }
 }
 
-private func makeSUT(flagService: MockFeatureFlagService,
-                     stores: StoresManager = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))) -> AIAssistantEligibilityChecker {
-    AIAssistantEligibilityChecker(featureFlagService: flagService, stores: stores)
+private func makeSUT(stores: StoresManager = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))) -> AIAssistantEligibilityChecker {
+    AIAssistantEligibilityChecker(stores: stores)
 }

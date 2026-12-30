@@ -14,18 +14,19 @@ private enum POSOrderDetailsNavigationDestination: Hashable {
 
 struct POSOrderDetailsView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let order: POSOrder
     let onBack: () -> Void
     @Binding private var detailNavigationPath: NavigationPath
     @Binding private var activeRefundSelectionOrderID: Int64?
-    @State var autoStartNextRefundFlow: Bool = false
     var onRefundSuccess: (() -> Void)? = nil
     var onRefundFailure: ((Error) -> Void)? = nil
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posHeaderBackButtonPadding) private var backButtonPadding
     @Environment(\.siteTimezone) private var siteTimezone
+    @Environment(\.posAccessSession) private var session
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posCurrencyProvider) private var currencyProvider
@@ -33,6 +34,7 @@ struct POSOrderDetailsView: View {
     @State private var refundSelectionState: RefundSelectionState?
     @State private var refundModalState: RefundModalState?
     @State private var refundFlowPreparationID: UUID?
+    @State private var refundApprovalScope: POSPINSessionTokens.Token?
     @State private var currentRefundReason: String?
     @State private var selectedRefundForDetail: POSOrderRefund?
     @State private var refundOverrideHandler = POSManagerOverrideHandler()
@@ -57,12 +59,15 @@ struct POSOrderDetailsView: View {
         DateFormatter.posDateAndTimeFormatter(timeZone: siteTimezone)
     }
 
+    private var isRefundApprovalCurrent: Bool {
+        refundApprovalScope.map { session.isCurrent($0) } ?? false
+    }
+
     init(
         order: POSOrder,
         detailNavigationPath: Binding<NavigationPath> = .constant(NavigationPath()),
         activeRefundSelectionOrderID: Binding<Int64?> = .constant(nil),
         onBack: @escaping () -> Void,
-        autoStartNextRefundFlow: Bool = false,
         onRefundSuccess: (() -> Void)? = nil,
         onRefundFailure: ((Error) -> Void)? = nil
     ) {
@@ -70,7 +75,6 @@ struct POSOrderDetailsView: View {
         self.onBack = onBack
         self._detailNavigationPath = detailNavigationPath
         self._activeRefundSelectionOrderID = activeRefundSelectionOrderID
-        self._autoStartNextRefundFlow = State(initialValue: autoStartNextRefundFlow)
         self.onRefundSuccess = onRefundSuccess
         self.onRefundFailure = onRefundFailure
     }
@@ -97,6 +101,11 @@ struct POSOrderDetailsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: metrics.spacing.medium) {
+                    if orderListModel.requiresRefundReview(for: order.id) {
+                        Text(POSRefundCardPresentPresentationError.unableToConfirmRefund.localizedDescription)
+                            .font(.posBodyMediumRegular())
+                            .foregroundStyle(Color.posOnSurface)
+                    }
                     switch itemsState {
                     case .loading(let rowCount):
                         ghostItemsSection(rowCount: rowCount)
@@ -132,13 +141,15 @@ struct POSOrderDetailsView: View {
                 .padding(.bottom, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
         .posModal(item: $selectedRefundForDetail,
-                  compactStyle: .fullScreen(title: refundTitle(for: selectedRefundForDetail, in: order))) { refund in
+                  style: POSModalStyle(size: .large,
+                                       height: .hug,
+                                       header: .shown(title: refundTitle(for: selectedRefundForDetail, in: order)),
+                                       compactStyle: .fullScreen())) { refund in
             POSRefundDetailView(
                 refund: refund,
-                title: refundTitle(for: refund, in: order),
                 paymentMethodDescription: Localization.viaPaymentMethod(order.paymentMethodTitle),
                 onClose: { selectedRefundForDetail = nil }
             )
@@ -168,10 +179,11 @@ struct POSOrderDetailsView: View {
             }
         }
         .posFullScreenCover(isPresented: isRefundModalPresented) {
-            if let state = refundModalState {
+            if let state = refundModalState, let refundApprovalScope {
                 POSRefundModalContentView(
                     state: state,
                     modalState: $refundModalState,
+                    approvalScope: refundApprovalScope,
                     order: order,
                     onDismiss: { dismissRefundFlow() },
                     onReturnToSelection: { returnToRefundSelection() },
@@ -196,6 +208,11 @@ struct POSOrderDetailsView: View {
             .posHeaderBackButtonIcon(systemName: "xmark")
         }
         .posManagerOverrideModal(handler: refundOverrideHandler)
+        .onChange(of: refundApprovalScope != nil && !isRefundApprovalCurrent, initial: true) { _, approvalExpired in
+            if approvalExpired {
+                dismissRefundFlow()
+            }
+        }
         .onChange(of: orderListModel.ordersController.orderDetailsItemsState, initial: true) { _, newValue in
             guard orderListModel.ordersController.selectedOrder != nil else { return }
             lastItemsState = newValue
@@ -211,10 +228,6 @@ struct POSOrderDetailsView: View {
             await orderListModel.preloadRefund()
         }
         .onAppear {
-            if autoStartNextRefundFlow {
-                autoStartNextRefundFlow = false
-                initiateRefundFlow()
-            }
             analytics.track(event: WooAnalyticsEvent.PointOfSale.orderDetailsLoaded(
                 orderID: order.id,
                 orderStatus: order.status.rawValue,
@@ -277,7 +290,7 @@ private extension POSOrderDetailsView {
     func customAmountRow(customAmount: POSOrderCustomAmount) -> some View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             CustomAmountAvatar(name: customAmount.name)
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .posItemCardImage()
 
@@ -353,7 +366,7 @@ private extension POSOrderDetailsView {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             Rectangle()
                 .fill(Color.posOnSurfaceVariantLowest.opacity(POSLoadingPlaceholderStyle.imageBaseOpacity))
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .shimmering(gradient: POSLoadingPlaceholderStyle.shimmerGradient)
                 .posItemCardImage()
@@ -469,8 +482,8 @@ private extension POSOrderDetailsView {
     @ViewBuilder
 
     func productImageView(item: POSOrderItem) -> some View {
-        POSItemImageView(imageSource: item.imageSrc, imageSize: Constants.productImageSize, scale: 1)
-            .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+        POSItemImageView(imageSource: item.imageSrc, imageSize: metrics.rowImageSize, scale: 1)
+            .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
             .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
             .posItemCardImage()
     }
@@ -564,7 +577,11 @@ private extension POSOrderDetailsView {
     /// immediately; otherwise the manager-override modal is presented and the flow starts once an
     /// authorized staff member approves.
     func requestRefundPermission() {
+        guard orderListModel.canStartRefund(for: order.id) else { return }
+        let scope = session.accessScope
         refundOverrideHandler.gate(.issueRefunds, reason: Localization.refundOverrideDescription(order.number)) { _ in
+            guard session.isCurrent(scope) else { return }
+            refundApprovalScope = scope
             initiateRefundFlow()
         }
     }
@@ -576,6 +593,7 @@ private extension POSOrderDetailsView {
         case .refunded:
             return .init(primary: email)
         case .completed:
+            guard orderListModel.canStartRefund(for: order.id) else { return .init(primary: email) }
             switch order.refundActionAvailability {
             case .available:
                 return .init(primary: pageAction(for: .issueRefund), secondary: [email])
@@ -621,6 +639,7 @@ private extension POSOrderDetailsView {
     }
 
     func initiateRefundFlow() {
+        guard isRefundApprovalCurrent else { return }
         analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowStarted())
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
@@ -647,8 +666,11 @@ private extension POSOrderDetailsView {
     }
 
     func navigateToRefundReview() {
+        guard let approvalScope = refundApprovalScope, session.isCurrent(approvalScope) else { return }
         Task { @MainActor in
-            switch await orderListModel.prepareRefundReview() {
+            let result = await orderListModel.prepareRefundReview()
+            guard approvalScope == refundApprovalScope, session.isCurrent(approvalScope) else { return }
+            switch result {
             case .ready(var reviewData):
                 reviewData.refundReason = currentRefundReason
                 refundModalState = .review(reviewData)
@@ -673,6 +695,7 @@ private extension POSOrderDetailsView {
     /// quantities. The flow is already running, so unlike `initiateRefundFlow()` this does not
     /// report a refund flow start.
     func refreshRefundSelection() {
+        guard isRefundApprovalCurrent else { return }
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
         refundModalState = nil
@@ -709,6 +732,7 @@ private extension POSOrderDetailsView {
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowAborted(step: step))
         }
         refundFlowPreparationID = nil
+        refundApprovalScope = nil
         refundSelectionState = nil
         refundModalState = nil
         currentRefundReason = nil
@@ -746,12 +770,6 @@ private extension POSOrderDetailsView {
     }
 }
 
-
-// MARK: - Constants
-
-private enum Constants {
-    static let productImageSize: CGFloat = 56
-}
 
 // MARK: - Localization
 
@@ -848,8 +866,8 @@ private enum Localization {
 
     static func refundOverrideDescription(_ orderNumber: String) -> String {
         let format = NSLocalizedString(
-            "pos.orderDetailsView.refundOverride.description",
-            value: "Refunding Order #%1$@ requires approval",
+            "pos.orderDetailsView.refundApproval.description",
+            value: "Enter the Admin PIN to issue a refund for order #%1$@.",
             comment: "Message shown in the manager-override PIN prompt when a staff member without the "
                 + "issue-refunds permission tries to start a refund. %1$@ is the order number."
         )

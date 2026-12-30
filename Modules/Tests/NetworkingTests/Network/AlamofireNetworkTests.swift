@@ -464,6 +464,97 @@ final class AlamofireNetworkTests: XCTestCase {
         XCTAssertEqual(responseDict?["product"], "created")
     }
 
+    // MARK: - Reported route
+
+    func test_responseData_with_completion_when_direct_request_succeeds_then_reports_the_direct_route() throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "products")
+        let restRequest = createRESTRequest(path: "products")
+        MockURLProtocol.Mocks.mockResponse(["success": "data"], statusCode: 200, for: try restRequest.asURLRequest())
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        waitForExpectation { expectation in
+            network.responseData(for: route) { _, _ in
+                expectation.fulfill()
+            }
+        }
+
+        // Then
+        XCTAssertEqual(route.tunneled, false)
+    }
+
+    /// A 500 does not mark the site unsupported, so the converter still sends the next request directly
+    /// while this one was answered by the tunnel.
+    ///
+    func test_responseData_with_completion_when_direct_request_fails_with_500_and_falls_back_then_reports_the_tunnel_route() throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "orders")
+        let restRequest = createRESTRequest(path: "orders")
+        try setupMockForDirectRequestFailure(jetpackRequest: jetpackRequest, restRequest: restRequest, failureStatusCode: 500)
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        waitForExpectation { expectation in
+            network.responseData(for: route) { _, _ in
+                expectation.fulfill()
+            }
+        }
+
+        // Then
+        XCTAssertEqual(route.tunneled, true)
+        XCTAssertFalse(network.usesJetpackTunnel(for: jetpackRequest))
+    }
+
+    func test_responseDataAndHeaders_when_direct_request_fails_with_500_and_falls_back_then_reports_the_tunnel_route() async throws {
+        // Given
+        let siteID: Int64 = 123
+        let jetpackRequest = createJetpackRequest(siteID: siteID, path: "orders")
+        let restRequest = createRESTRequest(path: "orders")
+        try setupMockForDirectRequestFailure(jetpackRequest: jetpackRequest, restRequest: restRequest, failureStatusCode: 500)
+        let network = createNetworkWithSelectedSite(siteID: siteID, userDefaults: userDefaults)
+        let route = RouteReportingRequest(jetpackRequest)
+
+        // When
+        _ = try await network.responseDataAndHeaders(for: route)
+
+        // Then
+        XCTAssertEqual(route.tunneled, true)
+        XCTAssertFalse(network.usesJetpackTunnel(for: jetpackRequest))
+    }
+
+    // MARK: - Recovery of self-hosted stores
+
+    @MainActor
+    func test_responseDataAndHeaders_when_a_self_hosted_store_answers_again_then_clears_its_recorded_rejection() async throws {
+        // Given
+        let monitor = recordRejectionOfSelfHostedStore()
+        MockURLProtocol.Mocks.mockResponse(["data": "success"], statusCode: 200, for: try createRESTRequest(path: "orders").asURLRequest())
+
+        // When
+        _ = try await createSelfHostedNetwork().responseDataAndHeaders(for: createJetpackRequest(siteID: WooConstants.placeholderSiteID, path: "orders"))
+
+        // Then
+        XCTAssertNil(monitor.connectionError)
+    }
+
+    @MainActor
+    func test_responseDataAndHeaders_when_a_self_hosted_store_does_not_answer_then_keeps_its_recorded_rejection() async throws {
+        // Given
+        let monitor = recordRejectionOfSelfHostedStore()
+
+        // When
+        // Without a mocked response the request fails before any answer arrives, like it does offline.
+        _ = try? await createSelfHostedNetwork().responseDataAndHeaders(for: createJetpackRequest(siteID: WooConstants.placeholderSiteID, path: "orders"))
+
+        // Then
+        XCTAssertNotNil(monitor.connectionError)
+    }
+
     // MARK: - Retry Logic Tests
 
     func test_responseData_with_completion_retries_direct_request_when_converted_request_fails() throws {
@@ -1168,6 +1259,20 @@ private extension AlamofireNetworkTests {
 
     func createWPComCredentials() -> Credentials {
         return Credentials.wpcom(username: "user", authToken: "token", siteAddress: "https://example.com")
+    }
+
+    func createSelfHostedNetwork() -> AlamofireNetwork {
+        AlamofireNetwork(credentials: .applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com"),
+                         selectedSite: nil,
+                         appPasswordSupportState: nil,
+                         sessionManager: createSessionWithMockURLProtocol())
+    }
+
+    func recordRejectionOfSelfHostedStore() -> StoreConnectionErrorMonitor {
+        let monitor = StoreConnectionErrorMonitor.shared
+        addTeardownBlock { monitor.recordSuccessfulConnection(siteID: WooConstants.placeholderSiteID) }
+        monitor.recordApplicationPasswordRejection(.init(code: "blocked_by_plugin", message: nil), siteID: WooConstants.placeholderSiteID)
+        return monitor
     }
 
     func createSelectedSitePublisher(siteID: Int64) -> AnyPublisher<JetpackSite?, Never> {

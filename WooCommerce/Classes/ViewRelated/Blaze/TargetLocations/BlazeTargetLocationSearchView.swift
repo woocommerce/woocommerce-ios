@@ -56,7 +56,7 @@ private extension BlazeTargetLocationSearchView {
     var loadingView: some View {
         VStack {
             Spacer()
-            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+            ProgressView()
             Spacer()
         }
     }

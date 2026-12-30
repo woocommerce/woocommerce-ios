@@ -19,6 +19,7 @@ final class MockPOSRefundController: POSRefundControllerProtocol {
     var stubStartRefundFlowResult: StartRefundFlowResult = .hasItemsToRefund
     var stubRefundedOrderID: Int64 = 123
     var processRefundErrorToThrow: Error?
+    var onProcessRefund: (@MainActor () -> Void)?
 
     enum TestError: Error {
         case processRefundFailed
@@ -58,6 +59,7 @@ final class MockPOSRefundController: POSRefundControllerProtocol {
     func processRefund(reason: String?) async throws -> POSRefundSubmissionResult {
         processRefundCalled = true
         spyProcessRefundReason = reason
+        onProcessRefund?()
 
         if let processRefundErrorToThrow {
             throw processRefundErrorToThrow

@@ -10,7 +10,7 @@ final class TrackEventRequestNotificationHandlerTests: XCTestCase {
 
     private var sut: TrackEventRequestNotificationHandler!
 
-    private var mockNotificationCenter: MockNotificationCenter!
+    private var mockNotificationCenter: NotificationCenter!
 
     private var analyticsProvider: MockAnalyticsProvider!
     private var analytics: WooAnalytics!
@@ -19,7 +19,7 @@ final class TrackEventRequestNotificationHandlerTests: XCTestCase {
     override func setUp() {
         super.setUp()
 
-        mockNotificationCenter = MockNotificationCenter()
+        mockNotificationCenter = NotificationCenter()
         analyticsProvider = MockAnalyticsProvider()
         analytics = WooAnalytics(analyticsProvider: analyticsProvider)
         applicationStateProvider = MockApplicationStateProvider()
@@ -236,8 +236,6 @@ private extension TrackEventRequestNotificationHandlerTests {
         }
     }
 }
-
-private class MockNotificationCenter: NotificationCenter { }
 
 private final class MockApplicationStateProvider: @unchecked Sendable {
     var state: UIApplication.State = .active

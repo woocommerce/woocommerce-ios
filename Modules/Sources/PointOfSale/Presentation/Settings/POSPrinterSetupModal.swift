@@ -32,10 +32,10 @@ struct POSPrinterSetupModal: View {
     private var modalCore: some View {
         POSModalFlowSteps(step: controller.discoveryState.step) {
             VStack(spacing: metrics.spacing.xLarge) {
-                HStack {
-                    Spacer()
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
                     POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
-                    Spacer()
+                    Spacer(minLength: metrics.spacing.none)
                 }
                 .scrollVerticallyIfNeeded(showsIndicators: true)
 
@@ -46,8 +46,7 @@ struct POSPrinterSetupModal: View {
             .posModalCloseButton(action: {
                 isPresented = false
             })
-            // The same fixed size as the card reader modals, so the modal doesn't resize between steps.
-            .posModalSizing()
+            .posModalPadding()
         }
         .background(Color.posSurfaceBright)
     }
@@ -66,17 +65,17 @@ private struct POSPrinterSetupContent: View {
     var body: some View {
         switch state {
         case .idle:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: pairContent.title,
                            message: pairContent.message)
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
                            message: Localization.noPrintersMessage)
         case .foundOne(let device):
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: String(format: Localization.foundPrinterFormat, device.name),
                            message: Localization.foundPrinterMessage)
         case .foundMultiple(let devices):
@@ -84,11 +83,11 @@ private struct POSPrinterSetupContent: View {
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
         case .discoveryFailed:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
                            message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -105,13 +104,17 @@ private struct POSPrinterSetupContent: View {
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
+    private var printerIcon: some View {
+        PointOfSaleAssets.printer.decorativeImage
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
+            .foregroundStyle(Color.posOnSurface)
+    }
+
+    private func messageContent(icon: some View, title: String, message: String) -> some View {
         VStack(spacing: metrics.spacing.xLarge) {
             icon
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
-                .foregroundStyle(Color.posOnSurface)
 
             VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(title)
@@ -142,13 +145,6 @@ private struct POSPrinterSetupContent: View {
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
-            // In the body on phone too, so the phone header keeps the flow title through every step.
-            Text(Localization.severalPrintersTitle)
-                .font(.posHeadingBold)
-                .foregroundColor(.posOnSurface)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-
             if controller.isDiscovering {
                 scanningIndicator
             }
@@ -172,6 +168,7 @@ private struct POSPrinterSetupContent: View {
             .padding(metrics.padding.medium)
             .background(Color.posSurface)
         }
+        .posModalStepTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {
@@ -189,7 +186,6 @@ private struct POSPrinterSetupContent: View {
 // MARK: - Content constants and strings
 private extension POSPrinterSetupContent {
     enum Constants {
-        static let iconSize: CGFloat = 112
         /// The spinner's stroke is centered on its radius, so it overflows the style's frame by
         /// half the line width (default 48). Pad by that amount so the enclosing ScrollView
         /// doesn't clip the donut top and bottom.
@@ -347,13 +343,9 @@ private extension POSPrinterSetupModal {
     }
 }
 
-extension POSModalCompactStyle {
-    static var receiptPrinterSetup: POSModalCompactStyle {
-        .fullScreen(title: NSLocalizedString(
-            "pos.printerSetup.modal.title",
-            value: "Receipt printer",
-            comment: "Title in the header of the full-screen receipt printer setup flow on phone."
-        ))
+extension POSModalStyle {
+    static var receiptPrinterSetup: POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 

@@ -119,8 +119,4 @@ private final class ApplicationPasswordsExperimentAvailabilityCheckerMock: Appli
     var isAvailable: Bool {
         mockedAvailability
     }
-
-    func fetchAvailability() async -> Bool {
-        mockedAvailability
-    }
 }

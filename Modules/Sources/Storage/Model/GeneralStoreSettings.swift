@@ -41,6 +41,8 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     ///
     public let skippedCashOnDeliveryOnboardingStep: Bool
 
+    public let isInPersonPaymentsSetupNoticeDismissed: Bool
+
     /// The raw value string of `StatsTimeRangeV4` that indicates the last selected time range tab in store stats.
     public var lastSelectedStatsTimeRange: String
 
@@ -71,6 +73,9 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
 
     /// The raw value string of `MostActiveCouponsTimeRange` that indicates the last selected time range tab in Most active coupons card.
     public var lastSelectedMostActiveCouponsTimeRange: String
+
+    /// Raw `StatsTimeRangeV4` shared by the redesigned analytics cards. Empty until first loaded.
+    public var lastSelectedAnalyticsTimeRange: String
 
     /// The raw value of stock type indicating the last selected type in the Stock dashboard card.
     public var lastSelectedStockType: String?
@@ -124,6 +129,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
                 areSimplePaymentTaxesEnabled: Bool = false,
                 preferredInPersonPaymentGateway: String? = nil,
                 skippedCashOnDeliveryOnboardingStep: Bool = false,
+                isInPersonPaymentsSetupNoticeDismissed: Bool = false,
                 lastSelectedStatsTimeRange: String = "",
                 customStatsTimeRange: String = "",
                 firstInPersonPaymentsTransactionsByReaderType: [CardReaderType: Date] = [:],
@@ -134,6 +140,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
                 lastSelectedDashboardRevenueStatsType: String = "",
                 lastSelectedTopPerformersTimeRange: String = "",
                 lastSelectedMostActiveCouponsTimeRange: String = "",
+                lastSelectedAnalyticsTimeRange: String = "",
                 lastSelectedStockType: String? = nil,
                 lastSelectedOrderStatus: String? = nil,
                 favoriteProductIDs: [Int64] = [],
@@ -152,6 +159,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
         self.areSimplePaymentTaxesEnabled = areSimplePaymentTaxesEnabled
         self.preferredInPersonPaymentGateway = preferredInPersonPaymentGateway
         self.skippedCashOnDeliveryOnboardingStep = skippedCashOnDeliveryOnboardingStep
+        self.isInPersonPaymentsSetupNoticeDismissed = isInPersonPaymentsSetupNoticeDismissed
         self.lastSelectedStatsTimeRange = lastSelectedStatsTimeRange
         self.customStatsTimeRange = customStatsTimeRange
         self.firstInPersonPaymentsTransactionsByReaderType = firstInPersonPaymentsTransactionsByReaderType
@@ -162,6 +170,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
         self.lastSelectedDashboardRevenueStatsType = lastSelectedDashboardRevenueStatsType
         self.lastSelectedTopPerformersTimeRange = lastSelectedTopPerformersTimeRange
         self.lastSelectedMostActiveCouponsTimeRange = lastSelectedMostActiveCouponsTimeRange
+        self.lastSelectedAnalyticsTimeRange = lastSelectedAnalyticsTimeRange
         self.lastSelectedStockType = lastSelectedStockType
         self.lastSelectedOrderStatus = lastSelectedOrderStatus
         self.favoriteProductIDs = favoriteProductIDs
@@ -177,32 +186,7 @@ public struct GeneralStoreSettings: Codable, Equatable, GeneratedCopiable, Senda
     }
 
     public func erasingSelectedTaxRateID() -> GeneralStoreSettings {
-        GeneralStoreSettings(storeID: storeID,
-                             isTelemetryAvailable: isTelemetryAvailable,
-                             telemetryLastReportedTime: telemetryLastReportedTime,
-                             areSimplePaymentTaxesEnabled: areSimplePaymentTaxesEnabled,
-                             preferredInPersonPaymentGateway: preferredInPersonPaymentGateway,
-                             skippedCashOnDeliveryOnboardingStep: skippedCashOnDeliveryOnboardingStep,
-                             lastSelectedStatsTimeRange: lastSelectedStatsTimeRange,
-                             customStatsTimeRange: customStatsTimeRange,
-                             firstInPersonPaymentsTransactionsByReaderType: firstInPersonPaymentsTransactionsByReaderType,
-                             selectedTaxRateID: nil,
-                             analyticsHubCards: analyticsHubCards,
-                             dashboardCards: dashboardCards,
-                             lastSelectedPerformanceTimeRange: lastSelectedPerformanceTimeRange,
-                             lastSelectedDashboardRevenueStatsType: lastSelectedDashboardRevenueStatsType,
-                             lastSelectedTopPerformersTimeRange: lastSelectedTopPerformersTimeRange,
-                             lastSelectedStockType: lastSelectedStockType,
-                             lastSelectedOrderStatus: lastSelectedOrderStatus,
-                             favoriteProductIDs: favoriteProductIDs,
-                             searchTermsByKey: searchTermsByKey,
-                             isPOSTabVisible: isPOSTabVisible,
-                             lastKnownPOSEligibility: lastKnownPOSEligibility,
-                             lastPOSOpenedDate: lastPOSOpenedDate,
-                             firstPOSCatalogSyncDate: firstPOSCatalogSyncDate,
-                             posCatalogFileBlockedByHostAt: posCatalogFileBlockedByHostAt,
-                             requiresHTTPSConfigurationUpdate: requiresHTTPSConfigurationUpdate,
-                             lastHTTPSConfigurationWarningDismissedDate: lastHTTPSConfigurationWarningDismissedDate)
+        copy(selectedTaxRateID: .some(nil))
     }
 }
 
@@ -219,6 +203,8 @@ extension GeneralStoreSettings {
         self.areSimplePaymentTaxesEnabled = try container.decodeIfPresent(Bool.self, forKey: .areSimplePaymentTaxesEnabled) ?? false
         self.preferredInPersonPaymentGateway = try container.decodeIfPresent(String.self, forKey: .preferredInPersonPaymentGateway)
         self.skippedCashOnDeliveryOnboardingStep = try container.decodeIfPresent(Bool.self, forKey: .skippedCashOnDeliveryOnboardingStep) ?? false
+        self.isInPersonPaymentsSetupNoticeDismissed = try container.decodeIfPresent(Bool.self,
+                                                                                    forKey: .isInPersonPaymentsSetupNoticeDismissed) ?? false
         self.lastSelectedStatsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedStatsTimeRange) ?? ""
         self.customStatsTimeRange = try container.decodeIfPresent(String.self, forKey: .customStatsTimeRange) ?? ""
         self.firstInPersonPaymentsTransactionsByReaderType = try container.decodeIfPresent([CardReaderType: Date].self,
@@ -231,6 +217,7 @@ extension GeneralStoreSettings {
         self.lastSelectedDashboardRevenueStatsType = try container.decodeIfPresent(String.self, forKey: .lastSelectedDashboardRevenueStatsType) ?? ""
         self.lastSelectedTopPerformersTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedTopPerformersTimeRange) ?? ""
         self.lastSelectedMostActiveCouponsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedMostActiveCouponsTimeRange) ?? ""
+        self.lastSelectedAnalyticsTimeRange = try container.decodeIfPresent(String.self, forKey: .lastSelectedAnalyticsTimeRange) ?? ""
         self.lastSelectedStockType = try container.decodeIfPresent(String.self, forKey: .lastSelectedStockType)
         self.lastSelectedOrderStatus = try container.decodeIfPresent(String.self, forKey: .lastSelectedOrderStatus)
         self.favoriteProductIDs = try container.decodeIfPresent([Int64].self,

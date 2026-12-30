@@ -117,22 +117,19 @@ final class JustInTimeMessageViewModelTests: XCTestCase {
         assertAnalyticEventLogged(name: "jitm_dismissed", message: message)
     }
 
-    func test_success_response_on_dismissal_tracks_jitm_dismiss_success_event() {
+    func test_dismissal_when_card_disappears_before_success_then_tracks_the_result() throws {
         // Given
         let message = Yosemite.JustInTimeMessage.fake().copy(messageID: "test-message-id", featureClass: "test-feature-class")
         setUp(with: message)
 
-        stores.whenReceivingAction(ofType: JustInTimeMessageAction.self) { action in
-            switch action {
-            case .dismissMessage(_, _, let completion):
-                completion(Result.success(true))
-            default:
-                XCTFail("Received unsupported action: \(action)")
-            }
-        }
-
         // When
         sut.dontShowAgainTapped()
+        sut = nil
+        let action = try XCTUnwrap(stores.receivedActions.last as? JustInTimeMessageAction)
+        guard case .dismissMessage(_, _, let completion) = action else {
+            return XCTFail("Expected a dismissal request")
+        }
+        completion(.success(true))
 
         // Then
         assertAnalyticEventLogged(name: "jitm_dismiss_success", message: message)

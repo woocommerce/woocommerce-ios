@@ -249,6 +249,7 @@ private final class MockPOSCatalogStoreProvider: POSCatalogStoreProviding {
 
 // MARK: - Mock Coordinator
 
+@MainActor
 private final class MockPOSCatalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol {
     var performSmartSyncInvocationCount = 0
     var performSmartSyncSiteID: Int64?
@@ -279,7 +280,7 @@ private final class MockPOSCatalogSyncCoordinator: POSCatalogSyncCoordinatorProt
     let fullSyncStateModel = POSCatalogSyncStateModel()
 
     func loadLastFullSyncState(for siteID: Int64) async -> POSCatalogSyncState {
-        return await fullSyncStateModel.state[siteID] ?? .syncNeverDone(siteID: siteID)
+        return fullSyncStateModel.state[siteID] ?? .syncNeverDone(siteID: siteID)
     }
 
     func stopOngoingSyncs(for siteID: Int64) async {}

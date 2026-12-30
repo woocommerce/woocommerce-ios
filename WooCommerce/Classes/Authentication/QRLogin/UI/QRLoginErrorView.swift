@@ -113,6 +113,9 @@ private extension QRLoginErrorView {
         case .siteAuthFailure:
             Content(title: Localization.siteAuthFailureTitle,
                     body: Localization.siteAuthFailureBody)
+        case .applicationPasswordRejected:
+            Content(title: Localization.applicationPasswordRejectedTitle,
+                    body: Localization.applicationPasswordRejectedBody)
         case .notAWooSite:
             Content(title: Localization.notAWooSiteTitle,
                     body: Localization.notAWooSiteBody)
@@ -218,6 +221,11 @@ private extension QRLoginErrorView {
             value: "Sign-in failed",
             comment: "QR-login error title when post-exchange site fetch fails."
         )
+        static let applicationPasswordRejectedTitle = NSLocalizedString(
+            "qrLogin.error.applicationPasswordRejected.title",
+            value: "Your store rejected the app's sign-in",
+            comment: "QR-login error title when the store's own rules, such as a security plugin, refuse the app."
+        )
         static let notAWooSiteTitle = NSLocalizedString(
             "qrLogin.error.notAWooSite.title",
             value: "Not a WooCommerce store",
@@ -301,6 +309,11 @@ private extension QRLoginErrorView {
             "qrLogin.error.siteAuthFailure.body",
             value: "We couldn't authenticate with your store. Please try again.",
             comment: "QR-login error body when post-exchange site fetch fails authentication."
+        )
+        static let applicationPasswordRejectedBody = NSLocalizedString(
+            "qrLogin.error.applicationPasswordRejected.body",
+            value: "This is usually caused by a plugin on your WordPress site. Contact support for help.",
+            comment: "QR-login error body when the store's own rules, such as a security plugin, refuse the app."
         )
         static let notAWooSiteBody = NSLocalizedString(
             "qrLogin.error.notAWooSite.body",

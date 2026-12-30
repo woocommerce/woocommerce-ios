@@ -38,6 +38,8 @@ class WooCommerceScreenshots: XCTestCase {
             app.launchArguments.append("bypass-pos-eligibility-checks")
             app.launchArguments.append("load-mocked-pos-products")
             app.launchArguments.append("bypass-pos-order-syncing")
+            // The onboarding guide covers POS when it opens.
+            app.launchArguments.append(contentsOf: ["-com.woocommerce.featureflag.override.pointOfSaleOnboardingGuide", "NO"])
         }
         app.launchArguments.append("bypass-card-present-payment")
         app.launchArguments.append(contentsOf: ["-mocks-port", "\(server.listenAddress.port)"])

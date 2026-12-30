@@ -12,7 +12,10 @@ struct ShippingInputTransformer {
 
         // If the order contains the shipping line, we update it with the new input values.
         if let index = updatedLines.firstIndex(where: { $0.shippingID == input.shippingID }) {
-            let updatedShippingLine = updatedLines[index].copy(methodTitle: input.methodTitle, methodID: input.methodID, total: input.total)
+            let updatedShippingLine = updatedLines[index].copy(methodTitle: input.methodTitle,
+                                                               methodID: input.methodID,
+                                                               instanceID: input.instanceID,
+                                                               total: input.total)
             updatedLines[index] = updatedShippingLine
         }
         // Otherwise, we insert the input as a new shipping line on the order.

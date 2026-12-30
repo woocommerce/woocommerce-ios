@@ -11,7 +11,7 @@ import enum WooFoundation.ConnectionType
 import struct WooFoundationCore.WooAnalyticsEvent
 import class WooFoundationCore.VersionHelpers
 
-public protocol POSCatalogSyncCoordinatorProtocol {
+public protocol POSCatalogSyncCoordinatorProtocol: Sendable {
     /// Performs a full catalog sync if applicable for the specified site
     /// - Parameters:
     ///   - siteID: The site ID to sync catalog for

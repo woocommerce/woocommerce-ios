@@ -10,6 +10,7 @@ import enum NetworkingCore.NetworkError
 import protocol Storage.StorageManagerType
 import protocol Storage.StorageType
 
+@MainActor
 final class WooShippingCreateLabelsViewModelTests: XCTestCase {
     private let settings = WooShippingAccountSettings(storeOptions: ShippingLabelStoreOptions(currencySymbol: "$",
                                                                                               dimensionUnit: "cm",
@@ -17,22 +18,12 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
                                                                                               originCountry: "VN"),
                                                       accountSettings: .fake())
 
-    private var storageManager: MockStorageManager!
+    private lazy var storageManager = MockStorageManager()
     private let siteID: Int64 = 5435
     private let orderID: Int64 = 254
 
     private var storage: StorageType {
         storageManager.viewStorage
-    }
-
-    override func setUp() {
-        super.setUp()
-        storageManager = MockStorageManager()
-    }
-
-    override func tearDown() {
-        storageManager = nil
-        super.tearDown()
     }
 
     func test_state_is_loading_initially() {
@@ -178,7 +169,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertFalse(viewModel2.isOrderCompleted)
     }
 
-    @MainActor
     func test_isCheckingEUProductIdentifiers_when_check_starts_and_finishes_then_mirrors_current_shipment_state() {
         // Given
         let originAddress = WooShippingOriginAddress.fake().copy(id: "origin-1",
@@ -848,7 +838,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.destinationPhoneNumberNoticeLabel, expected)
     }
 
-    @MainActor
     func test_purchaseLabel_sets_phoneNumberErrorNotice_with_generic_message() async {
         // Given
         let shippingAddress = Address(firstName: "Jane",
@@ -969,7 +958,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.labelPurchaseErrorNotice?.message, expectedMessage)
     }
 
-    @MainActor
     func test_purchaseLabel_when_missing_fedex_tos_error_then_shows_fedex_terms() async {
         // Given
         let viewModel = await makePurchaseLabelViewModel(
@@ -987,7 +975,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.labelPurchaseErrorNotice)
     }
 
-    @MainActor
     func test_purchaseLabel_when_missing_ups_tos_error_then_shows_ups_terms() async {
         // Given
         let viewModel = await makePurchaseLabelViewModel(
@@ -1005,7 +992,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.labelPurchaseErrorNotice)
     }
 
-    @MainActor
     func test_purchaseLabel_when_missing_fedex_tos_NetworkError_then_shows_fedex_terms() async {
         // Given
         let responseJSON = #"{"code":"missing_fedex_terms_of_service_acceptance","message":"FedEx ToS not accepted."}"#
@@ -1022,7 +1008,6 @@ final class WooShippingCreateLabelsViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.labelPurchaseErrorNotice)
     }
 
-    @MainActor
     func test_purchaseLabel_when_missing_ups_tos_NetworkError_then_shows_ups_terms() async {
         // Given
         let responseJSON = #"{"code":"missing_upsdap_terms_of_service_acceptance","message":"UPS ToS not accepted."}"#
@@ -1982,7 +1967,6 @@ private extension WooShippingCreateLabelsViewModelTests {
 
     /// Creates a `WooShippingCreateLabelsViewModel` configured with a mock store that returns
     /// the given `purchaseError` when a shipping label purchase is attempted.
-    @MainActor
     func makePurchaseLabelViewModel(purchaseError: Error,
                                     rateLoadingError: Error? = nil,
                                     serviceStatus: ServiceStatusResponses = ServiceStatusResponses(),
@@ -2137,7 +2121,6 @@ private extension WooShippingAccountSettings {
 
 // MARK: - Service status notices
 extension WooShippingCreateLabelsViewModelTests {
-    @MainActor
     func test_init_when_service_status_loads_then_exposes_notices_in_order() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice, upsWarningNotice, dhlInfoNotice])])
@@ -2151,7 +2134,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(serviceStatus.requestCount, 1)
     }
 
-    @MainActor
     func test_init_when_service_status_fails_then_exposes_no_notices() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.failure(NetworkError.notFound(response: nil))])
@@ -2165,7 +2147,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertTrue(viewModel.serviceStatusNotices.isEmpty)
     }
 
-    @MainActor
     func test_dismissServiceStatusNotice_removes_only_that_notice() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice, upsWarningNotice, dhlInfoNotice])])
@@ -2179,7 +2160,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.serviceStatusNotices, [uspsErrorNotice, dhlInfoNotice])
     }
 
-    @MainActor
     func test_dismissServiceStatusNotice_when_notices_are_refetched_then_keeps_notice_hidden() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice, upsWarningNotice, dhlInfoNotice])])
@@ -2195,7 +2175,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.serviceStatusNotices, [uspsErrorNotice, dhlInfoNotice])
     }
 
-    @MainActor
     func test_refreshServiceStatusNotices_when_refresh_is_in_flight_then_reuses_it() async {
         // Given
         let serviceStatus = ServiceStatusResponses([nil])
@@ -2210,7 +2189,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(serviceStatus.requestCount, 1)
     }
 
-    @MainActor
     func test_rates_failure_when_error_is_an_outage_then_refetches_service_status() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([]), .success([uspsErrorNotice])])
@@ -2227,7 +2205,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.currentShipmentDetailsViewModel?.shippingService?.loadingState, .error(.failedLoadingLabelRates))
     }
 
-    @MainActor
     func test_rates_failure_when_error_is_not_an_outage_then_does_not_refetch_service_status() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([])])
@@ -2242,7 +2219,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(serviceStatus.requestCount, 1)
     }
 
-    @MainActor
     func test_purchaseLabel_when_outage_and_incidents_are_active_then_shows_most_severe_incident() async {
         // Given
         let notices = [dhlInfoNotice, upsWarningNotice, uspsErrorNotice]
@@ -2259,7 +2235,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.labelPurchaseErrorNotice?.actionTitle, "Retry")
     }
 
-    @MainActor
     func test_purchaseLabel_when_incident_started_after_screen_opened_then_shows_incident_and_banners() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([]), .success([upsWarningNotice])])
@@ -2275,7 +2250,6 @@ extension WooShippingCreateLabelsViewModelTests {
                        "We are unable to purchase the shipping label due to a carrier service issue: UPS: Label creation delays | Status: Monitoring")
     }
 
-    @MainActor
     func test_purchaseLabel_when_incident_banner_was_dismissed_then_still_shows_incident() async {
         // Given
         let analyticsProvider = MockAnalyticsProvider()
@@ -2296,7 +2270,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(purchaseFailedProperties(in: analyticsProvider)?["service_status_notice_shown"] as? Bool, true)
     }
 
-    @MainActor
     func test_purchaseLabel_when_only_info_notice_is_active_then_shows_generic_message() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([dhlInfoNotice])])
@@ -2310,7 +2283,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.labelPurchaseErrorNotice?.message, genericPurchaseErrorMessage)
     }
 
-    @MainActor
     func test_purchaseLabel_when_outage_then_keeps_loading_until_service_status_is_refetched() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([]), nil])
@@ -2335,7 +2307,6 @@ extension WooShippingCreateLabelsViewModelTests {
                        "We are unable to purchase the shipping label due to a carrier service issue: USPS: API Outage | Status: Investigating")
     }
 
-    @MainActor
     func test_purchaseLabel_when_service_status_refetch_times_out_then_stops_loading_with_current_notices() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([upsWarningNotice]), nil])
@@ -2354,7 +2325,6 @@ extension WooShippingCreateLabelsViewModelTests {
                        "We are unable to purchase the shipping label due to a carrier service issue: UPS: Label creation delays | Status: Monitoring")
     }
 
-    @MainActor
     func test_purchaseLabel_when_error_is_not_an_outage_then_shows_generic_message_without_refetch() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice])])
@@ -2370,7 +2340,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(viewModel.serviceStatusNotices, [uspsErrorNotice])
     }
 
-    @MainActor
     func test_purchaseLabel_when_terms_of_service_error_then_does_not_refetch_service_status() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice])])
@@ -2390,7 +2359,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertTrue(viewModel.shouldShowUPSTermsAndConditions)
     }
 
-    @MainActor
     func test_purchaseLabel_when_phone_error_then_does_not_refetch_service_status() async {
         // Given
         let serviceStatus = ServiceStatusResponses([.success([uspsErrorNotice])])
@@ -2410,7 +2378,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertNotEqual(viewModel.labelPurchaseErrorNotice?.message, genericPurchaseErrorMessage)
     }
 
-    @MainActor
     func test_purchaseLabel_when_incident_is_shown_then_tracks_service_status_notice_shown() async {
         // Given
         let analyticsProvider = MockAnalyticsProvider()
@@ -2427,7 +2394,6 @@ extension WooShippingCreateLabelsViewModelTests {
         XCTAssertEqual(properties?["service_status_notice_shown"] as? Bool, true)
     }
 
-    @MainActor
     func test_purchaseLabel_when_incident_is_not_shown_then_does_not_track_service_status_notice_shown() async {
         // Given
         let analyticsProvider = MockAnalyticsProvider()
@@ -2474,7 +2440,6 @@ private final class ServiceStatusResponses {
 
 private extension WooShippingCreateLabelsViewModelTests {
     /// Polls `condition` on the main actor, so main actor tests don't hand it to the nonisolated `until`.
-    @MainActor
     func waitOnMainActor(timeout: Duration = .seconds(5), until condition: () -> Bool) async {
         let deadline = ContinuousClock.now + timeout
         while !condition() && ContinuousClock.now < deadline {

@@ -10,7 +10,7 @@ struct POSCheckbox: View {
     }
 
     private var tapTargetOutset: CGFloat {
-        max((Constants.minimumTapTargetSize - size) / 2, 0)
+        max((POSMetrics.minimumTapTargetSize - size) / 2, 0)
     }
 
     var body: some View {
@@ -33,17 +33,11 @@ struct POSCheckbox: View {
             .frame(width: size + tapTargetOutset * 2, height: size + tapTargetOutset * 2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         // The tap area overflows the box, so rows still lay out around the visible box size.
         .padding(-tapTargetOutset)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityLabel(isSelected ? Localization.selectedLabel : Localization.unselectedLabel)
-    }
-}
-
-private extension POSCheckbox {
-    enum Constants {
-        static let minimumTapTargetSize: CGFloat = 44
     }
 }
 

@@ -7,6 +7,7 @@ import Combine
 import class WordPressShared.EmailFormatValidator
 
 /// View model for editing an address in the Woo Shipping label flow.
+@MainActor
 final class WooShippingEditAddressViewModel: ObservableObject, Identifiable {
     private let siteID: Int64
     private let stores: StoresManager
@@ -137,7 +138,6 @@ final class WooShippingEditAddressViewModel: ObservableObject, Identifiable {
     @Published private(set) var canConfirmWithoutVerification = false
 
     /// View model for selecting a country from a list.
-    @MainActor
     var countrySelectorVM: CountrySelectorViewModel {
         let selectedCountryBinding = Binding<AreaSelectorCommandProtocol?>(
             get: { self.selectedCountry },
@@ -147,7 +147,6 @@ final class WooShippingEditAddressViewModel: ObservableObject, Identifiable {
     }
 
     /// View model for selecting a state from a list.
-    @MainActor
     var stateSelectorVM: StateSelectorViewModel {
         let selectedStateBinding = Binding<AreaSelectorCommandProtocol?>(
             get: { self.selectedState },
@@ -376,7 +375,6 @@ final class WooShippingEditAddressViewModel: ObservableObject, Identifiable {
     }
 
     /// Validates the address remotely.
-    @MainActor
     func remotelyValidateAddress() async {
         let addressToValidate = WooShippingAddress(company: company.value,
                                                    name: name.value,
@@ -659,7 +657,6 @@ private extension WooShippingEditAddressViewModel {
     }
 
     /// Remotely validates the provided address.
-    @MainActor
     func remotelyValidateAddress(_ address: WooShippingAddress) async throws -> WooShippingAddressValidationSuccess {
         try await withCheckedThrowingContinuation { continuation in
             isLoading = true
@@ -679,7 +676,6 @@ private extension WooShippingEditAddressViewModel {
     }
 
     /// Updates an origin address remotely.
-    @MainActor
     func updateOriginAddress(with address: WooShippingOriginAddress) async throws -> WooShippingOriginAddress {
         return try await withCheckedThrowingContinuation { continuation in
             isLoading = true
@@ -700,7 +696,6 @@ private extension WooShippingEditAddressViewModel {
     }
 
     /// Updates a destination address remotely.
-    @MainActor
     func updateDestinationAddress(for orderID: Int64,
                                   with address: WooShippingDestinationAddress,
                                   isVerified: Bool) async throws -> WooShippingDestinationAddressUpdate {

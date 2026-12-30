@@ -42,6 +42,44 @@ struct RefundAPIErrorTests {
         #expect(mapped == .refundExceedsRemaining)
     }
 
+    @Test func init_maps_post_payment_error_from_server_error_response_body() {
+        // Given the 500 the refund endpoints return when the gateway refunded but a later step failed
+        let body = #"{"code":"woocommerce_refund_post_payment_error","message":"Do not refund again.","#
+            + #""data":{"status":500,"refund_id":25,"refunded_payment":true}}"#
+        let response = Data(body.utf8)
+        let error = NetworkError.unacceptableStatusCode(statusCode: 500, response: response)
+
+        // When
+        let mapped = RefundAPIError(error)
+
+        // Then
+        #expect(mapped == .refundSentOrderUpdateFailed)
+    }
+
+    @Test func init_maps_post_payment_error_from_dotcom_unknown_error() {
+        // When
+        let mapped = RefundAPIError(DotcomError.unknown(code: "woocommerce_refund_post_payment_error", message: nil, data: nil))
+
+        // Then
+        #expect(mapped == .refundSentOrderUpdateFailed)
+    }
+
+    @Test func title_is_only_set_for_post_payment_error() {
+        // Given
+        let rejectionsWithoutTitle: [RefundAPIError] = [
+            .quantityExceedsRefundable,
+            .lineItemAlreadyRefunded,
+            .orderNotRefundable,
+            .refundExceedsRemaining,
+            .refundTotalExceedsLine,
+            .invalidRefundAmount
+        ]
+
+        // When / Then
+        #expect(RefundAPIError.refundSentOrderUpdateFailed.title?.isEmpty == false)
+        #expect(rejectionsWithoutTitle.allSatisfy { $0.title == nil })
+    }
+
     @Test func init_returns_nil_for_programming_error_codes() {
         // Given codes that indicate a client bug rather than an actionable order state change
         let programmingErrorCodes = [
@@ -85,7 +123,8 @@ struct RefundAPIErrorTests {
             .orderNotRefundable,
             .refundExceedsRemaining,
             .refundTotalExceedsLine,
-            .invalidRefundAmount
+            .invalidRefundAmount,
+            .refundSentOrderUpdateFailed
         ]
 
         for rejection in rejections {

@@ -14,6 +14,12 @@ extension Collection where Element == ProductImageStatus {
         }
     }
 
+    /// The position in `images` of the remote image at the given position in the collection.
+    /// Uploads can be anywhere among the remote images, so only the remote images before it count.
+    func imageIndex(ofStatusAt position: Int) -> Int {
+        prefix(position).images.count
+    }
+
     /// Whether there are still any images being uploaded.
     ///
     var hasPendingUpload: Bool {

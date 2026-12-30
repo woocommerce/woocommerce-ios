@@ -225,7 +225,7 @@ private extension BlazeConfirmPaymentView {
             Text(Localization.loading)
                 .secondaryBodyStyle()
             Spacer()
-            ActivityIndicator(isAnimating: .constant(true), style: .medium)
+            ProgressView()
         }
     }
 

@@ -2,6 +2,7 @@ import XCTest
 @testable import WooCommerce
 import Yosemite
 
+@MainActor
 final class WooShippingOriginAddressListViewModelTests: XCTestCase {
 
     func test_it_inits_with_expected_addresses() {
@@ -84,6 +85,6 @@ final class WooShippingOriginAddressListViewModelTests: XCTestCase {
         viewModel.editAddress(addressToEdit)
 
         // Then
-        let addressToEditViewModel = try XCTUnwrap(viewModel.addressToEdit, "addressToEdit was unexpectedly nil")
+        _ = try XCTUnwrap(viewModel.addressToEdit, "addressToEdit was unexpectedly nil")
     }
 }

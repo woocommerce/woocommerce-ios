@@ -29,10 +29,6 @@ final class MockFeatureFlagService: POSFeatureFlagProviding {
             return isPointOfSaleEnabled
         case .backgroundProductImageUpload:
             return backgroundProductImageUpload
-        case .ciabBookings:
-            return false
-        case .ciabBookingReschedule:
-            return false
         default:
             return false
         }

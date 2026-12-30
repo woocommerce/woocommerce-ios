@@ -14,7 +14,7 @@ private struct POSManagerOverrideModalModifier: ViewModifier {
             .onChange(of: session.isLocked) { _, isLocked in
                 if isLocked { handler.cancel() }
             }
-            .posModal(item: requestBinding, compactStyle: .pinEntry) { request in
+            .posModal(item: requestBinding, style: .pinApproval) { request in
                 modalContent(for: request)
             }
     }
@@ -54,13 +54,12 @@ extension View {
 private struct POSManagerOverrideModalSizing: ViewModifier {
     @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
-            .frame(width: frameWidth)
     }
 }
 
@@ -70,18 +69,12 @@ private extension POSManagerOverrideModalSizing {
     }
 
     var horizontalPadding: CGFloat {
-        isCompactWidth ? metrics.padding.none : metrics.padding.xxLarge
+        isCompactWidth ? metrics.padding.none : metrics.padding.xLarge
     }
 
     var verticalPadding: CGFloat {
-        isCompactWidth ? metrics.padding.none : metrics.padding.xxLarge
-    }
-
-    var frameWidth: CGFloat? {
-        guard !isCompactWidth else {
-            return nil
-        }
-        return min(parentSize.width, POSPINEntryView.contentWidth + metrics.padding.xxLarge * 2)
+        if isCompactWidth { return metrics.padding.none }
+        return verticalSizeClass == .compact ? metrics.padding.small : metrics.padding.xLarge
     }
 }
 
@@ -90,7 +83,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(),
         capability: .issueRefunds,
-        reason: "Issue a refund for Order #1043"
+        reason: "Enter the Admin PIN to issue a refund for order #1043."
     )
 }
 
@@ -98,7 +91,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(managerApprovalResult: .failure(.invalidPIN)),
         capability: .createCoupons,
-        reason: "Creating coupons requires manager approval",
+        reason: "Enter the Admin PIN to create a coupon.",
         pinEntryState: .error(kind: .invalidPIN)
     )
 }
@@ -139,7 +132,7 @@ private struct POSManagerOverridePreview: View {
 private struct POSManagerOverridePreviewSurface: View {
     var body: some View {
         VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xLarge) {
-            HStack {
+            HStack(spacing: POSMetrics.regular.spacing.none) {
                 VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xSmall) {
                     Text("Order #1043")
                         .font(.posHeadingBold)
@@ -176,7 +169,7 @@ private struct POSManagerOverridePreviewSurface: View {
     }
 
     private func row(title: String, detail: String) -> some View {
-        HStack {
+        HStack(spacing: POSMetrics.regular.spacing.none) {
             Text(title)
                 .font(.posBodyLargeRegular())
                 .foregroundStyle(Color.posOnSurface)

@@ -43,6 +43,7 @@ struct POSSearchTextFieldModifier: ViewModifier {
                                     .foregroundColor(.posOnSurfaceVariantHighest)
                                     .font(.posBodyMediumBold)
                             }
+                            .buttonStyle(.posPlain)
                         }
                     }
                 )

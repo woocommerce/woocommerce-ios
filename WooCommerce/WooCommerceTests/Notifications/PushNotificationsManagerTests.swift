@@ -53,9 +53,8 @@ final class PushNotificationsManagerTests: XCTestCase {
 
     // MARK: - Overridden Methods
 
-    @MainActor
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
 
         subscriptions = []
         now = Date(timeIntervalSince1970: 1_750_000_000)
@@ -79,8 +78,7 @@ final class PushNotificationsManagerTests: XCTestCase {
         manager = makeManager()
     }
 
-    @MainActor
-    override func tearDown() {
+    override func tearDown() async throws {
         manager.resetBadgeCountForAllStores {}
         sessionManager?.defaultCredentials = SessionSettings.wpcomCredentials
         sessionManager?.setStoreId(nil)
@@ -97,7 +95,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         application = nil
         UserDefaults.standard.saveHiddenStoreIDs([])
-        super.tearDown()
+        try await super.tearDown()
     }
 
     /// Verifies that the PushNotificationsManager calls `registerForRemoteNotifications` in the UIApplication's Wrapper.
@@ -115,9 +113,9 @@ final class PushNotificationsManagerTests: XCTestCase {
         userNotificationCenter.authorizationStatus = .notDetermined
         userNotificationCenter.requestAuthorizationIsSuccessful = false
 
-        manager.ensureAuthorizationIsRequested { authorized in
-            XCTAssertFalse(authorized)
-        }
+        var results: [Bool] = []
+        manager.ensureAuthorizationIsRequested { results.append($0) }
+        XCTAssertEqual(results, [false])
     }
 
 
@@ -128,9 +126,9 @@ final class PushNotificationsManagerTests: XCTestCase {
         userNotificationCenter.authorizationStatus = .notDetermined
         userNotificationCenter.requestAuthorizationIsSuccessful = true
 
-        manager.ensureAuthorizationIsRequested { authorized in
-            XCTAssertTrue(authorized)
-        }
+        var results: [Bool] = []
+        manager.ensureAuthorizationIsRequested { results.append($0) }
+        XCTAssertEqual(results, [true])
     }
 
 
@@ -142,7 +140,9 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         for determinedStatus in determinedStatuses {
             userNotificationCenter.authorizationStatus = determinedStatus
-            manager.ensureAuthorizationIsRequested()
+            var results: [Bool] = []
+            manager.ensureAuthorizationIsRequested { results.append($0) }
+            XCTAssertEqual(results, [determinedStatus == .authorized])
             XCTAssertFalse(userNotificationCenter.requestAuthorizationWasCalled)
         }
     }
@@ -915,6 +915,16 @@ final class PushNotificationsManagerTests: XCTestCase {
     // Jetpack CP, site-credentials) are unregistered unconditionally. The store-side record ID
     // is recovered by re-registering (the create endpoint upserts) before deleting.
 
+    private func waitForMigration(file: StaticString = #filePath, line: UInt = #line, until condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                return XCTFail("Push registration migration timed out", file: file, line: line)
+            }
+            await Task.yield()
+        }
+    }
+
     func test_registerDeviceToken_when_FF_off_with_prior_woo_registration_then_reenables_wpcom_and_deletes_woo_registration() async {
         // Given — a fallback-capable site registered while the FF was ON; the device token is
         // unchanged, so the migration must not wait for a rotation.
@@ -925,7 +935,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         manager.registerDeviceToken(with: sampleTokenData)
-        await until { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
+        await waitForMigration { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
 
         // Then — WPCom re-enabled first, then the Woo record deleted and the local state cleared.
         assertReenabledWPComPushNotifications()
@@ -975,7 +985,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         manager.registerDeviceToken(with: sampleTokenData)
-        await until { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
+        await waitForMigration { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
 
         // Then — no WPCom fallback exists: the Woo registration is deleted unconditionally and
         // no WPCom call is made.
@@ -1002,7 +1012,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         manager.registerDeviceToken(with: sampleTokenData)
-        await until { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
+        await waitForMigration { self.manager.siteIDsRegisteredForWooPNs.isEmpty }
 
         // Then — only the fallback-capable site gets a WPCom settings write; all three Woo
         // records are deleted and the local state is cleared.
@@ -1020,7 +1030,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         manager.registerDeviceToken(with: sampleTokenData)
-        await until { self.dispatchedUnregisterWooPushToken }
+        await waitForMigration { self.dispatchedUnregisterWooPushToken }
 
         // Then — the store still holds a live registration: the site stays marked so the delete
         // retries on the next launch, and the failure is visible in Tracks.
@@ -1165,6 +1175,31 @@ final class PushNotificationsManagerTests: XCTestCase {
             forKey: PushNotificationSharedConstants.UserDefaultsKeys.siteIDsRegisteredForWooPushNotifications
         ) ?? ""
         XCTAssertTrue(storedSiteIDs.contains("\(siteID)"), "Site ID should be marked as registered when plugin version is compatible")
+    }
+
+    func test_registerSelfDrivenPushNotificationFlow_when_remote_config_raises_min_Woo_version_then_checks_and_reports_that_version() async {
+        // Given
+        let siteID: Int64 = 99
+        storesManager.authenticate(credentials: SessionSettings.wpcomCredentials)
+        storesManager.sessionManager.setStoreId(siteID)
+        let checker = MockPluginVersionChecker()
+        checker.result = .success(.incompatible(currentVersion: "10.9.2", requiredVersion: "11.0"))
+        let factory = MockPluginVersionCheckerFactory(checker: checker)
+        var remoteConfig = MockRemoteConfig()
+        remoteConfig.values["push_notifications_min_woo_version"] = .string("11.0")
+        manager = makeManager(pluginVersionCheckerFactory: factory, remoteConfig: remoteConfig)
+
+        // When
+        let result = await withCheckedContinuation { continuation in
+            manager.registerSelfDrivenPushNotificationFlow(with: Sample.deviceToken, siteID: siteID) { continuation.resume(returning: $0) }
+        }
+
+        // Then
+        XCTAssertEqual(factory.minimumVersions, ["11.0"])
+        guard case .failure(let error) = result else {
+            return XCTFail("Expected an incompatible plugin failure, got \(result)")
+        }
+        XCTAssertTrue(String(describing: error).contains(#"requiredVersion: "11.0""#))
     }
 
     func test_registerDeviceToken_when_plugin_version_check_fails_then_proceeds_with_registration() async {
@@ -3515,7 +3550,7 @@ private extension PushNotificationsManagerTests {
         sites: [(siteID: Int64, url: String, isWPCom: Bool, isJetpackInstalled: Bool, isJetpackConnected: Bool)] = [(99, "https://example.com", true, true, true)],
         credentials: Credentials = SessionSettings.wpcomCredentials,
         analytics: Analytics = ServiceLocator.analytics,
-        pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil
+        pluginVersionCheckerFactory: MockPluginVersionCheckerFactory? = nil
     ) async -> PushNotificationsManager {
         seedPriorWooRegistration(siteIDs: registeredSiteIDs)
         await insertSitesIntoStorageWithCapabilities(sites)
@@ -3530,7 +3565,7 @@ private extension PushNotificationsManagerTests {
     func makeSelfDrivenManager(
         siteIDs: [Int64] = [100],
         registeredSiteIDs: String = "",
-        pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil,
+        pluginVersionCheckerFactory: MockPluginVersionCheckerFactory? = nil,
         inactiveSiteIDs: Set<Int64> = [],
         isJetpackInstalled: Bool = true,
         isJetpackConnected: Bool = true,
@@ -3578,7 +3613,7 @@ private extension PushNotificationsManagerTests {
     /// Seed any prior Woo state via `seedPriorWooRegistration()` before calling this.
     func makeFallbackManagerWithFFOff(
         analytics: Analytics = ServiceLocator.analytics,
-        pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil
+        pluginVersionCheckerFactory: MockPluginVersionCheckerFactory? = nil
     ) async -> PushNotificationsManager {
         let eligibilityExpectation = expectation(description: "Eligibility check completed")
         eligibilityExpectation.assertForOverFulfill = false
@@ -3714,7 +3749,8 @@ private extension PushNotificationsManagerTests {
 
     func makeManager(featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
                      storageManager: MockStorageManager? = nil,
-                     pluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol? = nil,
+                     pluginVersionCheckerFactory: MockPluginVersionCheckerFactory? = nil,
+                     remoteConfig: RemoteConfigProviding = MockRemoteConfig(),
                      analytics: Analytics = ServiceLocator.analytics) -> PushNotificationsManager {
         // Capture strong local references so the @autoclosure closures in
         // PushNotificationsConfiguration don't go through the test's IUO
@@ -3734,7 +3770,8 @@ private extension PushNotificationsManagerTests {
                                         analytics: analytics,
                                         storageManager: storageManager ?? self.storageManager,
                                         featureFlagService: featureFlagService,
-                                        pluginVersionCheckerFactory: pluginVersionCheckerFactory ?? MockPluginVersionCheckerFactory(),
+                                        makePluginVersionChecker: (pluginVersionCheckerFactory ?? MockPluginVersionCheckerFactory()).makeChecker,
+                                        remoteConfig: remoteConfig,
                                         currentDate: { [weak self] in self?.now ?? Date() })
     }
 
@@ -3950,14 +3987,17 @@ private class MockPushNotificationBackgroundSynchronizerFactory: PushNotificatio
     }
 }
 
-private class MockPluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol {
+@MainActor
+private final class MockPluginVersionCheckerFactory {
     let checker: MockPluginVersionChecker
+    private(set) var minimumVersions: [String] = []
 
-    init(checker: MockPluginVersionChecker = MockPluginVersionChecker()) {
-        self.checker = checker
+    init(checker: MockPluginVersionChecker? = nil) {
+        self.checker = checker ?? MockPluginVersionChecker()
     }
 
-    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {
+    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol & Sendable {
+        minimumVersions.append(minimumVersion)
         return checker
     }
 }

@@ -66,8 +66,8 @@ public final class GoogleAdsStore: Store {
 
 private extension GoogleAdsStore {
     func checkConnection(siteID: Int64,
-                         onCompletion: @escaping (Result<GoogleAdsConnection, Error>) -> Void) {
-        Task { @MainActor in
+                         onCompletion: @escaping @Sendable (Result<GoogleAdsConnection, Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let connection = try await remote.checkConnection(for: siteID)
                 onCompletion(.success(connection))
@@ -78,8 +78,8 @@ private extension GoogleAdsStore {
     }
 
     func fetchAdsCampaign(siteID: Int64,
-                          onCompletion: @escaping (Result<[GoogleAdsCampaign], Error>) -> Void) {
-        Task { @MainActor in
+                          onCompletion: @escaping @Sendable (Result<[GoogleAdsCampaign], Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 let campaigns = try await remote.fetchAdsCampaigns(for: siteID)
                 onCompletion(.success(campaigns))
@@ -94,8 +94,8 @@ private extension GoogleAdsStore {
                                timeZone: TimeZone,
                                earliestDateToInclude: Date,
                                latestDateToInclude: Date,
-                               onCompletion: @escaping (Result<GoogleAdsCampaignStats, Error>) -> Void) {
-        Task { @MainActor in
+                               onCompletion: @escaping @Sendable (Result<GoogleAdsCampaignStats, Error>) -> Void) {
+        Task { @MainActor [remote] in
             do {
                 var hasNextPage = true
                 var nextPageToken: String? = nil
@@ -117,7 +117,7 @@ private extension GoogleAdsStore {
                     statsPages.append(campaignStats)
                 }
 
-                let combinedStats = compileCampaignStats(siteID: siteID, stats: statsPages)
+                let combinedStats = Self.compileCampaignStats(siteID: siteID, stats: statsPages)
                 onCompletion(.success(combinedStats))
             } catch {
                 onCompletion(.failure(error))
@@ -134,7 +134,7 @@ private extension GoogleAdsStore {
     /// Each page of campaign stats only contains the totals for the campaigns in that page.
     /// This method can be used to compile multiple pages of campaign stats, by summing all of the stats totals and creating a single list of campaigns.
     ///
-    func compileCampaignStats(siteID: Int64, stats: [GoogleAdsCampaignStats]) -> GoogleAdsCampaignStats {
+    static func compileCampaignStats(siteID: Int64, stats: [GoogleAdsCampaignStats]) -> GoogleAdsCampaignStats {
         let totalSales = sum(stats.map { $0.totals.sales })
         let totalSpend = sum(stats.map { $0.totals.spend })
         let totalClicks = sum(stats.map { $0.totals.clicks })
@@ -156,7 +156,7 @@ private extension GoogleAdsStore {
     ///
     /// Returns the sum of all values, or `nil` if all values are `nil`.
     ///
-    func sum<T: Numeric>(_ values: [T?]) -> T? {
+    static func sum<T: Numeric>(_ values: [T?]) -> T? {
         values.reduce(nil as T?) { result, nextValue in
             guard result != nil || nextValue != nil else {
                 return nil

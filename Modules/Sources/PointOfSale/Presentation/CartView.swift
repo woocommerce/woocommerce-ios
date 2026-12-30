@@ -16,6 +16,10 @@ struct CartView: View {
     /// the cover is presented from CartView directly.
     var onPresentBarcodeScannerSetup: (() -> Void)? = nil
 
+    /// Optional override for parking from outside CartView. On phone the dashboard hosts the park cover
+    /// above the cart sheet for the same reason as `onPresentBarcodeScannerSetup`.
+    var onPresentParkCart: (() -> Void)? = nil
+
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
 
     @State private var offSetPosition: CGFloat = 0.0
@@ -34,6 +38,9 @@ struct CartView: View {
 
     @State private var headerSize: CGSize = .zero
     @State private var showBarcodeScanningModal: Bool = false
+    @State private var showParkCart: Bool = false
+    @State private var showCartParkedNotice: Bool = false
+    @State private var cartWasParked: Bool = false
 
     var body: some View {
         GeometryReader { _ in
@@ -44,12 +51,34 @@ struct CartView: View {
                         shouldApplyHeaderBottomShadow: shouldApplyHeaderBottomShadow,
                         shouldShowClearCartButton: shouldShowClearCartButton,
                         itemCount: posModel.cart.totalItemCount,
-                        backgroundColor: backgroundColor
+                        backgroundColor: backgroundColor,
+                        onParkTapped: {
+                            analytics.track(.pointOfSaleParkCartTapped)
+                            if let onPresentParkCart {
+                                onPresentParkCart()
+                            } else {
+                                showParkCart = true
+                            }
+                        }
                     )
                     .zIndex(1)
                     .trackSize(size: $headerSize)
 
-                    if posModel.cart.isNotEmpty {
+                    // In the layout, not an overlay: on a phone one row is about as tall as a notice,
+                    // and the warnings ask the cashier to check the items they would cover.
+                    if hasPersistentNotices {
+                        persistentNotices
+                            .padding(.horizontal, metrics.padding.medium)
+                            .padding(.vertical, metrics.padding.small)
+                    }
+
+                    if posModel.isSavingCartBeforeResume {
+                        // The current cart is saved before a resumed cart replaces it.
+                        ProgressView()
+                            .progressViewStyle(POSProgressViewStyle())
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityIdentifier("pos-cart-saving-before-resume-indicator")
+                    } else if posModel.cart.isNotEmpty {
                         CartScrollViewContent(
                             orderStage: displayedOrderStage,
                             offSetPosition: $offSetPosition,
@@ -60,7 +89,8 @@ struct CartView: View {
                         Spacer()
                     }
 
-                    if viewHelper.shouldShowCheckout(orderStage: displayedOrderStage, cart: posModel.cart) {
+                    if viewHelper.shouldShowCheckout(orderStage: displayedOrderStage, cart: posModel.cart),
+                       !posModel.isSavingCartBeforeResume {
                         checkoutButton
                             .padding(.horizontal, metrics.padding.medium)
                             .padding(.top, metrics.padding.medium)
@@ -73,13 +103,45 @@ struct CartView: View {
                 // iPad path only — on phone the dashboard hosts the cover above the cart sheet via
                 // `onPresentBarcodeScannerSetup`, otherwise POSSheet's coverManager interaction would
                 // tear CartView down before the cover fully presents.
-                .posModal(isPresented: $showBarcodeScanningModal, compactStyle: .barcodeScannerSetup) {
+                .posModal(isPresented: $showBarcodeScanningModal, style: .barcodeScannerSetup) {
                     POSBarcodeScannerSetup(isPresented: $showBarcodeScanningModal, analytics: analytics)
                 }
+                .posFullScreenCover(isPresented: $showParkCart, onDismiss: {
+                    // Shown once the cover has gone, so the notice is not spent behind it.
+                    showCartParkedNotice = cartWasParked
+                    cartWasParked = false
+                }) {
+                    POSParkCartView(onPark: parkCart, onClose: { showParkCart = false })
+                        .background(Color.posSurfaceBright.ignoresSafeArea())
+                }
+                // The short-lived "Cart saved" notice stays an overlay: it shows on an empty cart, and in the layout
+                // it would push down items added while it shows, then pull them back up when it hides.
+                .overlay(alignment: .top) {
+                    if showCartParkedNotice {
+                        POSCartParkedNotice()
+                            .padding(metrics.padding.medium)
+                            // Keeps the notice below the header so it does not cover the Park and Clear buttons.
+                            .padding(.top, headerSize.height)
+                    }
+                }
+                .task(id: posModel.unavailableResumedCouponCodes) {
+                    guard posModel.unavailableResumedCouponCodes.isNotEmpty else { return }
+                    do {
+                        try await Task.sleep(for: Constants.unavailableCouponsNoticeDuration)
+                    } catch {
+                        return
+                    }
+                    posModel.dismissUnavailableResumedCouponsNotice()
+                }
+                .animation(Constants.cartAnimation, value: posModel.unavailableResumedCouponCodes)
+                .animation(Constants.cartAnimation, value: posModel.resumedCartNotice)
+                .animation(Constants.cartAnimation, value: posModel.isSavingCartBeforeResume)
+                .posHidesCartParkedNotice($showCartParkedNotice)
+                .animation(Constants.cartAnimation, value: showCartParkedNotice)
                 .animation(Constants.cartAnimation, value: posModel.cart.isEmpty)
                 // The compact cart keeps its building look while its sheet slides away at checkout,
                 // so its buttons must not act on an order that is already finalizing.
-                .allowsHitTesting(displayedOrderStage == posModel.orderStage)
+                .allowsHitTesting(displayedOrderStage == posModel.orderStage && !posModel.isSavingCartBeforeResume)
                 .frame(maxWidth: .infinity)
                 .background(content: {
                     if posModel.cart.isEmpty {
@@ -96,6 +158,31 @@ struct CartView: View {
     }
 }
 
+private extension CartView {
+    var hasPersistentNotices: Bool {
+        posModel.resumedCartNotice != nil || posModel.unavailableResumedCouponCodes.isNotEmpty
+    }
+
+    var persistentNotices: some View {
+        VStack(spacing: metrics.spacing.small) {
+            if let notice = posModel.resumedCartNotice {
+                POSResumedCartNoticeView(notice: notice, onDismiss: { posModel.dismissResumedCartNotice() })
+            }
+            if posModel.unavailableResumedCouponCodes.isNotEmpty {
+                POSNoticeView<EmptyView>(
+                    title: String.localizedStringWithFormat(Localization.unavailableCouponsNotice,
+                                                            posModel.unavailableResumedCouponCodes.joined(separator: ", ")),
+                    icon: Image(systemName: "exclamationmark.triangle"),
+                    style: .alertLowest,
+                    onDismiss: { posModel.dismissUnavailableResumedCouponsNotice() }
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .accessibilityIdentifier("pos-cart-unavailable-coupons-notice")
+            }
+        }
+    }
+}
+
 private struct CartHeaderView: View {
     @Environment(\.posMetrics) private var metrics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
@@ -107,6 +194,7 @@ private struct CartHeaderView: View {
     let shouldShowClearCartButton: Bool
     let itemCount: Int
     let backgroundColor: Color
+    let onParkTapped: () -> Void
 
     private var shouldPreventCartEditing: Bool {
         viewHelper.shouldPreventCartEditing(paymentState: posModel.paymentState)
@@ -140,10 +228,18 @@ private struct CartHeaderView: View {
                         .foregroundColor(Color.posOnSurfaceVariantLowest)
                 }
 
-                CartClearMenuButton(removeAllItemsFromCart: {
-                    posModel.removeAllItemsFromCart()
-                })
-                .renderedIf(shouldShowClearCartButton)
+                if posModel.canParkCart {
+                    CartMoreActionsMenu(shouldShowClearCartAction: shouldShowClearCartButton,
+                                        onParkTapped: onParkTapped,
+                                        removeAllItemsFromCart: {
+                        posModel.removeAllItemsFromCart()
+                    })
+                } else {
+                    CartClearMenuButton(removeAllItemsFromCart: {
+                        posModel.removeAllItemsFromCart()
+                    })
+                    .renderedIf(shouldShowClearCartButton)
+                }
             }
         })
         .applyEdgeShadow(backgroundColor: backgroundColor, edges: .bottom, isVisible: shouldApplyHeaderBottomShadow)
@@ -221,6 +317,11 @@ private extension CartView {
             "pos.cartView.checkoutButtonTitle",
             value: "Check out",
             comment: "Title for the 'Checkout' button to process the Order.")
+        static let unavailableCouponsNotice = NSLocalizedString(
+            "pos.savedCarts.unavailableCouponsNotice",
+            value: "Some coupons are no longer available: %1$@",
+            comment: "Notice shown in the Point of Sale cart after resuming a saved cart whose coupons could not be applied. " +
+            "%1$@ is the list of coupon codes, separated by commas.")
     }
 }
 
@@ -230,6 +331,7 @@ private enum Constants {
     static let shoppingBagImageSize: CGFloat = 104
     static let scrollViewCoordinateSpaceIdentifier: String = "CartScrollView"
     static let cartAnimation: Animation = .spring(duration: 0.2)
+    static let unavailableCouponsNoticeDuration: Duration = .seconds(6)
 }
 
 /// View sub-components
@@ -255,7 +357,7 @@ private extension CartView {
     }
 
     var cartEmptyView: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.none) {
             Spacer(minLength: headerSize.height + Constants.shoppingBagImageSize + emptyViewImageTextSpacing)
             // By designs, the text should be vertically centred with the image 40px above it.
             // SwiftUI doesn't allow us to absolutely pin a view to the centre then position other views relative to it
@@ -280,16 +382,58 @@ private extension CartView {
                         showBarcodeScanningModal = true
                     }
                 }, label: {
-                    HStack {
+                    HStack(spacing: metrics.spacing.small) {
                         Text(Localization.barcodeScanningSetup)
                             .font(Constants.secondaryFont)
                             .foregroundColor(Color.posOnSurfaceVariantLowest)
                         Image(systemName: "barcode.viewfinder")
+                            .foregroundStyle(Color.posLink)
                     }
                 })
+                .buttonStyle(.posPlain)
             Spacer()
         }
         .background(backgroundColor.ignoresSafeArea(.all))
+    }
+}
+
+/// Groups the cart actions behind one menu, with labels that say what each does, once parking adds a second action.
+private struct CartMoreActionsMenu: View {
+    @Environment(\.posAnalytics) private var analytics
+    let shouldShowClearCartAction: Bool
+    let onParkTapped: () -> Void
+    let removeAllItemsFromCart: () -> Void
+
+    var body: some View {
+        POSMenu {
+            POSMenuButton(action: onParkTapped) {
+                Label(Localization.parkCart, systemImage: "cart.badge.clock")
+            }
+            .accessibilityIdentifier("pos-cart-park-button")
+
+            if shouldShowClearCartAction {
+                POSMenuButton(role: .destructive, action: {
+                    removeAllItemsFromCart()
+                    analytics.track(.pointOfSaleClearCartTapped)
+                }) {
+                    Label(CartClearMenuButton.Localization.clearButtonTitle, systemImage: "trash")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.posButtonSymbolMedium)
+                .foregroundStyle(Color.posOnSurface)
+                .dynamicTypeSize(...POSHeaderLayoutConstants.maximumDynamicTypeSize)
+        }
+        .accessibilityLabel(POSMenuAccessibility.moreActions)
+        .accessibilityIdentifier("pos-cart-more-actions-button")
+    }
+
+    enum Localization {
+        static let parkCart = NSLocalizedString(
+            "pos.savedCarts.cartMenu.saveCart",
+            value: "Save cart",
+            comment: "Menu item in the Point of Sale cart that opens the screen to save the cart.")
     }
 }
 
@@ -495,7 +639,8 @@ private struct CouponsCartSection: View {
                     couponRowState: viewHelper.couponRowState(
                         orderStage: orderStage,
                         orderState: posModel.orderState,
-                        couponItem: couponItem
+                        couponItem: couponItem,
+                        cart: posModel.cart
                     ),
                     showImage: $shouldShowItemImages,
                     onItemRemoveTapped: orderStage == .building ? {
@@ -582,6 +727,16 @@ private struct PurchasableItemsCartSection: View {
 }
 
 private extension CartView {
+    func parkCart(name: String?) async -> Bool {
+        do {
+            try await posModel.parkCart(name: name)
+            cartWasParked = true
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func trackCheckoutTapped() {
         let purchasableItems = posModel.cart.purchasableItems.count
         let coupons = posModel.cart.coupons.count
@@ -612,5 +767,74 @@ private extension CartView {
                                             stockStatusKey: "")))
     return CartView()
         .environment(posModel)
+}
+
+#Preview("Cart with Park button", traits: .landscapeLeft) {
+    CartView()
+        .environment(makeParkableCartModel())
+        .posRootModal()
+        .environmentObject(POSModalManager())
+        .environmentObject(POSFullScreenCoverManager())
+}
+
+#Preview("Cart with Park button (iPhone)") {
+    CartView()
+        .environment(makeParkableCartModel())
+        .posRootModal()
+        .environment(\.horizontalSizeClass, .compact)
+        .environment(\.posLayoutScale, .compact)
+        .environmentObject(POSModalManager())
+        .environmentObject(POSFullScreenCoverManager())
+}
+
+#Preview("Cart with a warning and one item (iPhone)") {
+    CartWithResumeWarningPreview()
+        .environment(\.horizontalSizeClass, .compact)
+        .environment(\.posLayoutScale, .compact)
+}
+
+#Preview("Cart with a warning and one item (iPad portrait)") {
+    CartWithResumeWarningPreview()
+        // swiftlint:disable:next pos_hardcoded_frame_size
+        .frame(width: 280)
+}
+
+/// Resumes a one-item cart whose background step fails, so the cart shows its warning.
+private struct CartWithResumeWarningPreview: View {
+    @State private var posModel: PointOfSaleAggregateModel = {
+        let source = makeParkableCartModel()
+        let controller = POSParkedCartsPreviewController(resumedCart: source.cart, finishResumeError: .alreadyResumed)
+        return POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: controller)
+    }()
+
+    var body: some View {
+        CartView()
+            .environment(posModel)
+            .posRootModal()
+            .environmentObject(POSModalManager())
+            .environmentObject(POSFullScreenCoverManager())
+            .task {
+                guard let cart = POSParkedCartsPreviewController.sampleCarts.first else { return }
+                do {
+                    try await posModel.resumeParkedCart(cart).value
+                } catch {
+                    return
+                }
+            }
+    }
+}
+
+@MainActor
+private func makeParkableCartModel() -> PointOfSaleAggregateModel {
+    let posModel = POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: POSParkedCartsPreviewController())
+    posModel.addToCart(.simpleProduct(.init(id: .init(underlyingType: .product, itemID: 6),
+                                            name: "Sample Product",
+                                            formattedPrice: "$10.00",
+                                            productID: 6,
+                                            price: "10",
+                                            manageStock: false,
+                                            stockQuantity: nil,
+                                            stockStatusKey: "")))
+    return posModel
 }
 #endif

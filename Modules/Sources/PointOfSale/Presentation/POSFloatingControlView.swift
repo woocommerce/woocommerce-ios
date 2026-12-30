@@ -2,11 +2,13 @@ import SwiftUI
 import struct WooFoundation.WooAnalyticsEvent
 
 struct POSFloatingControlView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posBackgroundAppearance) var backgroundAppearance
     @Environment(\.posFeatureFlags) private var featureFlags
     @Environment(\.posAccessSession) private var session
     @Environment(\.posAnalytics) private var analytics
     @Environment(PointOfSaleAggregateModel.self) private var posModel
+    @Environment(POSOrderListModel.self) private var orderListModel: POSOrderListModel?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Binding private var showSupport: Bool
     @Binding private var showDocumentation: Bool
@@ -15,6 +17,8 @@ struct POSFloatingControlView: View {
     private let onExitSelected: () -> Void
     /// Invoked when the Orders menu item is tapped.
     private let onOrdersSelected: () -> Void
+    /// Invoked when the Parked carts menu item is tapped.
+    private let onParkedCartsSelected: () -> Void
     @State private var showProductRestrictionsModal: Bool = false
     @State private var showBarcodeScanningModal: Bool = false
 
@@ -22,21 +26,23 @@ struct POSFloatingControlView: View {
          showSupport: Binding<Bool>,
          showDocumentation: Binding<Bool>,
          showSettings: Binding<Bool>,
-         onOrdersSelected: @escaping () -> Void) {
+         onOrdersSelected: @escaping () -> Void,
+         onParkedCartsSelected: @escaping () -> Void) {
         self.onExitSelected = onExitSelected
         self._showSupport = showSupport
         self._showDocumentation = showDocumentation
         self._showSettings = showSettings
         self.onOrdersSelected = onOrdersSelected
+        self.onParkedCartsSelected = onParkedCartsSelected
     }
 
     var body: some View {
         let paymentModel = posModel.paymentModel
-        HStack {
+        HStack(spacing: metrics.spacing.small) {
             POSMenu {
                 menuOptions(paymentModel: paymentModel)
             } label: {
-                VStack {
+                VStack(spacing: metrics.spacing.none) {
                     Spacer()
                     Image(systemName: "ellipsis")
                         .font(.posBodyLargeBold)
@@ -61,10 +67,10 @@ struct POSFloatingControlView: View {
                     .disabled(horizontalSizeClass != .regular)
             }
         }
-        .posModal(isPresented: $showProductRestrictionsModal, compactStyle: .bottomSheet) {
+        .posModal(isPresented: $showProductRestrictionsModal, style: .informationModal) {
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictionsModal)
         }
-        .posModal(isPresented: $showBarcodeScanningModal, compactStyle: .barcodeScannerSetup) {
+        .posModal(isPresented: $showBarcodeScanningModal, style: .barcodeScannerSetup) {
             POSBarcodeScannerSetup(isPresented: $showBarcodeScanningModal, analytics: analytics)
         }
         .frame(height: Constants.size)
@@ -76,7 +82,11 @@ struct POSFloatingControlView: View {
 
 private extension POSFloatingControlView {
     var shouldShowReaderStatus: Bool {
-        switch posModel.tapToPayAvailabilityController?.state {
+        if featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods),
+           !posModel.settingsController.paymentMethodPreferences.preferences.isCardEnabled {
+            return false
+        }
+        return switch posModel.tapToPayAvailabilityController?.state {
         case .unavailable, nil: true
         case .available, .unknown: false
         }
@@ -94,6 +104,19 @@ private extension POSFloatingControlView {
                 )
             }
 
+            if posModel.isParkingAvailable {
+                POSMenuButton {
+                    analytics.track(.pointOfSaleParkedCartsMenuItemTapped)
+                    onParkedCartsSelected()
+                } label: {
+                    Label(
+                        title: { Text(Self.parkedCartsTitle) },
+                        icon: { Image(systemName: "tray.full") }
+                    )
+                }
+                .accessibilityIdentifier("pos-parked-carts-menu-item")
+            }
+
             POSMenuButton {
                 analytics.track(.pointOfSaleSettingsMenuItemTapped)
                 showSettings = true
@@ -108,7 +131,7 @@ private extension POSFloatingControlView {
             if canLockPOS {
                 POSMenuButton {
                     // The menu can stay open while a payment starts.
-                    guard !paymentModel.paymentState.isAutoLockSuppressing else { return }
+                    guard !paymentModel.paymentState.isAutoLockSuppressing, orderListModel?.isCardPresentRefundInProgress != true else { return }
                     session.lock()
                 } label: {
                     Label(
@@ -116,7 +139,7 @@ private extension POSFloatingControlView {
                         icon: { Image(systemName: "lock") }
                     )
                 }
-                .disabled(paymentModel.paymentState.isAutoLockSuppressing)
+                .disabled(paymentModel.paymentState.isAutoLockSuppressing || orderListModel?.isCardPresentRefundInProgress == true)
                 .accessibilityIdentifier("pos-lock-menu-item")
             }
         }
@@ -133,7 +156,7 @@ private extension POSFloatingControlView {
         .accessibilityIdentifier("pos-exit-menu-item")
 
         if let staff = session.currentStaff {
-            Divider()
+            POSDivider()
 
             POSStaffMenuRow(staff: staff)
                 .posPadding(\.medium)
@@ -206,6 +229,12 @@ private extension POSFloatingControlView {
             "The action is confirmed in a modal."
         )
 
+        static let parkedCarts = NSLocalizedString(
+            "pos.savedCarts.menuItem.title",
+            value: "Saved carts",
+            comment: "The title of the Point of Sale menu button that opens the list of saved carts."
+        )
+
         static let settings = NSLocalizedString(
             "pointOfSale.floatingButtons.settings.button.title",
             value: "Settings",
@@ -218,6 +247,10 @@ extension POSFloatingControlView {
     static var lockPOSTitle: String {
         Localization.lockPOS
     }
+
+    static var parkedCartsTitle: String {
+        Localization.parkedCarts
+    }
 }
 
 #if DEBUG
@@ -227,7 +260,8 @@ extension POSFloatingControlView {
                            showSupport: .constant(false),
                            showDocumentation: .constant(false),
                            showSettings: .constant(false),
-                           onOrdersSelected: {})
+                           onOrdersSelected: {},
+                           onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())
 }
@@ -242,9 +276,22 @@ extension POSFloatingControlView {
                                   showSupport: .constant(false),
                                   showDocumentation: .constant(false),
                                   showSettings: .constant(false),
-                                  onOrdersSelected: {})
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(posModel)
+}
+
+#Preview("Parked Carts Available") {
+    let controller = POSParkedCartsPreviewController(listState: .loaded(POSParkedCartsPreviewController.sampleCarts))
+    return POSFloatingControlView(onExitSelected: {},
+                                  showSupport: .constant(false),
+                                  showDocumentation: .constant(false),
+                                  showSettings: .constant(false),
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
+        .environment(\.posBackgroundAppearance, .primary)
+        .environment(POSPreviewHelpers.makePreviewAggregateModel(parkedCartsController: controller))
 }
 
 #Preview("Secondary/disabled Background") {
@@ -252,7 +299,8 @@ extension POSFloatingControlView {
                            showSupport: .constant(false),
                            showDocumentation: .constant(false),
                            showSettings: .constant(false),
-                           onOrdersSelected: {})
+                           onOrdersSelected: {},
+                           onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .secondary)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())
 }
@@ -265,7 +313,8 @@ extension POSFloatingControlView {
                                   showSupport: .constant(false),
                                   showDocumentation: .constant(false),
                                   showSettings: .constant(false),
-                                  onOrdersSelected: {})
+                                  onOrdersSelected: {},
+                                  onParkedCartsSelected: {})
         .environment(\.posBackgroundAppearance, .primary)
         .environment(\.posAccessSession, session)
         .environment(POSPreviewHelpers.makePreviewAggregateModel())

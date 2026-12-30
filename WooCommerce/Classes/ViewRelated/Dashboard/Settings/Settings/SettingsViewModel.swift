@@ -3,7 +3,6 @@ import Combine
 import Yosemite
 import Storage
 import class Networking.UserAgent
-import Experiments
 import protocol WooFoundation.Analytics
 import class WooFoundation.VersionHelpers
 import enum WooFoundation.BuildConfiguration
@@ -104,14 +103,12 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
 
     private let stores: StoresManager
     private let storageManager: StorageManagerType
-    private let featureFlagService: FeatureFlagService
     private let defaults: UserDefaults
     private let pushNotesManager: PushNotesManager
     private let analytics: Analytics
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
 
     private var isSelfDrivenPNEligible = false
-    private var isSmarterNotificationsEnabled = false
     private var subscriptions: Set<AnyCancellable> = []
 
     /// Reference to the Zendesk shared instance
@@ -120,14 +117,12 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
 
     init(stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
-         featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          defaults: UserDefaults = .standard,
          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager,
          analytics: Analytics = ServiceLocator.analytics,
          pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking = WooPushNotificationEligibilityCheck()) {
         self.stores = stores
         self.storageManager = storageManager
-        self.featureFlagService = featureFlagService
         self.defaults = defaults
         self.pushNotesManager = pushNotesManager
         self.analytics = analytics
@@ -177,20 +172,8 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
     private func checkPushNotificationEligibility() {
         Task { @MainActor in
             isSelfDrivenPNEligible = await pushNotificationEligibilityChecker.checkEligibility()
-            isSmarterNotificationsEnabled = await checkSmarterNotificationsEligibility()
             reloadSettings()
         }
-    }
-
-    /// Resolves whether smarter (AI-powered) push notifications are enabled, letting the remote
-    /// feature flag override the local default.
-    @MainActor
-    private func checkSmarterNotificationsEligibility() async -> Bool {
-        let localDefault = featureFlagService.isFeatureFlagEnabled(.smarterNotifications)
-        guard stores.isAuthenticated else {
-            return localDefault
-        }
-        return await RemoteFeatureFlagService(stores: stores).isEnabled(.smarterNotifications, defaultValue: localDefault)
     }
 
     /// Reloads the sites when store picker gets dismissed.
@@ -336,9 +319,7 @@ private extension SettingsViewModel {
                 }
                 return pushNotesManager.siteIDsRegisteredForWooPNs.contains(siteID)
             }()
-            let showPushNotificationPreferences = isRegisteredForWooDrivenPushes
-                && isSmarterNotificationsEnabled
-            if showPushNotificationPreferences {
+            if isRegisteredForWooDrivenPushes {
                 rows = [.pushNotificationPreferences, .privacy]
             } else if notificationAvailable && !isSelfDrivenPushNotificationsRegistered {
                 rows = [.notifications, .privacy]

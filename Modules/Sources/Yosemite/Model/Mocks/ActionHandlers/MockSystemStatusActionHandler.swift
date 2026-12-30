@@ -24,7 +24,7 @@ struct MockSystemStatusActionHandler: MockActionHandler {
         }
     }
 
-    private func synchronizeSystemPlugins(siteID: Int64, onCompletion: @escaping (Result<[SystemPlugin], Error>) -> Void) {
+    func synchronizeSystemPlugins(siteID: Int64, onCompletion: @escaping (Result<[SystemPlugin], Error>) -> Void) {
         let systemPlugins = objectGraph.systemPlugins(for: siteID)
 
         save(mocks: systemPlugins, as: StorageSystemPlugin.self) { error in

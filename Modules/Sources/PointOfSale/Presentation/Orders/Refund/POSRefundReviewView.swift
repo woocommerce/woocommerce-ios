@@ -12,19 +12,19 @@ struct POSRefundReviewView: View {
     let onAddReason: () -> Void
     let onContinue: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
-            headerView
             summarySection
             Spacer(minLength: metrics.spacing.large)
             buttonsSection
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowBackAction(enabled: true, action: onClose)
+        .posModalHeader(.shown(title: Localization.title), dismissAction: nil)
         .posEdgeSwipeBackAction(onBack: onClose)
     }
 }
@@ -32,20 +32,12 @@ struct POSRefundReviewView: View {
 // MARK: - Subviews
 
 private extension POSRefundReviewView {
-    var headerView: some View {
-        POSRefundNavigationHeader(title: Localization.title,
-                                  backAction: nil,
-                                  backAccessibilityLabel: Localization.backButtonAccessibilityLabel)
-    }
-
     var summarySection: some View {
         VStack(spacing: metrics.spacing.medium) {
             itemsAndTaxRows
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundTotalSection
-            Divider()
-                .overlay(Color.posOutlineVariant.opacity(0.5))
+            POSDivider()
             refundReasonSection
         }
         // Lines up with the compact header and buttons, which use medium padding on phone.
@@ -72,7 +64,7 @@ private extension POSRefundReviewView {
 
     var refundTotalSection: some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Text(Localization.refundTotalLabel)
                     .font(.posBodyLargeBold)
                     .foregroundColor(.posOnSurface)
@@ -90,7 +82,7 @@ private extension POSRefundReviewView {
     var refundReasonSection: some View {
         Button(action: onAddReason) {
             VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                HStack {
+                HStack(spacing: metrics.spacing.none) {
                     Text(Localization.refundReasonLabel)
                         .font(.posBodyLargeBold)
                         .foregroundColor(.posOnSurface)
@@ -105,25 +97,20 @@ private extension POSRefundReviewView {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityLabel(refundReason != nil ? Localization.editReasonAccessibilityLabel : Localization.addReasonAccessibilityLabel)
         .accessibilityValue(refundReason ?? "")
     }
 
     var buttonsSection: some View {
-        VStack(spacing: metrics.spacing.medium) {
-            Button(Localization.continueButton, action: onContinue)
-                .buttonStyle(POSFilledButtonStyle(size: .normal))
-
-            Button(Localization.backButton, action: onClose)
-                .buttonStyle(POSOutlinedButtonStyle(size: .normal))
-        }
-        .posPhoneFullScreenButtonPadding(horizontalSizeClass: horizontalSizeClass,
-                                         maxWidth: .infinity)
+        Button(Localization.continueButton, action: onContinue)
+            .buttonStyle(POSFilledButtonStyle(size: .normal))
+            .posPhoneFullScreenButtonPadding(horizontalSizeClass: horizontalSizeClass,
+                                             maxWidth: .infinity)
     }
 
     func summaryRow(label: String, value: String, labelColor: Color, valueColor: Color) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(label)
                 .font(.posBodyMediumRegular())
                 .foregroundColor(labelColor)
@@ -143,12 +130,6 @@ private extension POSRefundReviewView {
             "pos.refundReviewView.title",
             value: "Review refund",
             comment: "Title for the refund review modal"
-        )
-
-        static let backButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundReviewView.backButton.accessibilityLabel",
-            value: "Back",
-            comment: "Accessibility label for the back button on the refund review screen"
         )
 
         static let taxLabel = NSLocalizedString(
@@ -203,12 +184,6 @@ private extension POSRefundReviewView {
             "pos.refundReviewView.continueButton",
             value: "Continue",
             comment: "Button to continue with the refund"
-        )
-
-        static let backButton = NSLocalizedString(
-            "pos.refundReviewView.backButton",
-            value: "Back",
-            comment: "Button to go back from the refund review screen to refund item selection"
         )
     }
 }

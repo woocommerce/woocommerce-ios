@@ -1,0 +1,35 @@
+{
+  "sites": [
+    {
+      "ID": 5555666677778888,
+      "name": "Staging Site",
+      "description": "A WordPress.com staging site",
+      "URL": "https://staging-1234-example.wpcomstaging.com",
+      "capabilities": {
+        "edit_pages": true,
+        "edit_posts": true,
+        "manage_options": true,
+        "own_site": true
+      },
+      "jetpack": true,
+      "jetpack_connection": true,
+      "was_ecommerce_trial": false,
+      "is_wpcom_staging_site": true,
+      "plan": {
+          "product_id": 1,
+          "product_slug": "free_plan"
+      },
+      "jetpack_modules": [],
+      "options": {
+        "timezone": "",
+        "gmt_offset": 0,
+        "blog_public": 1,
+        "login_url": "https://staging-1234-example.wpcomstaging.com/wp-login.php",
+        "admin_url": "https://staging-1234-example.wpcomstaging.com/wp-admin/",
+        "is_wpcom_store": true,
+        "woocommerce_is_active": true,
+        "frame_nonce": "abc123def4"
+      }
+    }
+  ]
+}

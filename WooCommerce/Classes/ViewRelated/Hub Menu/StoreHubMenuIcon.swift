@@ -30,8 +30,6 @@ struct StoreHubMenuIcon: View {
             StoreIcon.Gear.regular
         case HubMenuViewModel.Payments.id:
             StoreIcon.CreditCard.regular
-        case HubMenuViewModel.Bookings.id:
-            StoreIcon.Calendar.regular
         case HubMenuViewModel.WoocommerceAdmin.id:
             StoreIcon.Gauge.regular
         case HubMenuViewModel.ViewStore.id:

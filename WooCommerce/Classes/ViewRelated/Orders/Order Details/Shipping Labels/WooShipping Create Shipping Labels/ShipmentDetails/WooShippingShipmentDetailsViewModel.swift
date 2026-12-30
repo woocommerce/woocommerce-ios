@@ -1,11 +1,11 @@
 import Foundation
-import ParcelFittingCheck
 import Yosemite
 import WooFoundation
 import Combine
 import protocol Storage.StorageManagerType
 
-final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFittingDelegate {
+@MainActor
+final class WooShippingShipmentDetailsViewModel: ObservableObject {
 
     private let order: Order
     private let stores: StoresManager
@@ -16,7 +16,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFitting
     private let onLabelRatesLoadingFailure: ((Error) -> Void)?
     private var subscriptions: Set<AnyCancellable> = []
     private let analytics: Analytics
-    private lazy var starToggleService = PackageStarToggleService(siteID: order.siteID, stores: stores, analytics: analytics)
 
     @Published var hazmatCategory: ShippingLabelHazmatCategory?
     @Published private(set) var hazmatNotice: Notice?
@@ -56,9 +55,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFitting
 
     /// Selected package data for the shipping label.
     @Published private(set) var selectedPackage: WooShippingPackageDataRepresentable?
-
-    /// Cached AR state from the last unified AR flow. Nil when the package was selected manually.
-    private(set) var lastARState: ARSelectionState?
 
     /// String representing the total weight for the shipment.
     @Published var shipmentWeight: String = ""
@@ -207,41 +203,7 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFitting
     /// Selecting a package also refreshes the available rates for the shipping service.
     func selectPackage(_ packageData: WooShippingPackageDataRepresentable) {
         selectedPackage = packageData
-        lastARState = nil
         analytics.track(event: .WooShipping.packageSelectionStep(state: .selected))
-    }
-
-    func parcelFittingDidConfirm(_ result: ParcelFittingResult,
-                                  carriers: [ParcelPresetCarrier],
-                                  starredPackageIDs: Set<String>,
-                                  dimensionUnit: UnitLength) {
-        let packageData = WooShippingPackageData.from(result, carriers: carriers)
-        selectedPackage = packageData
-        lastARState = ARSelectionState(
-            measurement: result.measurement,
-            carriers: carriers,
-            starredPackageIDs: starredPackageIDs,
-            dimensionUnit: dimensionUnit
-        )
-    }
-
-    func parcelFittingDidCancel() {}
-
-    @MainActor
-    func parcelFittingDidToggleStar(packageID: String, carrierID: String, isStarred: Bool) {
-        if isStarred {
-            lastARState?.starredPackageIDs.insert(packageID)
-        } else {
-            lastARState?.starredPackageIDs.remove(packageID)
-        }
-
-        starToggleService.toggle(packageID: packageID, carrierID: carrierID, isStarred: isStarred) { [weak self] in
-            if isStarred {
-                self?.lastARState?.starredPackageIDs.remove(packageID)
-            } else {
-                self?.lastARState?.starredPackageIDs.insert(packageID)
-            }
-        }
     }
 
     /// After accepting UPS TOS, the selected UPS package/rate need to be reloaded with user data.
@@ -250,7 +212,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFitting
     /// When the backend supports this reloading, we can remove this extra step.
     /// Ref: pe5sF9-4kN-p2/#ups-tos-flow
     ///
-    @MainActor
     func refreshPackagesAndShippingRates() async throws {
         let currentShipmentWeight = shipmentWeight
 
@@ -286,7 +247,6 @@ final class WooShippingShipmentDetailsViewModel: ObservableObject, ParcelFitting
     }
 
     /// Purchases a shipping label with the provided label details and settings.
-    @MainActor
     func purchaseLabel(markOrderComplete: Bool? = nil) async throws {
         guard !isCheckingEUProductIdentifiers,
               !customsFormRequired || customsInformationIsCompleted else {
@@ -612,7 +572,6 @@ private extension WooShippingShipmentDetailsViewModel {
         return (name, currencyFormatter.formatAmount(Decimal(amount)) ?? amount.description)
     }
 
-    @MainActor
     func refreshSelectedPackage(from oldPackage: WooShippingPackageDataRepresentable) async throws -> WooShippingPackageDataRepresentable? {
         let packages = try await withCheckedThrowingContinuation { continuation in
             let loadPackagesAction = WooShippingAction.loadPackages(siteID: order.siteID) { result in

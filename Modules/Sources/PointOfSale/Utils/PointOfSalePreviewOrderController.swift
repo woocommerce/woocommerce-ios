@@ -37,8 +37,6 @@ class PointOfSalePreviewOrderController: PointOfSaleOrderControllerProtocol {
         orderState.order ?? OrderFactory.newOrder(currency: .USD)
     }
 
-    func confirmScanToPayPayment() async throws -> Order? { nil }
-
     func recordScanToPayPaymentMethod() async -> Order? { nil }
 
     func reloadCurrentOrder() async throws -> Order {

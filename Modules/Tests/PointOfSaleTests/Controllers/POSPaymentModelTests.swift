@@ -972,7 +972,7 @@ struct POSPaymentModelTests {
     }
 
     @Test @MainActor
-    func test_scan_success_when_polled_then_tracks_refreshed_order_once() async throws {
+    func test_scan_success_when_polled_then_tracks_refreshed_order_once() async {
         // Given
         let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
         let provider = MockPOSPaymentOrderProvider()
@@ -980,7 +980,7 @@ struct POSPaymentModelTests {
         provider.orderToReturn = order
         let paidOrder = order.copy(currency: "EUR", total: "16.00", paymentMethodID: "stripe")
         let verifier = MockPOSScanToPayVerifier()
-        verifier.resultQueue = [.success(.paid(paidOrder))]
+        verifier.resultQueue = [.success(.paid(paidOrder)), .success(.paid(paidOrder))]
         let handler = MockPOSScanToPayHandler()
         let sut = makePaymentController(orderProvider: provider, scanToPayHandler: handler, scanToPayVerifier: verifier,
                                         collectOrderPaymentAnalyticsTracker: tracker, scanToPayPollInterval: 0)
@@ -990,9 +990,14 @@ struct POSPaymentModelTests {
             handler.onRecordScanToPayPaymentMethodCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
-        try await sut.completeScanToPayPayment()
+        // A cash attempt on the same order detects the payment again.
+        await fireOnce { fire in
+            handler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { @MainActor in try? await sut.collectCashPayment(changeDueAmount: nil) }
+        }
 
         // Then
+        #expect(verifier.checkPaymentStatusCallCount == 2)
         #expect(tracker.scanToPayOrders == [POSPaymentAnalyticsOrder(order: paidOrder)])
     }
 
@@ -1985,44 +1990,28 @@ struct POSPaymentModelTests {
         #expect(printer.printedOrder?.paymentMethodTitle == "Other")
     }
 
-    @Test("printReceipt prints the order with the recorded Scan to Pay title")
-    @MainActor
-    func test_printReceipt_when_scan_to_pay_confirmed_then_prints_order_with_recorded_payment_method_title() async throws {
-        // Given
-        let printer = MockReceiptPrinterService()
-        let orderProvider = MockPOSPaymentOrderProvider()
-        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
-        orderProvider.orderToReturn = order
-        let scanToPayHandler = MockPOSScanToPayHandler()
-        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            scanToPayHandler: scanToPayHandler,
-            receiptPrinter: printer)
-        try await sut.completeScanToPayPayment()
-
-        // When
-        try await sut.printReceipt(storeInformation: .empty)
-
-        // Then
-        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
-    }
-
     @Test("printReceipt keeps the current order when the Scan to Pay title is not recorded")
     @MainActor
     func test_printReceipt_when_scan_to_pay_title_not_recorded_then_prints_current_order() async throws {
         // Given
         let printer = MockReceiptPrinterService()
         let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "WooPayments")
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "WooPayments")
+        orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
         let scanToPayHandler = MockPOSScanToPayHandler()
 
         let sut = makePaymentController(
             orderProvider: orderProvider,
             scanToPayHandler: scanToPayHandler,
-            receiptPrinter: printer)
-        try await sut.completeScanToPayPayment()
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
 
         // When
         try await sut.printReceipt(storeInformation: .empty)
@@ -2110,27 +2099,37 @@ struct POSPaymentModelTests {
         #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
     }
 
-    @Test("completeScanToPayPayment does not restore the previous order when checkout resets during confirmation")
+    @Test("A checkout reset during the Scan to Pay title write does not restore the previous order")
     @MainActor
-    func test_completeScanToPayPayment_when_checkout_resets_during_confirmation_then_does_not_restore_previous_order() async throws {
+    func test_reset_when_scan_to_pay_title_is_being_recorded_then_does_not_restore_previous_order() async {
         // Given
         let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "", billingAddress: makeAddress(email: "old@example.com"))
         let orderProvider = MockPOSPaymentOrderProvider()
         orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
         let scanToPayHandler = MockPOSScanToPayHandler()
         scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
 
         let sut = makePaymentController(
             orderProvider: orderProvider,
-            scanToPayHandler: scanToPayHandler)
-        scanToPayHandler.onCompleteScanToPayPaymentInFlight = {
-            sut.reset()
-        }
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            scanToPayPollInterval: 0)
 
         // When
-        try await sut.completeScanToPayPayment()
+        var emailBeforeReset: String?
+        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+            emailBeforeReset = sut.customerBillingEmail
+            sut.reset()
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
 
         // Then
+        #expect(emailBeforeReset == "old@example.com")
         #expect(sut.customerBillingEmail == nil)
     }
 
@@ -3545,92 +3544,6 @@ struct POSPaymentModelTests {
         })
     }
 
-    @Test("completeScanToPayPayment calls handler and transitions to paymentSuccess")
-    @MainActor
-    func completeScanToPayPayment_calls_handler_and_transitions_to_success() async throws {
-        // Given
-        let handler = MockPOSScanToPayHandler()
-        let orderProvider = MockPOSPaymentOrderProvider()
-        let order = Order.fake().copy(orderID: 55, total: "20.00")
-        orderProvider.orderToReturn = order
-        let celebration = MockPaymentCaptureCelebration()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            scanToPayHandler: handler,
-            celebration: celebration)
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(handler.completeScanToPayPaymentCalled == true)
-        #expect(sut.paymentState.scanToPay == .paymentSuccess)
-        #expect(celebration.celebrationWasCalled == true)
-    }
-
-    @Test("completeScanToPayPayment runs post-payment step on success")
-    @MainActor
-    func completeScanToPayPayment_runs_postPaymentStep() async throws {
-        // Given
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = Order.fake()
-        var postPaymentStepCalled = false
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            postPaymentStep: { postPaymentStepCalled = true })
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(postPaymentStepCalled == true)
-    }
-
-    @Test("completeScanToPayPayment tracks successful scan-to-pay analytics")
-    @MainActor
-    func completeScanToPayPayment_tracks_successAnalytics() async throws {
-        // Given
-        let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = Order.fake()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            collectOrderPaymentAnalyticsTracker: tracker)
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(tracker.didCallTrackSuccessfulScanToPayPayment == true)
-    }
-
-    @Test("completeScanToPayPayment reuses cached order when available")
-    @MainActor
-    func completeScanToPayPayment_when_currentOrderCached_then_doesNotCallProvideOrder() async throws {
-        // Given: prime the cache via startScanToPayPayment which populates currentOrder.
-        let cachedOrder = Order.fake().copy(orderID: 77, total: "15.00")
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = cachedOrder
-        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
-        let handler = MockPOSScanToPayHandler()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            scanToPayHandler: handler)
-
-        // Start scan-to-pay to populate currentOrder from the provider
-        await sut.startScanToPayPayment()
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then: provideOrder was NOT called (cached order was reused)
-        #expect(orderProvider.provideOrderCallCount == 0)
-    }
-
     // MARK: - Scan to Pay Polling
 
     @Test("startScanToPayPolling calls verifier at least once after flow begins")
@@ -3695,6 +3608,35 @@ struct POSPaymentModelTests {
         #expect(sut.paymentState.scanToPay == .paymentSuccess)
         #expect(celebration.celebrationWasCalled == true)
         #expect(scanToPayHandler.recordScanToPayPaymentMethodCalled == true)
+    }
+
+    @Test("A polled Scan to Pay payment runs the post-payment step")
+    @MainActor
+    func test_startScanToPayPayment_when_verifier_returns_paid_then_runs_post_payment_step() async {
+        // Given
+        let order = Order.fake().copy(orderID: 123, total: "10.00")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        var postPaymentStepCalled = false
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            postPaymentStep: { postPaymentStepCalled = true },
+            scanToPayPollInterval: 0)
+
+        // When
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+
+        // Then
+        #expect(postPaymentStepCalled == true)
     }
 
     @Test("startScanToPayPolling sets verification error state when verifier throws")

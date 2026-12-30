@@ -3,8 +3,8 @@ import UIKit
 import WooFoundation
 
 /// Full-screen scan-to-pay view: shows a QR code encoding the order's gateway-hosted payment
-/// URL, polls the backend for payment status, and gives the merchant a manual "Mark payment as
-/// complete" fallback in case the gateway webhook is slow.
+/// URL and polls the backend for payment status. The sale completes only when the backend
+/// reports the order as paid.
 ///
 /// Lifecycle:
 /// 1. Loading — `paymentModel.isPreparingScanToPay` is true while the autoDraft → pending
@@ -20,8 +20,6 @@ struct PointOfSaleScanToPayView: View {
 
     private let orderTotal: String
 
-    @State private var isLoading: Bool = false
-    @State private var errorMessage: String?
     /// Brightness captured the first time the view appears so we can restore it on disappear.
     /// Stored in `@State` rather than a `let` because SwiftUI re-creates view structs on parent
     /// re-renders; a stored property would be reinitialized to the current (already-bumped)
@@ -71,7 +69,7 @@ struct PointOfSaleScanToPayView: View {
                     POSPageHeaderView(
                         title: Localization.title,
                         subtitle: String.localizedStringWithFormat(Localization.subtitle, orderTotal),
-                        backButtonConfiguration: .init(state: isLoading ? .disabled : .enabled,
+                        backButtonConfiguration: .init(state: .enabled,
                                                        action: cancelScanToPayPayment))
 
                     Spacer()
@@ -80,36 +78,14 @@ struct PointOfSaleScanToPayView: View {
 
                     verificationStatusView
 
-                    if let errorMessage {
-                        Text(errorMessage)
-                            .font(.posBodySmallRegular())
-                            .foregroundColor(.posError)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, metrics.padding.medium)
-                    }
-
                     Spacer()
-
-                    Button(action: {
-                        Task { @MainActor in
-                            await markPaymentReceived()
-                        }
-                    }, label: {
-                        Text(Localization.markPaymentCompletedButtonTitle)
-                    })
-                    .buttonStyle(POSFilledButtonStyle(size: .normal, isLoading: isLoading))
-                    .disabled(isLoading || paymentModel.isPreparingScanToPay)
-                    .padding([.horizontal, .bottom], metrics.padding.medium)
-                    .frame(maxWidth: .infinity)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }
                 .frame(minHeight: geometry.size.height)
-                .animation(.easeInOut, value: errorMessage)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurface.ignoresSafeArea())
-        .posEdgeSwipeBackAction(isEnabled: !isLoading, onBack: cancelScanToPayPayment)
+        .posEdgeSwipeBackAction(onBack: cancelScanToPayPayment)
     }
 
     private func cancelScanToPayPayment() {
@@ -243,20 +219,6 @@ struct PointOfSaleScanToPayView: View {
 }
 
 private extension PointOfSaleScanToPayView {
-    @MainActor
-    func markPaymentReceived() async {
-        errorMessage = nil
-        isLoading = true
-        do {
-            try await paymentModel.completeScanToPayPayment()
-        } catch {
-            errorMessage = Localization.failedToConfirmPayment
-        }
-        isLoading = false
-    }
-}
-
-private extension PointOfSaleScanToPayView {
     enum Layout {
         static let qrCodeSize: CGFloat = 280
         static let cornerRadius: CGFloat = 8
@@ -288,16 +250,6 @@ private extension PointOfSaleScanToPayView {
             "pointOfSale.scanToPay.preparing.message",
             value: "Generating QR code…",
             comment: "Loading message shown while preparing the order for scan-to-pay (promoting it to pending)."
-        )
-        static let markPaymentCompletedButtonTitle = NSLocalizedString(
-            "pointOfSale.scanToPay.markpaymentcompleted.button.title",
-            value: "Mark payment as complete",
-            comment: "Button to confirm a scan-to-pay payment was received in Point of Sale."
-        )
-        static let failedToConfirmPayment = NSLocalizedString(
-            "pointOfSale.scanToPay.failedToConfirmPayment.errorMessage",
-            value: "Error confirming payment. Try again.",
-            comment: "Error message shown when confirming a scan-to-pay payment fails in Point of Sale."
         )
         static let statusWaiting = NSLocalizedString(
             "pointOfSale.scanToPay.status.waiting",

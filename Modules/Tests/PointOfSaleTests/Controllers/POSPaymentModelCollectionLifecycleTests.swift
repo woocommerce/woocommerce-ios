@@ -413,26 +413,6 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(tracker.scanToPayOrders.isEmpty)
     }
 
-    @Test
-    func test_completeScanToPayPayment_when_payment_is_detected_during_confirmation_then_records_one_sale() async throws {
-        // Given
-        let sut = makeSUT(pollInterval: 0)
-        await sut.startScanToPayPayment()
-        scanToPayHandler.onCompleteScanToPayPaymentInFlight = { [verifier, scanToPayHandler, paidOrder] in
-            await fireOnce { fire in
-                scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
-                verifier.resultQueue = [.success(.paid(paidOrder))]
-            }
-        }
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(sut.paymentState.scanToPay == .paymentSuccess)
-        #expect(tracker.scanToPayOrders.count == 1)
-    }
-
     // MARK: - Order on hold
 
     @Test

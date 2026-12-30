@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Observation
 
@@ -6,6 +7,8 @@ import Observation
 final class DefaultPOSAccessSession: POSAccessSession {
     private(set) var currentStaff: POSStaff?
     private(set) var isLocked: Bool
+    private let didLock = PassthroughSubject<POSLockReason, Never>()
+    var lockEvents: AnyPublisher<POSLockReason, Never> { didLock.eraseToAnyPublisher() }
     private(set) var isPINProtectionEnabled: Bool
     private(set) var accessControlMode: String?
     @ObservationIgnored private(set) var isCashierPINConfigured: Bool?
@@ -156,7 +159,9 @@ final class DefaultPOSAccessSession: POSAccessSession {
         guard let request = rateLimiter.sessionTokens.invalidate(ifCurrent: generation) else { return }
         generation = request
         persistReopenRequirement(true)
-        if !wasLocked { rolesAnalytics.trackLock(reason: reason) }
+        guard !wasLocked else { return }
+        rolesAnalytics.trackLock(reason: reason)
+        didLock.send(reason)
     }
 
     func endSession() {

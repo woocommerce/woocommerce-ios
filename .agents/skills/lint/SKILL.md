@@ -6,20 +6,6 @@ allowed-tools: "Bash, Read"
 argument-hint: "[--fix]"
 ---
 
-Run SwiftLint to check for style violations.
+Check with `bundle exec rake lint`. If $ARGUMENTS asks to fix or autocorrect, run `bundle exec rake lint:autocorrect`, then suggest manual fixes for the remaining violations.
 
-If $ARGUMENTS contains "fix" or "autocorrect":
-```bash
-bundle exec rake lint:autocorrect
-```
-
-Otherwise, run check only:
-```bash
-bundle exec rake lint
-```
-
-After running:
-1. Report the number of warnings and errors
-2. Group violations by rule name
-3. For errors, show file paths and line numbers
-4. Suggest manual fixes for issues that autocorrect cannot handle
+Report the error and warning counts, then the violations grouped by rule, with file and line for errors.

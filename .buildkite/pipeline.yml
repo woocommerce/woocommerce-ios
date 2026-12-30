@@ -87,7 +87,7 @@ steps:
       - label: ":firebase: Prototype Build"
         depends_on: prototype_build_triggered
         command: .buildkite/commands/prototype-build.sh
-        skip: "$SKIP_BUILD"
+        skip: "$SKIP_PROTOTYPE_BUILD"
         plugins: [$CI_TOOLKIT]
 
   #################
@@ -147,6 +147,14 @@ steps:
         notify:
           - github_commit_status:
               context: SwiftLint
+        agents:
+          queue: linter
+
+      - label: ":closed_lock_with_key: Gitleaks"
+        command: gitleaks
+        notify:
+          - github_commit_status:
+              context: Gitleaks
         agents:
           queue: linter
 

@@ -264,6 +264,6 @@ private extension ItemRowView {
             onCancelLoading: { }
         )
     }
-    .frame(width: 400)
+    .frame(width: 400) // swiftlint:disable:this pos_hardcoded_frame_size
 }
 #endif

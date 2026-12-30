@@ -30,8 +30,9 @@ final class LastOrdersDashboardCardViewModelTests: XCTestCase {
         storageManager.viewStorage
     }
 
-    override func setUp() {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
+        try await super.setUp()
         storageManager = MockStorageManager()
         stores = MockStoresManager(sessionManager: SessionManager.makeForTesting())
         application = MockApplicationAdapter()
@@ -39,7 +40,8 @@ final class LastOrdersDashboardCardViewModelTests: XCTestCase {
         notificationCenter = NotificationCenter()
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         // Releases the view models so they don't react to notifications posted by later tests: their start-up task waits
         // for the last selected status, answered only now so it can't replace a status a test selected, and some order
         // handlers capture them.
@@ -53,7 +55,7 @@ final class LastOrdersDashboardCardViewModelTests: XCTestCase {
         storageManager = nil
         application = nil
         notificationCenter = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     @MainActor

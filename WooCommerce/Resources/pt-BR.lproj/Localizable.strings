@@ -1,4 +1,4 @@
-/* Translation-Revision-Date: 2026-11-30 22:54:50+0000 */
+/* Translation-Revision-Date: 2026-12-15 21:58:38+0000 */
 /* Plural-Forms: nplurals=2; plural=(n > 1); */
 /* Generator: GlotPress/2.4.0-alpha */
 /* Language: pt_BR */
@@ -446,8 +446,7 @@ which should be translated separately and considered part of this sentence. */
 /* Footer of text field section in Add Attribute Options screen */
 "Add each option and press return" = "Adicione cada opção e pressione Return";
 
-/* Title of the bottom sheet from the product form to add more product details.
-   Title of the button at the bottom of the product form to add more product details. */
+/* Title of the button at the bottom of the product form to add more product details. */
 "Add more details" = "Adicionar mais detalhes";
 
 /* Voiceover accessibility label for the tags field in product tags. */
@@ -3360,7 +3359,7 @@ which should be translated separately and considered part of this sentence. */
 
 /* Name of installing Jetpack plugin step
    Title for the Jetpack setup screen when installation is required */
-"Installing Jetpack" = "Instalando Jetpack";
+"Installing Jetpack" = "Instalando o Jetpack";
 
 /* Display label for the product's inventory stock status */
 "Insufficient stock" = "Estoque insuficiente";
@@ -6768,9 +6767,6 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Message from the in-person payment card reader prompting user to retry a payment using the same card because it was removed too early. */
 "The payment card was removed too early, please try again." = "O cartão de pagamento foi removido antes da hora. Tente novamente.";
-
-/* In Refund Confirmation, The message shown to the user to inform them that they have to issue the refund manually. */
-"The payment method does not support automatic refunds. Complete the refund by transferring the money to the customer manually." = "A forma de pagamento não oferece reembolso automático. Para concluir o reembolso, transfira o dinheiro manualmente para o cliente.";
 
 /* Error message when the cancel button on the reader is used. */
 "The payment was canceled on the reader." = "O pagamento foi cancelado no leitor";
@@ -10750,6 +10746,18 @@ which should be translated separately and considered part of this sentence. */
 /* Cell title on the beta features screen to enable the POS local catalog feature */
 "experimentalFeatures.posLocalCatalog.title" = "Catálogo local de PDV";
 
+/* Accessibility hint for the button shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.button.accessibilityHint" = "Explica como mostrar o teclado na tela.";
+
+/* Accessibility label for the button shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.button.accessibilityLabel" = "Ajuda do teclado na tela";
+
+/* Message of the tip shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.tooltip.message" = "O iOS oculta o teclado na tela enquanto um leitor de código de barras está conectado. Pressione duas vezes o botão do seu leitor para mostrá-lo.";
+
+/* Title of the tip shown on iPhone when a barcode scanner or keyboard hides the on-screen keyboard. */
+"externalKeyboardHint.tooltip.title" = "Teclado oculto";
+
 /* Title of dismiss button for redaction information alert in Custom Range stats tab */
 "fancyAlertViewControllerStats.dismissButton" = "OK";
 
@@ -11209,6 +11217,9 @@ If your translation of that term also happens to contains a hyphen, please be su
 
 /* Error shown on the Issue Refund screen when the store could not calculate the refund amount. */
 "issueRefund.preview.failed" = "Não foi possível calcular o reembolso. Tente novamente.";
+
+/* Button that dismisses the warning after a refund was sent and the store could not finish updating the order. */
+"issueRefund.refundSentOrderUpdateFailed.dismiss" = "OK";
 
 /* Title for the WPCom login screens when Jetpack is not connected yet */
 "jetpackSetupCoordinator.loginSubtitle" = "Conectar Jetpack";
@@ -11842,6 +11853,21 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title shown when a merchant tries to refund an order paid with a gift card */
 "orderDetails.issueRefund.giftCardUnsupported.alert.title" = "Reembolso do administrador da sua loja";
+
+/* Instructions for refunding the original payment when the app can only record the refund. */
+"orderDetails.refundConfirmation.manualRefundInstructions" = "Se você ainda precisar fazer o reembolso, conclua-o fora do aplicativo usando a forma de pagamento original.";
+
+/* Title for a manual refund. The placeholder is the payment method name. */
+"orderDetails.refundConfirmation.manualRefundVia" = "Reembolso manual via %1$@";
+
+/* Button that records a refund without sending money to the customer. */
+"orderDetails.refundConfirmation.recordRefund" = "Registrar reembolso";
+
+/* Message on the confirmation alert for recording a refund without sending money. */
+"orderDetails.refundConfirmation.recordRefundConfirmationMessage" = "O WooCommerce salvará o reembolso neste pedido. Nenhum valor será enviado ao cliente.";
+
+/* Title of the alert for recording a refund. The placeholder is the formatted total. */
+"orderDetails.refundConfirmation.recordRefundConfirmationTitle" = "Registrar reembolso de %1$@?";
 
 /* Title in Order Attribution Section on Order Details screen. */
 "orderDetailsDataSource.attributionInfo.campaign" = "Campanha";
@@ -12950,8 +12976,8 @@ which should be translated separately and considered part of this sentence. */
 /* Button to dismiss the payments onboarding sheet from the POS dashboard. */
 "pointOfSaleDashboard.payments.onboarding.cancel" = "Cancelar";
 
-/* Phone-only floating button to open the cart from the items list. %1$d is the cart item count. */
-"pointOfSaleDashboard.phone.cart" = "Carrinho (%1$d)";
+/* Phone-only floating button to open the cart from the items list. The cart item count is shown next to it. */
+"pointOfSaleDashboard.phone.cartTitle" = "Carrinho";
 
 /* Phone-only header title shown above the totals view during checkout. */
 "pointOfSaleDashboard.phone.checkoutTitle" = "Finalizar compra";
@@ -12977,8 +13003,8 @@ which should be translated separately and considered part of this sentence. */
 /* Title for the payment method used when collecting cash payment in Point of Sale. */
 "pointOfSaleOrderController.collectCashPayment.paymentMethodTitle" = "Pagamento presencial";
 
-/* Title for the payment method used when manually marking an order as paid in Point of Sale. */
-"pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.1" = "Pedido marcado como pago";
+/* Title for the payment method used when manually marking an order as paid in Point of Sale. Matches the Other payment method in the WooCommerce admin order screen. */
+"pointOfSaleOrderController.markOrderAsPaid.paymentMethodTitle.2" = "Outra";
 
 /* Title for the payment method used when a Point of Sale order is paid through Scan to Pay. */
 "pointOfSaleOrderController.scanToPay.paymentMethodTitle" = "Escaneie para pagar";
@@ -13190,14 +13216,8 @@ which should be translated separately and considered part of this sentence. */
 /* Accessibility label of the button that returns to choosing the admin PIN. */
 "pos.adminPINOnboarding.back" = "Voltar";
 
-/* Title while choosing an admin PIN in POS. */
-"pos.adminPINOnboarding.choose.title" = "Escolha seu PIN de administrador";
-
 /* Accessibility label of the button that closes admin PIN setup. */
 "pos.adminPINOnboarding.close" = "Fechar";
-
-/* Title while re-entering an admin PIN in POS. */
-"pos.adminPINOnboarding.confirm.title" = "Confirme seu PIN de administrador";
 
 /* Button that skips the Guided Access offer and returns to Security. */
 "pos.adminPINOnboarding.guidedAccess.maybeLater" = "Talvez depois";
@@ -13214,11 +13234,11 @@ which should be translated separately and considered part of this sentence. */
 /* Button after the admin PIN is saved. Shows the Guided Access offer. */
 "pos.adminPINOnboarding.saved.continue" = "Continuar";
 
-/* Explanation after an admin PIN is saved in POS. */
-"pos.adminPINOnboarding.saved.message" = "Use seu PIN de administrador para desbloquear o POS com acesso completo.";
+/* Explains that authenticated store pages require the Admin PIN to unlock Point of Sale. */
+"pos.authenticatedStorePage.restricted.message" = "As páginas da loja só abrem quando o POS é desbloqueado com o PIN de administrador.";
 
-/* Title after an admin PIN is saved in POS. */
-"pos.adminPINOnboarding.saved.title" = "Seu PIN de administrador foi configurado";
+/* Title shown when the current Point of Sale operator cannot open an authenticated store page. */
+"pos.authenticatedStorePage.restricted.title" = "Acesso de administrador obrigatório";
 
 /* Heading for the barcode info modal in POS, introducing barcode scanning feature */
 "pos.barcodeInfoModal.heading" = "Escaneamento de código de barras";
@@ -13523,9 +13543,6 @@ which should be translated separately and considered part of this sentence. */
 /* Second step of the Guided Access guide. */
 "pos.guidedAccessGuide.separatePasscode.caption" = "Ative o Acesso Guiado e defina a senha do recurso. É uma senha separada do PIN do POS.";
 
-/* Explains that Settings may open this app's page, requiring Back navigation first. */
-"pos.guidedAccessGuide.settingsDestinationHint" = "Abra Ajustes. Volte para a tela principal se necessário.";
-
 /* First step of the Guided Access guide. Names the path in the iOS Settings app. */
 "pos.guidedAccessGuide.settingsPath.caption" = "Em Ajustes, vá para Acessibilidade → Acesso Guiado.";
 
@@ -13664,6 +13681,24 @@ which should be translated separately and considered part of this sentence. */
 /* Button text to exit Point of Sale when there's a critical error */
 "pos.listError.exitButton" = "Sair do PDV";
 
+/* Button on the POS lock screen that offers logging out to remove POS PINs. */
+"pos.lockScreen.forgotPIN.button" = "Esqueceu o PIN?";
+
+/* Closes the log out confirmation and keeps POS locked. */
+"pos.lockScreen.forgotPIN.cancel" = "Cancelar";
+
+/* Accessibility label of the button that dismisses the Forgot PIN dialog and keeps POS locked. */
+"pos.lockScreen.forgotPIN.close" = "Fechar";
+
+/* Confirms logging out to remove POS PINs and lock settings on this device. */
+"pos.lockScreen.forgotPIN.logOut" = "Fazer logout";
+
+/* Explains the consequences of logging out from the POS PIN lock to remove forgotten PINs. */
+"pos.lockScreen.forgotPIN.logOutConfirmation.message" = "Isso remove todos os PINs do POS e as configurações de bloqueio deste dispositivo. Pedidos em andamento serão perdidos. Você precisará fazer login novamente para usar o POS.";
+
+/* Title of the confirmation before logging out from the POS PIN lock to remove forgotten PINs. */
+"pos.lockScreen.forgotPIN.logOutConfirmation.title" = "Fazer logout e remover os PINs?";
+
 /* Title shown on the POS lock screen. */
 "pos.lockScreen.unlockPOS.title" = "Insira seu PIN para desbloquear o POS";
 
@@ -13702,6 +13737,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Message of the first step of the POS onboarding guide shown on iPhone. */
 "pos.onboardingGuide.sellInPerson.message" = "Receba pagamentos com o Tap to Pay on iPhone, um leitor de cartão ou dinheiro.";
+
+/* Message of the first step of the POS onboarding guide shown on iPad, where Tap to Pay isn't available. */
+"pos.onboardingGuide.sellInPerson.messageWithoutTapToPay" = "Receba pagamentos com um leitor de cartão ou dinheiro.";
 
 /* Title of the first step of the POS onboarding guide shown on iPhone. */
 "pos.onboardingGuide.sellInPerson.title" = "Venda presencialmente com o POS";
@@ -13937,17 +13975,44 @@ which should be translated separately and considered part of this sentence. */
 /* Message and VoiceOver announcement when the POS PIN check is unavailable. The app retries automatically while input is disabled. */
 "pos.pinEntry.unavailable.retrying" = "Ocorreu um erro. Tentando novamente…";
 
+/* Accessibility label for dismissing the PIN setup reminder without opening POS Settings. */
+"pos.pinRecovery.setupReminder.close" = "Fechar";
+
+/* Closes the PIN setup reminder without opening POS Settings. */
+"pos.pinRecovery.setupReminder.maybeLater" = "Talvez depois";
+
+/* Explains that POS PINs must be set up again after a Forgot PIN log out. */
+"pos.pinRecovery.setupReminder.pinsRemoved.message" = "O logout removeu todos os PINs deste dispositivo. O POS não solicitará um PIN até que você configure um PIN de administrador.";
+
+/* Closes the PIN setup reminder and opens POS Settings, Security. */
+"pos.pinRecovery.setupReminder.setUpPINs" = "Configurar PINs";
+
+/* Title of the reminder after returning to POS following a Forgot PIN log out. */
+"pos.pinRecovery.setupReminder.setUpPINsAgain.title" = "Configure os PINs novamente";
+
+/* Title while choosing an admin PIN in POS. */
+"pos.pinSetup.admin.choose.title" = "Escolha seu PIN de administrador";
+
+/* Title after an admin PIN is saved in POS. */
+"pos.pinSetup.admin.completed.title" = "Seu PIN de administrador está definido";
+
+/* Title while re-entering an admin PIN in POS. */
+"pos.pinSetup.admin.confirm.title" = "Confirme seu PIN de administrador";
+
+/* Explanation after an admin PIN is saved in POS. */
+"pos.pinSetup.admin.permissions.message" = "Use seu PIN de administrador para desbloquear o POS com acesso total.";
+
 /* Title while choosing a Cashier PIN in POS. */
 "pos.pinSetup.cashier.choose.title" = "Escolha um PIN de operador";
+
+/* Title after the Cashier PIN is saved in POS. */
+"pos.pinSetup.cashier.completed.title" = "O PIN de operador está configurado";
 
 /* Title while confirming a Cashier PIN in POS. */
 "pos.pinSetup.cashier.confirm.title" = "Confirme o PIN do operador";
 
 /* Explains what the saved Cashier PIN permits in POS. */
-"pos.pinSetup.cashier.saved.message" = "Sua equipe pode usar este PIN para desbloquear POS e processar vendas. É necessária a aprovação do administrador para criar cupons, emitir reembolsos e sair do POS.";
-
-/* Title after the Cashier PIN is saved in POS. */
-"pos.pinSetup.cashier.saved.title" = "O PIN do operador foi configurado";
+"pos.pinSetup.cashier.permissions.message" = "Sua equipe pode usar este PIN para desbloquear o POS e processar vendas. É necessária a aprovação do administrador para criar cupons, emitir reembolsos e sair do POS.";
 
 /* Closes Cashier PIN setup or an Admin PIN change after saving. */
 "pos.pinSetup.saved.done" = "Concluído";
@@ -14486,9 +14551,6 @@ which should be translated separately and considered part of this sentence. */
 
 /* Title of the Security card with automatic lock settings. */
 "pos.security.lockSettings" = "Bloquear configurações";
-
-/* Switch that locks POS whenever it opens. */
-"pos.security.lockWhenPOSOpens" = "Exigir PIN para iniciar o POS";
 
 /* PIN confirmation mismatch. */
 "pos.security.pinMismatchRetry" = "Os PINs não coincidem. Tente novamente.";
@@ -15063,6 +15125,42 @@ which should be translated separately and considered part of this sentence. */
 /* Label indicating the cover image of a product */
 "productImageCollectionViewCell.tagLabel.text" = "Capa";
 
+/* Button to leave the product image editor without saving. */
+"productImageEditor.cancel" = "Cancelar";
+
+/* Button on the alert to leave the product image editor without saving the result. */
+"productImageEditor.discard.confirm" = "Descartar";
+
+/* Button on the alert to stay on the product image editor. */
+"productImageEditor.discard.keepEditing" = "Continuar editando";
+
+/* Message of the alert shown when leaving the product image editor without saving the result. */
+"productImageEditor.discard.message" = "A imagem sem o plano de fundo não será salva.";
+
+/* Title of the alert shown when leaving the product image editor without saving the result. */
+"productImageEditor.discard.title" = "Descartar imagem?";
+
+/* Error message when a product image cannot be loaded to remove its background. */
+"productImageEditor.error.imageLoadFailed" = "Falha ao carregar imagem";
+
+/* Error message when no subject is found in a product image, so its background cannot be removed. */
+"productImageEditor.error.noSubjectDetected" = "Nenhum elemento nítido detectado. Tente com uma imagem diferente.";
+
+/* Error message when removing the background of a product image fails. */
+"productImageEditor.error.processingFailed" = "Não foi possível remover o plano de fundo. Tente novamente.";
+
+/* Progress message shown over a product image while its background is being removed. */
+"productImageEditor.removingBackground" = "Removendo plano de fundo…";
+
+/* Button to replace the image of a product variation with the version that has its background removed. */
+"productImageEditor.replaceImage" = "Substituir imagem";
+
+/* Button to save a product image with its background removed as a new image on the product. */
+"productImageEditor.saveCopy" = "Salvar cópia";
+
+/* Title of the screen to edit a product image. */
+"productImageEditor.title" = "Editar foto";
+
 /* Button to dismiss the product image picker screen */
 "productImagePickerView.cancel" = "Cancelar";
 
@@ -15077,6 +15175,9 @@ which should be translated separately and considered part of this sentence. */
 
 /* Alert message to inform the user that they must wait for all image uploads to complete before they can reorder the images. */
 "productImagesCollectionViewController.notice" = "Aguarde até todos os uploads serem concluídos para reorganizar as imagens.";
+
+/* Accessibility label of the button to edit the product image on screen. */
+"productImagesGallery.editPhoto" = "Editar foto";
 
 /* Drag and drop helper text above photo list in Product images screen */
 "productImagesViewController.dragAndDropHelperText" = "Arraste e solte para reorganizar as fotos. A primeira imagem será definida como a capa.";
@@ -15564,7 +15665,7 @@ which should be translated separately and considered part of this sentence. */
 /* Order number line on a printed receipt. %1$@ is the order ID. */
 "receipt.orderNumber" = "Pedido %1$@";
 
-/* Label above the card payment method on a printed receipt. */
+/* Label above the payment method (card brand and last 4 digits, or the order's payment method title) on a printed receipt. */
 "receipt.paymentMethod" = "Forma de pagamento";
 
 /* Title of the view containing a receipt preview. */
@@ -15587,6 +15688,12 @@ which should be translated separately and considered part of this sentence. */
 
 /* Error shown when a refund is rejected because the requested total exceeds the order's remaining refundable amount. */
 "refundAPIError.refundExceedsRemaining" = "O valor do reembolso é superior ao que resta para reembolsar este pedido.";
+
+/* Message shown when the payment provider refunded the customer, but the store failed to finish updating the order afterwards. */
+"refundAPIError.refundSentOrderUpdateFailed.message" = "O reembolso foi enviado ao cliente. Não reembolse este pedido novamente. Verifique os detalhes do pedido. O cliente pode não receber um e-mail de reembolso.";
+
+/* Title shown when the payment provider refunded the customer, but the store failed to finish updating the order afterwards. */
+"refundAPIError.refundSentOrderUpdateFailed.title" = "Reembolso enviado, mas a atualização do pedido falhou";
 
 /* Error shown when a refund is rejected because the requested amount exceeds what is left to refund on an item. */
 "refundAPIError.refundTotalExceedsLine" = "O valor do reembolso é superior ao que resta para reembolsar este item.";

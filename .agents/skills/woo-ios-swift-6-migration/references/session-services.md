@@ -1,59 +1,45 @@
 # Session service boundaries
 
-Use this reference for changes that connect app coordinators, Yosemite services or actors, and Storage or Networking. This includes POS eligibility.
+For changes that connect app coordinators, Yosemite services or actors, and Storage or Networking, including POS eligibility.
 
 ## Construction and lifetime
 
-Keep UI-facing entry points and protocol requirements on the main actor. Pass only safe `Sendable` values to or from the catalog actor. Use compiler-checked isolation for mutable services.
+Keep UI-facing entry points and requirements on the main actor, pass only `Sendable` values to and from the catalog actor, and configure the catalog actor before it evaluates eligibility. Check both session restore and sign-in before changing initialization order. A main-actor service that only stores `Sendable` dependencies can use a `nonisolated init` for synchronous session setup. Pass dependencies at setup instead of looking them up through `ServiceLocator`.
 
-Construct session services that need the main actor in the main-actor coordinator or factory. Configure the catalog actor before it evaluates eligibility. Check all production construction paths before you change initialization order. Pass dependencies during setup instead of finding them later through a global service locator.
-
-A type-erased Combine publisher does not retain its producer. If a service observes an app-owned state object, retain that object for the service lifetime. Alternatively, use a publisher from an object that the session already retains. Verify lifetime with a weak-reference test.
+A type-erased Combine publisher does not retain its producer. If a service observes an app-owned state object, retain that object for the service lifetime or use a publisher from an object the session already retains; verify with a weak-reference test.
 
 ## Request handlers for non-Sendable owners
 
-When a `@Sendable` callback captures a non-`Sendable` store, first consider capturing only the required `Sendable` dependencies. Use static helpers for operations that need no instance. Prefer this shape when the request can complete independently of store lifetime.
+When a `@Sendable` callback captures a non-`Sendable` store, first try capturing only the `Sendable` dependencies, or a static helper. Choose by the existing lifetime contract:
 
-If callbacks depend on owner lifetime, consider separating dispatcher registration from request handling. Keep the store as the registration object. A private `final` request handler can hold immutable `Sendable` dependencies and implement the request and storage operations. Swift checks its stored properties against their declared sendability. It still relies on any unchecked guarantees in those dependencies. This separation adds no actor, queue, or serialization.
+- Direct dependency captures are simplest but can keep requests and writes alive after the store is released.
+- Whole-store actor isolation fits only when the dispatcher requirements and callers support it; its async calls change ordering.
+- A private `final` request handler holding immutable `Sendable` dependencies keeps the registration object out of concurrent callbacks without changing the store hierarchy. Use it when the lifetime requirement justifies another object, and name it for its work.
+- An unchecked conformance on the store needs a safety argument for every inherited field.
 
-Choose the approach from the existing contract:
+Test release during an in-flight request and before a queued write, and preserve write, completion, error, retry and cancellation behavior. Weak ownership is not session cancellation: a serial write queue still accepts a write submitted after logout or storage reset, so use an explicit session-validity contract when work must stop there. Test logout and storage reset separately, including a late callback that writes after reset.
 
-- Direct dependency captures use less structure, but can keep requests, writes, and side effects alive after the store is released. Check weak-reference branches before replacing them.
-- Whole-store actor isolation fits an actor-owned store only when its dispatcher requirements and callers support that isolation. An actor handler is useful when mutable state needs serialized access; its asynchronous calls can change execution order.
-- A checked request handler keeps the non-`Sendable` registration object out of concurrent callbacks without changing the shared store hierarchy. Use it when the lifetime requirement justifies another object. Name it for the work it performs.
-- An unchecked conformance on the store needs a separate safety argument for every inherited field and access path. A small checked handler does not require that broader promise.
+For delayed polling, inject a scheduler that takes an `@MainActor @Sendable` operation, capture the handler weakly in it, and test release before the first poll and before a queued write.
 
-Verify which object each task and callback retains. The registration object can be released while its handler remains alive. Test release during an in-flight request and release before a queued write. Preserve the intended write, completion, error, retry, and cancellation behavior. Test the negative case by removing the lifetime guard temporarily.
-
-Weak ownership is not session cancellation. Check logout and storage reset separately. A serial write queue does not reject a remote callback that submits a write after reset. Use an explicit cancellation or session-validity contract when work must stop at that boundary.
-
-For delayed polling, inject a scheduler accepting an `@MainActor @Sendable` operation. Its production implementation can sleep in a main-actor task; tests can queue and invoke the operation directly. Capture the handler weakly in the operation, so waiting does not extend its lifetime. Test release before the first poll and before a queued storage write, as well as the distinction between in-progress responses and retries after request errors.
-
-A remote's concrete `Sendable` conformance does not make its protocol existential `Sendable`. Strengthening the protocol also invalidates main-actor-isolated mock conformances: a `Sendable` protocol requires a nonisolated conformance. For synchronous callback requirements, a mock can protect its stubs and counters with `Mutex`, take snapshots under the lock, and invoke completions after releasing it. If this changes mock delivery from asynchronous to synchronous, keep tests of delayed work explicitly scheduled.
-
-Model migrations can leave response wrappers non-`Sendable`. Capture the required sendable fields before crossing the boundary instead of capturing the envelope. A locked mock can store those fields and reconstruct the response on delivery, keeping the wrapper within its existing contract.
+A remote's concrete `Sendable` conformance does not make its protocol existential `Sendable`. A `Sendable` protocol requires nonisolated mock conformances; for synchronous callback requirements, protect mock state with `Mutex`, snapshot under the lock and call completions after releasing it. Keep delayed delivery explicit in tests. If a response wrapper stays non-`Sendable`, capture its `Sendable` fields before the boundary instead of the envelope.
 
 ## Protocol witnesses
 
-An async requirement with a default implementation can hide a missing actor witness. A forwarding extension can accidentally satisfy the requirement if its method has the same name and labels. Default arguments do not make signatures different.
-
-Give a forwarding helper a different label, such as `callerIsolation:`. Forward the call to the required `isolation:` witness. If no default implementation is intended, type-check an incomplete conformer. Confirm that compilation fails. Test calls through the protocol. Confirm that the concrete service receives configuration.
+An async requirement with a default implementation can hide a missing actor witness, and a forwarding extension with the same name and labels can satisfy it by accident (default arguments do not make signatures differ). Give forwarding helpers a different label, such as `callerIsolation:`, forwarding to the required `isolation:` witness. Confirm that an incomplete conformer fails to compile and that calls through the protocol reach the concrete service.
 
 ## Async remote calls
 
-Keep cancellation, discovery, and retry unchanged when you call a legacy async remote. Replacing an async Alamofire path with a callback adapter can lose task cancellation.
+Keep cancellation, discovery and retry when calling a legacy async remote; replacing an async Alamofire path with a callback adapter loses task cancellation.
 
-Where supported, consider an `isolation: isolated (any Actor)? = #isolation` parameter. It can pass caller isolation through the affected Remote and Network API. This avoids declaring a mutable network object `Sendable`. Check how the active compiler handles the async body and each forwarding call. Include retry paths.
-
-This parameter only moves warnings when an actor method calls a service that is not `Sendable`. The service's `self` joins the actor's region. Each onward call to the service, its dependencies, or its private helpers then produces a new `sending` warning. Child tasks that capture the service still warn. In that case, the root cause is the non-`Sendable` service, such as a `Remote` subclass. Fix or report that root cause. `nonisolated(nonsending)` (SE-0461) is another option with Swift 6.2, also in Swift 5 mode. It runs synchronous setup and decoding on the caller's actor. That is an execution change, so verify it.
+An `isolation: isolated (any Actor)? = #isolation` parameter can pass caller isolation through Remote and Network APIs without declaring a mutable network object `Sendable`. It only moves warnings when an actor calls a non-`Sendable` service such as a `Remote` subclass: each onward call then warns with `sending`. Fix or report that root cause. `nonisolated(nonsending)` (SE-0461, Swift 6.2, also in Swift 5 mode) is another option, but it moves synchronous setup and decoding onto the caller's actor, so verify the execution change.
 
 ## Action completions
 
-Add `@Sendable` to Yosemite Action completions one Action case at a time. The compiler checks explicit `@Sendable` closures even under `minimal` checking. Use plain `@Sendable`, not `@MainActor @Sendable`, because the main-actor form makes nonisolated mock stubs fail. A `@Sendable` closure cannot change a captured `var`. Use a lock or async code in those callers.
+Add `@Sendable` to Yosemite Action completions one case at a time; explicit `@Sendable` closures are checked even under `minimal`. Use plain `@Sendable`, because `@MainActor @Sendable` makes nonisolated mock stubs fail. A `@Sendable` closure cannot mutate a captured `var`, so those callers need a lock or async code.
 
-Use `@MainActor @Sendable` instead when the store already delivers every completion on the main actor and its callers are main-actor UI owners. The type then states the existing delivery, and callers need no new main-actor hop. Make the tests and mock stubs that call those completions `@MainActor`. For a storage completion queued `on: .main`, add one private helper that passes `.main` and wraps the completion in `MainActor.assumeIsolated`. See WOOMOB-4072 (`BlazeStore`).
+Use `@MainActor @Sendable` when the store already delivers every completion on the main actor to main-actor UI callers; make the tests and mock stubs that call them `@MainActor`. For a storage completion queued `on: .main`, add one private helper that passes `.main` and wraps the completion in `MainActor.assumeIsolated` (`BlazeStore`).
 
-Treat callback isolation and argument ownership as separate contracts. When an Action completion returns an immutable value model, prefer adding checked `Sendable` conformance to that model and its stored-value graph. Adding `@Sendable` to the callback does not make its arguments transferable, while changing the parameter to `sending` can introduce warnings in stores, mocks, and fixtures that produce actor-isolated values. Reserve `sending` for APIs that genuinely transfer ownership, and compile every producer and caller before adopting it.
+Callback isolation and argument ownership are separate contracts. For an immutable value model returned by a completion, prefer checked `Sendable` on the model and its stored values. Reserve `sending` for APIs that really transfer ownership, and compile every producer and caller first.
 
 In a Swift 5 target, a completion typed only as `@MainActor` can still warn when storage captures it in a `@Sendable` closure. Use both attributes when the callback has main-actor delivery and crosses a sendable boundary. Check the caller that creates the closure too. `MainActor.assumeIsolated` checks the executor at runtime. The compiler can still report a transfer of a non-`Sendable` store or completion captured at a nonisolated dispatcher entry point.
 
@@ -63,9 +49,4 @@ When an existing XCTest passes a promise to a new `@Sendable` Action completion,
 
 ## Transitional configuration
 
-Before you add a public eligibility case or error for a missing service, check two facts:
-
-- Does the missing-service branch write to the eligibility cache?
-- Does production configure the service before evaluation?
-
-If the branch does not cache its result, it cannot put that result in the later eligibility cache. Confirm that normal evaluation starts after configuration. An unclear diagnostic reason alone does not justify a new public state. Keep session construction safe through compiler-checked isolation. Report remaining diagnostic improvements separately.
+Before you add a public eligibility case or error for a missing service, check whether the missing-service branch writes to the eligibility cache and whether production configures the service before evaluation. If it does not cache and evaluation starts after configuration, an unclear diagnostic alone does not justify a new public state; report diagnostic improvements separately.

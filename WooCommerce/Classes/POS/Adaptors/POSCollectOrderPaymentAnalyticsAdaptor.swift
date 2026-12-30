@@ -102,16 +102,6 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
         if recordPaymentConfirmation, checkoutStarted != nil, paymentConfirmed == nil {
             paymentConfirmed = monotonicMilliseconds()
         }
-        guard let paymentMethod = intent.paymentMethod(),
-              case .interacPresent = paymentMethod else {
-            return
-        }
-
-        analytics.track(event: .PointOfSale.interacCollectPaymentSuccess(
-            forGatewayID: paymentGatewayAccount?.gatewayID,
-            countryCode: configuration.countryCode,
-            cardReaderModel: connectedReaderModel
-        ))
     }
 
     func trackSuccessfulCardPayment(capturedPaymentData: CardPresentCapturedPaymentData) {
@@ -128,7 +118,7 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
         // Property: milliseconds_since_card_tapped
         let elapsedTimeSinceCardTapped = calculateElapsedTimeInMilliseconds(since: cardReaderTapped)
 
-        trackPaymentEvent(.PointOfSale.cardPresentCollectPaymentSuccess(
+        let success = trackPaymentEvent(.PointOfSale.cardPresentCollectPaymentSuccess(
             forGatewayID: paymentGatewayAccount?.gatewayID,
             countryCode: configuration.countryCode,
             paymentMethod: capturedPaymentData.paymentMethod,
@@ -143,6 +133,9 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
             readerReadyTiming: readerReadyTiming()
         ))
 
+        if case .interacPresent = capturedPaymentData.paymentMethod {
+            analytics.track(event: .PointOfSale.interacCollectPaymentSuccess(from: success))
+        }
         clearPaymentConfirmation()
         resetCheckoutTapCountTracker()
         resetProcessingPaymentTracking()
@@ -332,19 +325,22 @@ final class POSCollectOrderPaymentAnalyticsAdaptor: @MainActor POSCollectOrderPa
 
 // Helpers
 private extension POSCollectOrderPaymentAnalyticsAdaptor {
-    func trackPaymentEvent(_ event: WooAnalyticsEvent, includeCardStages: Bool = true) {
+    @discardableResult
+    func trackPaymentEvent(_ event: WooAnalyticsEvent, includeCardStages: Bool = true) -> WooAnalyticsEvent {
         let end = monotonicMilliseconds()
         func elapsed(since start: Int?) -> Int? {
             guard let start, end >= start else { return nil }
             return end - start
         }
-        analytics.track(event: .PointOfSale.withCheckoutTiming(
+        let timedEvent = WooAnalyticsEvent.PointOfSale.withCheckoutTiming(
             event,
             syncStrategy: checkoutSyncStrategy,
             millisecondsSinceCheckoutStarted: elapsed(since: checkoutStarted),
             millisecondsSinceOrderSyncCompleted: elapsed(since: orderSyncCompleted),
             millisecondsSincePaymentConfirmed: includeCardStages ? elapsed(since: paymentConfirmed) : nil
-        ))
+        )
+        analytics.track(event: timedEvent)
+        return timedEvent
     }
 
     func trackCurrentTime() -> Double {

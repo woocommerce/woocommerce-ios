@@ -50,7 +50,7 @@ struct PointOfSaleCardPresentPaymentCaptureErrorMessageView: View {
             }
         }
         .multilineTextAlignment(.center)
-        .posModal(isPresented: $viewModel.showsInfoSheet, compactStyle: .bottomSheet) {
+        .posModal(isPresented: $viewModel.showsInfoSheet, style: .informationSheet) {
             PointOfSaleCardPresentPaymentCaptureFailedView(isPresented: $viewModel.showsInfoSheet)
         }
         .onAppear {

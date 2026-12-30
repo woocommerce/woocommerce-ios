@@ -27,7 +27,7 @@ struct AddProductWithAIActionSheet: View {
     @State private var legalURL: URL?
     @State private var isShowingManualOptions: Bool = false
 
-    private let productTypes: [BottomSheetProductType]
+    let productTypes: [BottomSheetProductType]
     private let onAIOption: () -> Void
     private let onProductTypeOption: (BottomSheetProductType) -> Void
 

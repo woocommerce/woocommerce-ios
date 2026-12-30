@@ -54,6 +54,38 @@ final class OrderDetailsViewModelTests: XCTestCase {
         XCTAssert(receivedEvents.contains(WooAnalyticsStat.orderTrackingDelete.rawValue))
     }
 
+    func test_didSelectRow_when_receipt_row_is_selected_then_reports_loading_until_the_request_finishes() throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(storesManager)
+        defer { ServiceLocator.setStores(originalStores) }
+        var finishRequest: ((Result<Receipt, Error>) -> Void)?
+        storesManager.whenReceivingAction(ofType: ReceiptAction.self) { action in
+            if case let .retrieveReceipt(_, onCompletion) = action {
+                finishRequest = onCompletion
+            }
+        }
+        viewModel.dataSource.isEligibleForBackendReceipt = true
+        viewModel.reloadSections()
+        let sectionIndex = try XCTUnwrap(viewModel.dataSource.sections.firstIndex { $0.rows.contains(.seeReceipt) })
+        let rowIndex = try XCTUnwrap(viewModel.dataSource.sections[sectionIndex].rows.firstIndex(of: .seeReceipt))
+        var loadingStates: [Bool] = []
+
+        // When
+        viewModel.didSelectRow(at: IndexPath(row: rowIndex, section: sectionIndex), in: UIViewController()) { isLoading in
+            loadingStates.append(isLoading)
+        }
+
+        // Then
+        XCTAssertEqual(loadingStates, [true])
+
+        // When
+        try XCTUnwrap(finishRequest)(.failure(NSError(domain: "receipt", code: 0)))
+
+        // Then
+        XCTAssertEqual(loadingStates, [true, false])
+    }
+
     func test_markComplete_dispatches_updateOrder_action() throws {
         // Given
         storesManager.reset()
@@ -1353,7 +1385,7 @@ final class OrderDetailsViewModelTests: XCTestCase {
                                               storageManager: storageManager,
                                               receiptEligibilityUseCase: receiptEligibilityUseCase)
         storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, onCompletion) = action {
+            if case let .refreshOrderIfModified(_, _, onCompletion) = action {
                 onCompletion(unpaidOrder.copy(status: .failed), nil)
             }
         }
@@ -1374,7 +1406,7 @@ final class OrderDetailsViewModelTests: XCTestCase {
 private extension OrderDetailsViewModelTests {
     var retrieveOrderActionCount: Int {
         storesManager.receivedActions.filter { action in
-            guard case .retrieveOrder? = action as? OrderAction else { return false }
+            guard case .refreshOrderIfModified? = action as? OrderAction else { return false }
             return true
         }.count
     }
@@ -1384,7 +1416,7 @@ private extension OrderDetailsViewModelTests {
     func syncEverythingAndWaitForOrderRefresh(_ viewModel: OrderDetailsViewModel, refreshedOrder: Order?) {
         waitFor { promise in
             self.storesManager.whenReceivingAction(ofType: OrderAction.self) { action in
-                guard case let .retrieveOrder(_, _, onCompletion) = action else {
+                guard case let .refreshOrderIfModified(_, _, onCompletion) = action else {
                     return
                 }
                 onCompletion(refreshedOrder, refreshedOrder == nil ? NSError(domain: "", code: 0) : nil)

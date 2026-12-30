@@ -363,6 +363,7 @@ extension SiteRemote {
                 "jetpack_connection",
                 "capabilities",
                 "was_ecommerce_trial",
+                "is_wpcom_staging_site",
                 "plan",
                 "jetpack_modules"
             ].joined(separator: ",")

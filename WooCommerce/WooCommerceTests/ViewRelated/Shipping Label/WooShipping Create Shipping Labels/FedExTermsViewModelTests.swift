@@ -2,6 +2,7 @@ import Testing
 import Yosemite
 @testable import WooCommerce
 
+@MainActor
 struct FedExTermsViewModelTests {
 
     @Test func test_shouldEnableConfirmButton_when_TOS_not_accepted_then_returns_false() {
@@ -31,7 +32,6 @@ struct FedExTermsViewModelTests {
         #expect(viewModel.displayedOriginAddress == nil)
     }
 
-    @MainActor
     @Test func test_isConfirming_returns_correct_values() async throws {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting())

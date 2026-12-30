@@ -16,7 +16,7 @@ struct POSPageActions {
         self.secondary = secondary
     }
 
-    static let empty = POSPageActions(primary: nil)
+    @MainActor static let empty = POSPageActions(primary: nil)
 
     var allActions: [POSPageAction] {
         [primary].compactMap { $0 } + secondary

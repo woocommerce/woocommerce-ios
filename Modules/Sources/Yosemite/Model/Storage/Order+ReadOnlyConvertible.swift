@@ -84,6 +84,7 @@ extension Storage.Order: ReadOnlyConvertible {
         let orderGiftCards = appliedGiftCards?.map { $0.toReadOnly() } ?? [Yosemite.OrderGiftCard]()
         let orderShippingLabels = shippingLabels?.map { $0.toReadOnly() } ?? [Yosemite.ShippingLabel]()
         let orderFulfillments = fulfillments?.map { $0.toReadOnly() } ?? [Yosemite.OrderFulfillment]()
+        let orderAdditionalCheckoutFields = additionalCheckoutFieldsArray.compactMap { $0.toReadOnly() }
 
         return Order(siteID: siteID,
                      orderID: orderID,
@@ -121,6 +122,7 @@ extension Storage.Order: ReadOnlyConvertible {
                      fees: orderFeeLines,
                      taxes: orderTaxLines,
                      customFields: orderCustomFields.sorted { $0.metadataID < $1.metadataID },
+                     additionalCheckoutFields: orderAdditionalCheckoutFields,
                      renewalSubscriptionID: renewalSubscriptionID,
                      appliedGiftCards: orderGiftCards,
                      attributionInfo: attributionInfo?.toReadOnly(),
@@ -172,5 +174,9 @@ extension Storage.Order: ReadOnlyConvertible {
 extension Storage.Order {
     var orderItemsArray: [Storage.OrderItem] {
         return items?.toTypeCheckedArray() ?? [Storage.OrderItem]()
+    }
+
+    var additionalCheckoutFieldsArray: [Storage.OrderAdditionalCheckoutField] {
+        additionalCheckoutFields?.toTypeCheckedArray() ?? []
     }
  }

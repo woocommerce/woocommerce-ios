@@ -133,7 +133,7 @@ final class MockPushNotificationsManager: PushNotesManager {
     func unregisterForRemoteNotifications(onCompletion: @escaping () -> Void) {
     }
 
-    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool, onCompletion: ((Bool) -> ())?) {
+    func ensureAuthorizationIsRequested(includesProvisionalAuth: Bool, onCompletion: (@MainActor @Sendable (Bool) -> Void)?) {
         ensureAuthorizationCallCount += 1
         lastIncludesProvisionalAuth = includesProvisionalAuth
         authorizationCompletion = onCompletion
@@ -157,41 +157,33 @@ final class MockPushNotificationsManager: PushNotesManager {
     }
 
     func requestLocalNotification(_ notification: LocalNotification, trigger: UNNotificationTrigger?) async {
-        await MainActor.run {
-            requestedLocalNotifications.append(notification)
-            if let trigger {
-                triggersForRequestedLocalNotifications.append(trigger)
-            }
-            onRequestLocalNotificationCalled?()
+        requestedLocalNotifications.append(notification)
+        if let trigger {
+            triggersForRequestedLocalNotifications.append(trigger)
         }
+        onRequestLocalNotificationCalled?()
     }
 
     func requestLocalNotificationIfNeeded(_ notification: LocalNotification, trigger: UNNotificationTrigger?) async {
-        await MainActor.run {
-            requestedLocalNotificationsIfNeeded.append(notification)
-            if let trigger {
-                triggersForRequestedLocalNotificationsIfNeeded.append(trigger)
-            }
+        requestedLocalNotificationsIfNeeded.append(notification)
+        if let trigger {
+            triggersForRequestedLocalNotificationsIfNeeded.append(trigger)
         }
     }
 
     func cancelLocalNotification(scenarios: [LocalNotification.Scenario]) async {
-        await MainActor.run {
-            canceledLocalNotificationScenarios.append(scenarios)
-            requestedLocalNotifications.removeAll()
-            requestedLocalNotificationsIfNeeded.removeAll()
-            triggersForRequestedLocalNotifications.removeAll()
-            triggersForRequestedLocalNotificationsIfNeeded.removeAll()
-        }
+        canceledLocalNotificationScenarios.append(scenarios)
+        requestedLocalNotifications.removeAll()
+        requestedLocalNotificationsIfNeeded.removeAll()
+        triggersForRequestedLocalNotifications.removeAll()
+        triggersForRequestedLocalNotificationsIfNeeded.removeAll()
     }
 
     func cancelAllNotifications() async {
-        await MainActor.run {
-            requestedLocalNotifications.removeAll()
-            requestedLocalNotificationsIfNeeded.removeAll()
-            triggersForRequestedLocalNotifications.removeAll()
-            triggersForRequestedLocalNotificationsIfNeeded.removeAll()
-        }
+        requestedLocalNotifications.removeAll()
+        requestedLocalNotificationsIfNeeded.removeAll()
+        triggersForRequestedLocalNotifications.removeAll()
+        triggersForRequestedLocalNotificationsIfNeeded.removeAll()
     }
 }
 

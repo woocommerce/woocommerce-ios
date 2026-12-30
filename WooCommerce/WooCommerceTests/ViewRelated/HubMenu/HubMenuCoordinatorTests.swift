@@ -17,8 +17,8 @@ final class HubMenuCoordinatorTests: XCTestCase {
 
     private let siteID: Int64 = 1
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
 
         pushNotificationsManager = MockPushNotificationsManager()
         sessionManager = SessionManager.testingInstance
@@ -30,13 +30,13 @@ final class HubMenuCoordinatorTests: XCTestCase {
         noticePresenter = MockNoticePresenter()
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         noticePresenter = nil
         storesManager = nil
         sessionManager = nil
         pushNotificationsManager = nil
 
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func test_when_receiving_a_non_review_notification_then_it_will_not_do_anything() throws {

@@ -13,14 +13,14 @@ public enum InboxNotesAction: Action {
                            orderBy: InboxNotesRemote.OrderBy = .date,
                            type: [InboxNotesRemote.NoteType]? = nil,
                            status: [InboxNotesRemote.Status]? = nil,
-                           completion: (Result<[InboxNote], Error>) -> ())
+                           completion: @MainActor @Sendable (Result<[InboxNote], Error>) -> ())
 
     /// Dismiss one `InboxNote`.
     /// This marks a notification’s is_deleted field to true and the inbox note will be deleted locally.
     ///
     case dismissInboxNote(siteID: Int64,
                           noteID: Int64,
-                          completion: (Result<Void, Error>) -> ())
+                          completion: @MainActor @Sendable (Result<Void, Error>) -> ())
 
     /// Dismiss all `InboxNote`s.
     /// This marks all notifications is_deleted field to true and the inbox notes will be deleted locally.
@@ -31,7 +31,7 @@ public enum InboxNotesAction: Action {
                               orderBy: InboxNotesRemote.OrderBy = .date,
                               type: [InboxNotesRemote.NoteType]? = nil,
                               status: [InboxNotesRemote.Status]? = nil,
-                              completion: (Result<Void, Error>) -> ())
+                              completion: @MainActor @Sendable (Result<Void, Error>) -> ())
 
     /// Set an `InboxNote` as `actioned`.
     /// This internally marks a notification’s status as `actioned`.
@@ -39,7 +39,7 @@ public enum InboxNotesAction: Action {
     case markInboxNoteAsActioned(siteID: Int64,
                                  noteID: Int64,
                                  actionID: Int64,
-                                 completion: (Result<InboxNote, Error>) -> ())
+                                 completion: @MainActor @Sendable (Result<InboxNote, Error>) -> ())
 }
 
 // MARK: - Constants

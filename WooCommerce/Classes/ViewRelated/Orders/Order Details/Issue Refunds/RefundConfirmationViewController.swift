@@ -79,7 +79,7 @@ extension RefundConfirmationViewController {
                          showInProgressUI: { [weak self] in
             self?.onRefundCreationAction?()
         }, onCompletion: { [weak self] result in
-            if let error = result.failure {
+            if let error = result.failure, (error as? RefundAPIError) != .refundSentOrderUpdateFailed {
                 self?.displayNotice(with: error)
             }
             self?.onRefundCompletion?(result.failure)
@@ -115,6 +115,7 @@ private extension RefundConfirmationViewController {
         tableView.backgroundColor = .listBackground
 
         // Dimensions
+        tableView.tableHeaderView = UIView(frame: CGRect(x: 0, y: 0, width: 0, height: CGFloat.leastNormalMagnitude))
         tableView.sectionFooterHeight = .leastNonzeroMagnitude
 
         // Add to view

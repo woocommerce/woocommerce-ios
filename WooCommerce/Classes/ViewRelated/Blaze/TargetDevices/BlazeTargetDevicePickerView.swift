@@ -19,7 +19,7 @@ struct BlazeTargetDevicePickerView: View {
             Group {
                 switch viewModel.syncState {
                 case .syncing:
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                 case .result(let devices):
                     MultiSelectionList(allOptionsTitle: Localization.allTitle,
                                        contents: devices,

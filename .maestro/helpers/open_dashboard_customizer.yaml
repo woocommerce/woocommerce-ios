@@ -1,10 +1,16 @@
 appId: ${APP_ID}
 ---
+# The Store Design System dashboard puts the button below the cards, disabled
+# while they load, and loading cards push it off screen again.
 - scrollUntilVisible:
     element:
       id: "dashboard-edit-button"
+      enabled: true
     direction: DOWN
     timeout: 30000
+# It first scrolls into view under the floating tab bar, where a tap opens the
+# tab behind it. The button ends the page, so one more scroll lifts it clear.
+- scroll
 - extendedWaitUntil:
     visible:
       id: "dashboard-edit-button"

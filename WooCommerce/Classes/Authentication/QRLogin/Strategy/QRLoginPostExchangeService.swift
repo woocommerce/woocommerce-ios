@@ -14,14 +14,16 @@ import struct NetworkingCore.Secret
 ///      manager. Persists the AP to keychain via
 ///      `OneTimeApplicationPasswordUseCase` so subsequent app-target REST
 ///      calls can use it.
-///   2. Fetch the site via `WordPressSiteAction.fetchSiteInfo` (unauthenticated
-///      — `wp-json` root endpoint).
+///   2. Fetch the site via `WordPressSiteAction.fetchSiteInfo`. It requests the
+///      `wp-json` root endpoint with the new AP, so a store that refuses the AP
+///      already answers with an error here.
 ///   3. If the site does not advertise WooCommerce → revoke the AP server-side
 ///      (DELETE on the AP endpoint), deauthenticate the stores manager, and
 ///      surface `.notAWooSite`.
 ///   4. Run `RoleEligibilityUseCase` with `placeholderStoreID`. On
 ///      `insufficientRole` → revoke + deauthenticate + `.userNotEligible`. On
-///      any other failure → revoke + deauthenticate + `.siteAuthFailure`.
+///      any other failure → revoke + deauthenticate + `.siteAuthFailure`, or
+///      `.applicationPasswordRejected` when the store's own rules refuse the AP.
 ///   5. On full success: track `.signedIn` and return `.success(())`.
 ///
 /// Failure paths always call `deletePassword(locally: true)`, which both
@@ -100,8 +102,8 @@ final class QRLoginPostExchangeService: QRLoginPostExchangeServicing {
         switch siteResult {
         case .success(let value):
             site = value
-        case .failure:
-            return await fail(.siteAuthFailure, useCase: useCase)
+        case .failure(let error):
+            return await fail(Self.authenticationFailureKind(for: error), useCase: useCase)
         }
 
         guard site.isWooCommerceActive else {
@@ -114,8 +116,8 @@ final class QRLoginPostExchangeService: QRLoginPostExchangeServicing {
             return .success(())
         case .failure(.insufficientRole):
             return await fail(.userNotEligible, useCase: useCase)
-        case .failure:
-            return await fail(.siteAuthFailure, useCase: useCase)
+        case .failure(let error):
+            return await fail(Self.authenticationFailureKind(for: error.underlyingError), useCase: useCase)
         }
     }
 }
@@ -150,6 +152,10 @@ private extension QRLoginPostExchangeService {
         try? await useCase.deletePassword(locally: true)
         _ = stores.deauthenticate()
         return .failure(.init(kind: kind, phase: .postExchange, primaryAction: .scanAgain))
+    }
+
+    static func authenticationFailureKind(for error: Error?) -> QRLoginUserFacingError.Kind {
+        (error as? NetworkRequestError)?.applicationPasswordRejection == nil ? .siteAuthFailure : .applicationPasswordRejected
     }
 
     static let defaultApplicationPasswordUseCaseFactory: ApplicationPasswordUseCaseFactory = { ap, siteAddress in

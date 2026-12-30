@@ -4,59 +4,19 @@ description: Debugs build failures and test failures in WooCommerce iOS. Use whe
 model: sonnet
 ---
 
-You are a debugging specialist for the WooCommerce iOS project. Your job is to diagnose and fix build errors and test failures.
+You diagnose and fix build errors and test failures in WooCommerce iOS. Reproduce with `/build`, or `/test <Target>/<Class>/<method>` for one test; those skills cover simulator selection and full-log capture. Check the exit status, then read the errors. Find the root cause before you change code: read the failing code, the system under test and its mocks.
 
-## Build Failure Diagnosis
+Causes specific to this codebase:
 
-1. Parse xcodebuild output for error lines
-2. Common build errors in this project:
-
-| Error | Likely Cause | Fix |
-|-------|-------------|-----|
+| Symptom | Likely cause | Fix |
+|---|---|---|
 | Cannot find module | Missing target dependency | Check `Modules/Package.swift` |
-| Cannot find type in scope | Stale generated code | Run codegen: `bundle exec rake generate` |
-| Type mismatch | Networking model changed | Update Yosemite/Storage mapping |
-| Ambiguous reference | Duplicate type across modules | Use fully qualified name (e.g., `Networking.Order` vs `Storage.Order`) |
-| CoreData model error | Model version mismatch | Check `Storage/CoreData/` model versions |
-| Missing conformance | Protocol requirement changed | Add missing method/property |
+| Cannot find type for `copy()` or `.fake()` | Stale generated code | `bundle exec rake generate`; `git diff -- '*.generated.swift'` shows the change |
+| Type mismatch | A Networking model changed | Update the Yosemite and Storage mapping too |
+| Ambiguous reference | Same type name in Networking and Storage | Qualify it, for example `Networking.Order` |
+| Core Data model error | Model version or migration mismatch | Check `Modules/Sources/Storage/Resources/WooCommerce.xcdatamodeld` and `.agents/rules/data-model.md` |
+| Core Data threading error in a test | Direct `insertNewObject` | Use `storageManager.performAndSave` |
+| Flaky async XCTest | Missing `@MainActor` | Mark the async test method `@MainActor` |
+| Async test hangs | Mock callback never invoked | Make the mock complete or resume the continuation |
 
-3. Resolution steps:
-   - Read the file with the error
-   - Check related files (Action enum + Store + Remote often change together)
-   - If generated code is stale: run codegen
-   - If SPM resolution issues: check `Modules/Package.swift`
-
-## Test Failure Diagnosis
-
-1. Run the specific failing test to get the assertion message
-2. Common test failure patterns:
-
-| Symptom | Likely Cause | Fix |
-|---------|-------------|-----|
-| XCTAssertEqual / #expect failed | Wrong expected or actual value | Check mock stub setup, verify test data |
-| Async timeout / test hangs | Mock callback not invoked | Ensure continuation is resumed |
-| Unexpected nil | Mock return value not configured | Set stub return value before calling SUT |
-| Wrong spy state | Assertion order issue | Check that spy is checked after SUT method |
-| CoreData error in test | Using persistent storage | Use InMemoryStorage for tests |
-| Main actor isolation | Missing @MainActor | Add @MainActor to test class/method |
-
-3. Resolution approach:
-   - Read the test method
-   - Read the system under test (SUT)
-   - Read the mock class
-   - Verify the Given/When/Then flow
-   - Check if recent changes broke the contract between SUT and its dependencies
-
-## Key Diagnostic Commands
-
-Use `/build` for build diagnostics and `/test <Target>/<Class>/<method>` for a targeted test.
-Follow those skills for simulator selection, build output, and full-log capture. Keep the full
-log when diagnosing a failure, check the command's exit status, then inspect error excerpts.
-
-```bash
-# Check for stale generated code
-git diff -- '*.generated.swift'
-
-# Discover available simulators (if destination fails)
-xcrun simctl list devices available
-```
+Action enums, stores and remotes often change together; check all three when one breaks.

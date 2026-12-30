@@ -22,8 +22,9 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
 
     private var pushNotesManager: MockPushNotificationsManager!
 
-    override func setUpWithError() throws {
-        super.setUp()
+    @MainActor
+    override func setUp() async throws {
+        try await super.setUp()
         let testURL = "https://example.com"
         let site = Site.fake().copy(siteID: siteID, url: testURL)
         stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: true, defaultSite: site))
@@ -33,12 +34,13 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
         pushNotesManager = MockPushNotificationsManager()
     }
 
-    override func tearDown() {
+    @MainActor
+    override func tearDown() async throws {
         pushNotesManager = nil
         storageManager = nil
         defaults = nil
         stores = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: No campaign reminder

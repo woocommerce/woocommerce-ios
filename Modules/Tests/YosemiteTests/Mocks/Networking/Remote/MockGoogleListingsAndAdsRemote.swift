@@ -1,6 +1,7 @@
 import XCTest
 import Networking
 
+@MainActor
 final class MockGoogleListingsAndAdsRemote {
 
     private var checkingConnectionResult: Result<GoogleAdsConnection, Error>?

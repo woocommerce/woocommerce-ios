@@ -15,7 +15,7 @@ struct StoreTopAppBarAppearance: Equatable {
         background = .storeSurfaceBright
         if isEnabled {
             title = .storeOnSurface
-            supportingText = .storeOnSurfaceVariantLowest
+            supportingText = .storeOnSurfaceVariantHighest
             control = .storeOnSurface
         } else {
             title = .storeStateLayerOnSurfaceOpacity24

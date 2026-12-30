@@ -49,6 +49,8 @@ struct QRLoginUserFacingError: Error, Equatable {
         // Self-hosted post-exchange.
         /// "Sign-in failed" — site fetch auth failure.
         case siteAuthFailure
+        /// "Your store rejected the app's sign-in" — the store's own rules refuse the application password.
+        case applicationPasswordRejected
         /// "Not a WooCommerce store".
         case notAWooSite
         /// "Permission needed" — eligibility check failed.

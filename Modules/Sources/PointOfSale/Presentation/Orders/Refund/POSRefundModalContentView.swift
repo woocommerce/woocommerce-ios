@@ -119,13 +119,13 @@ struct POSRefundModalContentView: View {
                 .environment(\.posRefundPresentationStyle, .fullScreen)
                 .environment(\.floatingControlAreaSize, .zero)
         }
-            .posModal(item: $cardPresentAlertItem, compactStyle: .cardReaderConnection, onDismiss: {
+            .posModal(item: $cardPresentAlertItem, style: .cardReaderConnection, onDismiss: {
                 cardPresentAlertItem?.alertType.onDismiss?()
             }) { item in
                 PointOfSaleCardPresentPaymentAlert(alertType: item.alertType)
                     .posInteractiveDismissDisabled(item.alertType.isDismissDisabled)
             }
-            .posModal(item: $cardPresentOnboardingItem, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+            .posModal(item: $cardPresentOnboardingItem, style: .cardPaymentsOnboarding, onDismiss: {
                 cardPresentOnboardingItem?.onCancel()
             }) { item in
                 PointOfSaleCardPresentPaymentOnboardingView(viewModel: .init(
@@ -267,7 +267,10 @@ struct POSRefundModalContentView: View {
     }
 
     private var errorTitle: String {
-        isCardPresentRefundError ? Localization.cardPresentCreateErrorTitle : errorStrings.createTitle
+        if isCardPresentRefundError {
+            return Localization.cardPresentCreateErrorTitle
+        }
+        return refundRejection?.title ?? errorStrings.createTitle
     }
 
     private var errorSubtitle: String {
@@ -289,7 +292,7 @@ struct POSRefundModalContentView: View {
     }
 
     private func dismissAfterError() {
-        if isCardPresentRefundError {
+        if isCardPresentRefundError || refundRejection == .refundSentOrderUpdateFailed {
             dismissRefundFlowAndRefreshOrder()
         } else {
             dismissRefundFlow()

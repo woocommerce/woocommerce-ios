@@ -8,9 +8,9 @@ import enum Yosemite.PointOfSaleItemServiceError
 import class Yosemite.PointOfSaleItemFetchStrategyFactory
 import WooFoundation
 @testable import struct Yosemite.PointOfSaleSearchPurchasableItemFetchStrategy
-import Observation
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 final class PointOfSaleItemsControllerTests {
     @Test func loadItems_requests_first_page_after_loading_two_pages() async throws {
         // Given
@@ -474,15 +474,11 @@ final class PointOfSaleItemsControllerTests {
         try #require(sut.itemsViewState.itemsStack.root.items == initialItems)
 
         await confirmation() { confirmation in
-            withObservationTracking {
-                _ = sut.itemsViewState.itemsStack.root
-            } onChange: {
+            defer { itemProvider.onProvidePointOfSaleItemsCalled = nil }
+            itemProvider.onProvidePointOfSaleItemsCalled = {
                 // Then
-                Task { @MainActor in
-                    // Dispatched in a task because `onChange` is called with `willSet` semantics 🙄
-                    #expect(sut.itemsViewState.itemsStack.root == .loading(initialItems))
-                    confirmation()
-                }
+                #expect(sut.itemsViewState.itemsStack.root == .loading(initialItems))
+                confirmation()
             }
 
             // When
@@ -540,14 +536,11 @@ final class PointOfSaleItemsControllerTests {
         try #require(!initialChildItems.isEmpty)
 
         await confirmation() { confirmation in
-            withObservationTracking {
-                _ = sut.itemsViewState.itemsStack.itemStates[parentItem]
-            } onChange: {
+            defer { itemProvider.onProvidePointOfSaleVariationItemsCalled = nil }
+            itemProvider.onProvidePointOfSaleVariationItemsCalled = {
                 // Then
-                Task { @MainActor in
-                    #expect(sut.itemsViewState.itemsStack.itemStates[parentItem] == .loading(initialChildItems))
-                    confirmation()
-                }
+                #expect(sut.itemsViewState.itemsStack.itemStates[parentItem] == .loading(initialChildItems))
+                confirmation()
             }
 
             // When
@@ -586,17 +579,12 @@ final class PointOfSaleItemsControllerTests {
         await sut.loadItems(base: .root)
         try #require(sut.itemsViewState.containerState == .content)
 
-        // When
-
         await confirmation() { confirmation in
-            withObservationTracking {
-                _ = sut.itemsViewState.itemsStack.root
-            } onChange: {
+            defer { itemProvider.onProvidePointOfSaleItemsCalled = nil }
+            itemProvider.onProvidePointOfSaleItemsCalled = {
                 // Then
-                Task { @MainActor in
-                    #expect(sut.itemsViewState.itemsStack.root == .loading(initialItems))
-                    confirmation()
-                }
+                #expect(sut.itemsViewState.itemsStack.root == .loading(initialItems))
+                confirmation()
             }
 
             // When

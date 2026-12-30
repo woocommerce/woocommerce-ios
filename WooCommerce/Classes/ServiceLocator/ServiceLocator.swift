@@ -52,6 +52,10 @@ final class ServiceLocator {
         }
     }()
 
+    private static let _remoteConfig = RemoteConfigService(identifier: Bundle.main.bundleIdentifier ?? "",
+                                                           marketingVersion: Bundle.main.marketingVersion,
+                                                           allowsOverrides: !BuildConfiguration.current.isProduction)
+
     /// ImageService
     ///
     private static var _imageService: ImageService = DefaultImageService()
@@ -66,7 +70,8 @@ final class ServiceLocator {
 
     /// Push Notifications Manager
     ///
-    private static var _pushNotesManager: PushNotesManager = PushNotificationsManager()
+    // AppDelegate initializes this service synchronously in willFinishLaunching.
+    private static var _pushNotesManager: PushNotesManager = MainActor.assumeIsolated { PushNotificationsManager() }
 
     /// Shipping Settings
     ///
@@ -108,9 +113,7 @@ final class ServiceLocator {
 
     /// Crash Logging Stack
     ///
-    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack(
-        featureFlagService: featureFlagService
-    )
+    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack()
 
     /// Support for external Card Readers
     ///
@@ -196,6 +199,14 @@ final class ServiceLocator {
     /// - Returns: An implementation of the FeatureFlagService protocol. It defaults to OverridableFeatureFlagService
     static var featureFlagService: FeatureFlagService {
         return _featureFlagService
+    }
+
+    static var remoteConfig: RemoteConfigProviding {
+        _remoteConfig
+    }
+
+    static var remoteConfigService: RemoteConfigService {
+        _remoteConfig
     }
 
     /// Provides the access point to the image service.

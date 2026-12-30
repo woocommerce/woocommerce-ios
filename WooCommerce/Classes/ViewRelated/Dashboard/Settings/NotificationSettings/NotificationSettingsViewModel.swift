@@ -5,6 +5,7 @@ import WooFoundation
 import protocol Storage.StorageManagerType
 
 /// View model for `NotificationSettingsView`
+@MainActor
 final class NotificationSettingsViewModel: ObservableObject {
     @Published private(set) var notificationsEnabled: Bool?
     @Published private(set) var sites: [Site] = []
@@ -67,10 +68,9 @@ final class NotificationSettingsViewModel: ObservableObject {
         configureResultsController()
     }
 
-    @MainActor
     func checkNotificationPermission() async {
         let isEnabled = await withCheckedContinuation { continuation in
-            notificationCenter.loadAuthorizationStatus(queue: .main) { status in
+            notificationCenter.loadAuthorizationStatus { status in
                 switch status {
                 case .authorized:
                     continuation.resume(returning: true)
@@ -84,7 +84,6 @@ final class NotificationSettingsViewModel: ObservableObject {
         notificationsEnabled = isEnabled
     }
 
-    @MainActor
     func synchronizeSites() async {
         await withCheckedContinuation { continuation in
             stores.dispatch(AccountAction.synchronizeSites { _ in
@@ -93,7 +92,6 @@ final class NotificationSettingsViewModel: ObservableObject {
         }
     }
 
-    @MainActor
     func retrieveNotificationSettings() async {
         guard let currentDeviceID, let id = Int64(currentDeviceID) else {
             return
@@ -154,7 +152,6 @@ final class NotificationSettingsViewModel: ObservableObject {
         self.siteSettings = NotificationSettings(blogs: updatedBlogs)
     }
 
-    @MainActor
     func saveSettings() async {
         guard let siteSettings else {
             return

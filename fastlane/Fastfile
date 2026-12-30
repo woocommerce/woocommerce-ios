@@ -1707,6 +1707,8 @@ def commit_version_bump
 end
 
 def enterprise_app_store_connect_api_key
+  # Note that we currently do not expect these env vars to be available in CI.
+  # Code signing regeneration is a task Apps Infrastructure members run manually.
   app_store_connect_api_key(
     key_id: get_required_env('APP_STORE_CONNECT_API_KEY_KEY_ID_ENTERPRISE'),
     issuer_id: get_required_env('APP_STORE_CONNECT_API_KEY_ISSUER_ID_ENTERPRISE'),

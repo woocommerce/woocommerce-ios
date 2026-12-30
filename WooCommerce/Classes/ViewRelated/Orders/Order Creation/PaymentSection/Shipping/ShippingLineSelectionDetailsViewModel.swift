@@ -220,18 +220,19 @@ class ShippingLineSelectionDetailsViewModel: ObservableObject, Identifiable {
     }
 
     /// Selects a zone method and fills the name and amount from it.
-    /// Clears the amount when the cost is not a plain number. It is saved as 0 unless the merchant enters one.
+    /// When the cost is not a plain number, keeps an amount the merchant entered and clears one filled by the previous zone method.
     ///
     func selectZoneMethod(_ option: ZoneMethodOption) {
         hasSelectedMethod = true
         selectedMethod = ShippingMethod(siteID: siteID, methodID: option.methodID, title: option.title)
         selectedInstanceID = option.instanceID
+        let previousOption = selectedZoneOption
         selectedZoneOption = option
         methodTitle = option.title
         if let amount = amount(for: option) {
             formattableAmountViewModel.presetAmount(amount)
         } else {
-            formattableAmountViewModel.clearAmountAndPlaceholder()
+            clearAmount(filledBy: previousOption)
         }
         trackShippingMethodSelected(selectedMethod)
     }
@@ -350,7 +351,14 @@ private extension ShippingLineSelectionDetailsViewModel {
         if methodTitle == option.title {
             methodTitle = ""
         }
-        if let zoneAmount = amount(for: option),
+        clearAmount(filledBy: option)
+    }
+
+    /// Clears the amount if it still holds the zone method's cost.
+    ///
+    func clearAmount(filledBy option: ZoneMethodOption?) {
+        if let option,
+           let zoneAmount = amount(for: option),
            currencyFormatter.convertToDecimal(formattableAmountViewModel.amount) as Decimal? == zoneAmount {
             formattableAmountViewModel.clearAmountAndPlaceholder()
         }

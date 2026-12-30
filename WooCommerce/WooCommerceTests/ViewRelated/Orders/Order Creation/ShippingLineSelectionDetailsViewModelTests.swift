@@ -176,19 +176,45 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(savedShippingLine?.total, "0")
     }
 
-    func test_view_model_when_existing_amount_is_cleared_then_enables_done_button_only_if_it_was_not_zero() {
+    func test_view_model_when_only_the_name_is_entered_then_enables_done_button_and_saves_zero() {
         // Given
-        let paidLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Flat Rate", methodID: "", total: "11.30")
-        let paidViewModel = makeZoneViewModel(shippingLine: paidLine)
-        let freeViewModel = makeZoneViewModel(shippingLine: paidLine.copy(total: "0.00"))
+        var savedShippingLine: Yosemite.ShippingLine?
+        let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
 
         // When
-        paidViewModel.formattableAmountViewModel.updateAmount("")
-        freeViewModel.formattableAmountViewModel.updateAmount("")
+        viewModel.methodTitle = "Courier"
+        viewModel.saveData()
 
         // Then
-        XCTAssertTrue(paidViewModel.enableDoneButton)
-        XCTAssertFalse(freeViewModel.enableDoneButton)
+        XCTAssertTrue(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.total, "0")
+    }
+
+    func test_view_model_when_existing_amount_is_cleared_then_enables_done_button_and_saves_zero() {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Flat Rate", methodID: "", total: "11.30")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine, didSelectSave: { savedShippingLine = $0 })
+
+        // When
+        viewModel.formattableAmountViewModel.updateAmount("")
+        viewModel.saveData()
+
+        // Then
+        XCTAssertTrue(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.total, "0")
+    }
+
+    func test_view_model_when_existing_zero_amount_is_cleared_then_keeps_done_button_disabled() {
+        // Given
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "Flat Rate", methodID: "", total: "0.00")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+
+        // When
+        viewModel.formattableAmountViewModel.updateAmount("")
+
+        // Then
+        XCTAssertFalse(viewModel.enableDoneButton)
     }
 
     func test_view_model_disables_done_button_for_prefilled_data_and_enables_with_amount_changes() {
@@ -560,12 +586,11 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(savedShippingLine?.instanceID, "3")
     }
 
-    func test_selectZoneMethod_when_cost_is_a_formula_then_clears_amount_and_saves_zero() throws {
+    func test_selectZoneMethod_when_cost_is_a_formula_and_no_amount_was_entered_then_saves_zero() throws {
         // Given
         var savedShippingLine: Yosemite.ShippingLine?
         insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "10 * [qty]")]))
         let viewModel = makeZoneViewModel(shippingLine: nil, didSelectSave: { savedShippingLine = $0 })
-        viewModel.formattableAmountViewModel.updateAmount("12")
         let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
 
         // When
@@ -579,24 +604,52 @@ final class ShippingLineSelectionDetailsViewModelTests: XCTestCase {
         XCTAssertEqual(savedShippingLine?.total, "0")
     }
 
-    func test_selectZoneMethod_when_cost_is_empty_then_clears_amount() throws {
+    func test_selectZoneMethod_when_cost_is_a_formula_and_an_amount_was_entered_then_keeps_amount() throws {
         // Given
-        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "")]))
-        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "9", total: "35")
-        let viewModel = makeZoneViewModel(shippingLine: shippingLine)
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "10 * [qty]")]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        viewModel.formattableAmountViewModel.updateAmount("12")
         let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
 
         // When
         viewModel.selectZoneMethod(option)
 
         // Then
-        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertEqual(viewModel.formattableAmountViewModel.amount, "12")
         XCTAssertTrue(viewModel.enableDoneButton)
+    }
+
+    func test_selectZoneMethod_when_cost_is_empty_then_keeps_amount_not_filled_by_a_zone_method() throws {
+        // Given
+        var savedShippingLine: Yosemite.ShippingLine?
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "Standard", cost: "")]))
+        let shippingLine = ShippingLine.fake().copy(shippingID: 1, methodTitle: "2-Day", methodID: "flat_rate", instanceID: "9", total: "35")
+        let viewModel = makeZoneViewModel(shippingLine: shippingLine, didSelectSave: { savedShippingLine = $0 })
+        let option = try XCTUnwrap(viewModel.zoneSections.first?.options.first)
 
         // When
-        viewModel.formattableAmountViewModel.updateAmount("15")
+        viewModel.selectZoneMethod(option)
+        viewModel.saveData()
 
         // Then
+        XCTAssertTrue(viewModel.enableDoneButton)
+        XCTAssertEqual(savedShippingLine?.total, "35.00")
+    }
+
+    func test_selectZoneMethod_when_previous_zone_method_filled_the_amount_then_clears_amount() throws {
+        // Given
+        insert(makeZone(zoneID: 1, methods: [makeMethod(zoneID: 1, instanceID: 3, title: "2-Day", cost: "35"),
+                                             makeMethod(zoneID: 1, instanceID: 4, title: "Pickup", cost: "", order: 1)]))
+        let viewModel = makeZoneViewModel(shippingLine: nil)
+        let options = try XCTUnwrap(viewModel.zoneSections.first?.options)
+        viewModel.selectZoneMethod(try XCTUnwrap(options.first))
+
+        // When
+        viewModel.selectZoneMethod(try XCTUnwrap(options.last))
+
+        // Then
+        XCTAssertTrue(viewModel.formattableAmountViewModel.amount.isEmpty)
+        XCTAssertEqual(viewModel.methodTitle, "Pickup")
         XCTAssertTrue(viewModel.enableDoneButton)
     }
 

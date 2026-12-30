@@ -2861,6 +2861,34 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(migratedSite.value(forKey: "isWordPressComStagingSite") as? Bool, true)
     }
 
+    func test_migrating_from_140_to_141_adds_price_attributes_to_OrderItemProductAddOn() throws {
+        // Given
+        let sourceContainer = try startPersistentContainer("Model 140")
+        let sourceContext = sourceContainer.viewContext
+
+        let addOn = insertOrderItemProductAddOn(to: sourceContext)
+        try sourceContext.save()
+
+        XCTAssertNil(addOn.entity.attributesByName["rawPrice"], "Precondition. Attribute does not exist.")
+        XCTAssertNil(addOn.entity.attributesByName["priceType"], "Precondition. Attribute does not exist.")
+
+        // When
+        let targetContainer = try migrate(sourceContainer, to: "Model 141")
+
+        // Then
+        let targetContext = targetContainer.viewContext
+        let migratedAddOn = try XCTUnwrap(targetContext.first(entityName: "OrderItemProductAddOn"))
+        XCTAssertEqual(migratedAddOn.value(forKey: "key") as? String, "Sugar level")
+        XCTAssertNil(migratedAddOn.value(forKey: "rawPrice"))
+        XCTAssertNil(migratedAddOn.value(forKey: "priceType"))
+
+        migratedAddOn.setValue("3.5", forKey: "rawPrice")
+        migratedAddOn.setValue("flat_fee", forKey: "priceType")
+        try targetContext.save()
+        XCTAssertEqual(migratedAddOn.value(forKey: "rawPrice") as? String, "3.5")
+        XCTAssertEqual(migratedAddOn.value(forKey: "priceType") as? String, "flat_fee")
+    }
+
     func test_migrating_from_140_to_141_adds_ShippingZone_entities_and_ShippingLine_instanceID() throws {
         // Given
         let sourceContainer = try startPersistentContainer("Model 140")

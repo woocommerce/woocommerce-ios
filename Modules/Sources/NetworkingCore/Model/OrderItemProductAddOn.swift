@@ -8,11 +8,18 @@ public struct OrderItemProductAddOn: Decodable, Hashable, Equatable, Sendable, G
     public let addOnID: Int64?
     public let key: String
     public let value: String
+    /// The price of the add-on, or its percentage when `priceType` is `percentage_based`.
+    /// `nil` for orders placed with Product Add-Ons older than 6.9.0.
+    public let rawPrice: String?
+    /// How the price is applied, like `flat_fee`. `nil` for orders placed with Product Add-Ons older than 6.9.0.
+    public let priceType: String?
 
-    public init(addOnID: Int64?, key: String, value: String) {
+    public init(addOnID: Int64?, key: String, value: String, rawPrice: String? = nil, priceType: String? = nil) {
         self.addOnID = addOnID
         self.key = key
         self.value = value
+        self.rawPrice = rawPrice
+        self.priceType = priceType
     }
 
     /// The public initializer for OrderItemProductAddOn.
@@ -24,7 +31,9 @@ public struct OrderItemProductAddOn: Decodable, Hashable, Equatable, Sendable, G
         guard let value = container.failsafeDecodeIfPresent(stringForKey: .value) else {
             throw OrderItemProductAddOnDecodingError.invalidValue
         }
-        self.init(addOnID: addOnID, key: key, value: value)
+        let rawPrice = container.failsafeDecodeIfPresent(stringForKey: .rawPrice)
+        let priceType = container.failsafeDecodeIfPresent(stringForKey: .priceType)
+        self.init(addOnID: addOnID, key: key, value: value, rawPrice: rawPrice, priceType: priceType)
     }
 }
 
@@ -35,6 +44,8 @@ private extension OrderItemProductAddOn {
         case addOnID = "id"
         case key
         case value
+        case rawPrice = "raw_price"
+        case priceType = "price_type"
     }
 }
 

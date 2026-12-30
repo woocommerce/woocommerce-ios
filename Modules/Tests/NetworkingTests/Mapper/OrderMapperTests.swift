@@ -510,6 +510,27 @@ final class OrderMapperTests: XCTestCase {
         ])
     }
 
+    func test_order_line_item_addon_prices_are_decoded_when_sent_as_number_or_string() throws {
+        // Given
+        let json = """
+        [
+            {"key": "Topping", "value": "Salami", "id": 1, "raw_price": 3.5, "price_type": "flat_fee"},
+            {"key": "Priority", "value": "Yes", "id": "2", "raw_price": "10", "price_type": "percentage_based"},
+            {"key": "Soda ($7.00)", "value": "Yes", "id": 3}
+        ]
+        """
+
+        // When
+        let addOns = try JSONDecoder().decode([OrderItemProductAddOn].self, from: Data(json.utf8))
+
+        // Then
+        assertEqual(addOns, [
+            .init(addOnID: 1, key: "Topping", value: "Salami", rawPrice: "3.5", priceType: "flat_fee"),
+            .init(addOnID: 2, key: "Priority", value: "Yes", rawPrice: "10", priceType: "percentage_based"),
+            .init(addOnID: 3, key: "Soda ($7.00)", value: "Yes", rawPrice: nil, priceType: nil)
+        ])
+    }
+
     func test_order_line_item_date_addons_use_the_formatted_date_sent_by_the_store() throws {
         // Given
         let metaData = """

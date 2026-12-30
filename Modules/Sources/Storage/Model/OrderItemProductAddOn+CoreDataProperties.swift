@@ -11,6 +11,8 @@ extension OrderItemProductAddOn {
     @NSManaged public var addOnID: NSNumber?
     @NSManaged public var key: String
     @NSManaged public var value: String
+    @NSManaged public var rawPrice: String?
+    @NSManaged public var priceType: String?
     @NSManaged public var orderItem: OrderItem?
 }
 

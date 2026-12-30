@@ -343,6 +343,8 @@
     <entity name="OrderItemProductAddOn" representedClassName="OrderItemProductAddOn" syncable="YES">
         <attribute name="addOnID" optional="YES" attributeType="Integer 64" usesScalarValueType="YES"/>
         <attribute name="key" attributeType="String" defaultValueString=""/>
+        <attribute name="priceType" optional="YES" attributeType="String"/>
+        <attribute name="rawPrice" optional="YES" attributeType="String"/>
         <attribute name="value" attributeType="String" defaultValueString=""/>
         <relationship name="orderItem" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="OrderItem" inverseName="addOns" inverseEntity="OrderItem"/>
     </entity>

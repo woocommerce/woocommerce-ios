@@ -14,6 +14,8 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
     case coverOpen = "cover-open"
     case offline
     case printFails = "print-fails"
+    /// Reports a firmware version, then cycles through every printer status while connected.
+    case statusChanges = "status-changes"
 
     public static let launchArgument = "-fake-receipt-printer"
 
@@ -39,7 +41,7 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
             count = 0
         case .severalPrinters:
             count = 3
-        case .onePrinter, .connectFails, .paperEmpty, .coverOpen, .offline, .printFails:
+        case .onePrinter, .connectFails, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges:
             count = 1
         }
         return (0..<count).map { PrinterDevice(id: "fake-printer-\($0 + 1)", name: "Fake printer \($0 + 1)") }
@@ -49,7 +51,7 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
         switch self {
         case .connectFails:
             return .connectionLost(detail: "Fake printer failed to connect")
-        case .noPrinters, .onePrinter, .severalPrinters, .paperEmpty, .coverOpen, .offline, .printFails:
+        case .noPrinters, .onePrinter, .severalPrinters, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges:
             return nil
         }
     }
@@ -64,9 +66,24 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
             return .connectionLost(detail: "Fake printer went offline")
         case .printFails:
             return .printFailed(detail: "Fake printer failed to print")
-        case .noPrinters, .onePrinter, .severalPrinters, .connectFails:
+        case .noPrinters, .onePrinter, .severalPrinters, .connectFails, .statusChanges:
             return nil
         }
+    }
+
+    /// The statuses a connected fake printer reports: the first on connect, then the rest in a loop.
+    var printerStatuses: [PrinterStatus] {
+        let ready = PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: nil)
+        guard self == .statusChanges else {
+            return [ready]
+        }
+        let firmwareVersion = "1.0 (fake)"
+        return [
+            PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: firmwareVersion),
+            PrinterStatus(paper: .ready, isCoverOpen: true, firmwareVersion: firmwareVersion)
+        ]
     }
 }
 
@@ -89,6 +106,18 @@ public final class FakePrinterDiscoveryService: PrinterDiscoveryService {
             }
             continuation.onTermination = { _ in
                 Task { await state.removeStatusObserver(id: id) }
+            }
+        }
+    }
+
+    public func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { [state] continuation in
+            let id = UUID()
+            Task {
+                await state.addPrinterStatusObserver(id: id, continuation: continuation)
+            }
+            continuation.onTermination = { _ in
+                Task { await state.removePrinterStatusObserver(id: id) }
             }
         }
     }
@@ -131,6 +160,11 @@ private actor FakePrinterState {
     private var connectionStatus: PrinterConnectionStatus = .idle
     private var statusObservers: [UUID: AsyncStream<PrinterConnectionStatus>.Continuation] = [:]
 
+    private let printerStatuses: [PrinterStatus]
+    private var printerStatus: PrinterStatus?
+    private var printerStatusObservers: [UUID: AsyncStream<PrinterStatus?>.Continuation] = [:]
+    private var statusCycleTask: Task<Void, Never>?
+
     /// Bumped by every discovery and `stopDiscovery()`, so a scan that is stopped or superseded ends.
     private var discoveryGeneration = 0
 
@@ -139,6 +173,23 @@ private actor FakePrinterState {
         self.delay = delay
         pendingConnectFailure = scenario.connectFailure
         pendingPrintFailure = scenario.printFailure
+        printerStatuses = scenario.printerStatuses
+    }
+
+    deinit {
+        statusCycleTask?.cancel()
+    }
+
+    func addPrinterStatusObserver(id: UUID, continuation: AsyncStream<PrinterStatus?>.Continuation) {
+        // A stream cancelled before this hop has already run its removal, so storing it would leak the observer.
+        if case .terminated = continuation.yield(printerStatus) {
+            return
+        }
+        printerStatusObservers[id] = continuation
+    }
+
+    func removePrinterStatusObserver(id: UUID) {
+        printerStatusObservers[id] = nil
     }
 
     func addStatusObserver(id: UUID, continuation: AsyncStream<PrinterConnectionStatus>.Continuation) {
@@ -178,6 +229,7 @@ private actor FakePrinterState {
 
     func connect(to device: PrinterDevice) async throws {
         connectedPrinter = nil
+        stopStatusCycle()
         emit(.connecting)
         do {
             try await Task.sleep(for: delay)
@@ -194,10 +246,12 @@ private actor FakePrinterState {
         connectedPrinter = device
         emit(.connected(device))
         DDLogInfo("🖨️ Connected to fake printer: \(device.name)")
+        startStatusCycle()
     }
 
     func disconnect() {
         connectedPrinter = nil
+        stopStatusCycle()
         emit(.disconnecting)
         emit(.disconnected)
     }
@@ -219,6 +273,53 @@ private actor FakePrinterState {
             throw failure
         }
         DDLogInfo("🖨️ Fake receipt printed")
+    }
+
+    private func startStatusCycle() {
+        // Overlapping connects can each get here, so the previous cycle is cancelled rather than orphaned.
+        statusCycleTask?.cancel()
+        updatePrinterStatus(printerStatuses.first)
+        guard printerStatuses.count > 1 else {
+            return
+        }
+        statusCycleTask = Task { [weak self, printerStatuses, delay] in
+            var index = 0
+            // Holds `self` only while reporting each status, so a dropped fake isn't kept alive by its cycle.
+            while true {
+                do {
+                    try await Task.sleep(for: delay * 3)
+                } catch {
+                    return
+                }
+                guard let self else { return }
+                index = (index + 1) % printerStatuses.count
+                await reportCycledStatus(printerStatuses[index])
+            }
+        }
+    }
+
+    private func stopStatusCycle() {
+        statusCycleTask?.cancel()
+        statusCycleTask = nil
+        updatePrinterStatus(nil)
+    }
+
+    private func reportCycledStatus(_ status: PrinterStatus) {
+        // A disconnect can run between the sleep ending and this call, cancelling the cycle.
+        guard !Task.isCancelled else {
+            return
+        }
+        updatePrinterStatus(status)
+    }
+
+    private func updatePrinterStatus(_ status: PrinterStatus?) {
+        guard status != printerStatus else {
+            return
+        }
+        printerStatus = status
+        for continuation in printerStatusObservers.values {
+            continuation.yield(status)
+        }
     }
 
     private func emit(_ status: PrinterConnectionStatus) {

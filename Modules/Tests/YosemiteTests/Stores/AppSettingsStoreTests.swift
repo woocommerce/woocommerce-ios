@@ -379,42 +379,6 @@ final class AppSettingsStoreTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(shouldBeVisibleResult).get())
     }
 
-    func test_loadOrderAddOnsSwitchState_returns_false_on_new_generalAppSettings() throws {
-        // Given
-        try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = AppSettingsAction.loadOrderAddOnsSwitchState { result in
-                promise(result)
-            }
-            self.subject?.onAction(action)
-        }
-
-        // Then
-        let isEnabled = try result.get()
-        XCTAssertFalse(isEnabled)
-    }
-
-    func test_loadOrderAddOnsSwitchState_returns_true_after_updating_switch_state_as_true() throws {
-        // Given
-        try fileStorage?.deleteFile(at: expectedGeneralAppSettingsFileURL)
-        let updateAction = AppSettingsAction.setOrderAddOnsFeatureSwitchState(isEnabled: true, onCompletion: { _ in })
-        subject?.onAction(updateAction)
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = AppSettingsAction.loadOrderAddOnsSwitchState { result in
-                promise(result)
-            }
-            self.subject?.onAction(action)
-        }
-
-        // Then
-        let isEnabled = try result.get()
-        XCTAssertTrue(isEnabled)
-    }
-
     func test_loadJetpackBenefitsBannerVisibility_returns_true_on_new_generalAppSettings() throws {
         // Given
         // Deletes any pre-existing app settings.
@@ -2034,7 +1998,6 @@ private extension AppSettingsStoreTests {
         let settings = GeneralAppSettings(
             installationDate: installationDate,
             feedbacks: [feedback.name: feedback],
-            isViewAddOnsSwitchEnabled: false,
             isApplicationPasswordsSwitchEnabled: false,
             isPOSLocalCatalogSwitchEnabled: false,
             knownCardReaders: [],
@@ -2053,7 +2016,6 @@ private extension AppSettingsStoreTests {
         let settings = GeneralAppSettings(
             installationDate: Date(),
             feedbacks: [:],
-            isViewAddOnsSwitchEnabled: false,
             isApplicationPasswordsSwitchEnabled: false,
             isPOSLocalCatalogSwitchEnabled: false,
             knownCardReaders: [],

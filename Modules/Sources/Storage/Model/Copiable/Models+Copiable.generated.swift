@@ -57,7 +57,6 @@ extension Storage.GeneralAppSettings {
     public func copy(
         installationDate: NullableCopiableProp<Date> = .copy,
         feedbacks: CopiableProp<[FeedbackType: FeedbackSettings]> = .copy,
-        isViewAddOnsSwitchEnabled: CopiableProp<Bool> = .copy,
         isApplicationPasswordsSwitchEnabled: CopiableProp<Bool> = .copy,
         isPOSLocalCatalogSwitchEnabled: CopiableProp<Bool> = .copy,
         knownCardReaders: CopiableProp<[String]> = .copy,
@@ -75,7 +74,6 @@ extension Storage.GeneralAppSettings {
     ) -> Storage.GeneralAppSettings {
         let installationDate = installationDate ?? self.installationDate
         let feedbacks = feedbacks ?? self.feedbacks
-        let isViewAddOnsSwitchEnabled = isViewAddOnsSwitchEnabled ?? self.isViewAddOnsSwitchEnabled
         let isApplicationPasswordsSwitchEnabled = isApplicationPasswordsSwitchEnabled ?? self.isApplicationPasswordsSwitchEnabled
         let isPOSLocalCatalogSwitchEnabled = isPOSLocalCatalogSwitchEnabled ?? self.isPOSLocalCatalogSwitchEnabled
         let knownCardReaders = knownCardReaders ?? self.knownCardReaders
@@ -94,7 +92,6 @@ extension Storage.GeneralAppSettings {
         return Storage.GeneralAppSettings(
             installationDate: installationDate,
             feedbacks: feedbacks,
-            isViewAddOnsSwitchEnabled: isViewAddOnsSwitchEnabled,
             isApplicationPasswordsSwitchEnabled: isApplicationPasswordsSwitchEnabled,
             isPOSLocalCatalogSwitchEnabled: isPOSLocalCatalogSwitchEnabled,
             knownCardReaders: knownCardReaders,

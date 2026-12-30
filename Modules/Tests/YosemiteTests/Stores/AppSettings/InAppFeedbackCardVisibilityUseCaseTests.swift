@@ -238,7 +238,6 @@ private extension InAppFeedbackCardVisibilityUseCaseTests {
         let settings = GeneralAppSettings(
             installationDate: installationDate,
             feedbacks: [feedback.name: feedback],
-            isViewAddOnsSwitchEnabled: false,
             isApplicationPasswordsSwitchEnabled: false,
             isPOSLocalCatalogSwitchEnabled: false,
             knownCardReaders: [],

@@ -179,10 +179,6 @@ public class AppSettingsStore: Store {
             removeFromProductFilterHistory(filter: filter, onCompletion: onCompletion)
         case let .resetProductFilterHistory(siteID, onCompletion):
             resetProductFilterHistory(siteID: siteID, onCompletion: onCompletion)
-        case .setOrderAddOnsFeatureSwitchState(isEnabled: let isEnabled, onCompletion: let onCompletion):
-            setOrderAddOnsFeatureSwitchState(isEnabled: isEnabled, onCompletion: onCompletion)
-        case .loadOrderAddOnsSwitchState(onCompletion: let onCompletion):
-            loadOrderAddOnsSwitchState(onCompletion: onCompletion)
         case .rememberCardReader(cardReaderID: let cardReaderID, onCompletion: let onCompletion):
             rememberCardReader(cardReaderID: cardReaderID, onCompletion: onCompletion)
         case .forgetCardReader(onCompletion: let onCompletion):
@@ -394,23 +390,6 @@ private extension AppSettingsStore {
         onCompletion(Result {
             try useCase.shouldBeVisible()
         })
-    }
-
-    /// Sets the provided Order Add-Ons beta feature switch state into `GeneralAppSettings`
-    ///
-    func setOrderAddOnsFeatureSwitchState(isEnabled: Bool, onCompletion: (Result<Void, Error>) -> Void) {
-        do {
-            try generalAppSettings.setValue(isEnabled, for: \.isViewAddOnsSwitchEnabled)
-            onCompletion(.success(()))
-        } catch {
-            onCompletion(.failure(error))
-        }
-    }
-
-    /// Loads the current Order Add-Ons beta feature switch state from `GeneralAppSettings`
-    ///
-    func loadOrderAddOnsSwitchState(onCompletion: (Result<Bool, Error>) -> Void) {
-        onCompletion(.success(generalAppSettings.value(for: \.isViewAddOnsSwitchEnabled)))
     }
 
     /// Loads the last persisted eligibility error information from `GeneralAppSettings`

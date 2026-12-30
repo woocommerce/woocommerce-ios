@@ -20,10 +20,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
     /// Value: A `FeedbackSetting` to store the feedback state
     public var feedbacks: [FeedbackType: FeedbackSettings]
 
-    /// The state(`true` or `false`) for the view add-on beta feature switch.
-    ///
-    public var isViewAddOnsSwitchEnabled: Bool
-
     /// The state(`true` or `false`) for the application passwords feature switch.
     ///
     public var isApplicationPasswordsSwitchEnabled: Bool
@@ -82,7 +78,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
 
     public init(installationDate: Date?,
                 feedbacks: [FeedbackType: FeedbackSettings],
-                isViewAddOnsSwitchEnabled: Bool,
                 isApplicationPasswordsSwitchEnabled: Bool,
                 isPOSLocalCatalogSwitchEnabled: Bool,
                 knownCardReaders: [String],
@@ -99,7 +94,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
                 posPaymentMethodSettingsBySite: [Int64: POSPaymentMethodSettings] = [:]) {
         self.installationDate = installationDate
         self.feedbacks = feedbacks
-        self.isViewAddOnsSwitchEnabled = isViewAddOnsSwitchEnabled
         self.isApplicationPasswordsSwitchEnabled = isApplicationPasswordsSwitchEnabled
         self.isPOSLocalCatalogSwitchEnabled = isPOSLocalCatalogSwitchEnabled
         self.knownCardReaders = knownCardReaders
@@ -119,7 +113,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
     public static var `default`: Self {
         .init(installationDate: nil,
               feedbacks: [:],
-              isViewAddOnsSwitchEnabled: false,
               isApplicationPasswordsSwitchEnabled: true,
               isPOSLocalCatalogSwitchEnabled: true,
               knownCardReaders: [],
@@ -154,7 +147,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
         return GeneralAppSettings(
             installationDate: installationDate,
             feedbacks: updatedFeedbacks,
-            isViewAddOnsSwitchEnabled: isViewAddOnsSwitchEnabled,
             isApplicationPasswordsSwitchEnabled: isApplicationPasswordsSwitchEnabled,
             isPOSLocalCatalogSwitchEnabled: isPOSLocalCatalogSwitchEnabled,
             knownCardReaders: knownCardReaders,
@@ -181,7 +173,6 @@ public struct GeneralAppSettings: Codable, Equatable, GeneratedCopiable {
         return GeneralAppSettings(
             installationDate: installationDate,
             feedbacks: feedbacks,
-            isViewAddOnsSwitchEnabled: isViewAddOnsSwitchEnabled,
             isApplicationPasswordsSwitchEnabled: isApplicationPasswordsSwitchEnabled,
             isPOSLocalCatalogSwitchEnabled: isPOSLocalCatalogSwitchEnabled,
             knownCardReaders: knownCardReaders,
@@ -208,7 +199,6 @@ extension GeneralAppSettings {
 
         self.installationDate = try container.decodeIfPresent(Date.self, forKey: .installationDate)
         self.feedbacks = try container.decodeIfPresent([FeedbackType: FeedbackSettings].self, forKey: .feedbacks) ?? [:]
-        self.isViewAddOnsSwitchEnabled = try container.decodeIfPresent(Bool.self, forKey: .isViewAddOnsSwitchEnabled) ?? false
         self.isApplicationPasswordsSwitchEnabled = try container.decodeIfPresent(Bool.self, forKey: .isApplicationPasswordsSwitchEnabled) ?? false
         self.isPOSLocalCatalogSwitchEnabled = try container.decodeIfPresent(Bool.self, forKey: .isPOSLocalCatalogSwitchEnabled) ?? true
         self.knownCardReaders = try container.decodeIfPresent([String].self, forKey: .knownCardReaders) ?? []

@@ -541,12 +541,6 @@ private struct OrderDetailStoreManagerFactory {
             }
         }
 
-        storesManager.whenReceivingAction(ofType: SystemStatusAction.self) { action in
-            if case let .fetchSystemPluginWithPath(_, _, onCompletion) = action {
-                onCompletion(nil)
-            }
-        }
-
         storesManager.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             if case let .isRemoteFeatureFlagEnabled(_, defaultValue, _, onCompletion) = action {
                 onCompletion(defaultValue)

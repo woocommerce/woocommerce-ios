@@ -226,7 +226,7 @@ final class SupportDiagnosticsService {
     private(set) var formattedSystemStatusReport: String?
 
     private var isJetpackPluginActive: Bool {
-        activeSystemPlugins.contains { $0.plugin.hasPrefix("jetpack/") }
+        activeSystemPlugins.contains { Plugin(systemPlugin: $0) == .jetpack }
     }
 
     // MARK: - Initialization
@@ -452,7 +452,7 @@ final class SupportDiagnosticsService {
                 let minimumVersion = remoteConfig.value(for: .pushNotificationsMinWooVersion)
                 let pluginVersionChecker = pluginVersionCheckerFactory.makeChecker(
                     siteID: siteID,
-                    pluginPath: WooPluginRequirements.pluginPath,
+                    plugin: .wooCommerce,
                     minimumVersion: minimumVersion
                 )
                 let result = try await pluginVersionChecker.checkCompatibility()

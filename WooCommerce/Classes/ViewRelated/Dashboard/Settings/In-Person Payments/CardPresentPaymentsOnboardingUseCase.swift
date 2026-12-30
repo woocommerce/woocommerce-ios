@@ -174,7 +174,9 @@ final class CardPresentPaymentsOnboardingUseCase: CardPresentPaymentsOnboardingU
             return
         }
         // Only WCPay is currently supported, so we don't expose a different plugin option
-        let pluginName = CardPresentPaymentsPlugin.wcPay.fileNameWithPathExtension
+        // The plugins API identifies a plugin by its actual path without the extension, and its directory can be renamed.
+        let pluginName = cardPresentPluginsDataProvider.getWCPayPlugin().map { ($0.plugin as NSString).deletingPathExtension }
+            ?? CardPresentPaymentsPlugin.wcPay.fileNameWithPathExtension
 
         let activatePluginAction = SitePluginAction.activateSitePlugin(siteID: siteID, pluginName: pluginName, onCompletion: { [weak self] result in
             Task { @MainActor in

@@ -14,10 +14,6 @@ struct MockSystemStatusActionHandler: MockActionHandler {
             synchronizeSystemPlugins(siteID: siteID) { result in
                 onCompletion(result.map { SystemInformation(systemPlugins: $0) })
             }
-        case .fetchSystemPluginWithPath(let siteID, let pluginPath, let onCompletion):
-            let systemPlugins = objectGraph.systemPlugins(for: siteID)
-            let matchingPlugin = systemPlugins.first { $0.plugin == pluginPath }
-            onCompletion(matchingPlugin)
         case .fetchSystemStatusReport(_, _, let onCompletion):
             // For now, returns a failure since this mock doesn't implement system status report fetching.
             onCompletion(.failure(NSError(domain: "MockSystemStatusActionHandler", code: 1, userInfo: [:])))

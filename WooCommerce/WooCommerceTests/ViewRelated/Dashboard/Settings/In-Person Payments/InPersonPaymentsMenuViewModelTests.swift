@@ -25,6 +25,7 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
     private var setupNoticeDismissalError: Error?
 
     private var systemStatusService: MockSystemStatusService!
+    private var pluginsService: MockPluginsService!
 
     override func setUp() {
         // XCTest runs synchronous setup on the main thread.
@@ -35,9 +36,8 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
             mockOnboardingUseCase = MockCardPresentPaymentsOnboardingUseCase(initial: .completed(plugin: .wcPayOnly))
             mockPayInPersonToggleViewModel = MockInPersonPaymentsCashOnDeliveryToggleRowViewModel()
             systemStatusService = MockSystemStatusService()
-            systemStatusService.onFetchSystemPluginWithPath = { _ in
-                return .fake()
-            }
+            pluginsService = MockPluginsService()
+            pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake())
             sut = makeSut()
         }
     }
@@ -50,6 +50,7 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
                                         cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
                                         wooPaymentsPayoutService: mockPayoutService,
                                         systemStatusService: systemStatusService,
+                                        pluginsService: pluginsService,
                                         analytics: analytics),
                                       payInPersonToggleViewModel: mockPayInPersonToggleViewModel)
     }
@@ -57,9 +58,7 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
     func test_fetchPayoutsOverview_is_not_called_for_stores_which_do_not_support_the_route() async {
         // Currently, assume this is only WooPayments stores, but it would be better to check the /wc/v3 base endpoint.
         // Given
-        systemStatusService.onFetchSystemPluginWithPath = { _ in
-            return nil
-        }
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: nil)
         mockPayoutService = MockWooPaymentsPayoutService()
         sut = makeSut()
 
@@ -70,21 +69,13 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
         XCTAssertFalse(mockPayoutService.spyDidCallFetchPayoutsOverview)
     }
 
-    func test_fetchPayoutsOverview_is_called_for_stores_which_support_the_route() async {
-        // Currently, assume this is only WooPayments stores, but it would be better to check the /wc/v3 base endpoint.
-        // Given
-        systemStatusService.onFetchSystemPluginWithPath = { path in
-            guard path == "woocommerce-payments/woocommerce-payments.php" else {
-                return nil
-            }
-            return .fake().copy(siteID: self.sampleStoreID, plugin: "woocommerce-payments/woocommerce-payments.php")
-        }
-
+    func test_fetchPayoutsOverview_is_called_when_WooPayments_is_installed_in_any_active_state() async {
         // When
         await sut.onAppear()
 
         // Then
-        XCTAssert(mockPayoutService.spyDidCallFetchPayoutsOverview)
+        XCTAssertTrue(mockPayoutService.spyDidCallFetchPayoutsOverview)
+        XCTAssertNil(pluginsService.spyLoadedIsActive)
     }
 
      func test_onAppear_refreshesPayInPersonToggle() async {
@@ -658,7 +649,8 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
                                                                        onboardingUseCase: mockOnboardingUseCase,
                                                                        cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
                                                                        wooPaymentsPayoutService: mockPayoutService,
-                                                                       systemStatusService: systemStatusService)
+                                                                       systemStatusService: systemStatusService,
+                                                                       pluginsService: pluginsService)
          sut = InPersonPaymentsMenuViewModel(siteID: sampleStoreID,
                                              dependencies: dependencies)
 
@@ -687,7 +679,8 @@ final class InPersonPaymentsMenuViewModelTests: XCTestCase {
                                                                       onboardingUseCase: mockOnboardingUseCase,
                                                                       cardReaderSupportDeterminer: MockCardReaderSupportDeterminer(),
                                                                       wooPaymentsPayoutService: mockPayoutService,
-                                                                      systemStatusService: systemStatusService)
+                                                                      systemStatusService: systemStatusService,
+                                                                      pluginsService: pluginsService)
         sut = InPersonPaymentsMenuViewModel(siteID: sampleStoreID,
                                             dependencies: dependencies)
 

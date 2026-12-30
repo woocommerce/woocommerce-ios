@@ -1607,6 +1607,25 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
         XCTAssertEqual(eventProperties["error_description"] as? String, expectedError.description)
     }
 
+    func test_activateCardPresentPlugin_when_wcpay_directory_is_renamed_then_activates_plugin_in_that_directory() throws {
+        // Given
+        setupCountry(country: .us)
+        let plugin = SystemPlugin.fake().copy(siteID: sampleSiteID, plugin: "woocommerce-payments-renamed/woocommerce-payments.php", active: false)
+        storageManager.insertSampleSystemPlugin(readOnlySystemPlugin: plugin)
+        let useCase = CardPresentPaymentsOnboardingUseCase(storageManager: storageManager,
+                                                           stores: stores,
+                                                           cardPresentPaymentOnboardingStateCache: onboardingStateCache)
+
+        // When
+        useCase.activateCardPresentPlugin()
+
+        // Then
+        guard case let .activateSitePlugin(_, pluginName, _) = try XCTUnwrap(stores.receivedActions.last as? SitePluginAction) else {
+            return XCTFail("Did not send activateSitePlugin SitePluginAction")
+        }
+        XCTAssertEqual(pluginName, "woocommerce-payments-renamed/woocommerce-payments")
+    }
+
     func test_activateCardPresentPlugin_when_failure_to_activate_plugin_then_event_is_tracked_with_correct_properties() async throws {
         // Given
         setupCountry(country: .us)

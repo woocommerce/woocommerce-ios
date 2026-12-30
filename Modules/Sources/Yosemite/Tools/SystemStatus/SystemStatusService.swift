@@ -3,8 +3,6 @@ import Foundation
 public protocol SystemStatusServiceProtocol {
     @MainActor
     func synchronizeSystemInformation(siteID: Int64) async throws -> SystemInformation
-    @MainActor
-    func fetchSystemPluginWithPath(siteID: Int64, pluginPath: String) async -> SystemPlugin?
 }
 
 public struct SystemStatusService: SystemStatusServiceProtocol {
@@ -22,16 +20,5 @@ public struct SystemStatusService: SystemStatusServiceProtocol {
             }
             stores.dispatch(action)
         }
-    }
-
-    @MainActor
-    public func fetchSystemPluginWithPath(siteID: Int64, pluginPath: String) async -> SystemPlugin? {
-        await withCheckedContinuation({ continuation in
-            let action = SystemStatusAction.fetchSystemPluginWithPath(siteID: siteID,
-                                                                      pluginPath: pluginPath) { plugin in
-                continuation.resume(returning: plugin)
-            }
-            stores.dispatch(action)
-        })
     }
 }

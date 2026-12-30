@@ -245,7 +245,7 @@ final class EditableOrderViewModel: ObservableObject {
 
     /// Whether gift card is supported in order form.
     ///
-    @Published private var isGiftCardSupported: Bool = false
+    private let isGiftCardSupported: Bool
 
     @Published var selectionSyncApproach: OrderItemSelectionSyncApproach = .onSelectorButtonTap
 
@@ -488,6 +488,7 @@ final class EditableOrderViewModel: ObservableObject {
         self.flow = flow
         self.stores = stores
         self.storageManager = storageManager
+        self.isGiftCardSupported = PluginsService(storageManager: storageManager).isPluginActiveInStorage(siteID: siteID, plugin: .wooGiftCards)
         self.requestCurrency = requestCurrency
         self.orderCurrencySettings = orderCurrencySettings
         self.currencyFormatter = CurrencyFormatter(currencySettings: orderCurrencySettings)
@@ -537,7 +538,6 @@ final class EditableOrderViewModel: ObservableObject {
         resetAddressForm()
         syncInitialSelectedState()
         configureTaxRates()
-        configureGiftCardSupport()
         observeGiftCardStatesForAnalytics()
         observeProductSelectorPresentationStateForViewModel()
         forwardSyncApproachToSynchronizer()
@@ -1212,7 +1212,7 @@ extension EditableOrderViewModel {
         let shouldShowCoupon: Bool
         let shouldDisableAddingCoupons: Bool
 
-        /// Enabled when gift cards plugin is active (woocommerce-gift-cards/woocommerce-gift-cards.php).
+        /// Enabled when gift cards plugin is active.
         let isGiftCardEnabled: Bool
         /// Whether the Add Gift Card CTA is enabled, when the order total is greater than zero.
         let isAddGiftCardActionEnabled: Bool
@@ -1765,15 +1765,12 @@ private extension EditableOrderViewModel {
                                                            orderSynchronizer.statePublisher,
                                                            $shouldShowNonEditableIndicators,
                                                            $taxBasedOnSetting),
-                                 Publishers.CombineLatest(orderSynchronizer.giftCardToApplyPublisher,
-                                                          $isGiftCardSupported))
-            .map { [weak self] combinedPublisher, giftCardPublisher in
+                                 orderSynchronizer.giftCardToApplyPublisher)
+            .map { [weak self] combinedPublisher, giftCardToApply in
                 let order = combinedPublisher.0
                 let state = combinedPublisher.1
                 let showNonEditableIndicators = combinedPublisher.2
                 let taxBasedOnSetting = combinedPublisher.3
-                let giftCardToApply = giftCardPublisher.0
-                let isGiftCardEnabled = giftCardPublisher.1
                 guard let self else {
                     return PaymentDataViewModel()
                 }
@@ -1830,7 +1827,7 @@ private extension EditableOrderViewModel {
                                             shouldShowCoupon: order.coupons.isNotEmpty,
                                             shouldDisableAddingCoupons: disableCoupons,
                                             couponLineViewModels: self.couponLineViewModels(from: order.coupons),
-                                            isGiftCardEnabled: isGiftCardEnabled,
+                                            isGiftCardEnabled: self.isGiftCardSupported,
                                             isAddGiftCardActionEnabled: isAddGiftCardActionEnabled,
                                             giftCardToApply: giftCardToApply,
                                             appliedGiftCards: appliedGiftCards,
@@ -1926,21 +1923,6 @@ private extension EditableOrderViewModel {
                 addTaxRateAddressToOrder(taxRate: taxRate)
                 storedTaxRate = taxRate
             }
-        }
-    }
-
-    func configureGiftCardSupport() {
-        Task { @MainActor in
-            isGiftCardSupported = await checkIfGiftCardsPluginIsActive()
-        }
-    }
-
-    @MainActor
-    func checkIfGiftCardsPluginIsActive() async -> Bool {
-        return await withCheckedContinuation { continuation in
-            stores.dispatch(SystemStatusAction.fetchSystemPluginWithPath(siteID: siteID, pluginPath: SystemPluginPaths.giftCards) { plugin in
-                continuation.resume(returning: plugin?.active == true)
-            })
         }
     }
 
@@ -2657,10 +2639,6 @@ private extension EditableOrderViewModel {
             comment: "Subtitle of a notice shown when a merchant scans a barcode for a product which is a parent to variations. " +
             "It's not possible to purchase a parent product, as it simply groups its variable product children. " +
             "In this case, the product is not added to the order as the merchant wanted it to be.")
-    }
-
-    enum SystemPluginPaths {
-        static let giftCards = "woocommerce-gift-cards/woocommerce-gift-cards.php"
     }
 
     enum Constants {

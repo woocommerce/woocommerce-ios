@@ -703,9 +703,6 @@ final class OrderDetailsViewModelTests: XCTestCase {
         // When
         let subscriptionsCount: Int = waitFor { promise in
 
-            // Return the active WCExtensions plugin.
-            self.whenFetchingSystemPlugin(thenReturn: plugin)
-
             // Return the synced subscription.
             self.storesManager.whenReceivingAction(ofType: SubscriptionAction.self) { action in
                 switch action {
@@ -780,8 +777,7 @@ final class OrderDetailsViewModelTests: XCTestCase {
         storesManager.reset()
         XCTAssertEqual(storesManager.receivedActions.count, 0)
 
-        let plugin = insertSystemPlugin(path: "woocommerce-shipment-tracking/woocommerce-shipment-tracking.php", siteID: order.siteID, isActive: true)
-        whenFetchingSystemPlugin(thenReturn: plugin)
+        insertSystemPlugin(path: "woocommerce-shipment-tracking/woocommerce-shipment-tracking.php", siteID: order.siteID, isActive: true)
 
         // When
         let isEnabled = viewModel.isShipmentTrackingEnabled()
@@ -1452,11 +1448,9 @@ private extension OrderDetailsViewModelTests {
         return provider
     }
 
-    @discardableResult
-    func insertSystemPlugin(path: String, siteID: Int64, isActive: Bool, version: String? = nil) -> SystemPlugin {
+    func insertSystemPlugin(path: String, siteID: Int64, isActive: Bool, version: String? = nil) {
         let plugin = SystemPlugin.fake().copy(siteID: siteID, plugin: path, version: version, active: isActive)
         storageManager.insertSampleSystemPlugin(readOnlySystemPlugin: plugin)
-        return plugin
     }
 
     func configureOrderWithProductsInStorage(products: [Product]) {
@@ -1496,21 +1490,6 @@ private extension OrderDetailsViewModelTests {
         viewModel.dataSource.currentSiteStatuses = [.fake().copy(siteID: order.siteID, slug: order.status.rawValue)]
         self.viewModel = viewModel
         return viewModel
-    }
-
-    func whenFetchingSystemPlugin(path: String? = nil, thenReturn plugin: SystemPlugin?) {
-        storesManager.whenReceivingAction(ofType: SystemStatusAction.self) { action in
-            switch action {
-            case let .fetchSystemPluginWithPath(_, pluginPath, onCompletion):
-                if let path, path != pluginPath {
-                    onCompletion(nil)
-                } else {
-                    onCompletion(plugin)
-                }
-            default:
-                break
-            }
-        }
     }
 
     func whenHandlingWooShippingActions(isEligible: Bool = true,

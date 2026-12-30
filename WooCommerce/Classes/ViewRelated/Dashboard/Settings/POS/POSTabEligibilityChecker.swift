@@ -370,7 +370,6 @@ private extension POSTabEligibilityChecker {
 
 private extension POSTabEligibilityChecker {
     enum Constants {
-        static let wcPlugin = "woocommerce/woocommerce.php"
         static let wcPluginMinimumVersion = "9.6.0-beta"
         static let wcPluginMinimumVersionWithFeatureSwitch = "10.0.0"
     }

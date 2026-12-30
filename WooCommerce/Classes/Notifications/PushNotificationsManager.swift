@@ -142,7 +142,7 @@ final class PushNotificationsManager: PushNotesManager {
 
     private let backgroundSynchronizerFactory: PushNotificationBackgroundSynchronizerFactoryProtocol
     private let selfDriventPNEligiblityChecker: WooPushNotificationEligibilityCheck
-    typealias MakePluginVersionChecker = @MainActor (Int64, String, String) -> PluginVersionCheckerProtocol & Sendable
+    typealias MakePluginVersionChecker = @MainActor (Int64, Plugin, String) -> PluginVersionCheckerProtocol & Sendable
     private let makePluginVersionChecker: MakePluginVersionChecker
     private let remoteConfig: RemoteConfigProviding
     private var selfDrivenPushNotificationEnabled: Bool?
@@ -174,7 +174,7 @@ final class PushNotificationsManager: PushNotesManager {
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
          makePluginVersionChecker: @escaping MakePluginVersionChecker = {
-             PluginVersionChecker(siteID: $0, pluginPath: $1, minimumVersion: $2)
+             PluginVersionChecker(siteID: $0, plugin: $1, minimumVersion: $2)
          },
          remoteConfig: RemoteConfigProviding = ServiceLocator.remoteConfig,
          currentDate: @escaping () -> Date = Date.init) {
@@ -1141,7 +1141,7 @@ extension PushNotificationsManager {
                 return
             }
             let minimumVersion = remoteConfig.value(for: .pushNotificationsMinWooVersion)
-            let pluginVersionChecker = makePluginVersionChecker(siteID, WooPluginRequirements.pluginPath, minimumVersion)
+            let pluginVersionChecker = makePluginVersionChecker(siteID, .wooCommerce, minimumVersion)
             do {
                 let result = try await pluginVersionChecker.checkCompatibility()
                 guard isRegistrationSessionCurrent(siteID: siteID, siteAddress: registrationSiteAddress) else {

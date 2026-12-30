@@ -3440,76 +3440,52 @@ final class EditableOrderViewModelTests: XCTestCase {
         }
     }
 
-    func test_isGiftCardEnabled_becomes_true_when_gift_cards_plugin_is_active() {
+    func test_isGiftCardEnabled_is_true_when_active_gift_cards_plugin_is_in_renamed_directory() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        insertGiftCardsPlugin(isActive: true)
 
-        var viewModel: EditableOrderViewModel?
-        waitFor { promise in
-            stores.whenReceivingAction(ofType: SystemStatusAction.self) { action in
-                guard case let .fetchSystemPluginWithPath(_, pluginPath, onCompletion) = action else {
-                    return
-                }
-                XCTAssertEqual(pluginPath, "woocommerce-gift-cards/woocommerce-gift-cards.php")
-                onCompletion(.fake().copy(active: true))
-                promise(())
-            }
-
-            // When
-            viewModel = EditableOrderViewModel(siteID: self.sampleSiteID, stores: stores, storageManager: self.storageManager)
-            XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, false)
-        }
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
 
         // Then
-        XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, true)
+        XCTAssertTrue(viewModel.paymentDataViewModel.isGiftCardEnabled)
     }
 
-    func test_isGiftCardEnabled_stays_false_when_gift_cards_plugin_is_not_active() {
+    func test_isGiftCardEnabled_is_false_when_gift_cards_plugin_is_not_active() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        insertGiftCardsPlugin(isActive: false)
 
-        var viewModel: EditableOrderViewModel?
-        waitFor { promise in
-            stores.whenReceivingAction(ofType: SystemStatusAction.self) { action in
-                guard case let .fetchSystemPluginWithPath(_, pluginPath, onCompletion) = action else {
-                    return
-                }
-                XCTAssertEqual(pluginPath, "woocommerce-gift-cards/woocommerce-gift-cards.php")
-                onCompletion(.fake().copy(active: false))
-                promise(())
-            }
-
-            // When
-            viewModel = EditableOrderViewModel(siteID: self.sampleSiteID, stores: stores, storageManager: self.storageManager)
-            XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, false)
-        }
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
 
         // Then
-        XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, false)
+        XCTAssertFalse(viewModel.paymentDataViewModel.isGiftCardEnabled)
     }
 
-    func test_isGiftCardEnabled_stays_false_when_gift_cards_plugin_is_not_installed() {
-        // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
-
-        var viewModel: EditableOrderViewModel?
-        waitFor { promise in
-            stores.whenReceivingAction(ofType: SystemStatusAction.self) { action in
-                guard case let .fetchSystemPluginWithPath(_, pluginPath, onCompletion) = action else {
-                    return
-                }
-                XCTAssertEqual(pluginPath, "woocommerce-gift-cards/woocommerce-gift-cards.php")
-                onCompletion(nil)
-                promise(())
-            }
-
-            // When
-            viewModel = EditableOrderViewModel(siteID: self.sampleSiteID, stores: stores, storageManager: self.storageManager)
-            XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, false)
-        }
+    func test_isGiftCardEnabled_is_false_when_gift_cards_plugin_is_not_installed() {
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID, stores: stores, storageManager: storageManager)
 
         // Then
-        XCTAssertEqual(viewModel?.paymentDataViewModel.isGiftCardEnabled, false)
+        XCTAssertFalse(viewModel.paymentDataViewModel.isGiftCardEnabled)
+    }
+
+    func test_orderFormAddGiftCardCTAShown_is_tracked_once_when_editing_order_with_active_gift_cards_plugin() {
+        // Given
+        insertGiftCardsPlugin(isActive: true)
+        let analytics = MockAnalyticsProvider()
+
+        // When
+        let viewModel = EditableOrderViewModel(siteID: sampleSiteID,
+                                               flow: .editing(initialOrder: .fake().copy(orderID: sampleOrderID, total: "10")),
+                                               stores: stores,
+                                               storageManager: storageManager,
+                                               analytics: WooAnalytics(analyticsProvider: analytics))
+        viewModel.paymentDataViewModel.setGiftCardClosure("GIFT-CODE")
+
+        // Then
+        XCTAssertEqual(viewModel.paymentDataViewModel.giftCardToApply, "GIFT-CODE")
+        XCTAssertEqual(analytics.receivedEvents.filter { $0 == WooAnalyticsStat.orderFormAddGiftCardCTAShown.rawValue }.count, 1)
     }
 
     func test_isAddGiftCardActionEnabled_is_false_when_order_total_is_zero() {
@@ -4226,6 +4202,11 @@ final class EditableOrderViewModelTests: XCTestCase {
 }
 
 private extension EditableOrderViewModelTests {
+    func insertGiftCardsPlugin(isActive: Bool) {
+        let plugin = SystemPlugin.fake().copy(siteID: sampleSiteID, plugin: "renamed-directory/woocommerce-gift-cards.php", active: isActive)
+        storageManager.insertSampleSystemPlugin(readOnlySystemPlugin: plugin)
+    }
+
     func selectAndConfigureBundleProduct(from productSelector: ProductSelectorViewModel,
                                          productID: Int64,
                                          bundleConfiguration: [BundledProductConfiguration] = [

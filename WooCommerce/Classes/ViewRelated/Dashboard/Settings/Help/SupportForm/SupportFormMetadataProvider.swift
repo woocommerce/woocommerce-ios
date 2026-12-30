@@ -127,7 +127,7 @@ private extension SupportFormMetadataProvider {
     ///
     private func getIPPTags() -> [String] {
         var ippTags = [PluginStatus]()
-        if let stripe = pluginResultsController.fetchedObjects.first(where: { $0.plugin == PluginSlug.stripe }) {
+        if let stripe = pluginResultsController.fetchedObjects.installedPlugin(.stripe) {
             if stripe.status == .active {
                 ippTags.append(.stripeInstalledAndActivated)
             } else if stripe.status == .inactive {
@@ -136,7 +136,7 @@ private extension SupportFormMetadataProvider {
         } else {
             ippTags.append(.stripeNotInstalled)
         }
-        if let wcpay = pluginResultsController.fetchedObjects.first(where: { $0.plugin == PluginSlug.wcpay }) {
+        if let wcpay = pluginResultsController.fetchedObjects.installedPlugin(.wooPayments) {
             if wcpay.status == .active {
                 ippTags.append(.wcpayInstalledAndActivated)
             } else if wcpay.status == .inactive {
@@ -200,13 +200,6 @@ private extension SupportFormMetadataProvider {
         static let networkWWAN = "Mobile"
         static let sourcePlatform = "mobile_-_woo_ios"
         static let jetpackSiteUsingAppPasswords = "jetpack_site_using_app_passwords"
-    }
-
-    /// Payments extensions Slugs
-    ///
-    enum PluginSlug {
-        static let stripe = "woocommerce-gateway-stripe/woocommerce-gateway-stripe"
-        static let wcpay = "woocommerce-payments/woocommerce-payments"
     }
 
     /// iPP Zendesk tags

@@ -114,4 +114,19 @@ struct PluginTests {
         // Then
         #expect(plugin == nil)
     }
+
+    // MARK: - `installedPlugin`
+
+    @Test(arguments: [
+        ([("woocommerce-payments", false), ("renamed", true)], "renamed"),
+        ([("renamed", false), ("woocommerce-payments", false)], "woocommerce-payments"),
+        ([("renamed", false)], "renamed")
+    ])
+    func installedPlugin_prefers_active_copy_then_default_directory_then_any_copy(copies: [(String, Bool)], expectedDirectory: String) {
+        // Given
+        let plugins = copies.map { SystemPlugin.fake().copy(plugin: "\($0.0)/woocommerce-payments.php", active: $0.1) }
+
+        // Then
+        #expect(plugins.installedPlugin(.wooPayments)?.plugin == "\(expectedDirectory)/woocommerce-payments.php")
+    }
 }

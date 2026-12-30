@@ -96,6 +96,6 @@ struct CardPresentPluginsDataProvider: CardPresentPluginsDataProviderProtocol {
         }
         return storageManager.viewStorage
             .loadSystemPlugins(siteID: siteID).map { $0.toReadOnly() }
-            .first(where: { Plugin(systemPlugin: $0) == configuration.plugin })
+            .installedPlugin(configuration.plugin)
     }
 }

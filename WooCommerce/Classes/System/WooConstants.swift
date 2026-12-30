@@ -96,8 +96,6 @@ public enum WooConstants {
     ///
     static let qrLoginInstructionsURL = "https://woo.com/mobilelogin"
 
-    static let wooPaymentsPluginPath = "woocommerce-payments/woocommerce-payments.php"
-
     /// wp-admin path to the WooCommerce plugin update page.
     ///
     static let wooCommercePluginUpdatePath = "plugin-install.php?tab=plugin-information&plugin=woocommerce"

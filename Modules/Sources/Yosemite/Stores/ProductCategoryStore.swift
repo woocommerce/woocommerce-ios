@@ -157,7 +157,9 @@ private extension ProductCategoryStore {
                 }
             case .failure(let error):
                 switch error {
-                case DotcomError.resourceDoesNotExist:
+                case DotcomError.resourceDoesNotExist,
+                    // `resourceDoesNotExist` needs the English message, which stores in other languages translate.
+                    DotcomError.unknown(code: Constants.termInvalidErrorCode, message: _, data: _):
                     onCompletion(.failure(ProductCategoryActionError.categoryDoesNotExistRemotely))
                 case let networkError as NetworkError where networkError.errorCode == Constants.termInvalidErrorCode:
                     onCompletion(.failure(ProductCategoryActionError.categoryDoesNotExistRemotely))

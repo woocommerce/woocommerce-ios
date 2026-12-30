@@ -472,6 +472,26 @@ final class ProductCategoryStoreTests: XCTestCase {
         }
     }
 
+    func test_synchronizeProductCategory_when_dotcom_returns_translated_term_invalid_then_returns_category_does_not_exist_error() throws {
+        // Given
+        let categoryID: Int64 = 123
+        network.simulateError(requestUrlSuffix: "products/categories/\(categoryID)",
+                              error: DotcomError.unknown(code: "woocommerce_rest_term_invalid", message: "El recurso no existe.", data: nil))
+
+        // When
+        let result = waitFor { promise in
+            self.store.onAction(ProductCategoryAction.synchronizeProductCategory(siteID: self.sampleSiteID, categoryID: categoryID) { result in
+                promise(result)
+            })
+        }
+
+        // Then
+        let error = try XCTUnwrap(result.failure as? ProductCategoryActionError)
+        guard case .categoryDoesNotExistRemotely = error else {
+            return XCTFail("Expected a category does not exist error")
+        }
+    }
+
     func test_synchronizeProductCategory_when_rest_api_returns_another_not_found_error_then_preserves_error() {
         // Given
         let categoryID: Int64 = 123

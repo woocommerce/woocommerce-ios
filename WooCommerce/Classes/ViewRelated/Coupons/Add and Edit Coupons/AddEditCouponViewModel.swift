@@ -166,13 +166,18 @@ final class AddEditCouponViewModel: ObservableObject {
     private let stores: StoresManager
     private let storageManager: StorageManagerType
     private let currencySettings: CurrencySettings
-    private let inputWarningDurationInSeconds: Double
-    let timezone: TimeZone
 
     /// Sets the amount of time that an invalid amount percent input must stay
     /// visible to the user before adjusting the value.
     ///
-    private let couponAmountInputFormatter: CouponAmountInputFormatter
+    private let inputWarningDurationInSeconds: Double
+    let timezone: TimeZone
+
+    /// Formatter for the amount field. Percentages aren't currency amounts, so the store's number of decimals doesn't apply to them.
+    ///
+    var amountInputFormatter: CouponAmountInputFormatter {
+        CouponAmountInputFormatter(currencySettings: currencySettings, limitsDecimals: discountType != .percent)
+    }
 
     /// When an invalid percentage amount is set a debouncing warning timer is triggered.
     ///
@@ -187,6 +192,7 @@ final class AddEditCouponViewModel: ObservableObject {
     // Fields
     @Published var discountType: Coupon.DiscountType {
         didSet {
+            amountField = amountInputFormatter.format(input: amountField)
             validatePercentageAmountInput(withWarning: true)
             couponRestrictionsViewModel.onDiscountTypeChanged(discountType: discountType)
         }
@@ -219,7 +225,6 @@ final class AddEditCouponViewModel: ObservableObject {
          stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
-         couponAmountInputFormatter: CouponAmountInputFormatter = CouponAmountInputFormatter(),
          inputWarningDurationInSeconds: Double = 3,
          timezone: TimeZone = .siteTimezone,
          onSuccess: @escaping (Coupon) -> Void) {
@@ -229,7 +234,6 @@ final class AddEditCouponViewModel: ObservableObject {
         self.stores = stores
         self.storageManager = storageManager
         self.currencySettings = currencySettings
-        self.couponAmountInputFormatter = couponAmountInputFormatter
         self.inputWarningDurationInSeconds = inputWarningDurationInSeconds
         self.timezone = timezone
         self.onSuccess = onSuccess
@@ -257,7 +261,6 @@ final class AddEditCouponViewModel: ObservableObject {
          stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
-         couponAmountInputFormatter: CouponAmountInputFormatter = CouponAmountInputFormatter(),
          inputWarningDurationInSeconds: Double = 3,
          timezone: TimeZone = .siteTimezone,
          onSuccess: @escaping (Coupon) -> Void) {
@@ -268,7 +271,6 @@ final class AddEditCouponViewModel: ObservableObject {
         self.stores = stores
         self.storageManager = storageManager
         self.currencySettings = currencySettings
-        self.couponAmountInputFormatter = couponAmountInputFormatter
         self.inputWarningDurationInSeconds = inputWarningDurationInSeconds
         self.timezone = timezone
         self.onSuccess = onSuccess
@@ -336,8 +338,8 @@ final class AddEditCouponViewModel: ObservableObject {
     @discardableResult
     func validatePercentageAmountInput(withWarning: Bool) -> CouponError? {
         guard discountType == .percent else { return nil }
-        let formattedAmount = couponAmountInputFormatter.format(input: amountField)
-        guard let convertedAmount = couponAmountInputFormatter.value(from: formattedAmount)?.doubleValue else {
+        let formattedAmount = amountInputFormatter.format(input: amountField)
+        guard let convertedAmount = amountInputFormatter.value(from: formattedAmount)?.doubleValue else {
             amountField = "0"
             return .couponPercentAmountInvalid
         }

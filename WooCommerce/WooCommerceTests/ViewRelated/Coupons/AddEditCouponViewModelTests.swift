@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import WooFoundation
 @testable import Yosemite
 @testable import WooCommerce
 
@@ -554,5 +555,29 @@ final class AddEditCouponViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(viewModel.amountField, "0")
+    }
+
+    func test_amountInputFormatter_limits_decimals_for_fixed_discounts_only() {
+        // Given
+        let viewModel = AddEditCouponViewModel(discountType: .fixedCart, currencySettings: CurrencySettings(), onSuccess: { _ in })
+        XCTAssertEqual(viewModel.amountInputFormatter.format(input: "1.2345"), "1.23")
+
+        // When
+        viewModel.discountType = .percent
+
+        // Then
+        XCTAssertEqual(viewModel.amountInputFormatter.format(input: "1.2345"), "1.2345")
+    }
+
+    func test_discount_type_changed_from_percent_to_fixed_trims_amount_decimals() {
+        // Given
+        let viewModel = AddEditCouponViewModel(discountType: .percent, currencySettings: CurrencySettings(), onSuccess: { _ in })
+        viewModel.amountField = "12.345"
+
+        // When
+        viewModel.discountType = .fixedProduct
+
+        // Then
+        XCTAssertEqual(viewModel.amountField, "12.34")
     }
 }

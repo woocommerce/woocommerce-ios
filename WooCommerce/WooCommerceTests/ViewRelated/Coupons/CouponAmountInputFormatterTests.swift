@@ -124,6 +124,36 @@ final class CouponAmountInputFormatterTests: XCTestCase {
         XCTAssertEqual(formatter.format(input: input), "189293891203.20")
     }
 
+    func test_formatting_trims_decimals_to_the_store_number_of_decimals() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 2))
+
+        XCTAssertEqual(formatter.format(input: "1.2345"), "1.23")
+        XCTAssertEqual(formatter.format(input: "1.23"), "1.23")
+        XCTAssertEqual(formatter.format(input: "1.2"), "1.2")
+        XCTAssertEqual(formatter.format(input: "1."), "1.")
+    }
+
+    func test_formatting_trims_decimals_with_comma_as_store_decimal_separator() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(decimalSeparator: ",", numberOfDecimals: 2))
+
+        XCTAssertEqual(formatter.format(input: "1.2345"), "1,23")
+        XCTAssertEqual(formatter.format(input: "1,2345"), "1,23")
+    }
+
+    func test_formatting_removes_decimals_and_separator_when_store_has_no_decimals() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 0))
+
+        XCTAssertEqual(formatter.format(input: "500.00"), "500")
+        XCTAssertEqual(formatter.format(input: "500."), "500")
+        XCTAssertEqual(formatter.format(input: "500"), "500")
+    }
+
+    func test_formatting_keeps_all_decimals_when_decimals_are_not_limited() {
+        let formatter = CouponAmountInputFormatter(currencySettings: makeCurrencySettings(numberOfDecimals: 0), limitsDecimals: false)
+
+        XCTAssertEqual(formatter.format(input: "12.345"), "12.345")
+    }
+
     func test_value_is_correct() {
         // When
         let pointValue = "0.00"
@@ -148,5 +178,13 @@ final class CouponAmountInputFormatterTests: XCTestCase {
 
         // Then
         XCTAssertEqual(formatter.value(from: emptyValue), NSNumber(value: 0))
+    }
+
+    private func makeCurrencySettings(decimalSeparator: String = ".", numberOfDecimals: Int) -> CurrencySettings {
+        CurrencySettings(currencyCode: .USD,
+                         currencyPosition: .leftSpace,
+                         thousandSeparator: "",
+                         decimalSeparator: decimalSeparator,
+                         numberOfDecimals: numberOfDecimals)
     }
 }

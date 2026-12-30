@@ -606,7 +606,6 @@ private extension SiteAddressViewController {
                                                       isJetpackConnected: false,
                                                       icon: "",
                                                       isWPCom: false,
-                                                      isCommerceGarden: false,
                                                       isWP: true,
                                                       exists: true))
                     return
@@ -661,7 +660,7 @@ private extension SiteAddressViewController {
 
                 self.showWPUsernamePassword()
             case .presentEmailController:
-                self.showGetStarted(forWPComSite: siteInfo?.isCommerceGarden == true)
+                self.showGetStarted(forWPComSite: false)
             case let .injectViewController(customUI):
                 self.pushCustomUI(customUI)
             }

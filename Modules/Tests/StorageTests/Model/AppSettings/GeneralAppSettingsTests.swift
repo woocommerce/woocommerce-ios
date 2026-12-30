@@ -121,7 +121,6 @@ final class GeneralAppSettingsTests: XCTestCase {
         let hasPOSBeenOpenedAtLeastOnce = true
         let previousSettings = GeneralAppSettings(installationDate: installationDate,
                                                   feedbacks: feedbackSettings,
-                                                  isViewAddOnsSwitchEnabled: true,
                                                   isApplicationPasswordsSwitchEnabled: false,
                                                   isPOSLocalCatalogSwitchEnabled: true,
                                                   knownCardReaders: readers,
@@ -139,7 +138,6 @@ final class GeneralAppSettingsTests: XCTestCase {
         var previousSettingsJson = try JSONSerialization.jsonObject(with: previousEncodedSettings, options: .allowFragments) as? [String: Any]
 
         // When
-        previousSettingsJson?.removeValue(forKey: "isViewAddOnsSwitchEnabled")
         previousSettingsJson?.removeValue(forKey: "isPOSSurveyPotentialMerchantNotificationScheduled")
         previousSettingsJson?.removeValue(forKey: "isPOSSurveyCurrentMerchantNotificationScheduled")
         previousSettingsJson?.removeValue(forKey: "hasPOSBeenOpenedAtLeastOnce")
@@ -151,7 +149,6 @@ final class GeneralAppSettingsTests: XCTestCase {
         assertEqual(newSettings.feedbacks, feedbackSettings)
         assertEqual(newSettings.knownCardReaders, readers)
         assertEqual(newSettings.lastEligibilityErrorInfo, eligibilityInfo)
-        assertEqual(newSettings.isViewAddOnsSwitchEnabled, false)
         assertEqual(newSettings.lastJetpackBenefitsBannerDismissedTime, jetpackBannerDismissedDate)
         assertEqual(newSettings.featureAnnouncementCampaignSettings, featureAnnouncementCampaignSettings)
         assertEqual(newSettings.sitesWithAtLeastOneIPPTransactionFinished, sitesWithAtLeastOneIPPTransactionFinished)
@@ -168,7 +165,6 @@ private typealias CampaignSettings = FeatureAnnouncementCampaignSettings
 private extension GeneralAppSettingsTests {
     func createGeneralAppSettings(installationDate: Date? = nil,
                                   feedbacks: [FeedbackType: FeedbackSettings] = [:],
-                                  isViewAddOnsSwitchEnabled: Bool = false,
                                   isSwiftUIPaymentsMenuSwitchEnabled: Bool = false,
                                   knownCardReaders: [String] = [],
                                   lastEligibilityErrorInfo: EligibilityErrorInfo? = nil,
@@ -183,7 +179,6 @@ private extension GeneralAppSettingsTests {
     ) -> GeneralAppSettings {
         GeneralAppSettings(installationDate: installationDate,
                            feedbacks: feedbacks,
-                           isViewAddOnsSwitchEnabled: isViewAddOnsSwitchEnabled,
                            isApplicationPasswordsSwitchEnabled: false,
                            isPOSLocalCatalogSwitchEnabled: true,
                            knownCardReaders: knownCardReaders,

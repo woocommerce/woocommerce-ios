@@ -108,4 +108,26 @@ class ProductAddOnViewModelTests: XCTestCase {
         ])
         assertEqual(viewModel, expected)
     }
+
+    func test_percentage_price_is_properly_formatted_from_entity() {
+        // Given
+        let productAddOn = Yosemite.ProductAddOn.fake().copy(name: "Name", priceType: .percentageBased, price: "10", options: [])
+
+        // When
+        let viewModel = ProductAddOnViewModel(addOn: productAddOn, currencyFormatter: currencyFormatter)
+
+        // Then
+        XCTAssertEqual(viewModel.price, "10%")
+    }
+
+    func test_percentage_price_is_hidden_when_empty() {
+        // Given
+        let productAddOn = Yosemite.ProductAddOn.fake().copy(name: "Name", priceType: .percentageBased, price: "", options: [])
+
+        // When
+        let viewModel = ProductAddOnViewModel(addOn: productAddOn, currencyFormatter: currencyFormatter)
+
+        // Then
+        XCTAssertFalse(viewModel.showPrice)
+    }
 }

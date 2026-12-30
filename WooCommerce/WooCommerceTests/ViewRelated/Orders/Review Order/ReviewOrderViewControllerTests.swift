@@ -75,7 +75,6 @@ private extension ReviewOrderViewControllerTests {
         let product = Product.fake().copy(productID: productID, virtual: false).toOrderDetailsProduct()
         let viewModel = ReviewOrderViewModel(order: order,
                                              products: [product],
-                                             showAddOns: false,
                                              stores: MockStoresManager(sessionManager: .makeForTesting()),
                                              storageManager: MockStorageManager())
         let viewController = ReviewOrderViewController(viewModel: viewModel, markOrderCompleteHandler: {})

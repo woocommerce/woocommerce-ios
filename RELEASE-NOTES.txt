@@ -62,6 +62,10 @@
 - [*] Products: A category deleted from your store no longer stays selected in the product filters when you sign in with your site credentials or your store isn't in English. [https://github.com/woocommerce/woocommerce-ios/pull/18775]
 - [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
 - [*] Store picker: On iPad in landscape, the keyboard no longer hides the site address field when you connect an existing store. [https://github.com/woocommerce/woocommerce-ios/pull/18778]
+- [**] Product Add-ons: Viewing add-ons in orders and products is now always on, and no longer an experimental feature. [https://github.com/woocommerce/woocommerce-ios/pull/XXXXX]
+- [*] Product Add-ons: Fixed add-ons missing from product details when one of them is a date or text field, and percentage prices shown as currency. [https://github.com/woocommerce/woocommerce-ios/pull/XXXXX]
+- [*] Product Add-ons: Orders placed with Product Add-Ons 6.9 or later now show the price of each add-on. [https://github.com/woocommerce/woocommerce-ios/pull/XXXXX]
+- [*] Product Add-ons: Date add-ons in orders now show the date instead of a number. [https://github.com/woocommerce/woocommerce-ios/pull/XXXXX]
 
 
 26.3

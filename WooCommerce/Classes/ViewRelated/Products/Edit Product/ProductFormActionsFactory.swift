@@ -60,7 +60,6 @@ struct ProductFormActionsFactory: ProductFormActionsFactoryProtocol {
     private let formType: ProductFormType
     private let canPromoteWithBlaze: Bool
     private let editable: Bool
-    private let addOnsFeatureEnabled: Bool
     private let variationsPrice: VariationsPrice
 
     private let stores: StoresManager
@@ -83,7 +82,6 @@ struct ProductFormActionsFactory: ProductFormActionsFactoryProtocol {
     init(product: EditableProductModel,
          formType: ProductFormType,
          canPromoteWithBlaze: Bool = false,
-         addOnsFeatureEnabled: Bool = true,
          isLinkedProductsPromoEnabled: Bool = false,
          variationsPrice: VariationsPrice = .unknown,
          stores: StoresManager = ServiceLocator.stores) {
@@ -91,7 +89,6 @@ struct ProductFormActionsFactory: ProductFormActionsFactoryProtocol {
         self.formType = formType
         self.canPromoteWithBlaze = canPromoteWithBlaze
         self.editable = formType != .readonly
-        self.addOnsFeatureEnabled = addOnsFeatureEnabled
         self.variationsPrice = variationsPrice
         self.isLinkedProductsPromoEnabled = isLinkedProductsPromoEnabled
         self.stores = stores
@@ -446,7 +443,7 @@ private extension ProductFormActionsFactory {
             || product.dimensions.height.isNotEmpty || product.dimensions.width.isNotEmpty || product.dimensions.length.isNotEmpty
             || shouldShowOneTimeShipping
         case .addOns:
-            return addOnsFeatureEnabled && product.hasAddOns
+            return product.hasAddOns
         case .categories:
             return product.product.categories.isNotEmpty
         case .tags:

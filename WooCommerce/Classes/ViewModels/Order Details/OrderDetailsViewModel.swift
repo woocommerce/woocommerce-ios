@@ -408,12 +408,6 @@ extension OrderDetailsViewModel {
         }
 
         group.enter()
-        checkOrderAddOnFeatureSwitchState {
-            onReloadSections?()
-            group.leave()
-        }
-
-        group.enter()
         syncShippingMethods { _ in
             onReloadSections?()
             group.leave()
@@ -964,14 +958,6 @@ extension OrderDetailsViewModel {
         }
 
         return VersionHelpers.isVersionSupported(version: plugin.version, minimumRequired: Constants.wooShippingMinimumVersion)
-    }
-
-    func checkOrderAddOnFeatureSwitchState(onCompletion: (() -> Void)? = nil) {
-        let action = AppSettingsAction.loadOrderAddOnsSwitchState { [weak self] result in
-            self?.dataSource.showAddOns = (try? result.get()) ?? false
-            onCompletion?()
-        }
-        ServiceLocator.stores.dispatch(action)
     }
 
     func deleteTracking(_ tracking: ShipmentTracking, onCompletion: @escaping (Error?) -> Void) {

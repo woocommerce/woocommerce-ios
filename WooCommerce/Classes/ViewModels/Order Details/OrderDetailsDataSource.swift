@@ -105,11 +105,6 @@ final class OrderDetailsDataSource: NSObject {
     ///
     var onUIReloadRequired: (() -> Void)?
 
-    /// Indicates if the product cell will be configured with add on information or not.
-    /// Property provided while "view add-ons" feature is in development.
-    ///
-    var showAddOns = false
-
     /// Order shipment tracking list
     ///
     var orderTracking: [ShipmentTracking] = []
@@ -1025,7 +1020,7 @@ private extension OrderDetailsDataSource {
     /// Returns an `empty` array if we can't find the product associated with order item.
     ///
     private func filterAddOns(of item: AggregateOrderItem) -> [OrderItemProductAddOn] {
-        guard let product = products.first(where: { $0.productID == item.productID }), showAddOns else {
+        guard let product = products.first(where: { $0.productID == item.productID }) else {
             return []
         }
         return AddOnCrossreferenceUseCase(orderItemAttributes: item.attributes, product: product, addOnGroups: addOnGroups).addOns()
@@ -1103,12 +1098,7 @@ extension OrderDetailsDataSource {
             return lookUpProduct(by: aggregateItem.productID)?.imageURL
         }()
 
-        let addOns: [OrderItemProductAddOn] = {
-            guard showAddOns else {
-                return []
-            }
-            return aggregateItem.addOns.isNotEmpty ? aggregateItem.addOns: filterAddOns(of: aggregateItem)
-        }()
+        let addOns = aggregateItem.addOns.isNotEmpty ? aggregateItem.addOns : filterAddOns(of: aggregateItem)
         let isChildWithParent = AggregateDataHelper.isChildItemWithParent(aggregateItem, in: aggregateOrderItems)
         let itemViewModel = ProductDetailsCellViewModel(aggregateItem: aggregateItem.copy(imageURL: imageURL),
                                                         currency: order.currency,

@@ -1,5 +1,6 @@
 import XCTest
 import Fakes
+import WooFoundation
 
 @testable import WooCommerce
 @testable import Yosemite
@@ -42,6 +43,60 @@ final class OrderAddOnListI1Tests: XCTestCase {
             OrderAddOnI1ViewModel(addOnID: 1, title: "Topping", content: "Salami", price: ""),
             OrderAddOnI1ViewModel(addOnID: 2, title: "Topping", content: "Edamame", price: ""),
         ])
+    }
+
+    func test_recorded_prices_are_formatted_by_type_and_names_are_kept_untouched() {
+        // Given
+        let addOns = [
+            OrderItemProductAddOn(addOnID: 1, key: "Topping", value: "Salami", rawPrice: "3", priceType: "flat_fee"),
+            OrderItemProductAddOn(addOnID: 2, key: "Gift wrap (optional)", value: "Yes", rawPrice: "7.5", priceType: "quantity_based"),
+            OrderItemProductAddOn(addOnID: 3, key: "Priority", value: "Yes", rawPrice: "10", priceType: "percentage_based"),
+            OrderItemProductAddOn(addOnID: 4, key: "Engraving (free)", value: "Mira", rawPrice: "0", priceType: "flat_fee")
+        ]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns, currencyFormatter: CurrencyFormatter(currencySettings: CurrencySettings()))
+
+        // Then
+        XCTAssertEqual(viewModel.addOns, [
+            OrderAddOnI1ViewModel(addOnID: 1, title: "Topping", content: "Salami", price: "$3.00"),
+            OrderAddOnI1ViewModel(addOnID: 2, title: "Gift wrap (optional)", content: "Yes", price: "$7.50"),
+            OrderAddOnI1ViewModel(addOnID: 3, title: "Priority", content: "Yes", price: "10%"),
+            OrderAddOnI1ViewModel(addOnID: 4, title: "Engraving (free)", content: "Mira", price: "")
+        ])
+    }
+
+    func test_recorded_price_is_not_repeated_when_the_content_is_the_price() {
+        // Given
+        let addOns = [OrderItemProductAddOn(addOnID: 1, key: "Tip", value: "$2.50", rawPrice: "2.5", priceType: "")]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns, currencyFormatter: CurrencyFormatter(currencySettings: CurrencySettings()))
+
+        // Then
+        XCTAssertEqual(viewModel.addOns, [OrderAddOnI1ViewModel(addOnID: 1, title: "Tip", content: "$2.50", price: "")])
+    }
+
+    func test_updateNotice_is_nil_when_addOns_are_recorded_in_the_order() {
+        // Given
+        let addOns = [OrderItemProductAddOn(addOnID: 1, key: "Topping", value: "Salami")]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns)
+
+        // Then
+        XCTAssertNil(viewModel.updateNotice)
+    }
+
+    func test_updateNotice_is_shown_when_addOns_are_matched_by_name() {
+        // Given
+        let addOns = [OrderItemProductAddOn(addOnID: nil, key: "Topping", value: "Salami")]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns)
+
+        // Then
+        XCTAssertNotNil(viewModel.updateNotice)
     }
 
     func test_addOns_are_properly_tracked() throws {

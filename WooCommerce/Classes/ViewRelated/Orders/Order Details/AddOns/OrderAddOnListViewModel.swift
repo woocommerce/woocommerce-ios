@@ -1,5 +1,6 @@
 import Foundation
 import Yosemite
+import class WooFoundation.CurrencyFormatter
 import protocol WooFoundation.Analytics
 
 /// ViewModel for `OrderAddOnListI1View`
@@ -13,17 +14,9 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
     ///
     let title = Localization.title
 
-    /// Update add-ons notice
+    /// Update add-ons notice. `nil` when the add-ons are recorded in the order, because renaming them later doesn't affect it.
     ///
-    let updateNotice = Localization.updateNotice
-
-    /// Indicates if the top banner should be shown or not.
-    ///
-    @Published var shouldShowBetaBanner: Bool = true
-
-    /// Indicates if the survey flow should be shown or not.
-    ///
-    @Published var shouldShowSurvey: Bool = false
+    let updateNotice: String?
 
     /// Analytics service
     ///
@@ -33,18 +26,46 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
     ///
     init(addOnViewModels: [OrderAddOnI1ViewModel], analytics: Analytics = ServiceLocator.analytics) {
         self.addOns = addOnViewModels
+        self.updateNotice = Self.updateNotice(for: addOnViewModels.map(\.addOnID))
         self.analytics = analytics
     }
 
     /// Initializer: Converts order item attributes into add-on view models
     ///
-    init(addOns: [OrderItemProductAddOn], analytics: Analytics = ServiceLocator.analytics) {
+    init(addOns: [OrderItemProductAddOn],
+         currencyFormatter: CurrencyFormatter = CurrencyFormatter(currencySettings: ServiceLocator.currencySettings),
+         analytics: Analytics = ServiceLocator.analytics) {
         self.addOns = addOns.map { addOn in
+            // With a recorded price the name never includes it, so any text in brackets belongs to the name.
+            if let rawPrice = addOn.rawPrice {
+                let price = Self.recordedPrice(rawPrice, of: addOn, currencyFormatter: currencyFormatter)
+                return OrderAddOnI1ViewModel(addOnID: addOn.addOnID, title: addOn.key, content: addOn.value, price: price)
+            }
             let name = Self.addOnName(from: addOn.key)
             let price = Self.addOnPrice(from: addOn.key, withDecodedName: name)
             return OrderAddOnI1ViewModel(addOnID: addOn.addOnID, title: name, content: addOn.value, price: price)
         }
+        self.updateNotice = Self.updateNotice(for: addOns.map(\.addOnID))
         self.analytics = analytics
+    }
+
+    /// Add-ons found by matching names never have an ID. Recorded ones can lack it too, and then the notice is shown to be safe.
+    ///
+    private static func updateNotice(for addOnIDs: [Int64?]) -> String? {
+        addOnIDs.contains(nil) ? Localization.updateNotice : nil
+    }
+
+    /// Formats the price recorded in the order. It's empty for free add-ons, and for those with a price chosen by the customer,
+    /// because their content already is the price.
+    ///
+    private static func recordedPrice(_ rawPrice: String, of addOn: OrderItemProductAddOn, currencyFormatter: CurrencyFormatter) -> String {
+        guard Decimal(string: rawPrice) != 0 else {
+            return ""
+        }
+        let price = ProductAddOnViewModel.formatPrice(rawPrice,
+                                                      type: addOn.priceType.flatMap(AddOnPriceType.init(rawValue:)),
+                                                      currencyFormatter: currencyFormatter)
+        return price == addOn.value ? "" : price
     }
 
     /// Decodes the name of the add-on from the `attribute.name` property.

@@ -433,7 +433,7 @@ final class ProductFormActionsFactoryTests: XCTestCase {
         XCTAssertEqual(factory.bottomSheetActions(), expectedBottomSheetActions)
     }
 
-    func test_actions_for_products_with_add_ons_while_feature_is_enabled() {
+    func test_actions_for_products_with_add_ons() {
         // Given
         let products = [
             Fixtures.physicalSimpleProductWithImages.copy(addOns: [ProductAddOn.fake()]),
@@ -449,7 +449,7 @@ final class ProductFormActionsFactoryTests: XCTestCase {
             let model = EditableProductModel(product: product)
 
             // When
-            let factory = ProductFormActionsFactory(product: model, formType: .edit, addOnsFeatureEnabled: true)
+            let factory = ProductFormActionsFactory(product: model, formType: .edit)
 
             // Then
             let containsAddOnAction = factory.settingsSectionActions().contains(ProductFormEditAction.addOns(editable: true))
@@ -457,31 +457,7 @@ final class ProductFormActionsFactoryTests: XCTestCase {
         }
     }
 
-    func test_actions_for_products_with_add_ons_while_feature_is_disabled() {
-        // Given
-        let products = [
-            Fixtures.physicalSimpleProductWithImages.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.affiliateProduct.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.groupedProduct.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.variableProductWithVariations.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.subscriptionProduct.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.variableSubscriptionProduct.copy(addOns: [ProductAddOn.fake()]),
-            Fixtures.nonCoreProductWithPrice.copy(addOns: [ProductAddOn.fake()])
-        ]
-
-        products.forEach { product in
-            let model = EditableProductModel(product: product)
-
-            // When
-            let factory = ProductFormActionsFactory(product: model, formType: .edit, addOnsFeatureEnabled: false)
-
-            // Then
-            let containsAddOnAction = factory.settingsSectionActions().contains(ProductFormEditAction.addOns(editable: true))
-            XCTAssertFalse(containsAddOnAction)
-        }
-    }
-
-    func test_actions_for_products_with_no_add_ons_while_feature_is_enabled() {
+    func test_actions_for_products_with_no_add_ons() {
         // Given
         let products = [
             Fixtures.physicalSimpleProductWithImages.copy(addOns: []),
@@ -497,7 +473,7 @@ final class ProductFormActionsFactoryTests: XCTestCase {
             let model = EditableProductModel(product: product)
 
             // When
-            let factory = ProductFormActionsFactory(product: model, formType: .edit, addOnsFeatureEnabled: false)
+            let factory = ProductFormActionsFactory(product: model, formType: .edit)
 
             // Then
             let containsAddOnAction = factory.settingsSectionActions().contains(ProductFormEditAction.addOns(editable: true))
@@ -1076,13 +1052,11 @@ private extension ProductFormActionsFactoryTests {
 
         static func actionsFactory(product: EditableProductModel,
                                    formType: ProductFormType,
-                                   addOnsFeatureEnabled: Bool = false,
                                    isLinkedProductsPromoEnabled: Bool = false,
                                    isCustomFieldsEnabled: Bool = false,
                                    variationsPrice: ProductFormActionsFactory.VariationsPrice = .unknown) -> ProductFormActionsFactory {
             ProductFormActionsFactory(product: product,
                                       formType: formType,
-                                      addOnsFeatureEnabled: addOnsFeatureEnabled,
                                       isLinkedProductsPromoEnabled: isLinkedProductsPromoEnabled,
                                       variationsPrice: variationsPrice)
         }

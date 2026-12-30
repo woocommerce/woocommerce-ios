@@ -123,9 +123,13 @@ public struct OrderItem: Codable, Equatable, Hashable, Sendable, GeneratedFakeab
         attributes = allAttributes.filter { !$0.name.hasPrefix("_") } // Exclude private items (marked with an underscore)
 
         // Product add-ons became available in `_pao_ids` with Product Add-Ons plugin v5.0.2+.
-        let productAddOns = container.failsafeDecodeIfPresent(lossyList: [OrderItemProductAddOnContainer].self,
-                                                              forKey: .attributes)
+        let recordedAddOns = container.failsafeDecodeIfPresent(lossyList: [OrderItemProductAddOnContainer].self,
+                                                               forKey: .attributes)
             .first(where: { $0.key == "_pao_ids" })?.value ?? []
+        // Date add-ons are recorded as timestamps. The store sends the formatted date in the matching attribute.
+        let displayValues = recordedAddOns.contains(where: { $0.isDate }) ?
+            container.failsafeDecodeIfPresent(lossyList: [OrderItemAttributeDisplayValue].self, forKey: .attributes) : []
+        let productAddOns = recordedAddOns.map { $0.addOn(displayValues: displayValues) }
 
         // Order item product image can be either a string URL or an object with src field
         // Use failsafeDecodeIfPresent with alternative types to handle both formats gracefully
@@ -243,7 +247,56 @@ extension OrderItem: Comparable {
 
 private struct OrderItemProductAddOnContainer: Decodable {
     let key: String
-    let value: [OrderItemProductAddOn]
+    let value: [RecordedProductAddOn]
+}
+
+/// A product add-on as recorded in the order, before its value is made readable.
+///
+private struct RecordedProductAddOn: Decodable {
+    let isDate: Bool
+    private let addOn: OrderItemProductAddOn
+
+    init(from decoder: Decoder) throws {
+        addOn = try OrderItemProductAddOn(from: decoder)
+        // Only date add-ons have a timestamp (Product Add-Ons 6.8.0+).
+        isDate = try decoder.container(keyedBy: CodingKeys.self).failsafeDecodeIfPresent(stringForKey: .timestamp) != nil
+    }
+
+    /// Returns the add-on, with the store's formatted date as its value when it's a date.
+    ///
+    func addOn(displayValues: [OrderItemAttributeDisplayValue]) -> OrderItemProductAddOn {
+        guard isDate,
+              let displayValue = displayValues.first(where: { $0.key == addOn.key && $0.value == addOn.value })?.displayValue,
+              displayValue.isNotEmpty else {
+            return addOn
+        }
+        return addOn.copy(value: displayValue)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case timestamp
+    }
+}
+
+/// The recorded value of an order item attribute, with the text that the store shows for it.
+///
+private struct OrderItemAttributeDisplayValue: Decodable {
+    let key: String
+    let value: String?
+    let displayValue: String
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = try container.decode(String.self, forKey: .key)
+        value = container.failsafeDecodeIfPresent(stringForKey: .value)
+        displayValue = try container.decode(String.self, forKey: .displayValue).strippedHTML
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case value
+        case displayValue = "display_value"
+    }
 }
 
 

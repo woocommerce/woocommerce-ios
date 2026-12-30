@@ -618,16 +618,22 @@ extension NetworkingCore.OrderItemProductAddOn {
     public func copy(
         addOnID: NullableCopiableProp<Int64> = .copy,
         key: CopiableProp<String> = .copy,
-        value: CopiableProp<String> = .copy
+        value: CopiableProp<String> = .copy,
+        rawPrice: NullableCopiableProp<String> = .copy,
+        priceType: NullableCopiableProp<String> = .copy
     ) -> NetworkingCore.OrderItemProductAddOn {
         let addOnID = addOnID ?? self.addOnID
         let key = key ?? self.key
         let value = value ?? self.value
+        let rawPrice = rawPrice ?? self.rawPrice
+        let priceType = priceType ?? self.priceType
 
         return NetworkingCore.OrderItemProductAddOn(
             addOnID: addOnID,
             key: key,
-            value: value
+            value: value,
+            rawPrice: rawPrice,
+            priceType: priceType
         )
     }
 }

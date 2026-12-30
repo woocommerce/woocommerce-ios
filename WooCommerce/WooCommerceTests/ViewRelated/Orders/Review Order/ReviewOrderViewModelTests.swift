@@ -40,7 +40,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let aggregateItem = viewModel.aggregateOrderItems.first
@@ -49,14 +49,14 @@ final class ReviewOrderViewModelTests: XCTestCase {
         XCTAssertEqual(productCellModel.name, item.name)
     }
 
-    func test_productDetailsCellViewModel_returns_no_addOns_if_view_model_receives_showAddOns_as_false() {
+    func test_productDetailsCellViewModel_returns_no_addOns_if_item_has_none() {
         // Given
         let item = OrderItem.fake().copy(productID: productID, quantity: 1)
         let order = Order.fake().copy(status: .processing, items: [item])
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let aggregateItem = viewModel.aggregateOrderItems.first!
@@ -64,13 +64,13 @@ final class ReviewOrderViewModelTests: XCTestCase {
         XCTAssertEqual(productCellModel.hasAddOns, false)
     }
 
-    func test_productDetailsCellViewModel_returns_correct_hasAddOns_if_view_model_receives_showAddOns_as_true_and_there_are_valid_addons() throws {
+    func test_productDetailsCellViewModel_returns_correct_hasAddOns_if_there_are_valid_addons() throws {
         // Given
         let item = OrderItem.fake().copy(productID: productID, quantity: 1, addOns: [.init(addOnID: nil, key: "Extra cheese", value: "Yes")])
         let order = Order.fake().copy(siteID: siteID, status: .processing, items: [item])
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [], showAddOns: true, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [], storageManager: storageManager)
 
         // Then
         let aggregateItem = try XCTUnwrap(viewModel.aggregateOrderItems.first)
@@ -78,7 +78,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         XCTAssertEqual(productCellModel.hasAddOns, true)
     }
 
-    func test_productDetailsCellViewModel_returns_correct_hasAddOns_if_view_model_receives_showAddOns_as_true_and_there_are_valid_addons_from_attributes() {
+    func test_productDetailsCellViewModel_returns_correct_hasAddOns_if_there_are_valid_addons_from_attributes() {
         // Given
         let addOnName = "Test"
         let itemAttribute = OrderItemAttribute.fake().copy(name: addOnName)
@@ -88,7 +88,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID, addOns: [addOn]).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: true, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], storageManager: storageManager)
 
         // Then
         let aggregateItem = viewModel.aggregateOrderItems.first!
@@ -114,7 +114,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         insert(refund)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product1, product2], showAddOns: false, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product1, product2], storageManager: storageManager)
         viewModel.configureResultsControllers {}
 
         // Then
@@ -137,7 +137,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -160,7 +160,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -182,7 +182,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -204,7 +204,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -226,7 +226,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID, virtual: true).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -248,7 +248,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID, virtual: false).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product])
 
         // Then
         let customerSection = viewModel.sections.first(where: { $0.category == .customerInformation })
@@ -272,7 +272,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let product = Product.fake().copy(productID: productID, virtual: false).toOrderDetailsProduct()
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], storageManager: storageManager)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 
@@ -290,7 +290,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let stores = MockShipmentActionStoresManager(syncSuccessfully: true)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, stores: stores, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], stores: stores, storageManager: storageManager)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 
@@ -314,7 +314,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let stores = MockShipmentActionStoresManager(syncSuccessfully: true)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, stores: stores)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], stores: stores)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 
@@ -338,7 +338,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let stores = MockShipmentActionStoresManager(syncSuccessfully: false)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, stores: stores)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], stores: stores)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 
@@ -354,7 +354,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         let stores = MockShipmentActionStoresManager(syncSuccessfully: true)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, stores: stores)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], stores: stores)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 
@@ -380,7 +380,7 @@ final class ReviewOrderViewModelTests: XCTestCase {
         insertShipmentTracking(shipmentTracking)
 
         // When
-        let viewModel = ReviewOrderViewModel(order: order, products: [product], showAddOns: false, stores: stores, storageManager: storageManager)
+        let viewModel = ReviewOrderViewModel(order: order, products: [product], stores: stores, storageManager: storageManager)
         viewModel.configureResultsControllers {}
         viewModel.syncTrackingsHidingAddButtonIfNecessary {}
 

@@ -63,7 +63,6 @@ final class SurveyViewController: UIViewController, SurveyViewControllerOutputs 
 extension SurveyViewController {
     enum Source {
         case inAppFeedback
-        case addOnsI1
         case orderFormShippingLines
         case aiAssistantFeedback
 
@@ -72,9 +71,6 @@ extension SurveyViewController {
                 switch self {
                 case .inAppFeedback:
                     return WooConstants.URLs.inAppFeedback
-                        .asURL()
-                case .addOnsI1:
-                    return WooConstants.URLs.orderAddOnI1Feedback
                         .asURL()
                 case .orderFormShippingLines:
                     return WooConstants.URLs.orderCreationShippingFeedback
@@ -98,8 +94,7 @@ extension SurveyViewController {
             switch self {
             case .inAppFeedback:
                 return Localization.title
-            case .addOnsI1,
-                    .orderFormShippingLines,
+            case .orderFormShippingLines,
                     .aiAssistantFeedback:
                 return Localization.giveFeedback
             }
@@ -110,8 +105,6 @@ extension SurveyViewController {
             switch self {
             case .inAppFeedback:
                 return .general
-            case .addOnsI1:
-                return .addOnsI1
             case .orderFormShippingLines:
                 return .orderFormShippingLines
             case .aiAssistantFeedback:

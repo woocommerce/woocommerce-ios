@@ -76,12 +76,10 @@ private extension ProductFormActionsFactory_ProductCreationTests {
         // Factory with default feature settings.
         static func actionsFactory(product: EditableProductModel,
                                    formType: ProductFormType,
-                                   addOnsFeatureEnabled: Bool = false,
                                    isLinkedProductsPromoEnabled: Bool = false,
                                    variationsPrice: ProductFormActionsFactory.VariationsPrice = .unknown) -> ProductFormActionsFactory {
             ProductFormActionsFactory(product: product,
                                       formType: formType,
-                                      addOnsFeatureEnabled: addOnsFeatureEnabled,
                                       isLinkedProductsPromoEnabled: isLinkedProductsPromoEnabled,
                                       variationsPrice: variationsPrice)
         }

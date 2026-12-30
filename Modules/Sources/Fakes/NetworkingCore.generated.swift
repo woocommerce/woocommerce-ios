@@ -360,7 +360,9 @@ extension NetworkingCore.OrderItemProductAddOn {
         .init(
             addOnID: .fake(),
             key: .fake(),
-            value: .fake()
+            value: .fake(),
+            rawPrice: .fake(),
+            priceType: .fake()
         )
     }
 }

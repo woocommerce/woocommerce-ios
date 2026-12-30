@@ -122,8 +122,6 @@ extension WooAnalyticsEvent {
     public enum FeedbackContext: String {
         /// Shown in Stats but is for asking general feedback.
         case general
-        /// Shown in beta feature banner for order add-ons.
-        case addOnsI1 = "add-ons_i1"
         /// Shown in the order form after adding a shipping line
         case orderFormShippingLines = "order_form_shipping_lines"
         /// Shown in the AI Assistant beta notice.
@@ -475,12 +473,7 @@ extension WooAnalyticsEvent {
         /// Common event keys
         ///
         private enum Keys {
-            static let state = "state"
             static let addOns = "add_ons"
-        }
-
-        static func betaFeaturesSwitchToggled(isOn: Bool) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .settingsBetaFeaturesOrderAddOnsToggled, properties: [Keys.state: isOn ? "on" : "off"])
         }
 
         static func orderAddOnsViewed(addOnNames: [String]) -> WooAnalyticsEvent {

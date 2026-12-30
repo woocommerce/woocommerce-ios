@@ -89,15 +89,6 @@ final class ProductFormViewModel: ProductFormViewModelProtocol {
         return resultsController
     }()
 
-    /// Returns `true` if the `Add-ons` beta feature switch is enabled. `False` otherwise.
-    /// Assigning this value will recreate the `actionsFactory` property.
-    ///
-    private var isAddOnsFeatureEnabled: Bool = false {
-        didSet {
-            updateActionsFactory()
-        }
-    }
-
     /// Returns `true` if the `linkedProductsPromo` banner should be displayed. `False` otherwise.
     /// Assigning this value will recreate the `actionsFactory` property.
     ///
@@ -269,7 +260,6 @@ final class ProductFormViewModel: ProductFormViewModelProtocol {
             self.isUpdateEnabledSubject.send(self.hasUnsavedChanges())
         }
 
-        queryAddOnsFeatureState()
         updateVariationsPriceState()
         configureResultsController()
         updateStoredProductResultsController()
@@ -860,28 +850,13 @@ private extension ProductFormViewModel {
     }
 }
 
-// MARK: Beta feature handling
-//
 private extension ProductFormViewModel {
-    /// Query the latest `Add-ons` beta feature state.
-    ///
-    func queryAddOnsFeatureState() {
-        let action = AppSettingsAction.loadOrderAddOnsSwitchState { [weak self] result in
-            guard let self, case .success(let addOnsEnabled) = result else {
-                return
-            }
-            self.isAddOnsFeatureEnabled = addOnsEnabled
-        }
-        stores.dispatch(action)
-    }
-
-    /// Recreates `actionsFactory` with the latest `product`, `formType`, `canPromoteWithBlaze` and `isAddOnsFeatureEnabled` information.
+    /// Recreates `actionsFactory` with the latest `product`, `formType` and `canPromoteWithBlaze` information.
     ///
     func updateActionsFactory() {
         actionsFactory = ProductFormActionsFactory(product: product,
                                                    formType: formType,
                                                    canPromoteWithBlaze: canPromoteWithBlaze(),
-                                                   addOnsFeatureEnabled: isAddOnsFeatureEnabled,
                                                    isLinkedProductsPromoEnabled: isLinkedProductsPromoEnabled,
                                                    variationsPrice: calculateVariationPriceState())
     }

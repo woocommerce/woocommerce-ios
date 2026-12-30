@@ -103,6 +103,31 @@ public struct ProductAddOn: Codable, Equatable, GeneratedCopiable, GeneratedFake
     }
 }
 
+// MARK: Decoding
+//
+extension ProductAddOn {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(type: try container.decode(AddOnType.self, forKey: .type),
+                  display: try container.decode(AddOnDisplay.self, forKey: .display),
+                  name: try container.decode(String.self, forKey: .name),
+                  titleFormat: try container.decode(AddOnTitleFormat.self, forKey: .titleFormat),
+                  descriptionEnabled: try container.decode(Int.self, forKey: .descriptionEnabled),
+                  description: try container.decode(String.self, forKey: .description),
+                  required: try container.decode(Int.self, forKey: .required),
+                  position: try container.decode(Int.self, forKey: .position),
+                  restrictions: try container.decode(Int.self, forKey: .restrictions),
+                  restrictionsType: try container.decode(AddOnRestrictionsType.self, forKey: .restrictionsType),
+                  adjustPrice: try container.decode(Int.self, forKey: .adjustPrice),
+                  priceType: try container.decode(AddOnPriceType.self, forKey: .priceType),
+                  price: try container.decode(String.self, forKey: .price),
+                  min: try container.decode(Int.self, forKey: .min),
+                  max: try container.decode(Int.self, forKey: .max),
+                  // Add-ons without choices, like texts and dates, can come without options.
+                  options: try container.decodeIfPresent([ProductAddOnOption].self, forKey: .options) ?? [])
+    }
+}
+
 // MARK: Coding Keys
 //
 private extension ProductAddOn {
@@ -137,6 +162,7 @@ public enum AddOnType: String, Codable, GeneratedFakeable, Sendable {
     case customPrice = "custom_price"
     case inputMultiplier = "input_multiplier"
     case heading
+    case datePicker = "datepicker"
 }
 
 /// Represents all possible Add-On display options.

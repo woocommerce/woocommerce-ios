@@ -638,7 +638,7 @@ final class POSOrderServicePreview: POSOrderServiceProtocol {
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws -> Yosemite.Order { order }
+    func completeScanToPayOrder(order: Yosemite.Order, setsPaymentMethodTitle: Bool) async throws -> Yosemite.Order { order }
 
     func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
         POSParkedCart(id: 1, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))

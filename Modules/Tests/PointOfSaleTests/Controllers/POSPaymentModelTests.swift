@@ -987,12 +987,12 @@ struct POSPaymentModelTests {
 
         // When
         await fireOnce { fire in
-            handler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            handler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
         // A cash attempt on the same order detects the payment again.
         await fireOnce { fire in
-            handler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            handler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in try? await sut.collectCashPayment(changeDueAmount: nil) }
         }
 
@@ -2009,7 +2009,7 @@ struct POSPaymentModelTests {
             receiptPrinter: printer,
             scanToPayPollInterval: 0)
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
 
@@ -2044,12 +2044,12 @@ struct POSPaymentModelTests {
 
         // When: Print is tapped while the title write is still in flight.
         var printTask: Task<Void, Error>?
-        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
             printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
             await Task.yield()
         }
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
         try await printTask?.value
@@ -2081,7 +2081,7 @@ struct POSPaymentModelTests {
 
         // When: Print is tapped while the title write is in flight, then the merchant starts a new cash checkout.
         var printTask: Task<Void, Error>?
-        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
             printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
             await Task.yield()
             sut.reset()
@@ -2089,7 +2089,7 @@ struct POSPaymentModelTests {
             try? await sut.collectCashPayment(changeDueAmount: nil)
         }
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
         try await printTask?.value
@@ -2119,12 +2119,12 @@ struct POSPaymentModelTests {
 
         // When
         var emailBeforeReset: String?
-        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
             emailBeforeReset = sut.customerBillingEmail
             sut.reset()
         }
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
 
@@ -2155,11 +2155,11 @@ struct POSPaymentModelTests {
             scanToPayPollInterval: 0)
 
         // When: The receipt email finishes while the title write is in flight.
-        scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
             try? await sut.sendReceipt(to: "new@example.com")
         }
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
         try await sut.printReceipt(storeInformation: .empty)
@@ -2194,7 +2194,7 @@ struct POSPaymentModelTests {
 
         var releaseTitleWrite: CheckedContinuation<Void, Never>?
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
+            scanToPayHandler.onCompleteScanToPayOrderInFlight = {
                 await withCheckedContinuation { continuation in
                     releaseTitleWrite = continuation
                     fire()
@@ -3580,7 +3580,8 @@ struct POSPaymentModelTests {
     func startScanToPayPayment_when_verifierReturnsPaid_then_transitions_to_success() async {
         // Given
         let verifier = MockPOSScanToPayVerifier()
-        verifier.resultQueue = [.success(.paid(.fake().copy(orderID: 123, currency: "USD", total: "10.00", paymentMethodID: "stripe")))]
+        let paidOrder = Order.fake().copy(orderID: 123, currency: "USD", datePaid: Date(), total: "10.00", paymentMethodID: "stripe")
+        verifier.resultQueue = [.success(.paid(paidOrder))]
         let orderProvider = MockPOSPaymentOrderProvider()
         let order = Order.fake().copy(orderID: 123, total: "10.00")
         orderProvider.orderToReturn = order
@@ -3596,18 +3597,58 @@ struct POSPaymentModelTests {
             scanToPayPollInterval: 0)
 
         // When
-        // The payment method write runs last, after the success transition, so waiting on it
+        // The order update runs last, after the success transition, so waiting on it
         // means the state change and the celebration have already happened. The hook is armed
         // before the flow starts so a fast poll can't complete before we're listening.
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
 
         // Then
         #expect(sut.paymentState.scanToPay == .paymentSuccess)
         #expect(celebration.celebrationWasCalled == true)
-        #expect(scanToPayHandler.recordScanToPayPaymentMethodCalled == true)
+        #expect(scanToPayHandler.spyCompleteScanToPayOrder == paidOrder)
+    }
+
+    @Test("A polled Scan to Pay payment stays successful when the order cannot be completed")
+    @MainActor
+    func test_startScanToPayPayment_when_order_update_fails_then_keeps_success() async throws {
+        // Given
+        struct OrderUpdateError: Error {}
+        let paidOrder = Order.fake().copy(orderID: 123, status: .processing, datePaid: Date(), total: "10.00", paymentMethodTitle: "Stripe")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = paidOrder
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(paidOrder))]
+        let orderService = MockPOSOrderService()
+        orderService.completeScanToPayOrderResult = .failure(OrderUpdateError())
+        let orderController = PointOfSaleOrderController(orderService: orderService,
+                                                         receiptSender: MockPOSReceiptSender(),
+                                                         currencySettingsProvider: MockCurrencySettingsProvider(),
+                                                         analytics: MockPOSAnalytics())
+        let printer = MockReceiptPrinterService()
+        var onPostPaymentStep: (() -> Void)?
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: POSCartScanToPayHandler(orderController: orderController),
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            postPaymentStep: { onPostPaymentStep?() },
+            scanToPayPollInterval: 0)
+
+        // When
+        await fireOnce { fire in
+            onPostPaymentStep = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        // Printing waits for the order update to finish.
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(orderService.completeScanToPayOrderWasCalled == true)
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(printer.printedOrder?.paymentMethodTitle == "Stripe")
     }
 
     @Test("A polled Scan to Pay payment runs the post-payment step")
@@ -3631,7 +3672,7 @@ struct POSPaymentModelTests {
 
         // When
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
 

@@ -5,6 +5,6 @@ import struct Yosemite.Order
 /// backend reports the order as paid.
 @MainActor
 protocol POSScanToPayHandling {
-    /// Returns the latest order with its payment method title, or `nil` when there is no order.
-    func recordScanToPayPaymentMethod() async -> Order?
+    /// Completes the paid order. Returns the latest order, or the given order when the update fails.
+    func completeScanToPayOrder(_ order: Order) async -> Order
 }

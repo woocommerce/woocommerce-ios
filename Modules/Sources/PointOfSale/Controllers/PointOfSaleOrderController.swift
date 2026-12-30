@@ -54,13 +54,14 @@ protocol PointOfSaleOrderControllerProtocol {
     func markOrderAsPaidManually(note: String?) async throws -> Order
     /// Completes the cached order without a payment method. Throws when the order total is not zero.
     func completeFreeOrder() async throws -> Order
-    /// Records Scan to Pay as the cached order's visible payment method title, but only when the
-    /// order does not already carry a gateway-supplied title. This is best-effort display
-    /// metadata: neither its failures nor its latency should block payment success, so callers
+    /// Sets a paid Scan to Pay order to completed, because gateways usually leave it in processing.
+    /// Also records Scan to Pay as the payment method title when the gateway did not supply one.
+    /// Takes the order that was found paid, not the cached one, so that it cannot complete a newer order.
+    /// This is best effort: neither its failures nor its latency should block payment success, so callers
     /// run it after the success transition rather than before it.
-    /// Returns the cached order, with the recorded title when one was recorded, or `nil` when there is no order.
+    /// Returns the updated order, or the given order when nothing was updated.
     @discardableResult
-    func recordScanToPayPaymentMethod() async -> Order?
+    func completeScanToPayOrder(_ order: Order) async -> Order
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
     /// when the customer has paid.
     func reloadCurrentOrder() async throws -> Order
@@ -242,20 +243,21 @@ protocol PointOfSaleOrderControllerProtocol {
     }
 
     @discardableResult
-    func recordScanToPayPaymentMethod() async -> Order? {
-        guard let order = orderState.order else {
-            DDLogWarn("⚠️ [ScanToPay] Could not record payment method title because there is no current order")
-            return nil
+    func completeScanToPayOrder(_ order: Order) async -> Order {
+        guard order.datePaid != nil else {
+            DDLogWarn("⚠️ [ScanToPay] Did not complete order \(order.orderID) because it has no paid date")
+            return order
         }
 
-        guard order.hasReplaceablePaymentMethodTitle else {
+        let setsPaymentMethodTitle = order.hasReplaceablePaymentMethodTitle
+        guard order.status != .completed || setsPaymentMethodTitle else {
             return order
         }
 
         do {
-            return try await orderService.recordScanToPayPaymentMethod(order: order)
+            return try await orderService.completeScanToPayOrder(order: order, setsPaymentMethodTitle: setsPaymentMethodTitle)
         } catch {
-            DDLogWarn("⚠️ [ScanToPay] Failed to record payment method title: \(error)")
+            DDLogWarn("⚠️ [ScanToPay] Failed to complete order \(order.orderID): \(error)")
             return order
         }
     }

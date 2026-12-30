@@ -11,21 +11,10 @@ struct POSPrinterSetupModal: View {
     @Binding var isPresented: Bool
     let controller: POSPrinterConnectionController
     let source: POSPrinterSetupSource
-    @Environment(\.posModalParentSize) private var parentSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
     @State private var setupSessionID = UUID()
 
-    private var isCompactWidth: Bool {
-        horizontalSizeClass == .compact
-    }
-
     var body: some View {
-        // Size `modalCore` via these bounds so the outer frame and the setup session hooks keep one view
-        // identity across size-class changes on iPad. `modalCore` itself is rebuilt when the flow style flips.
         modalCore
-            .frame(maxWidth: modalMaxWidth, maxHeight: modalMaxHeight)
-            .fixedSize(horizontal: false, vertical: !isCompactWidth)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .onChange(of: controller.isConnected) { _, isConnected in
                 if isConnected {
@@ -40,22 +29,15 @@ struct POSPrinterSetupModal: View {
             }
     }
 
-    // In regular width `posModal` sets the width and the modal hugs its content up to a share of the parent height.
-    private var modalMaxWidth: CGFloat {
-        isCompactWidth && !isFullScreenFlow ? parentSize.width : .infinity
-    }
-
-    private var modalMaxHeight: CGFloat {
-        if isFullScreenFlow {
-            return .infinity
-        }
-        return isCompactWidth ? parentSize.height : parentSize.height * Constants.maxParentHeightRatio
-    }
-
     private var modalCore: some View {
         POSModalFlowSteps(step: controller.discoveryState.step) {
-            let core = VStack(spacing: metrics.spacing.xLarge) {
-                stepContent
+            VStack(spacing: metrics.spacing.xLarge) {
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
+                    POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
+                    Spacer(minLength: metrics.spacing.none)
+                }
+                .scrollVerticallyIfNeeded(showsIndicators: true)
 
                 if let buttonConfiguration {
                     POSFlowButtonsView(configuration: buttonConfiguration)
@@ -64,37 +46,9 @@ struct POSPrinterSetupModal: View {
             .posModalCloseButton(action: {
                 isPresented = false
             })
-
-            if isFullScreenFlow {
-                // Same padding as the other phone flows, so the buttons line up.
-                core.posModalPadding()
-            } else {
-                core.posModalCardPadding()
-            }
+            .posModalPadding()
         }
         .background(Color.posSurfaceBright)
-    }
-
-    @ViewBuilder
-    private var stepContent: some View {
-        let step = POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
-        if isFullScreenFlow {
-            HStack(spacing: metrics.spacing.none) {
-                Spacer()
-                step
-                Spacer()
-            }
-            .scrollVerticallyIfNeeded()
-        } else {
-            ScrollView(showsIndicators: false) {
-                HStack(spacing: metrics.spacing.none) {
-                    Spacer(minLength: metrics.spacing.none)
-                    step
-                    Spacer(minLength: metrics.spacing.none)
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
-        }
     }
 }
 
@@ -195,7 +149,7 @@ private struct POSPrinterSetupContent: View {
                 scanningIndicator
             }
 
-            VStack(spacing: metrics.spacing.none) {
+            VStack(spacing: metrics.spacing.small) {
                 ForEach(devices) { device in
                     HStack(spacing: metrics.spacing.medium) {
                         Text(device.name)
@@ -208,9 +162,11 @@ private struct POSPrinterSetupContent: View {
                         .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                         .accessibilityLabel(String(format: Localization.connectRowAccessibilityFormat, device.name))
                     }
-                    .padding(.vertical, metrics.padding.small)
+                    .padding(.vertical, metrics.padding.xSmall)
                 }
             }
+            .padding(metrics.padding.medium)
+            .background(Color.posSurface)
         }
         .posModalStepTitle(Localization.severalPrintersTitle)
     }
@@ -389,7 +345,7 @@ private extension POSPrinterSetupModal {
 
 extension POSModalStyle {
     static var receiptPrinterSetup: POSModalStyle {
-        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 
@@ -408,12 +364,8 @@ private extension PrinterDiscoveryState {
     }
 }
 
-// MARK: - Constants
+// MARK: - Strings
 private extension POSPrinterSetupModal {
-    enum Constants {
-        static let maxParentHeightRatio: CGFloat = 0.9
-    }
-
     enum Localization {
         static let connectButton = NSLocalizedString(
             "pos.printerSetup.connectButton",

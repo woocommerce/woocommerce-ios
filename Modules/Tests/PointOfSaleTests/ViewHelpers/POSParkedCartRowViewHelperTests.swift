@@ -88,73 +88,60 @@ struct POSParkedCartRowViewHelperTests {
         #expect(title == "Apples")
     }
 
-    @Test func test_subtitle_when_parked_25_minutes_ago_then_contains_item_count_and_age() {
+    @Test func test_countAndAge_when_parked_25_minutes_ago_then_returns_count_then_age() {
         // Given
         let cart = makeCart(name: nil, itemNames: ["Apples", "Jam"], itemCount: 4, parkedAt: now.addingTimeInterval(-25 * 60))
 
         // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
+        let countAndAge = sut.countAndAge(for: cart, now: now)
 
         // Then
-        #expect(subtitle.contains("4 items"))
-        #expect(subtitle.contains("25"))
+        #expect(countAndAge == "4 items · 25 min. ago")
     }
 
-    @Test func test_subtitle_when_one_item_then_uses_singular() {
+    @Test func test_countAndAge_when_one_item_then_uses_singular() {
         // Given
         let cart = makeCart(name: nil, itemNames: ["Apples"], itemCount: 1, parkedAt: now.addingTimeInterval(-60 * 60))
 
         // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
+        let countAndAge = sut.countAndAge(for: cart, now: now)
 
         // Then
-        #expect(subtitle.contains("1 item"))
-        #expect(!subtitle.contains("1 items"))
+        #expect(countAndAge.contains("1 item"))
+        #expect(!countAndAge.contains("1 items"))
     }
 
-    @Test func test_subtitle_when_name_set_then_appends_item_names() {
+    @Test func test_itemNames_when_name_set_then_returns_item_names() {
         // Given
-        let cart = makeCart(name: "Sam", itemNames: ["Apples", "Jam"], itemCount: 2, parkedAt: now.addingTimeInterval(-60 * 60))
+        let cart = makeCart(name: "Sam", itemNames: ["Apples", "Jam"], itemCount: 2, parkedAt: now)
 
         // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
+        let itemNames = sut.itemNames(for: cart)
 
         // Then
-        #expect(subtitle.contains("2 items"))
-        #expect(subtitle.contains("Apples, Jam"))
+        #expect(itemNames == "Apples, Jam")
     }
 
-    @Test func test_subtitle_when_no_name_then_does_not_repeat_item_names() {
+    @Test func test_itemNames_when_no_name_then_returns_nil() {
         // Given
-        let cart = makeCart(name: nil, itemNames: ["Apples", "Jam"], itemCount: 2, parkedAt: now.addingTimeInterval(-60 * 60))
+        let cart = makeCart(name: nil, itemNames: ["Apples", "Jam"], itemCount: 2, parkedAt: now)
 
         // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
+        let itemNames = sut.itemNames(for: cart)
 
         // Then
-        #expect(!subtitle.contains("Apples"))
+        #expect(itemNames == nil)
     }
 
-    @Test func test_subtitle_when_no_name_then_starts_with_total_then_count_and_age() {
+    @Test func test_itemNames_when_name_set_and_no_items_then_returns_nil() {
         // Given
-        let cart = makeCart(name: nil, itemNames: ["Apples"], itemCount: 4, parkedAt: now.addingTimeInterval(-25 * 60), total: "25.5")
+        let cart = makeCart(name: "Sam", itemNames: [], itemCount: 0, parkedAt: now)
 
         // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
+        let itemNames = sut.itemNames(for: cart)
 
         // Then
-        #expect(subtitle == "$25.50 · 4 items · 25 min. ago")
-    }
-
-    @Test func test_subtitle_when_name_set_then_starts_with_total_and_ends_with_item_names() {
-        // Given
-        let cart = makeCart(name: "Sam", itemNames: ["Apples", "Jam"], itemCount: 2, parkedAt: now.addingTimeInterval(-25 * 60), total: "25.5")
-
-        // When
-        let subtitle = sut.subtitle(for: cart, now: now, currencyFormatter: currencyFormatter)
-
-        // Then
-        #expect(subtitle == "$25.50 · 2 items · 25 min. ago · Apples, Jam")
+        #expect(itemNames == nil)
     }
 
     @Test func test_formattedTotal_when_amount_and_currency_then_returns_formatted_amount() {

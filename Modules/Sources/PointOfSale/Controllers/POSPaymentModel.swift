@@ -1274,12 +1274,12 @@ extension POSPaymentModel {
 // MARK: - Receipt
 extension POSPaymentModel {
     func sendReceipt(to emailAddress: String) async throws {
-        guard let order = currentOrder else {
+        guard let receipt = printableReceipt else {
             throw POSPaymentError.noOrder
         }
-        try await receiptSender.sendReceipt(orderID: order.orderID, recipientEmail: emailAddress)
+        try await sendReceipt(for: receipt, to: emailAddress)
         // Takes only the email, because the Scan to Pay title may have been recorded or a new order started while sending.
-        guard let latestOrder = currentOrder, latestOrder.orderID == order.orderID else {
+        guard let latestOrder = currentOrder, isCurrentOrder(receipt) else {
             return
         }
         currentOrder = latestOrder.copy(billingAddress: latestOrder.billingAddress?.copy(email: emailAddress))

@@ -11,7 +11,16 @@ extension View {
 }
 
 extension EnvironmentValues {
-    @Entry var posPrintReceipt: @MainActor (POSReceiptPrintRequest) -> Void = { _ in }
+    @Entry var posPrintReceipt = POSPrintReceiptAction { _ in }
+}
+
+struct POSPrintReceiptAction {
+    let perform: @MainActor (POSReceiptPrintRequest) -> Void
+
+    @MainActor
+    func callAsFunction(_ request: POSReceiptPrintRequest) {
+        perform(request)
+    }
 }
 
 struct POSReceiptPrintRequest: Identifiable, Equatable {
@@ -41,7 +50,7 @@ private struct POSReceiptPrintingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.posPrintReceipt, handlePrintReceiptTap)
+            .environment(\.posPrintReceipt, POSPrintReceiptAction(perform: handlePrintReceiptTap))
             .posModal(item: $setupRequest, style: .receiptPrinterSetup) { _ in
                 if let controller = posModel.settingsController.printerConnectionController {
                     POSPrinterSetupModal(isPresented: isShowingPrinterSetup, controller: controller, source: .printReceipt)

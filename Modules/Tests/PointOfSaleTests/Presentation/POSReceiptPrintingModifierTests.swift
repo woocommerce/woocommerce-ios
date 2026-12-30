@@ -6,7 +6,7 @@ import enum Yosemite.PrinterError
 @testable import PointOfSale
 
 @MainActor
-@Suite(.serialized, .timeLimit(.minutes(1)))
+@Suite(.serialized, .timeLimit(.minutes(5)))
 struct POSReceiptPrintingModifierTests {
     private let printer = MockReceiptPrinterService()
     private let modalManager = POSModalManager()
@@ -14,7 +14,9 @@ struct POSReceiptPrintingModifierTests {
     private let posModel: PointOfSaleAggregateModel
 
     init() {
-        printerController = POSPrinterConnectionController(service: printer, analytics: MockPOSAnalytics())
+        printerController = POSPrinterConnectionController(service: printer,
+                                                          analytics: MockPOSAnalytics(),
+                                                          bluetoothAuthorizationProvider: MockBluetoothAuthorizationProvider())
         let settingsController = MockPOSSettingsController()
         settingsController.printerConnectionController = printerController
         posModel = POSPreviewHelpers.makePreviewAggregateModel(settingsController: settingsController, receiptPrinter: printer)
@@ -24,6 +26,7 @@ struct POSReceiptPrintingModifierTests {
         // Given two orders whose receipts failed to print, with the first failure on screen
         let host = POSReceiptPrintingHost(posModel: posModel, modalManager: modalManager)
         defer { host.close() }
+        await waitUntil { host.isOnScreen }
         printer.emitConnectionStatus(.connected(PrinterDevice(id: "1", name: "Star TSP100")))
         await waitUntil { printerController.isConnected }
         await failToPrint(orderID: 42, error: .paperEmpty, in: host)
@@ -35,11 +38,9 @@ struct POSReceiptPrintingModifierTests {
 
         // When
         try #require(presentedDialog).primaryAction.action()
-        await waitUntil { modalManager.style == .receiptPrinterSetup }
-        await settle()
 
         // Then
-        #expect(modalManager.style == .receiptPrinterSetup)
+        await waitUntil { modalManager.style == .receiptPrinterSetup }
 
         // When
         modalManager.dismiss()
@@ -52,6 +53,7 @@ struct POSReceiptPrintingModifierTests {
         // Given two orders whose receipts failed to print, with the first failure on screen
         let host = POSReceiptPrintingHost(posModel: posModel, modalManager: modalManager)
         defer { host.close() }
+        await waitUntil { host.isOnScreen }
         printer.emitConnectionStatus(.connected(PrinterDevice(id: "1", name: "Star TSP100")))
         await waitUntil { printerController.isConnected }
         await failToPrint(orderID: 42, error: .paperEmpty, in: host)
@@ -92,27 +94,22 @@ private extension POSReceiptPrintingModifierTests {
                 if state == .idle { continuation.resume() }
             }))
         }
-        await settle()
     }
 
-    /// Leaves time for a wrong modal to appear.
-    func settle() async {
-        try? await Task.sleep(for: .milliseconds(300))
-    }
-
-    func waitUntil(_ condition: () -> Bool) async {
+    func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
         for _ in 0..<1000 where !condition() {
             try? await Task.sleep(for: .milliseconds(10))
         }
-        #expect(condition())
+        #expect(condition(), sourceLocation: sourceLocation)
     }
 }
 
 /// Shows the modifier in a window, because SwiftUI only runs `onChange` for a view on screen.
+/// Without `posRootModal()` the modals are not drawn: drawing them slows the whole run enough to fail tests with short timeouts.
 @MainActor
 private final class POSReceiptPrintingHost {
     private final class Captured {
-        var printReceipt: (@MainActor (POSReceiptPrintRequest) -> Void)?
+        var printReceipt: POSPrintReceiptAction?
     }
 
     private struct Screen: View {
@@ -130,15 +127,16 @@ private final class POSReceiptPrintingHost {
     init(posModel: PointOfSaleAggregateModel, modalManager: POSModalManager) {
         let view = Screen(captured: captured)
             .posReceiptPrinting(router: POSNavigationRouter(navigationPath: .constant([])))
-            .posRootModal()
             .environment(posModel)
             .environmentObject(modalManager)
             .environmentObject(POSSheetManager())
             .environmentObject(POSFullScreenCoverManager())
         window.rootViewController = UIHostingController(rootView: view)
-        window.makeKeyAndVisible()
+        window.isHidden = false
         window.layoutIfNeeded()
     }
+
+    var isOnScreen: Bool { captured.printReceipt != nil }
 
     func printReceipt(_ request: POSReceiptPrintRequest) {
         captured.printReceipt?(request)

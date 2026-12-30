@@ -18,6 +18,7 @@ struct POSListEmptyView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let viewModel: any POSListEmptyViewModelProtocol
 
+    private let secondaryAction: (title: String, action: () -> Void)?
     private let onAction: (() -> Void)?
     private let actionAccessibilityIdentifier: String?
 
@@ -25,9 +26,11 @@ struct POSListEmptyView: View {
 
     init(viewModel: any POSListEmptyViewModelProtocol,
          actionAccessibilityIdentifier: String? = nil,
+         secondaryAction: (title: String, action: () -> Void)? = nil,
          onAction: (() -> Void)? = nil) {
         self.viewModel = viewModel
         self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
+        self.secondaryAction = secondaryAction
         self.onAction = onAction
     }
 
@@ -65,21 +68,30 @@ struct POSListEmptyView: View {
             }
             .multilineTextAlignment(.center)
         } buttons: {
-            if let onAction, let buttonTitle = viewModel.buttonTitle {
-                let button = Button(action: {
-                    onAction()
-                }, label: {
-                    Text(buttonTitle)
-                })
-                .buttonStyle(POSFilledButtonStyle(size: .normal))
-                if let actionAccessibilityIdentifier {
-                    button.accessibilityIdentifier(actionAccessibilityIdentifier)
-                } else {
-                    button
+            if let secondaryAction {
+                VStack(spacing: metrics.spacing.small) {
+                    primaryButton
+                    Button(secondaryAction.title, action: secondaryAction.action)
+                        .buttonStyle(POSOutlinedButtonStyle(size: .normal))
                 }
+            } else {
+                primaryButton
             }
         }
         .animation(.default, value: keyboard.keyboardHeight)
+    }
+
+    @ViewBuilder
+    private var primaryButton: some View {
+        if let onAction, let buttonTitle = viewModel.buttonTitle {
+            let button = Button(buttonTitle, action: onAction)
+                .buttonStyle(POSFilledButtonStyle(size: .normal))
+            if let actionAccessibilityIdentifier {
+                button.accessibilityIdentifier(actionAccessibilityIdentifier)
+            } else {
+                button
+            }
+        }
     }
 
     @ViewBuilder

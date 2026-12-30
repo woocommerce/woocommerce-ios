@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct POSAccessControlSetupView: View {
+    let onLearnMore: () -> Void
     let onGetStarted: () -> Void
 
     var body: some View {
         POSListEmptyView(viewModel: EmptyViewModel(),
                          actionAccessibilityIdentifier: "pos-security-get-started",
+                         secondaryAction: (POSSecuritySettingsView.Localization.learnMore, onLearnMore),
                          onAction: onGetStarted)
     }
 
@@ -253,7 +255,7 @@ private extension POSPINSetupFlowView {
 
 #if DEBUG
 #Preview("Set up access control") {
-    POSAccessControlSetupView(onGetStarted: {})
+    POSAccessControlSetupView(onLearnMore: {}, onGetStarted: {})
         .background(Color.posSurface)
 }
 #endif

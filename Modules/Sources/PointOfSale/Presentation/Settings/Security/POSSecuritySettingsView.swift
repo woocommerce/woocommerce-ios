@@ -2,9 +2,6 @@ import SwiftUI
 import struct WooFoundation.SafariView
 
 struct POSSecuritySettingsView: View {
-    // TODO: Supply the public guide URL in https://linear.app/a8c/issue/WOOMOB-4591.
-    private static let rolesDocumentationURL: URL? = nil
-
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.posAnalytics) private var analytics
@@ -23,7 +20,7 @@ struct POSSecuritySettingsView: View {
         VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(title: Localization.title)
             if controller.roles?.isEmpty == true {
-                POSAccessControlSetupView {
+                POSAccessControlSetupView(onLearnMore: openSecurityGuide) {
                     controller.load()
                     presentation.present(.editor(controller.makePINSetupFlow(for: .admin)))
                 }
@@ -80,6 +77,9 @@ struct POSSecuritySettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
+        }
+        .posFullScreenCover(isPresented: $showRolesDocumentation) {
+            SafariView(url: POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL())
         }
         .posModal(item: presentationBinding,
                   style: presentation.destination?.modalStyle ?? .pinApproval,
@@ -181,19 +181,16 @@ struct POSSecuritySettingsView: View {
                 POSDivider()
                 pinRow(.cashier)
             }
-            if let url = Self.rolesDocumentationURL {
-                Button(Localization.learnMore) {
-                    analytics.track(.pointOfSaleRolesLearnMoreTapped)
-                    showRolesDocumentation = true
-                }
+            POSDivider()
+            Button(Localization.learnMore, action: openSecurityGuide)
                 .buttonStyle(.posPlain)
                 .font(.posBodyMediumRegular(underline: true))
                 .foregroundStyle(Color.posPrimary)
-                .posFullScreenCover(isPresented: $showRolesDocumentation) {
-                    SafariView(url: url)
-                }
-            }
         }
+    }
+
+    private func openSecurityGuide() {
+        controller.openSecurityGuide { showRolesDocumentation = true }
     }
 
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
@@ -406,8 +403,8 @@ struct POSSecuritySettingsView: View {
                                                    comment: "Explains what the Admin PIN allows.")
         static let cashierDetail = NSLocalizedString("pos.security.cashierPIN.detail", value: "Unlock POS without access to protected settings.",
                                                      comment: "Explains what the Cashier PIN allows.")
-        static let learnMore = NSLocalizedString("pos.security.learnMoreAboutRoles", value: "Learn more about roles",
-                                                 comment: "Link to more information about POS roles.")
+        static let learnMore = NSLocalizedString("pos.security.learnMore", value: "Learn more",
+                                                 comment: "Opens the Security and PINs guide in POS settings.")
         static let setPIN = NSLocalizedString("pos.security.setUpPIN", value: "Set up", comment: "Button to create a PIN.")
         static let setRolePIN = NSLocalizedString("pos.security.setRolePIN", value: "Set %1$@ PIN",
                                                   comment: "Set PIN accessibility label. %1$@ is the Admin or Cashier role.")

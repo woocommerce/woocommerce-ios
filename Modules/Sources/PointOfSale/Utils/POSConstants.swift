@@ -12,6 +12,8 @@ enum POSConstants {
         ///
         case pointOfSaleDocumentation = "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/"
 
+        case pointOfSaleSecurityDocumentation = "https://woocommerce.com/document/woocommerce-pos-security-pins/"
+
         /// URL for Point of Sale's barcode scanner documentation
         ///
         case pointOfSaleBarcodeScannerDocumentation = "https://woocommerce.com/document/point-of-sale-mode-barcode-scanning/"

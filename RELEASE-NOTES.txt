@@ -4,6 +4,7 @@
 26.4
 -----
 - [*] Point of Sale: A receipt now prints for the completed order even if you tap New order right after Print receipt. [https://github.com/woocommerce/woocommerce-ios/pull/18760]
+- [*] Products: On iPad, resizing the app window while choosing a product type no longer crashes the app. [https://github.com/woocommerce/woocommerce-ios/pull/18777]
 - [*] Orders: You can now add shipping without typing an amount, for example for Local pickup. It is added at 0. [https://github.com/woocommerce/woocommerce-ios/pull/18771]
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
 - [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
@@ -30,6 +31,7 @@
 - [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
 - [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]
 - [*] POS: The receipt printer setup keeps one size through every step on iPad, and its printer list now looks like the card reader list and shows when there are more printers to scroll to. [https://github.com/woocommerce/woocommerce-ios/pull/18540]
+- [*] POS: Settings › Hardware › Receipt printers now shows whether the connected printer is ready, low on paper, out of paper or has its cover open, and its firmware version when the printer reports it. [https://github.com/woocommerce/woocommerce-ios/pull/18537]
 - [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
 - [*] Point of Sale shows the card prompt again when you reconnect a reader during checkout. [https://github.com/woocommerce/woocommerce-ios/pull/18656]
 - [*] Point of Sale keeps the reader’s instructions visible when it asks you to try another card or read method. [https://github.com/woocommerce/woocommerce-ios/pull/18708]
@@ -57,6 +59,7 @@
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
 - [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
+- [*] Login: When a WordPress.com store belongs to a different account, the button on the error screen now says "Connect to the site" instead of "Connect Jetpack". [https://github.com/woocommerce/woocommerce-ios/pull/18774]
 - [*] Products: A category deleted from your store no longer stays selected in the product filters when you sign in with your site credentials or your store isn't in English. [https://github.com/woocommerce/woocommerce-ios/pull/18775]
 - [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
 

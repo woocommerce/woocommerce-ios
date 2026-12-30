@@ -33,23 +33,72 @@ struct QRLoginCoordinatorTests {
         #expect(spy.analytics.steps == [.qrPrologue])
     }
 
-    @Test func start_when_deepLink_selfHosted_then_pushes_host_and_stays_alive() {
+    @Test func start_when_deepLink_selfHosted_then_asks_to_confirm_the_store_address() throws {
         // Given
         let nav = UINavigationController()
         let spy = Spies()
         let payload = QRLoginPayload.selfHosted(token: Self.selfHostedToken,
-                                                siteURL: URL(string: "https://example.com")!)
-        let coordinator = makeCoordinator(mode: .deepLink(payload: payload),
-                                          navigationController: nav,
-                                          spies: spy)
+                                                siteURL: try #require(URL(string: "https://example.com/shop")))
+        let coordinator = makeCoordinator(mode: .deepLink(payload: payload), navigationController: nav, spies: spy)
 
         // When
         coordinator.start()
 
-        // Then — the live flow's host view is pushed; the coordinator must stay
-        // alive to run the scan → poll → exchange pipeline.
+        // Then
         #expect(nav.viewControllers.count == 1)
+        #expect(try hostView(in: nav).viewModel.state == .confirmStore(siteAddress: "example.com/shop"))
+        #expect(spy.analytics.steps == [.qrConfirmStore])
         #expect(spy.finishedCount == 0)
+    }
+
+    @Test func start_when_deepLink_selfHosted_and_store_already_confirmed_then_does_not_ask_again() throws {
+        // Given
+        let nav = UINavigationController()
+        let spy = Spies()
+        let coordinator = makeCoordinator(mode: .deepLink(payload: try selfHostedPayload()), navigationController: nav, spies: spy)
+
+        // When
+        coordinator.start(isStoreConfirmed: true)
+
+        // Then
+        #expect(nav.viewControllers.count == 1)
+        #expect(try hostView(in: nav).viewModel.state == .idle)
+        #expect(spy.analytics.steps.contains(.qrConfirmStore) == false)
+    }
+
+    @Test func confirmStore_when_deepLink_mode_and_cancelled_then_leaves_only_login_root_and_finishes() throws {
+        // Given
+        let loginRoot = UIViewController()
+        let nav = UINavigationController(rootViewController: loginRoot)
+        let spy = Spies()
+        let coordinator = makeCoordinator(mode: .deepLink(payload: try selfHostedPayload()), navigationController: nav, spies: spy)
+        coordinator.start()
+
+        // When
+        try hostView(in: nav).onCancel()
+
+        // Then
+        #expect(nav.viewControllers == [loginRoot])
+        #expect(spy.finishedCount == 1)
+    }
+
+    @Test func presentDeepLink_when_another_store_is_waiting_then_only_the_newer_store_is_asked_about() throws {
+        // Given
+        let loginRoot = UIViewController()
+        let nav = UINavigationController(rootViewController: loginRoot)
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = nav
+        let coordinator = makeCoordinator(mode: .deepLink(payload: try selfHostedPayload()), navigationController: nav, spies: Spies())
+        coordinator.start()
+
+        // When
+        coordinator.presentDeepLink(payload: try selfHostedPayload(siteURL: "https://other.example"))
+
+        // Then
+        #expect(nav.viewControllers.count == 2)
+        #expect(nav.viewControllers.first === loginRoot)
+        #expect(try hostView(in: nav).viewModel.state == .confirmStore(siteAddress: "other.example"))
+        #expect(coordinator.isNavigationStackShowingQRFlow)
     }
 
     @Test func start_when_deepLink_wpCom_then_pushes_host_and_stays_alive() {
@@ -161,7 +210,7 @@ struct QRLoginCoordinatorTests {
                                                 siteURL: URL(string: "https://example.com")!)
         coordinator.presentDeepLink(payload: payload)
 
-        // Then — the host view is pushed on top of the prologue; no second
+        // Then — the store question is pushed on top of the prologue; no second
         // coordinator is needed.
         #expect(nav.viewControllers.count == 2)
         #expect(spy.finishedCount == 0)
@@ -185,11 +234,11 @@ struct QRLoginCoordinatorTests {
         // Given — a camera scanner on top of the prologue.
         let (nav, _, coordinator, scanner) = makeCameraCoordinatorWithScanner()
 
-        // When — a valid self-hosted QR is scanned, routing to the number-match host.
+        // When — a valid self-hosted QR is scanned, routing to the store question.
         coordinator.presentDeepLink(payload: .selfHosted(token: Self.selfHostedToken,
                                                          siteURL: URL(string: "https://example.com")!))
 
-        // Then — the consumed scanner is dropped, so cancelling the host returns
+        // Then — the consumed scanner is dropped, so cancelling returns
         // to the prologue, not a frozen scanner. (WOOMOB-3136)
         #expect(nav.viewControllers.count == 2)
         #expect(nav.viewControllers.contains { $0 === scanner } == false)
@@ -352,6 +401,14 @@ private extension QRLoginCoordinatorTests {
 
     /// A 64-char alphanumeric token, the minimum the self-hosted parser accepts.
     static let selfHostedToken = String(repeating: "a", count: 64)
+
+    func selfHostedPayload(siteURL: String = "https://example.com") throws -> QRLoginPayload {
+        .selfHosted(token: Self.selfHostedToken, siteURL: try #require(URL(string: siteURL)))
+    }
+
+    func hostView(in navigationController: UINavigationController) throws -> QRLoginHostView {
+        try #require(navigationController.topViewController as? QRLoginHostingController<QRLoginHostView>).rootView
+    }
 
     /// Camera-mode coordinator with the prologue and a live scanner already
     /// pushed — the starting point for the "drop the consumed scanner" tests.

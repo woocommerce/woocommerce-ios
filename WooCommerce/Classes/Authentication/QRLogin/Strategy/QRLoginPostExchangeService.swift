@@ -26,6 +26,9 @@ import struct NetworkingCore.Secret
 ///      `.applicationPasswordRejected` when the store's own rules refuse the AP.
 ///   5. On full success: track `.signedIn` and return `.success(())`.
 ///
+/// If the calling task is cancelled (the merchant left the QR screen), the AP is
+/// revoked and the merchant ends up signed out, whichever step was running.
+///
 /// Failure paths always call `deletePassword(locally: true)`, which both
 /// revokes the AP server-side and removes it from local storage. The revoke
 /// is wrapped in `try?` so the user sees the original error even if the
@@ -95,9 +98,15 @@ final class QRLoginPostExchangeService: QRLoginPostExchangeServicing {
         let credentials = Credentials.applicationPassword(username: response.userLogin,
                                                           password: response.applicationPassword,
                                                           siteAddress: siteURL)
+        guard Task.isCancelled == false else {
+            return await discard(credentials, useCase: useCase)
+        }
         _ = stores.authenticate(credentials: credentials)
 
         let siteResult = await fetchSiteInfo(siteURL: siteURL)
+        guard Task.isCancelled == false else {
+            return await discard(credentials, useCase: useCase)
+        }
         let site: Site
         switch siteResult {
         case .success(let value):
@@ -110,7 +119,11 @@ final class QRLoginPostExchangeService: QRLoginPostExchangeServicing {
             return await fail(.notAWooSite, useCase: useCase)
         }
 
-        switch await checkRoleEligibility() {
+        let eligibility = await checkRoleEligibility()
+        guard Task.isCancelled == false else {
+            return await discard(credentials, useCase: useCase)
+        }
+        switch eligibility {
         case .success:
             analytics.track(.signedIn)
             return .success(())
@@ -145,13 +158,27 @@ private extension QRLoginPostExchangeService {
 
     func fail(_ kind: QRLoginUserFacingError.Kind,
               useCase: ApplicationPasswordUseCase) async -> Result<Void, QRLoginUserFacingError> {
-        // Best-effort revoke. We swallow errors here: the AP
-        // must be revoked, but if the revoke fails we still need to surface
-        // the original user-facing error rather than masking it with a
-        // network failure on revoke.
-        try? await useCase.deletePassword(locally: true)
+        await revoke(useCase)
         _ = stores.deauthenticate()
         return .failure(.init(kind: kind, phase: .postExchange, primaryAction: .scanAgain))
+    }
+
+    /// Undoes a sign-in the merchant left before it finished. They may already be signed in another way
+    /// by now, so only the session that belongs to `credentials` is ended.
+    func discard(_ credentials: Credentials,
+                 useCase: ApplicationPasswordUseCase) async -> Result<Void, QRLoginUserFacingError> {
+        if stores.sessionManager.defaultCredentials == credentials {
+            _ = stores.deauthenticate()
+        }
+        await revoke(useCase)
+        return .failure(.init(kind: .siteAuthFailure, phase: .postExchange, primaryAction: .scanAgain))
+    }
+
+    /// Best-effort revoke. We swallow errors here: the AP must be revoked, but if the revoke fails we
+    /// still need to surface the original user-facing error rather than masking it with a network
+    /// failure on revoke. Runs in its own task, so cancelling the sign-in doesn't cancel the request.
+    func revoke(_ useCase: ApplicationPasswordUseCase) async {
+        await Task { try? await useCase.deletePassword(locally: true) }.value
     }
 
     static func authenticationFailureKind(for error: Error?) -> QRLoginUserFacingError.Kind {

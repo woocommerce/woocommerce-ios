@@ -50,7 +50,7 @@ final class SelfHostedQRLoginStrategy: QRLoginStrategy {
                 realNumber: scan.realNumber,
                 expiresInSeconds: scan.expiresInSeconds,
                 tokenHash: hash,
-                subtitle: .host(siteURL.host ?? siteURL.absoluteString)
+                subtitle: .host(siteURL.qrLoginSiteAddress)
             ))
         case .failure(let error):
             return .failure(QRLoginErrorMapper.userFacingError(forScan: error, protocol_: protocol_))

@@ -100,6 +100,8 @@ final class WPComQRLoginStrategy: QRLoginStrategy {
                                             completion: completion)
             }
             exchangeResponse = response
+            // The merchant may have left while the request was running.
+            try Task.checkCancellation()
             await magicLinkOpener(response.magicLinkURL)
             return .success(.magicLinkHandedOff)
         } catch let error as QRLoginNetworkError {

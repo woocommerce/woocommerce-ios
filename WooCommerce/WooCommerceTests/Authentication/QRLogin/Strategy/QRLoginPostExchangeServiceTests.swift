@@ -116,6 +116,74 @@ struct QRLoginPostExchangeServiceTests {
         #expect(capturedSiteAddress == "https://shop.example/blog")
     }
 
+    // MARK: - Cancellation
+
+    @Test func complete_when_cancelled_before_authenticating_then_revokes_ap_and_does_not_sign_in() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: try makeIsolatedSessionManager())
+        let appPasswordUseCase = MockApplicationPasswordUseCase()
+        let service = makeService(stores: stores,
+                                  roleEligibility: StubRoleEligibilityUseCase(result: .success(())),
+                                  appPasswordUseCase: appPasswordUseCase)
+
+        // When
+        await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try? await complete(service, response: response)
+        }.value
+
+        // Then
+        #expect(stores.authenticatedCredentials == nil)
+        #expect(appPasswordUseCase.deletePasswordCallCount == 1)
+        #expect(appPasswordUseCase.wasCancelledDuringDelete == false)
+    }
+
+    @Test func complete_when_cancelled_after_authenticating_then_revokes_ap_and_signs_out() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: try makeIsolatedSessionManager())
+        let analytics = MockAnalyticsProvider()
+        let appPasswordUseCase = MockApplicationPasswordUseCase()
+        stubFetchSiteInfo(stores: stores, result: .success(makeWooSite()), beforeCompletion: {
+            withUnsafeCurrentTask { $0?.cancel() }
+        })
+        let service = makeService(stores: stores,
+                                  roleEligibility: StubRoleEligibilityUseCase(result: .success(())),
+                                  appPasswordUseCase: appPasswordUseCase,
+                                  analytics: analytics)
+
+        // When
+        await Task { _ = try? await complete(service, response: response) }.value
+
+        // Then
+        #expect(stores.authenticatedCredentials != nil)
+        #expect(stores.isAuthenticated == false)
+        #expect(appPasswordUseCase.deletePasswordCallCount == 1)
+        #expect(appPasswordUseCase.wasCancelledDuringDelete == false)
+        #expect(analytics.receivedEvents.contains(WooAnalyticsStat.signedIn.rawValue) == false)
+    }
+
+    @Test func complete_when_cancelled_and_merchant_signed_in_another_way_then_keeps_the_newer_session() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: try makeIsolatedSessionManager())
+        let newerCredentials = Credentials.wporg(username: "merchant", password: "secret", siteAddress: "https://other.example")
+        let appPasswordUseCase = MockApplicationPasswordUseCase()
+        stubFetchSiteInfo(stores: stores, result: .success(makeWooSite()), beforeCompletion: {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = stores.authenticate(credentials: newerCredentials)
+        })
+        let service = makeService(stores: stores,
+                                  roleEligibility: StubRoleEligibilityUseCase(result: .success(())),
+                                  appPasswordUseCase: appPasswordUseCase)
+
+        // When
+        await Task { _ = try? await complete(service, response: response) }.value
+
+        // Then
+        #expect(stores.isAuthenticated)
+        #expect(stores.sessionManager.defaultCredentials == newerCredentials)
+        #expect(appPasswordUseCase.deletePasswordCallCount == 1)
+    }
+
     // MARK: - Failure paths
 
     @Test func complete_when_fetchSiteInfo_fails_then_revokes_ap_and_returns_siteAuthFailure() async throws {
@@ -284,12 +352,21 @@ private extension QRLoginPostExchangeServiceTests {
         )
     }
 
-    func stubFetchSiteInfo(stores: MockStoresManager, result: Result<Site, Error>) {
+    func stubFetchSiteInfo(stores: MockStoresManager,
+                           result: Result<Site, Error>,
+                           beforeCompletion: @escaping () -> Void = {}) {
         stores.whenReceivingAction(ofType: WordPressSiteAction.self) { action in
             if case let .fetchSiteInfo(_, _, completion) = action {
+                beforeCompletion()
                 completion(result)
             }
         }
+    }
+
+    /// `SessionManager.makeForTesting()` shares its storage with the tests running in parallel, which may change the saved credentials.
+    func makeIsolatedSessionManager() throws -> SessionManager {
+        let name = "QRLoginPostExchangeServiceTests.\(UUID().uuidString)"
+        return SessionManager(defaults: try #require(UserDefaults(suiteName: name)), keychainServiceName: name)
     }
 
     func makeResponse(siteURL: String) -> SelfHostedQRLoginExchangeResponse {
@@ -320,6 +397,7 @@ private final class MockApplicationPasswordUseCase: ApplicationPasswordUseCase {
 
     var deletePasswordCallCount = 0
     var deletePasswordLocally = false
+    var wasCancelledDuringDelete = false
     var deletePasswordError: Error?
 
     func generateNewPassword() async throws -> ApplicationPassword {
@@ -329,6 +407,7 @@ private final class MockApplicationPasswordUseCase: ApplicationPasswordUseCase {
     func deletePassword(locally: Bool) async throws {
         deletePasswordCallCount += 1
         deletePasswordLocally = locally
+        wasCancelledDuringDelete = Task.isCancelled
         if let deletePasswordError {
             throw deletePasswordError
         }

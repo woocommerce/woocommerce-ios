@@ -28,23 +28,13 @@ struct OrderAddOnListI1View: View {
     /// A future improvement can be to use a `LazyVStack` when iOS-14 becomes our minimum target.
     ///
     var body: some View {
-        GeometryReader { geometry in
+        ZStack {
 
             // Solid color as a background view to cover all non-safe area
             Color(.listBackground).edgesIgnoringSafeArea(.all)
 
             ScrollView {
                 VStack {
-                    OrderAddOnTopBanner(width: geometry.size.width)
-                        .onDismiss {
-                            viewModel.shouldShowBetaBanner = false
-                        }
-                        .onGiveFeedback {
-                            viewModel.shouldShowSurvey = true
-                        }
-                        .renderedIf(viewModel.shouldShowBetaBanner)
-                        .fixedSize(horizontal: false, vertical: true) // Forces view to recalculate it's height
-
                     ForEach(viewModel.addOns) { addOn in
                         OrderAddOnI1View(viewModel: addOn)
                             .fixedSize(horizontal: false, vertical: true) // Forces view to recalculate it's height
@@ -56,9 +46,6 @@ struct OrderAddOnListI1View: View {
                     }
                 }
             }
-        }
-        .sheet(isPresented: $viewModel.shouldShowSurvey) {
-            Survey(source: .addOnsI1)
         }
         .onAppear(perform: {
             viewModel.trackAddOns()

@@ -27,11 +27,6 @@ final class ReviewOrderViewModel {
     ///
     private let stores: StoresManager
 
-    /// Indicates if the product cell will be configured with add on information or not.
-    /// Property provided while "view add-ons" feature is in development.
-    ///
-    private let showAddOns: Bool
-
     /// Indicates if we consider the shipment tracking plugin as reachable
     ///
     private var trackingIsReachable: Bool = false
@@ -102,12 +97,10 @@ final class ReviewOrderViewModel {
 
     init(order: Order,
          products: [OrderDetailsProduct],
-         showAddOns: Bool,
          stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager) {
         self.order = order
         self.products = products
-        self.showAddOns = showAddOns
         self.stores = stores
         self.storageManager = storageManager
     }
@@ -194,7 +187,7 @@ extension ReviewOrderViewModel {
     ///
     func productDetailsCellViewModel(for item: AggregateOrderItem) -> ProductDetailsCellViewModel {
         let product = filterProduct(for: item)
-        let addOns = showAddOns ? addOns(for: item): []
+        let addOns = addOns(for: item)
         let isChildWithParent = AggregateDataHelper.isChildItemWithParent(item, in: aggregateOrderItems)
         return ProductDetailsCellViewModel(aggregateItem: item,
                                            currency: order.currency,

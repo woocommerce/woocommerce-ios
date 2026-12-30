@@ -33,8 +33,6 @@ final class BetaFeaturesConfigurationViewModel: ObservableObject {
 private extension BetaFeaturesConfigurationViewModel {
     func isVisible(feature: BetaFeature) -> Bool {
         switch feature {
-            case .viewAddOns:
-                return true
             case .applicationPasswords:
                 return appPasswordsExperimentAvailabilityChecker.isAvailable
             case .posLocalCatalog:
@@ -58,8 +56,6 @@ private extension BetaFeaturesConfigurationViewModel {
         var results = [BetaFeature]()
         for feature in betaFeatures {
             switch feature {
-            case .viewAddOns:
-                results.append(feature)
             case .applicationPasswords:
                 if isVisible(feature: feature) {
                     results.append(feature)

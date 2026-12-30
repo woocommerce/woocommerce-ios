@@ -5,7 +5,6 @@ import protocol WooFoundation.WooAnalyticsEventPropertyType
 import WooFoundationCore
 
 enum BetaFeature: String, CaseIterable {
-    case viewAddOns
     case applicationPasswords
     case posLocalCatalog
 }
@@ -13,8 +12,6 @@ enum BetaFeature: String, CaseIterable {
 extension BetaFeature {
     var title: String {
         switch self {
-        case .viewAddOns:
-            return Localization.viewAddOnsTitle
         case .applicationPasswords:
             return Localization.applicationPasswordsTitle
         case .posLocalCatalog:
@@ -24,8 +21,6 @@ extension BetaFeature {
 
     var description: String {
         switch self {
-        case .viewAddOns:
-            return Localization.viewAddOnsDescription
         case .applicationPasswords:
             return Localization.applicationPasswordsDescription
         case .posLocalCatalog:
@@ -35,8 +30,6 @@ extension BetaFeature {
 
     var settingsKey: WritableKeyPath<GeneralAppSettings, Bool> {
         switch self {
-        case .viewAddOns:
-            return \.isViewAddOnsSwitchEnabled
         case .applicationPasswords:
             return \.isApplicationPasswordsSwitchEnabled
         case .posLocalCatalog:
@@ -45,11 +38,8 @@ extension BetaFeature {
     }
 
     /// This is intended for removal, and new specific analytic stats should not be set here.
-    /// When `viewAddOns` is removed, we can remove this property and always use the `settingsBetaFeatureToggled` event
     var analyticsStat: WooAnalyticsStat {
         switch self {
-        case .viewAddOns:
-            return .settingsBetaFeaturesOrderAddOnsToggled
         case .applicationPasswords:
             return .settingsBetaFeaturesApplicationPasswordsToggled
         case .posLocalCatalog:
@@ -71,8 +61,6 @@ extension BetaFeature {
 
     var descriptionLink: DescriptionLink? {
         switch self {
-        case .viewAddOns:
-            return nil
         case .applicationPasswords:
             guard let url = URL(string: Constants.applicationPasswordsDocURL) else {
                 return nil
@@ -121,13 +109,6 @@ extension BetaFeature: Identifiable {
 
 private extension BetaFeature {
     enum Localization {
-        static let viewAddOnsTitle = NSLocalizedString(
-            "View Add-Ons",
-            comment: "Cell title on the beta features screen to enable the order add-ons feature")
-        static let viewAddOnsDescription = NSLocalizedString(
-            "Test out viewing Order Add-Ons as we get ready to launch",
-            comment: "Cell description on the beta features screen to enable the order add-ons feature")
-
         static let applicationPasswordsTitle = NSLocalizedString(
             "experimentalFeatures.applicationPasswords.title",
             value: "Application Passwords",

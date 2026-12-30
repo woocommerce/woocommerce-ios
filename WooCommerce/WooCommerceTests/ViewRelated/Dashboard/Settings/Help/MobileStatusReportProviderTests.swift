@@ -403,7 +403,7 @@ struct MobileStatusReportProviderTests {
 
     @Test func experimental_features_lists_every_toggle_from_the_settings_screen() async throws {
         // Given
-        try appSettings.setValue(true, for: BetaFeature.viewAddOns.settingsKey)
+        try appSettings.setValue(false, for: BetaFeature.posLocalCatalog.settingsKey)
 
         // When
         let report = await makeProvider().generateReport()
@@ -413,7 +413,7 @@ struct MobileStatusReportProviderTests {
         #expect(lines.count == BetaFeature.allCases.count)
         // The stable English report label, not `BetaFeature.title`: that is localized UI copy, and a report
         // generated on a non-English device must still carry greppable English keys.
-        #expect(lines.contains("Product add-ons: true"))
+        #expect(lines.contains("POS local catalog: false"))
     }
 }
 

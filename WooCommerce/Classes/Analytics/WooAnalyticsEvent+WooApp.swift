@@ -473,12 +473,7 @@ extension WooAnalyticsEvent {
         /// Common event keys
         ///
         private enum Keys {
-            static let state = "state"
             static let addOns = "add_ons"
-        }
-
-        static func betaFeaturesSwitchToggled(isOn: Bool) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .settingsBetaFeaturesOrderAddOnsToggled, properties: [Keys.state: isOn ? "on" : "off"])
         }
 
         static func orderAddOnsViewed(addOnNames: [String]) -> WooAnalyticsEvent {

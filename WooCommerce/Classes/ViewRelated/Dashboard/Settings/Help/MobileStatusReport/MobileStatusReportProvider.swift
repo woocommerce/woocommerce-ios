@@ -341,12 +341,10 @@ private extension MobileStatusReportProvider {
     }
 
     /// Stable English labels, not `title`: that is localized UI copy, which would put translated keys in a
-    /// report Happiness Engineers grep in English. `Product add-ons` and `POS local catalog` are the labels the
-    /// Android report uses for its equivalent toggles.
+    /// report Happiness Engineers grep in English. `POS local catalog` is the label the Android report uses for
+    /// its equivalent toggle.
     func reportName(of feature: BetaFeature) -> String {
         switch feature {
-        case .viewAddOns:
-            return "Product add-ons"
         case .applicationPasswords:
             return "Application passwords"
         case .posLocalCatalog:

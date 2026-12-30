@@ -55,7 +55,7 @@
 - [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
 - [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
-- [*] Store picker: On iPad in landscape, the keyboard no longer hides the site address field when you connect an existing store. [https://github.com/woocommerce/woocommerce-ios/pull/PRNUM]
+- [*] Store picker: On iPad in landscape, the keyboard no longer hides the site address field when you connect an existing store. [https://github.com/woocommerce/woocommerce-ios/pull/18778]
 
 
 26.3

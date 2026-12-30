@@ -196,7 +196,7 @@ struct StarPrinterServiceTests {
             statusReadContinuation.yield()
         }
         var coordinator: StarPrinterCoordinator? = StarPrinterCoordinator()
-        weak var releasedCoordinator = coordinator
+        weak let releasedCoordinator = coordinator
         try await coordinator?.connect(to: Self.device, using: printer)
         await firstValue(of: statusRead)
 

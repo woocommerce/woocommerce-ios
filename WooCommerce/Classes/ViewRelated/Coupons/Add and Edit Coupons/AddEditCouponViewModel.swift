@@ -176,7 +176,9 @@ final class AddEditCouponViewModel: ObservableObject {
     /// Formatter for the amount field. Percentages aren't currency amounts, so the store's number of decimals doesn't apply to them.
     ///
     var amountInputFormatter: CouponAmountInputFormatter {
-        CouponAmountInputFormatter(currencySettings: currencySettings, limitsDecimals: discountType != .percent)
+        CouponAmountInputFormatter(currencySettings: currencySettings,
+                                   limitsDecimals: discountType != .percent,
+                                   savedAmount: discountType == coupon?.discountType ? coupon?.amount : nil)
     }
 
     /// When an invalid percentage amount is set a debouncing warning timer is triggered.

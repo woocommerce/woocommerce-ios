@@ -580,4 +580,22 @@ final class AddEditCouponViewModelTests: XCTestCase {
         // Then
         XCTAssertEqual(viewModel.amountField, "12.34")
     }
+
+    func test_opening_existing_coupon_with_more_decimals_than_the_store_keeps_its_amount() {
+        // Given
+        let coupon = Coupon.sampleCoupon.copy(amount: "10.50", discountType: .fixedCart)
+        let currencySettings = CurrencySettings(currencyCode: .USD,
+                                                currencyPosition: .left,
+                                                thousandSeparator: "",
+                                                decimalSeparator: ".",
+                                                numberOfDecimals: 0)
+        let viewModel = AddEditCouponViewModel(existingCoupon: coupon, currencySettings: currencySettings, onSuccess: { _ in })
+
+        // When
+        viewModel.amountField = viewModel.amountInputFormatter.format(input: viewModel.amountField)
+
+        // Then
+        XCTAssertEqual(viewModel.amountField, "10.50")
+        XCTAssertFalse(viewModel.hasChangesMade)
+    }
 }

@@ -77,6 +77,28 @@ final class OrderAddOnListI1Tests: XCTestCase {
         XCTAssertEqual(viewModel.addOns, [OrderAddOnI1ViewModel(addOnID: 1, title: "Tip", content: "$2.50", price: "")])
     }
 
+    func test_updateNotice_is_nil_when_addOns_are_recorded_in_the_order() {
+        // Given
+        let addOns = [OrderItemProductAddOn(addOnID: 1, key: "Topping", value: "Salami")]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns)
+
+        // Then
+        XCTAssertNil(viewModel.updateNotice)
+    }
+
+    func test_updateNotice_is_shown_when_addOns_are_matched_by_name() {
+        // Given
+        let addOns = [OrderItemProductAddOn(addOnID: nil, key: "Topping", value: "Salami")]
+
+        // When
+        let viewModel = OrderAddOnListI1ViewModel(addOns: addOns)
+
+        // Then
+        XCTAssertNotNil(viewModel.updateNotice)
+    }
+
     func test_addOns_are_properly_tracked() throws {
         // Given
         let analytics = MockAnalyticsProvider()

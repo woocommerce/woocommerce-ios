@@ -50,8 +50,10 @@ struct OrderAddOnListI1View: View {
                             .fixedSize(horizontal: false, vertical: true) // Forces view to recalculate it's height
                     }
 
-                    OrderAddOnNoticeView(updateText: viewModel.updateNotice)
-                        .fixedSize(horizontal: false, vertical: true) // Forces view to recalculate it's height
+                    if let updateNotice = viewModel.updateNotice {
+                        OrderAddOnNoticeView(updateText: updateNotice)
+                            .fixedSize(horizontal: false, vertical: true) // Forces view to recalculate it's height
+                    }
                 }
             }
         }

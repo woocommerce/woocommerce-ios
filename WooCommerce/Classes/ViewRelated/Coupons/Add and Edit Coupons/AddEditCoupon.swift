@@ -108,7 +108,7 @@ struct AddEditCoupon: View {
                                                      keyboardType: .decimalPad,
                                                      titleColor: viewModel.amountFieldColor,
                                                      valueColor: viewModel.amountFieldColor,
-                                                     inputFormatter: CouponAmountInputFormatter()) { beginningEditing in
+                                                     inputFormatter: viewModel.amountInputFormatter) { beginningEditing in
                                                             if !beginningEditing {
                                                                 viewModel.validatePercentageAmountInput(withWarning: true)
                                                             }

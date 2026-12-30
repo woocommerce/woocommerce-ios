@@ -15,6 +15,8 @@ UIViewController, UITableViewDataSource, UITableViewDelegate where Command.Model
 
     @IBOutlet private weak var tableView: UITableView!
 
+    private var isUpdatingPreferredContentSize = false
+
     /// Used for calculating the full content height in `DrawerPresentable` implementation.
     var contentSize: CGSize {
         guard let tableView else {
@@ -143,6 +145,14 @@ private extension BottomSheetListSelectorViewController {
     }
 
     func configurePreferredContentSize() {
+        // Setting the size can make a popover resize and lay out this view again before the setter returns.
+        // Updating the size from that nested pass can recurse until the stack overflows.
+        guard !isUpdatingPreferredContentSize else {
+            return
+        }
+        isUpdatingPreferredContentSize = true
+        defer { isUpdatingPreferredContentSize = false }
+
         tableView.layoutIfNeeded()
         preferredContentSize = contentSize
     }

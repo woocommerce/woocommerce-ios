@@ -7,6 +7,7 @@ import struct Yosemite.POSCoupon
 import enum Yosemite.POSItem
 import struct Yosemite.POSParkedCart
 import struct Yosemite.POSParkedCartSnapshot
+import enum Yosemite.POSParkedCartServiceError
 import protocol Yosemite.POSCatalogItemResolving
 import protocol Yosemite.POSOrderServiceProtocol
 import protocol Yosemite.PointOfSaleCouponServiceProtocol
@@ -35,18 +36,18 @@ struct POSResumedCart {
 @MainActor
 protocol POSParkedCartsControllerProtocol: AnyObject {
     var listState: POSParkedCartsListState { get }
-    /// nil until the list has loaded once.
-    var parkedCount: Int? { get }
     var isParking: Bool { get }
-    var isResuming: Bool { get }
-    /// Carts with a delete in progress. They stay in the list until the store confirms the delete.
+    /// Carts whose order is being deleted, by a delete or after a resume. They stay in the list until the store confirms the delete.
     var deletingCartIDs: Set<Int64> { get }
     func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError)
     func loadParkedCarts() async
     /// Returns false when this call deleted nothing: the order was already gone or no longer parked, or another delete of it is in progress.
     @discardableResult
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool
-    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart
+    /// Builds the cart from the saved snapshot and the local catalog and coupons, without a network call, so it can show at once.
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart
+    /// Deletes a resumed cart's order, after its cart is showing, so the cart can't be resumed again.
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError)
     /// Up to four image sources per parked cart ID, from the local catalog: product images first, in cart order,
     /// then nil placeholders for the cart's other products. Carts without products are left out.
     func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]]
@@ -55,9 +56,7 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
 @MainActor
 @Observable final class POSParkedCartsController: POSParkedCartsControllerProtocol {
     private(set) var listState: POSParkedCartsListState = .idle
-    private(set) var parkedCount: Int?
     private(set) var isParking = false
-    private(set) var isResuming = false
     private(set) var deletingCartIDs: Set<Int64> = []
 
     @ObservationIgnored private let orderService: POSOrderServiceProtocol
@@ -163,6 +162,10 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
                 return false
             }
             try await orderService.deleteOrder(orderID: parkedCart.id)
+        } catch POSParkedCartServiceError.orderNotFound {
+            // Deleted elsewhere between the check and the delete.
+            removeFromList(parkedCart.id)
+            return false
         } catch {
             DDLogError("⛔️ [ParkedCarts] Failed to delete parked cart \(parkedCart.id): \(error)")
             throw .deleteFailed
@@ -171,14 +174,11 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
         return true
     }
 
-    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
-        // Two overlapping resumes would delete both orders, and the caller would keep only the last cart.
-        guard !isResuming, !deletingCartIDs.contains(parkedCart.id) else {
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        // A cart whose order is being deleted is gone, or is already showing after an earlier resume.
+        guard !deletingCartIDs.contains(parkedCart.id) else {
             throw .resumeFailed
         }
-        isResuming = true
-        defer { isResuming = false }
-
         guard case .success(let snapshot) = parkedCart.snapshot else {
             throw .unsupportedSnapshot
         }
@@ -192,12 +192,22 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
         }
         let availableCoupons = snapshot.hasCoupons ? await loadLocalCoupons() : []
 
-        // Read the order again so two devices cannot both resume the same cart.
+        let result = Cart.fromParkedSnapshot(snapshot, catalogItems: catalogItems, availableCoupons: availableCoupons)
+        return POSResumedCart(cart: result.cart, missingCouponCodes: result.missingCouponCodes)
+    }
+
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        guard deletingCartIDs.insert(parkedCart.id).inserted else {
+            throw .resumeFailed
+        }
+        defer { deletingCartIDs.remove(parkedCart.id) }
+
+        // Read the order again: another device may have resumed the same cart.
         let currentParkedCart: POSParkedCart?
         do {
             currentParkedCart = try await orderService.loadParkedCart(orderID: parkedCart.id)
         } catch {
-            DDLogError("⛔️ [ParkedCarts] Failed to check parked cart \(parkedCart.id): \(error)")
+            DDLogError("⛔️ [ParkedCarts] Failed to check resumed parked cart \(parkedCart.id): \(error)")
             throw .resumeFailed
         }
         guard currentParkedCart != nil else {
@@ -205,24 +215,23 @@ protocol POSParkedCartsControllerProtocol: AnyObject {
             throw .alreadyResumed
         }
 
-        // The order must be gone before the cart loads, or the same cart could exist twice.
         do {
             try await orderService.deleteOrder(orderID: parkedCart.id)
+        } catch POSParkedCartServiceError.orderNotFound {
+            // Resumed or deleted elsewhere between the check and the delete.
+            await loadParkedCarts()
+            throw .alreadyResumed
         } catch {
             DDLogError("⛔️ [ParkedCarts] Failed to delete resumed parked cart \(parkedCart.id): \(error)")
             throw .resumeFailed
         }
         removeFromList(parkedCart.id)
-
-        let result = Cart.fromParkedSnapshot(snapshot, catalogItems: catalogItems, availableCoupons: availableCoupons)
-        return POSResumedCart(cart: result.cart, missingCouponCodes: result.missingCouponCodes)
     }
 }
 
 private extension POSParkedCartsController {
     func setLoaded(_ carts: [POSParkedCart]) {
         listState = .loaded(carts)
-        parkedCount = carts.count
     }
 
     func removeFromList(_ orderID: Int64) {

@@ -52,6 +52,7 @@ final class POSPrinterConnectionController {
     private let service: ReceiptPrinterServiceProtocol
     private let analytics: POSAnalyticsProviding
     private let bluetoothAuthorizationProvider: BluetoothAuthorizationProviding
+    private let sleep: @MainActor (Duration) async throws -> Void
     private var discoveryTask: Task<Void, Never>?
     private var connectTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -70,10 +71,12 @@ final class POSPrinterConnectionController {
 
     init(service: ReceiptPrinterServiceProtocol,
          analytics: POSAnalyticsProviding,
-         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider()) {
+         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider(),
+         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.service = service
         self.analytics = analytics
         self.bluetoothAuthorizationProvider = bluetoothAuthorizationProvider
+        self.sleep = sleep
         observeConnectionStatus()
     }
 
@@ -120,11 +123,14 @@ final class POSPrinterConnectionController {
         hasShownMultiple = false
         isDiscovering = true
         discoveryState = .searching
-        discoveryTask = Task { [weak self] in
+        discoveryTask = Task { [weak self, sleep] in
             // Reach the stream through a transient `self` so the in-flight `for await` holds only a
             // weak reference; binding `self` strongly here would retain the controller (which owns
             // this task) and stop its deinit — and this task's cancellation — from running.
             guard let stream = self?.service.discover() else { return }
+            // A search that can't run (Bluetooth off) fails at once, so Search again would show the same
+            // result with no sign it searched. Runs from the start, so a slower search waits no longer.
+            async let minimumSearch: Void? = try? await sleep(Constants.minimumSearchDuration)
             do {
                 for try await device in stream {
                     // A cancelled discovery (a restart, or the merchant moving on to connecting)
@@ -132,9 +138,13 @@ final class POSPrinterConnectionController {
                     guard !Task.isCancelled, let self else { return }
                     handleDiscovered(device)
                 }
+                if self?.discoveredDevices.isEmpty == true {
+                    _ = await minimumSearch
+                }
                 guard !Task.isCancelled, let self else { return }
                 finishDiscovery()
             } catch {
+                _ = await minimumSearch
                 guard !Task.isCancelled, let self else { return }
                 isDiscovering = false
                 discoveryState = bluetoothAuthorization == .denied ? .idle : .discoveryFailed
@@ -244,5 +254,11 @@ final class POSPrinterConnectionController {
                 }
             }
         }
+    }
+}
+
+private extension POSPrinterConnectionController {
+    enum Constants {
+        static let minimumSearchDuration: Duration = .seconds(1)
     }
 }

@@ -26,14 +26,14 @@ struct CouponRestrictions: View {
                                              placeholder: Localization.none,
                                              text: $viewModel.minimumSpend,
                                              keyboardType: .decimalPad,
-                                             inputFormatter: CouponAmountInputFormatter())
+                                             inputFormatter: viewModel.minimumSpendInputFormatter)
                         Divider()
                             .padding(.leading, Constants.margin)
                         TitleAndTextFieldRow(title: String.localizedStringWithFormat(Localization.maximumSpend, viewModel.currencySymbol),
                                              placeholder: Localization.none,
                                              text: $viewModel.maximumSpend,
                                              keyboardType: .decimalPad,
-                                             inputFormatter: CouponAmountInputFormatter())
+                                             inputFormatter: viewModel.maximumSpendInputFormatter)
                         Divider()
                             .padding(.leading, Constants.margin)
                         TitleAndTextFieldRow(title: Localization.usageLimitPerCoupon,

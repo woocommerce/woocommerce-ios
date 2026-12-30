@@ -15,6 +15,7 @@ import WooFoundation
 ///    the totals view takes over with the standard payment-success UI.
 struct PointOfSaleScanToPayView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.posNavigationRouter) private var router
     @Environment(POSPaymentModel.self) private var paymentModel
 
@@ -74,9 +75,12 @@ struct PointOfSaleScanToPayView: View {
 
                     Spacer()
 
-                    qrCodeContent
+                    VStack(spacing: isCompact ? metrics.spacing.medium : metrics.spacing.xLarge) {
+                        qrCodeContent
 
-                    verificationStatusView
+                        verificationStatusView
+                    }
+                    .frame(maxWidth: isCompact ? .infinity : Layout.maxContentWidth)
 
                     Spacer()
                 }
@@ -86,6 +90,10 @@ struct PointOfSaleScanToPayView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurface.ignoresSafeArea())
         .posEdgeSwipeBackAction(onBack: cancelScanToPayPayment)
+    }
+
+    private var isCompact: Bool {
+        layoutScale == .compact
     }
 
     private func cancelScanToPayPayment() {
@@ -98,7 +106,7 @@ struct PointOfSaleScanToPayView: View {
     @ViewBuilder
     private var qrCodeContent: some View {
         if let qrImage = generatedQRCodeImage() {
-            VStack(spacing: metrics.spacing.small) {
+            VStack(spacing: isCompact ? metrics.spacing.small : metrics.spacing.xLarge) {
                 Text(Localization.scanInstruction)
                     .font(.posBodyLargeRegular())
                     .foregroundColor(.posOnSurface)
@@ -149,7 +157,7 @@ struct PointOfSaleScanToPayView: View {
     @ViewBuilder
     private var verificationStatusView: some View {
         if paymentModel.scanToPayURL != nil {
-            VStack(spacing: metrics.spacing.xSmall) {
+            VStack(spacing: isCompact ? metrics.spacing.xSmall : metrics.spacing.small) {
                 HStack(spacing: metrics.spacing.small) {
                     statusIcon
                         .accessibilityHidden(true)
@@ -221,6 +229,7 @@ struct PointOfSaleScanToPayView: View {
 private extension PointOfSaleScanToPayView {
     enum Layout {
         static let qrCodeSize: CGFloat = 280
+        static let maxContentWidth: CGFloat = 520
         static let cornerRadius: CGFloat = 8
     }
 

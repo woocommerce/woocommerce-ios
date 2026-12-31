@@ -231,7 +231,7 @@ final class OrdersUpsertUseCaseTests: XCTestCase {
         // Given
         let addOns = [
             Networking.OrderItemProductAddOn(addOnID: nil, key: "Is a gift", value: "Yes"),
-            Networking.OrderItemProductAddOn(addOnID: 685, key: "Has logo", value: "No")
+            Networking.OrderItemProductAddOn(addOnID: 685, key: "Has logo", value: "No", rawPrice: "3.5", priceType: "flat_fee")
         ]
         let orderItem = OrderItem.fake().copy(itemID: 76, addOns: addOns)
         let order = Order.fake().copy(siteID: 3, orderID: 98, items: [orderItem])

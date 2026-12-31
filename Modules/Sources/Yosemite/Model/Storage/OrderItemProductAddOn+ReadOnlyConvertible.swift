@@ -10,11 +10,13 @@ extension Storage.OrderItemProductAddOn: ReadOnlyConvertible {
         addOnID = addOn.addOnID.map { NSNumber(value: $0) }
         key = addOn.key
         value = addOn.value
+        rawPrice = addOn.rawPrice
+        priceType = addOn.priceType
     }
 
     /// Returns a ReadOnly version of the receiver.
     ///
     public func toReadOnly() -> Yosemite.OrderItemProductAddOn {
-        .init(addOnID: addOnID?.int64Value, key: key, value: value)
+        .init(addOnID: addOnID?.int64Value, key: key, value: value, rawPrice: rawPrice, priceType: priceType)
     }
 }

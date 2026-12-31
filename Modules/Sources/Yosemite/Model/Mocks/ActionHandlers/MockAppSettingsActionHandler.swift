@@ -17,8 +17,6 @@ struct MockAppSettingsActionHandler: MockActionHandler {
             loadProductSettings(siteId: siteId, onCompletion: onCompletion)
         case .loadEligibilityErrorInfo(let onCompletion):
             onCompletion(.failure(AppSettingsStoreErrors.noEligibilityErrorInfo))
-        case .loadOrderAddOnsSwitchState(let onCompletion):
-            onCompletion(.failure(AppSettingsStoreErrors.noEligibilityErrorInfo))
         case .loadJetpackBenefitsBannerVisibility(_, _, let onCompletion):
             onCompletion(false)
         case .getFeatureAnnouncementVisibility(_, let onCompletion):

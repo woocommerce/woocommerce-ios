@@ -19,6 +19,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var updateOrderWasCalled = false
         var spySyncOrderCurrency: CurrencyCode?
         var spyCashPaymentChangeDueAmount: String?
+        var completedPaymentOrderIDs: [Int64] = []
 
         var onSyncOrderCalled: (@MainActor @Sendable () async -> Void)?
         var onLoadOrderCalled: (@MainActor @Sendable () async -> Void)?
@@ -152,6 +153,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
     func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order {
         let (result, updatedOrder) = state.withLock {
             $0.spyCashPaymentChangeDueAmount = changeDueAmount
+            if case .success = $0.resultToReturn { $0.completedPaymentOrderIDs.append(order.orderID) }
             return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
@@ -162,6 +164,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         let (result, updatedOrder) = state.withLock {
             $0.markOrderAsCompletedManuallyWasCalled = true
             $0.spyMarkOrderAsCompletedManuallyOrder = order
+            if case .success = $0.resultToReturn { $0.completedPaymentOrderIDs.append(order.orderID) }
             return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()

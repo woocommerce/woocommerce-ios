@@ -94,7 +94,9 @@ final class MockCardPresentPaymentService: CardPresentPaymentFacade {
     }
 
     var cancelPaymentCallCount = 0
+    var onCancelPaymentTask: (() -> Void)?
     func cancelPayment() {
+        onCancelPaymentTask?()
         cancelPaymentCalled = true
         cancelPaymentCallCount += 1
     }

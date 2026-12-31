@@ -4,12 +4,14 @@ import WooFoundation
 protocol POSListEmptyViewModelProtocol {
     var title: String { get }
     var subtitle: String { get }
+    var attributedSubtitle: AttributedString { get }
     var hint: String? { get }
     var buttonTitle: String? { get }
     var icon: Image { get }
 }
 
 extension POSListEmptyViewModelProtocol {
+    var attributedSubtitle: AttributedString { AttributedString(subtitle) }
     var hint: String? { nil }
 }
 
@@ -18,7 +20,6 @@ struct POSListEmptyView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let viewModel: any POSListEmptyViewModelProtocol
 
-    private let secondaryAction: (title: String, action: () -> Void)?
     private let onAction: (() -> Void)?
     private let actionAccessibilityIdentifier: String?
 
@@ -26,11 +27,9 @@ struct POSListEmptyView: View {
 
     init(viewModel: any POSListEmptyViewModelProtocol,
          actionAccessibilityIdentifier: String? = nil,
-         secondaryAction: (title: String, action: () -> Void)? = nil,
          onAction: (() -> Void)? = nil) {
         self.viewModel = viewModel
         self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
-        self.secondaryAction = secondaryAction
         self.onAction = onAction
     }
 
@@ -51,7 +50,7 @@ struct POSListEmptyView: View {
 
                 Spacer().frame(height: metrics.spacing.small)
 
-                Text(viewModel.subtitle)
+                Text(viewModel.attributedSubtitle)
                     .foregroundStyle(Color.posOnSurface)
                     .font(.posBodyLargeRegular())
                     .posPadding(.horizontal, \.medium)
@@ -68,30 +67,21 @@ struct POSListEmptyView: View {
             }
             .multilineTextAlignment(.center)
         } buttons: {
-            if let secondaryAction {
-                VStack(spacing: metrics.spacing.small) {
-                    primaryButton
-                    Button(secondaryAction.title, action: secondaryAction.action)
-                        .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+            if let onAction, let buttonTitle = viewModel.buttonTitle {
+                let button = Button(action: {
+                    onAction()
+                }, label: {
+                    Text(buttonTitle)
+                })
+                .buttonStyle(POSFilledButtonStyle(size: .normal))
+                if let actionAccessibilityIdentifier {
+                    button.accessibilityIdentifier(actionAccessibilityIdentifier)
+                } else {
+                    button
                 }
-            } else {
-                primaryButton
             }
         }
         .animation(.default, value: keyboard.keyboardHeight)
-    }
-
-    @ViewBuilder
-    private var primaryButton: some View {
-        if let onAction, let buttonTitle = viewModel.buttonTitle {
-            let button = Button(buttonTitle, action: onAction)
-                .buttonStyle(POSFilledButtonStyle(size: .normal))
-            if let actionAccessibilityIdentifier {
-                button.accessibilityIdentifier(actionAccessibilityIdentifier)
-            } else {
-                button
-            }
-        }
     }
 
     @ViewBuilder

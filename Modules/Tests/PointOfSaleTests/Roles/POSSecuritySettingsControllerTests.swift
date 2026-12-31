@@ -9,6 +9,23 @@ struct POSSecuritySettingsControllerTests {
     private let storage = InMemoryPOSSecureStorage()
     private let defaultsScope = POSSecurityTestDefaults()
 
+    @Test
+    func test_setupMessage_when_noPIN_then_only_documentation_text_links_to_security_guide() throws {
+        // Given
+        let setup = POSAccessControlSetupView.EmptyViewModel()
+
+        // When
+        let message = setup.attributedSubtitle
+        let links = message.runs.filter { $0.link != nil }
+
+        // Then
+        #expect(String(message.characters) == "Use PINs to manage what your team can do in the app.\nFor more details visit the documentation.")
+        #expect(links.count == 1)
+        let link = try #require(links.first)
+        #expect(String(message[link.range].characters) == "visit the documentation")
+        #expect(link.link?.absoluteString == "https://woocommerce.com/document/woocommerce-pos-security-pins/")
+    }
+
     @Test(arguments: [false, true])
     func test_openSecurityGuide_when_security_is_visible_then_tracks_once_before_each_presentation(hasPIN: Bool) async throws {
         // Given

@@ -7,22 +7,46 @@ struct POSAccessControlSetupView: View {
     var body: some View {
         POSListEmptyView(viewModel: EmptyViewModel(),
                          actionAccessibilityIdentifier: "pos-security-get-started",
-                         secondaryAction: (POSSecuritySettingsView.Localization.learnMore, onLearnMore),
                          onAction: onGetStarted)
+            .environment(\.openURL, OpenURLAction { url in
+                guard url == POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL() else {
+                    return .discarded
+                }
+                onLearnMore()
+                return .handled
+            })
     }
 
-    private struct EmptyViewModel: POSListEmptyViewModelProtocol {
+    struct EmptyViewModel: POSListEmptyViewModelProtocol {
         let title = Localization.title
-        let subtitle = Localization.message
+        let subtitle = String.localizedStringWithFormat(Localization.message, Localization.documentationLink)
         let buttonTitle: String? = Localization.getStarted
         let icon = PointOfSaleAssets.accessControl.decorativeImage
+
+        var attributedSubtitle: AttributedString {
+            var message = AttributedString(subtitle)
+            if let range = message.range(of: Localization.documentationLink) {
+                message[range].link = POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL()
+                message[range].foregroundColor = Color.posPrimary
+                message[range].underlineStyle = .single
+            }
+            return message
+        }
     }
 
     private enum Localization {
         static let title = NSLocalizedString("pos.security.accessControl.title", value: "Set up access control",
                                              comment: "Title on POS Security before any PIN is set.")
-        static let message = NSLocalizedString("pos.security.accessControl.message", value: "Use PINs to manage what your team can do in the app.",
-                                               comment: "Explanation on POS Security before any PIN is set.")
+        static let message = NSLocalizedString(
+            "pos.security.accessControl.messageWithDocumentation",
+            value: "Use PINs to manage what your team can do in the app.\nFor more details %1$@.",
+            comment: "Explanation before PIN setup. %1$@ is the link “visit the documentation”."
+        )
+        static let documentationLink = NSLocalizedString(
+            "pos.security.accessControl.documentationLink",
+            value: "visit the documentation",
+            comment: "Link to the Security and PINs guide in the sentence “For more details %1$@.”"
+        )
         static let getStarted = NSLocalizedString("pos.security.accessControl.getStarted", value: "Get started",
                                                   comment: "Button on POS Security that starts setting the admin PIN.")
     }

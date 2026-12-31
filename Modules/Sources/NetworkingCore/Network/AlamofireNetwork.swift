@@ -130,12 +130,9 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
         if let sessionManager {
             self.alamofireSession = sessionManager
         } else {
-            let delegate = StreamableUploadSessionDelegate()
-            self.alamofireSession = Alamofire.Session(
+            self.alamofireSession = StreamableUploadSessionDelegate.makeSession(
                 configuration: .default,
-                delegate: delegate,
-                interceptor: requestAuthenticator,
-                eventMonitors: [delegate.uploadStreamProvider]
+                interceptor: requestAuthenticator
             )
         }
 

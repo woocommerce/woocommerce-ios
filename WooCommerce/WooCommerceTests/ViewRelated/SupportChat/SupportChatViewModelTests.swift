@@ -1245,10 +1245,10 @@ struct SupportChatViewModelTests {
         #expect(sut.canEscalateToHumanSupport == true)
     }
 
-    @Test func contactHumanSupport_passes_chatID_in_callback() async {
+    @Test func test_contactHumanSupport_when_chat_has_session_then_signs_matching_chat() async {
         // Given
-        let chatID: Int64 = 456
-        var receivedChatID: Int64?
+        let chatID: Int64 = 12345
+        var receivedHandoff: SupportChatHandoff?
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
 
         stores.whenReceivingAction(ofType: SupportChatAction.self) { action in
@@ -1256,7 +1256,7 @@ struct SupportChatViewModelTests {
             case let .sendMessage(_, _, _, _, _, completion):
                 let response = SupportChatResponse(
                     chatID: chatID,
-                    sessionID: "session-1",
+                    sessionID: "12345678-1234-4567-89ab-123456789abc",
                     botSlug: "test-bot",
                     botVersion: "1.0",
                     messages: [
@@ -1287,8 +1287,8 @@ struct SupportChatViewModelTests {
             mobileStatusReportProvider: MockMobileStatusReportProvider(),
             entryPoint: .preLogin,
             stores: stores,
-            onContactHumanSupport: { chatID, _, _, _, _ in
-                receivedChatID = chatID
+            onContactHumanSupport: { handoff, _, _, _, _ in
+                receivedHandoff = handoff
             }
         )
 
@@ -1299,7 +1299,8 @@ struct SupportChatViewModelTests {
         sut.contactHumanSupport()
 
         // Then
-        #expect(receivedChatID == chatID)
+        #expect(receivedHandoff?.chatID == chatID)
+        #expect(receivedHandoff?.proof(at: 1_800_000_000) == "v1.1800000000.7a9495ae24e3411fc4e33a0003bf895101bd446cce6f27ce3ad99b31b01102df")
     }
 
     @Test func contactHumanSupport_before_bot_response_passes_hasReceivedBotResponse_false() {

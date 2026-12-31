@@ -32,9 +32,9 @@ final class PreLoginConnectivityToolViewController: UIHostingController<PreLogin
 
     private func showSupportChat() {
         weak var viewModelHolder: SupportChatViewModel?
-        let chatViewModel = viewModel.makeSupportChatViewModel { [weak self] chatID, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
+        let chatViewModel = viewModel.makeSupportChatViewModel { [weak self] handoff, transcript, supportAreaInfo, entryPoint, hasReceivedBotResponse in
             self?.navigationController?.popViewController(animated: true)
-            self?.handleContactHumanSupport(chatID: chatID,
+            self?.handleContactHumanSupport(handoff: handoff,
                                             transcript: transcript,
                                             supportAreaInfo: supportAreaInfo,
                                             entryPoint: entryPoint,
@@ -49,7 +49,7 @@ final class PreLoginConnectivityToolViewController: UIHostingController<PreLogin
         chatController.show(from: self)
     }
 
-    private func handleContactHumanSupport(chatID: Int64?,
+    private func handleContactHumanSupport(handoff: SupportChatHandoff?,
                                            transcript: String,
                                            supportAreaInfo: SupportAreaInfo?,
                                            entryPoint: SupportChatViewModel.EntryPoint,
@@ -63,7 +63,7 @@ final class PreLoginConnectivityToolViewController: UIHostingController<PreLogin
             mobileStatusReportProvider: MobileStatusReportProvider(),
             onTicketCreated: onTicketCreated
         )
-        supportEscalationCoordinator?.handleEscalation(chatID: chatID,
+        supportEscalationCoordinator?.handleEscalation(handoff: handoff,
                                                        transcript: transcript,
                                                        supportAreaInfo: supportAreaInfo,
                                                        entryPoint: entryPoint,

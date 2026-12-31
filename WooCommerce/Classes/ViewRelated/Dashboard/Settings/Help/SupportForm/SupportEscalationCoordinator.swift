@@ -32,8 +32,7 @@ final class SupportEscalationCoordinator {
     /// Tag identifying where Help & Support was opened from (e.g. `origin:age-restriction`), added to every ticket.
     private let originTag: String?
 
-    /// The chat ID to update when a ticket is created. Set via `handleEscalation`.
-    private var chatID: Int64?
+    private var handoff: SupportChatHandoff?
 
     /// The in-flight direct ticket creation. The UI fires this and forgets it, so without a handle there is
     /// nothing to await — neither a caller that needs to know it finished nor a test asserting on the request.
@@ -84,18 +83,18 @@ final class SupportEscalationCoordinator {
     /// - Otherwise: Shows support form with optional pre-selection
     ///
     /// - Parameters:
-    ///   - chatID: The chat ID to associate with the created ticket (nil if chat not yet persisted).
+    ///   - handoff: The Odie chat to link, if the app has received a chat ID.
     ///   - transcript: The chat transcript.
     ///   - supportAreaInfo: Optional support area information from AI chat.
     ///   - entryPoint: The chat entry point for analytics tracking.
     ///   - siteAddress: Optional site address to prefill the form or attach to a direct ticket.
-    func handleEscalation(chatID: Int64?,
+    func handleEscalation(handoff: SupportChatHandoff?,
                           transcript: String,
                           supportAreaInfo: SupportAreaInfo?,
                           entryPoint: SupportChatViewModel.EntryPoint,
                           siteAddress: String? = nil,
                           hasReceivedBotResponse: Bool = true) {
-        self.chatID = chatID
+        self.handoff = handoff
         self.escalationSiteAddress = siteAddress
         self.hasReceivedBotResponse = hasReceivedBotResponse
         let transcript = formattedTranscript(transcript)
@@ -138,7 +137,7 @@ final class SupportEscalationCoordinator {
             mobileStatusReportProvider: mobileStatusReportProvider,
             attachments: attachments,
             transcript: transcript,
-            aiChatID: chatID,
+            handoff: handoff,
             preselectedArea: supportAreaInfo?.area,
             prefilledSubject: prefilledSubject,
             prefilledSiteAddress: siteAddress,
@@ -210,7 +209,7 @@ final class SupportEscalationCoordinator {
             let mobileStatusReport = await mobileStatusReportProvider.generateReport(siteAddress: siteAddress)
             let (customFields, attachments) = MobileStatusReportZendesk.embed(
                 mobileStatusReport,
-                intoCustomFields: areaInfo.area.datasource.customFields(siteAddress: siteAddress, aiChatID: chatID),
+                intoCustomFields: areaInfo.area.datasource.customFields(siteAddress: siteAddress, handoff: handoff),
                 attachments: attachmentProvider.attachments(including: additionalAttachmentsProvider()))
 
             let request = ZendeskSupportRequest(
@@ -267,7 +266,7 @@ final class SupportEscalationCoordinator {
 
     /// Persists that a ticket was created for this chat.
     private func persistTicketCreated() {
-        guard let chatID else { return }
+        guard let chatID = handoff?.chatID else { return }
         let action = SupportChatAction.markTicketCreated(chatID: chatID) { }
         stores.dispatch(action)
     }

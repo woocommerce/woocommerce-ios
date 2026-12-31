@@ -789,27 +789,25 @@ final class WordPressOrgCredentialsAuthenticatorTests: XCTestCase {
 
 @MainActor
 private final class RecordingWKWebView: WKWebView {
+    // WebKit must create the navigation tokens. Use a separate view without a delegate so it cannot drive the controller.
+    private let navigationSource = WKWebView()
     private(set) var loadedRequests: [URLRequest] = []
     private(set) var loadedNavigations: [WKNavigation] = []
     private(set) var stopLoadingCallCount = 0
 
     override func load(_ request: URLRequest) -> WKNavigation? {
         loadedRequests.append(request)
-        let navigation = StubNavigation()
+        guard let navigation = navigationSource.loadHTMLString("", baseURL: nil) else {
+            XCTFail("WebKit failed to create a navigation")
+            return nil
+        }
         loadedNavigations.append(navigation)
-        StubNavigation.retainedForProcessLifetime.append(navigation)
         return navigation
     }
 
     override func stopLoading() {
         stopLoadingCallCount += 1
     }
-}
-
-private final class StubNavigation: WKNavigation {
-    /// WebKit does not support deallocating a `WKNavigation` it did not create: the test host then exits once XCTest finishes,
-    /// and Xcode waits about 20 seconds before relaunching it for the Swift Testing suites.
-    @MainActor static var retainedForProcessLifetime: [StubNavigation] = []
 }
 
 private final class StubAuthenticatedWebViewModel: AuthenticatedWebViewModel, WebviewReloadable {

@@ -695,7 +695,8 @@ final class PushNotificationsManagerTests: XCTestCase {
         }()
         stores.authenticate(credentials: SessionSettings.wpcomCredentials)
         let siteID = Int64(123)
-        stores.updateDefaultStore(storeID: siteID)
+        // Switching stores starts a full sync that outlives the badge test. Only the current site ID is needed.
+        stores.sessionManager.setStoreId(siteID)
         XCTAssertEqual(application.applicationIconBadgeNumber, .min)
 
         // Action
@@ -722,7 +723,7 @@ final class PushNotificationsManagerTests: XCTestCase {
         }()
         stores.authenticate(credentials: SessionSettings.wpcomCredentials)
         let siteID = Int64(123)
-        stores.updateDefaultStore(storeID: siteID)
+        stores.sessionManager.setStoreId(siteID)
         XCTAssertEqual(application.applicationIconBadgeNumber, .min)
 
         // Action
@@ -750,7 +751,7 @@ final class PushNotificationsManagerTests: XCTestCase {
             return PushNotificationsManager(configuration: configuration, backgroundSynchronizerFactory: backgroundSynchronizerFactory)
         }()
         stores.authenticate(credentials: SessionSettings.wpcomCredentials)
-        stores.updateDefaultStore(storeID: 123)
+        stores.sessionManager.setStoreId(123)
         XCTAssertEqual(application.applicationIconBadgeNumber, .min)
 
         // Action

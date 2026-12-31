@@ -33,6 +33,7 @@
 - [*] POS: Settings › Hardware › Receipt printers now shows whether the connected printer is ready, low on paper, out of paper or has its cover open, and its firmware version when the printer reports it. [https://github.com/woocommerce/woocommerce-ios/pull/18537]
 - [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
 - [*] Point of Sale shows the card prompt again when you reconnect a reader during checkout. [https://github.com/woocommerce/woocommerce-ios/pull/18656]
+- [*] POS: Checkout is no longer disabled after dismissing the Bluetooth permission alert when collecting on a card reader. [https://github.com/woocommerce/woocommerce-ios/pull/18472]
 - [*] Point of Sale keeps the reader’s instructions visible when it asks you to try another card or read method. [https://github.com/woocommerce/woocommerce-ios/pull/18708]
 - [*] Card payments can finish sooner after you remove a chip card from the reader. [https://github.com/woocommerce/woocommerce-ios/pull/18684]
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]

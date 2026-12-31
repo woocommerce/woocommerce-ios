@@ -14,9 +14,9 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
     ///
     let title = Localization.title
 
-    /// Update add-ons notice
+    /// Update add-ons notice. `nil` when the add-ons are recorded in the order, because renaming them later doesn't affect it.
     ///
-    let updateNotice = Localization.updateNotice
+    let updateNotice: String?
 
     /// Indicates if the top banner should be shown or not.
     ///
@@ -34,6 +34,7 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
     ///
     init(addOnViewModels: [OrderAddOnI1ViewModel], analytics: Analytics = ServiceLocator.analytics) {
         self.addOns = addOnViewModels
+        self.updateNotice = Self.updateNotice(for: addOnViewModels.map(\.addOnID))
         self.analytics = analytics
     }
 
@@ -52,7 +53,14 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
             let price = Self.addOnPrice(from: addOn.key, withDecodedName: name)
             return OrderAddOnI1ViewModel(addOnID: addOn.addOnID, title: name, content: addOn.value, price: price)
         }
+        self.updateNotice = Self.updateNotice(for: addOns.map(\.addOnID))
         self.analytics = analytics
+    }
+
+    /// Add-ons found by matching names never have an ID. Recorded ones can lack it too, and then the notice is shown to be safe.
+    ///
+    private static func updateNotice(for addOnIDs: [Int64?]) -> String? {
+        addOnIDs.contains(nil) ? Localization.updateNotice : nil
     }
 
     /// Formats the price recorded in the order. It's empty for free add-ons, and for those with a price chosen by the customer,

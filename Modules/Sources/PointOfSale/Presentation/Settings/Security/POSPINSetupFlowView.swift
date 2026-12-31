@@ -19,19 +19,10 @@ struct POSAccessControlSetupView: View {
 
     struct EmptyViewModel: POSListEmptyViewModelProtocol {
         let title = Localization.title
-        let subtitle = String.localizedStringWithFormat(Localization.message, Localization.documentationLink)
+        let attributedSubtitle = POSDocumentationMessage.make(Localization.message, url: POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL())
+        var subtitle: String { String(attributedSubtitle.characters) }
         let buttonTitle: String? = Localization.getStarted
         let icon = PointOfSaleAssets.accessControl.decorativeImage
-
-        var attributedSubtitle: AttributedString {
-            var message = AttributedString(subtitle)
-            if let range = message.range(of: Localization.documentationLink) {
-                message[range].link = POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL()
-                message[range].foregroundColor = Color.posPrimary
-                message[range].underlineStyle = .single
-            }
-            return message
-        }
     }
 
     private enum Localization {
@@ -41,11 +32,6 @@ struct POSAccessControlSetupView: View {
             "pos.security.accessControl.messageWithDocumentation",
             value: "Use PINs to manage what your team can do in the app.\nFor more details %1$@.",
             comment: "Explanation before PIN setup. %1$@ is the link “visit the documentation”."
-        )
-        static let documentationLink = NSLocalizedString(
-            "pos.security.accessControl.documentationLink",
-            value: "visit the documentation",
-            comment: "Link to the Security and PINs guide in the sentence “For more details %1$@.”"
         )
         static let getStarted = NSLocalizedString("pos.security.accessControl.getStarted", value: "Get started",
                                                   comment: "Button on POS Security that starts setting the admin PIN.")

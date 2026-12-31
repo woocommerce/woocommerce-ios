@@ -110,6 +110,7 @@ public typealias QRLoginTokenHash = Networking.QRLoginTokenHash
 public typealias POSParkedCartMetaKey = Networking.POSParkedCartMetaKey
 public typealias POSProduct = Networking.POSProduct
 public typealias POSProductVariation = Networking.POSProductVariation
+public typealias AddOnPriceType = Networking.AddOnPriceType
 public typealias ProductAddOn = Networking.ProductAddOn
 public typealias ProductAddOnOption = Networking.ProductAddOnOption
 public typealias ProductBackordersSetting = Networking.ProductBackordersSetting

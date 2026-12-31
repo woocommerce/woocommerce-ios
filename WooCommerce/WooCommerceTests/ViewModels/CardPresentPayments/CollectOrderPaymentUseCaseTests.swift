@@ -311,6 +311,26 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(analytics.events.last?.properties["pos_time_since_payment_confirmed_ms"] as? Int, 75)
     }
 
+    func test_collectPayment_when_POS_payment_is_canceled_on_reader_then_tracks_cancellation_once() async {
+        // When
+        let events = await eventsAfterPOSCollectionIsCanceled(from: .reader)
+
+        // Then
+        let cancellations = events.filter { $0.eventName == "card_present_collect_payment_canceled" }
+        XCTAssertEqual(cancellations.count, 1)
+        XCTAssertEqual(cancellations.first?.properties["cancellation_source"] as? String, "card_reader")
+        XCTAssertFalse(events.contains { $0.eventName == "card_present_collect_payment_failed" })
+    }
+
+    func test_collectPayment_when_POS_stops_collection_then_tracks_neither_cancellation_nor_failure() async {
+        // When
+        let events = await eventsAfterPOSCollectionIsCanceled(from: .app)
+
+        // Then
+        XCTAssertFalse(events.contains { $0.eventName == "card_present_collect_payment_canceled" })
+        XCTAssertFalse(events.contains { $0.eventName == "card_present_collect_payment_failed" })
+    }
+
     func test_interac_confirmation_during_cancellation_when_no_newer_pos_confirmation_then_omits_success_and_timing() async throws {
         try await assertInteracConfirmationDuringCancellation(newerPOSConfirmation: false)
     }
@@ -1367,6 +1387,20 @@ private extension CollectOrderPaymentUseCaseTests {
         }
         connect()
         await fulfillment(of: [collected], timeout: Constants.expectationTimeout)
+    }
+
+    func eventsAfterPOSCollectionIsCanceled(from source: CardReaderServiceUnderlyingError.CancellationSource) async -> [MockPOSAnalytics.TrackedEvent] {
+        let analytics = MockPOSAnalytics()
+        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
+        setUpUseCase(order: order, analyticsTracker: POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics))
+        mockPaymentOrchestrator.mockCollectPaymentHandler = { _, onWaitingForInput, _, _, _, _, onCompletion in
+            onWaitingForInput(.tap)
+            onCompletion(.failure(CardReaderServiceError.paymentMethodCollection(underlyingError: .commandCancelled(from: source))))
+        }
+        startPayment()
+        await waitForPaymentCollection { connectReader() }
+        XCTAssertTrue(mockPaymentOrchestrator.spyDidCallCollectPayment)
+        return analytics.events
     }
 
     func assertInteracConfirmationDuringCancellation(newerPOSConfirmation: Bool) async throws {

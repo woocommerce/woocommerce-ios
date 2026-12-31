@@ -19,7 +19,7 @@ final class CreateOrderAddressFormViewModelTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         testingStorage = MockStorageManager()
-        testingStores = MockStoresManager(sessionManager: .testingInstance)
+        testingStores = MockStoresManager(sessionManager: MockSessionManager())
         testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
     }
 

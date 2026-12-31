@@ -20,7 +20,7 @@ final class BundledProductsListViewModelTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         storageManager = MockStorageManager()
-        stores = MockStoresManager(sessionManager: .testingInstance)
+        stores = MockStoresManager(sessionManager: MockSessionManager())
     }
 
     override func tearDown() async throws {

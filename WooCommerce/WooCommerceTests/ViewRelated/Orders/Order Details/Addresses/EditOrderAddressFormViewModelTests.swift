@@ -19,7 +19,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         testingStorage = MockStorageManager()
-        testingStores = MockStoresManager(sessionManager: .testingInstance)
+        testingStores = MockStoresManager(sessionManager: MockSessionManager())
         testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
     }
 
@@ -269,7 +269,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_only_updates_shipping_address_field() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withShippingAddress: sampleAddress()), type: .shipping, stores: stores)
 
         // When
@@ -293,7 +293,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_updates_shipping_and_billing_address_fields_when_use_as_toggle_is_on() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withShippingAddress: sampleAddress()), type: .shipping, stores: stores)
 
         // When
@@ -320,7 +320,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_only_updates_billing_address_field() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withBillingAddress: sampleAddress()), type: .billing, stores: stores)
 
         // When
@@ -450,7 +450,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_updates_billing_and_shipping_address_fields_when_use_as_toggle_is_on() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withBillingAddress: sampleAddress()), type: .billing, stores: stores)
 
         // When

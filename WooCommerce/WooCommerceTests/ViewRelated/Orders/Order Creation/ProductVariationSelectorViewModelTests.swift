@@ -17,7 +17,7 @@ final class ProductVariationSelectorViewModelTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        stores = MockStoresManager(sessionManager: .testingInstance)
+        stores = MockStoresManager(sessionManager: MockSessionManager())
         storageManager = MockStorageManager()
     }
 

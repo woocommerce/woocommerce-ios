@@ -723,7 +723,7 @@ struct POSCatalogPersistenceServiceTests {
         let validVariation = POSProductVariation.fake()
             .copy(siteID: sampleSiteID, productID: 10, productVariationID: 1, image: ProductImage.fake().copy(imageID: 100))
         let orphanedVariation1 = POSProductVariation.fake()
-            .copy(siteID: sampleSiteID, productID: 20, productVariationID: 2, image: ProductImage.fake().copy(imageID: 200))
+            .copy(siteID: sampleSiteID, productID: 20, productVariationID: 1, image: ProductImage.fake().copy(imageID: 200))
         let orphanedVariation2 = POSProductVariation.fake()
             .copy(siteID: sampleSiteID, productID: 30, productVariationID: 3, image: ProductImage.fake().copy(imageID: 300))
 
@@ -957,6 +957,41 @@ struct POSCatalogPersistenceServiceTests {
         #expect(indexCount == 1)
     }
 
+    @Test func test_replaceAllCatalogData_when_catalog_repeats_ids_then_saves_and_indexes_only_the_last_record() async throws {
+        // Given
+        let product = POSProduct.fake().copy(siteID: sampleSiteID, productID: 1, productTypeKey: "variable", statusKey: "publish")
+        let hiddenProduct = product.copy(productID: 2, name: "Hidden")
+        let variation = POSProductVariation.fake().copy(siteID: sampleSiteID, productID: 1, productVariationID: 1)
+        let color = ProductAttribute.fake().copy(name: "Color")
+        let size = ProductVariationAttribute.fake().copy(name: "Size")
+        let catalog = POSCatalog(products: [product.copy(name: "Outdated", attributes: [color]),
+                                            hiddenProduct,
+                                            product.copy(name: "Current", attributes: [color]),
+                                            hiddenProduct.copy(statusKey: "draft")],
+                                 variations: [variation.copy(attributes: [size.copy(option: "Small")]),
+                                              variation.copy(attributes: [size.copy(option: "Large")])],
+                                 syncDate: .now)
+
+        // When
+        try await sut.replaceAllCatalogData(catalog, siteID: sampleSiteID)
+
+        // Then
+        let productEntry = POSSearchIndex(siteID: sampleSiteID, itemType: .product, itemID: 1, parentProductID: nil)
+        let variationEntry = POSSearchIndex(siteID: sampleSiteID, itemType: .variation, itemID: 1, parentProductID: 1)
+        #expect(try await search("Current") == [productEntry, variationEntry])
+        #expect(try await search("Large") == [variationEntry])
+        #expect(try await search("Outdated").isEmpty)
+        #expect(try await search("Hidden").isEmpty)
+        try await db.read { [sampleSiteID] db in
+            let persistedProduct = try PersistedProduct.fetchOne(db, key: ["siteID": sampleSiteID, "id": 1])
+            let productAttributes = try PersistedProductAttribute.fetchAll(db)
+            let variationAttributes = try PersistedProductVariationAttribute.fetchAll(db)
+            #expect(persistedProduct?.name == "Current")
+            #expect(productAttributes.map(\.name) == ["Color"])
+            #expect(variationAttributes.map(\.option) == ["Large"])
+        }
+    }
+
     @Test func persistIncrementalCatalogData_rebuilds_fts_index() async throws {
         // Given - products with valid productTypeKey and statusKey for FTS indexing
         let product1 = POSProduct.fake().copy(siteID: sampleSiteID, productID: 1, name: "Coffee", productTypeKey: "simple", statusKey: "publish")
@@ -977,6 +1012,12 @@ struct POSCatalogPersistenceServiceTests {
 }
 
 private extension POSCatalogPersistenceServiceTests {
+    func search(_ term: String) async throws -> [POSSearchIndex] {
+        try await db.read { [sampleSiteID] db in
+            try POSSearchIndexBuilder.search(siteID: sampleSiteID, term: term, in: db)
+        }
+    }
+
     func insertProduct(_ product: POSProduct) async throws {
         try await db.write { db in
             try PersistedSite(id: sampleSiteID).insert(db, onConflict: .ignore)

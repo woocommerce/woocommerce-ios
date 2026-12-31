@@ -569,7 +569,7 @@ struct POSPrinterConnectionControllerTests {
         let service = MockReceiptPrinterService()
         service.emitBluetoothRadioState(.poweredOff)
         var sut: POSPrinterConnectionController? = await makeSubscribedController(service: service)
-        weak var weakSut = sut
+        weak let weakSut = sut
         sut?.startDiscovery()
         if let sut {
             await wait(on: sut, until: { sut.discoveryState == .bluetoothOff })

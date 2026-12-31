@@ -127,7 +127,7 @@ struct TotalsViewHelper {
 
         switch choices {
         case .completeFreeOrder:
-            return paymentState.card.canStopWithoutPayment ? .choices(choices) : .hidden
+            return paymentState.canStopCardPayment ? .choices(choices) : .hidden
         case .noMethodsAvailable:
             return paymentState.allowsSecondaryPaymentMethod ? .choices(choices) : .hidden
         case .methods(let options) where options.cardPrompt == nil:

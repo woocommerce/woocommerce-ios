@@ -318,6 +318,7 @@ struct PointOfSaleDashboardView: View {
                                                          set: { settingsDestination = $0 ? .root : nil }),
                                    onOrdersSelected: presentOrders,
                                    onParkedCartsSelected: presentParkedCarts)
+            .disabled(viewStateCoordinator.cashAmountInput.isSubmitting)
             .offset(x: metrics.padding.medium, y: -Constants.floatingControlVerticalOffset)
             .padding(.bottom, metrics.padding.medium)
             .trackSize(size: $floatingSize)

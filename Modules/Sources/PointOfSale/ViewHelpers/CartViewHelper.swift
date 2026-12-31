@@ -23,7 +23,7 @@ struct CartViewHelper {
     }
 
     func shouldPreventCartEditing(paymentState: PointOfSalePaymentState) -> Bool {
-        guard paymentState.card.allowsCartEditing else {
+        guard paymentState.canStopCardPayment else {
             return true
         }
         // Cash / Scan to Pay / Mark as Paid block cart editing while their flow
@@ -62,25 +62,6 @@ struct CartViewHelper {
             case .loaded:
                 return false
             }
-        }
-    }
-}
-
-private extension PointOfSaleCardPaymentState {
-    var allowsCartEditing: Bool {
-        switch self {
-        case .processingPayment,
-                .paymentError,
-                .cardPaymentSuccessful,
-                .cardInserted:
-            return false
-        case .idle,
-                .validatingOrder,
-                .validatingOrderError,
-                .paymentIntentCreationError,
-                .preparingReader,
-                .acceptingCard:
-            return true
         }
     }
 }

@@ -1,7 +1,23 @@
 import Foundation
 
 struct PointOfSalePaymentState: Equatable {
-    var card: PointOfSaleCardPaymentState
+    var card: PointOfSaleCardPaymentState {
+        didSet {
+            switch card {
+            case .paymentError where oldValue == .processingPayment:
+                hasUnresolvedCardPayment = true
+            case .acceptingCard, .cardPaymentSuccessful, .paymentIntentCreationError:
+                hasUnresolvedCardPayment = false
+            default:
+                break
+            }
+        }
+    }
+
+    // A retry may check an earlier charge or reuse the card before it asks for a new one.
+    private(set) var hasUnresolvedCardPayment = false
+    var canStopCardPayment: Bool { !hasUnresolvedCardPayment && card.canStopWithoutPayment }
+
     var cash: PointOfSaleCashPaymentState
     var scanToPay: PointOfSaleScanToPayState
     var markAsPaid: PointOfSaleMarkAsPaidState
@@ -75,7 +91,7 @@ struct PointOfSalePaymentState: Equatable {
     /// yanking the rug out of an active reader transaction. Shared between cash, scan-to-pay,
     /// and mark-as-paid so any future secondary method can plug in here.
     var allowsSecondaryPaymentMethod: Bool {
-        guard freeOrder == .idle else { return false }
+        guard freeOrder == .idle, !hasUnresolvedCardPayment else { return false }
         switch card {
         case .idle, .validatingOrderError, .paymentIntentCreationError, .acceptingCard:
             return true
@@ -197,7 +213,7 @@ extension PointOfSaleCardPaymentState {
     init?(from cardPaymentEvent: CardPresentPaymentEvent,
           using paymentEventPresentationStyleDependencies: PointOfSaleCardPresentPaymentEventPresentationStyle.Dependencies) {
         switch cardPaymentEvent {
-        case .idle:
+        case .idle, .show(.cancelledOnReader):
             self = .idle
         case .show(.validatingOrder):
             self = .validatingOrder

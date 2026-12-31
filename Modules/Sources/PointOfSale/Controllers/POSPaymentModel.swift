@@ -597,7 +597,7 @@ extension POSPaymentModel {
         }
 
         // A card that was already read can still be charged, so its result must stay on screen.
-        guard paymentState.card.canStopWithoutPayment else { return }
+        guard paymentState.canStopCardPayment else { return }
         // Stops queued starts only. Card events must still arrive until the cancel succeeds.
         startPaymentGeneration += 1
         var isPaymentStillPreparing = false
@@ -610,7 +610,7 @@ extension POSPaymentModel {
             DDLogError("🃏 [CardPayment] cancelPayment after turning cards off failed: \(error)")
             return
         }
-        guard !isCardPaymentEnabled(), paymentState.activePaymentMethod == .card, paymentState.card.canStopWithoutPayment else { return }
+        guard !isCardPaymentEnabled(), paymentState.activePaymentMethod == .card, paymentState.canStopCardPayment else { return }
         if isPaymentStillPreparing {
             cancelCardPaymentTask()
         }
@@ -921,9 +921,15 @@ extension POSPaymentModel {
         paymentState.card = .idle
         cardPresentPaymentInlineMessage = nil
 
-        await cardPaymentCancelTask?.value
-        cardPaymentCancelTask = nil
+        await restartCardPaymentAfterCancellation()
+    }
 
+    private func restartCardPaymentAfterCancellation() async {
+        let generation = startPaymentGeneration
+        await cardPaymentCancelTask?.value
+        // The merchant may have left checkout or started another payment while the reader cancelled.
+        guard generation == startPaymentGeneration else { return }
+        cardPaymentCancelTask = nil
         await startPayment()
     }
 
@@ -1019,10 +1025,7 @@ extension POSPaymentModel {
         isPreparingScanToPay = false
         cardPresentPaymentInlineMessage = nil
 
-        await cardPaymentCancelTask?.value
-        cardPaymentCancelTask = nil
-
-        await startPayment()
+        await restartCardPaymentAfterCancellation()
     }
 
     /// Stage 2 (manual confirm): merchant tapped "I've received the payment". Adds an order
@@ -1200,10 +1203,7 @@ extension POSPaymentModel {
         // will repopulate it once the reader publishes a fresh event.
         cardPresentPaymentInlineMessage = nil
 
-        await cardPaymentCancelTask?.value
-        cardPaymentCancelTask = nil
-
-        await startPayment()
+        await restartCardPaymentAfterCancellation()
     }
 
     /// Stage 2 (confirm): merchant confirmed; mark the order as paid through the order
@@ -1352,6 +1352,7 @@ extension POSPaymentModel {
     func reset() {
         scanToPayGeneration = UUID()
         freeOrderAttempt = nil
+        lockCancellation = nil
         cancelConnectCardReaderTask()
         cancelTapToPayConnectTask()
         stopScanToPayPolling()
@@ -1486,7 +1487,11 @@ private extension POSPaymentModel {
     }
 
     func resetTransientCardStateOnDisconnect() {
-        guard paymentState.card.resetsToIdleOnDisconnect else { return }
+        guard paymentState.card.resetsToIdleOnDisconnect, !paymentState.hasUnresolvedCardPayment else { return }
+        // While the order is loading there is no hardware payment to cancel yet.
+        if paymentState.card == .validatingOrder {
+            cancelCardPaymentTask()
+        }
         DDLogInfo("🔌 [Disconnect] resetting transient card state \(paymentState.card) to idle")
         paymentState.card = .idle
     }
@@ -1672,6 +1677,8 @@ private extension POSPaymentModel {
                 guard let self else { return nil }
                 guard self.shouldPropagatePaymentEvent else { return nil }
 
+                // Ending reader discovery also emits idle. Only checkout can dismiss a completed sale.
+                if case .idle = paymentEvent, paymentState.card == .cardPaymentSuccessful { return nil }
                 let newCardPaymentState = PointOfSaleCardPaymentState(from: paymentEvent,
                                                                       using: presentationStyleDeterminerDependencies)
 

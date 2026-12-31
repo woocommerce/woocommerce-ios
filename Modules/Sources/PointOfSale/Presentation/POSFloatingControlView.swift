@@ -56,7 +56,7 @@ struct POSFloatingControlView: View {
             .accessibilityIdentifier("pos-menu-button")
             .background(backgroundColor)
             .cornerRadius(Constants.cornerRadius)
-            .disabled(posModel.paymentState.card == .processingPayment)
+            .disabled(!posModel.paymentState.isSuccess && !posModel.paymentState.canStopCardPayment)
 
             if shouldShowReaderStatus {
                 CardReaderConnectionStatusView()

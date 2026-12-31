@@ -18,14 +18,6 @@ final class OrderAddOnListI1ViewModel: ObservableObject {
     ///
     let updateNotice: String?
 
-    /// Indicates if the top banner should be shown or not.
-    ///
-    @Published var shouldShowBetaBanner: Bool = true
-
-    /// Indicates if the survey flow should be shown or not.
-    ///
-    @Published var shouldShowSurvey: Bool = false
-
     /// Analytics service
     ///
     private let analytics: Analytics

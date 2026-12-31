@@ -101,7 +101,8 @@ struct ProductBarcodeSetupInformation: View {
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             PointOfSaleInformationModalParagraphView(spacing: \.medium) {
-                Text(productSetupTextWithLink)
+                Text(POSDocumentationMessage.make(Localization.productBarcodeSetupMessage, url: Constants.detailsLink))
+                    .tint(.posPrimary)
                     .font(.posBodyLargeRegular())
                     .foregroundStyle(Color.posOnSurface)
                     .accessibilityLabel(Localization.productBarcodeSetupMessageAccessible)
@@ -116,25 +117,6 @@ struct ProductBarcodeSetupInformation: View {
         .onAppear(perform: {
             analytics.track(.pointOfSaleBarcodeScanningExplanationDialogShown)
         })
-    }
-
-    private var productSetupTextWithLink: AttributedString {
-        let mainContent = Localization.productBarcodeSetupMessage
-        let linkText = Localization.productBarcodeSetupLinkText
-        let link = Constants.detailsLink.absoluteString
-
-        let content = String.localizedStringWithFormat(mainContent, linkText)
-        var attributedText = AttributedString(content)
-
-        if let range = attributedText.range(of: linkText),
-           let url = URL(string: link) {
-            var linkContainer = AttributeContainer()
-                .link(url)
-                .foregroundColor(Color.posPrimary)
-            linkContainer.underlineStyle = .single
-            attributedText[range].mergeAttributes(linkContainer)
-        }
-        return attributedText
     }
 }
 
@@ -269,11 +251,6 @@ private enum Localization {
         "For more details %1$@.",
         comment: "Message explaining how to set up barcodes in product inventory. %1$@ is replaced with a text and link to documentation. " +
         "For example, visit the documentation."
-    )
-    static let productBarcodeSetupLinkText = NSLocalizedString(
-        "pos.barcodeInfoModal.productSetup.linkText",
-        value: "visit the documentation",
-        comment: "Link text for product barcode setup documentation. Used together with pos.barcodeInfoModal.productSetup.message."
     )
     static let productBarcodeSetupMessageAccessible = NSLocalizedString(
         "pos.barcodeInfoModal.productSetup.message.accessible",

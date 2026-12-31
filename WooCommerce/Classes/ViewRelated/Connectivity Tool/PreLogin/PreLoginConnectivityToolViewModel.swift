@@ -359,10 +359,6 @@ private extension PreLoginConnectivityToolViewModel {
             lines.append(Localization.SiteInfo.jetpackNotInstalled)
         }
 
-        if info.isCommerceGarden {
-            lines.append(Localization.SiteInfo.commerceGarden)
-        }
-
         return lines.joined(separator: "\n")
     }
 }
@@ -595,11 +591,6 @@ private extension PreLoginConnectivityToolViewModel {
                 "preLoginConnectivityTool.siteInfo.jetpackNotInstalled",
                 value: "Jetpack is not installed.",
                 comment: "Site info line shown when Jetpack is not installed"
-            )
-            static let commerceGarden = NSLocalizedString(
-                "preLoginConnectivityTool.siteInfo.commerceGarden",
-                value: "eCommerce Garden site.",
-                comment: "Site info line shown when the site is an eCommerce Garden (CIAB) site"
             )
         }
     }

@@ -65,9 +65,15 @@ private struct POSPrinterSetupContent: View {
     var body: some View {
         switch state {
         case .idle:
-            messageContent(icon: printerIcon,
-                           title: pairContent.title,
-                           message: pairContent.message)
+            // The first step names a denied Bluetooth permission when that's the blocker.
+            switch controller.bluetoothAuthorization {
+            case .denied:
+                bluetoothContent(.accessRequired)
+            case .notDetermined, .allowed:
+                messageContent(icon: printerIcon,
+                               title: Localization.pairTitle,
+                               message: Localization.pairInstruction)
+            }
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
@@ -82,6 +88,8 @@ private struct POSPrinterSetupContent: View {
             deviceList(devices)
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
+        case .bluetoothOff:
+            bluetoothContent(.unavailable)
         case .discoveryFailed:
             messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.discoveryFailedTitle,
@@ -93,15 +101,8 @@ private struct POSPrinterSetupContent: View {
         }
     }
 
-    /// On the pairing step, call out the disabled Bluetooth permission when that's the blocker;
-    /// otherwise show the standard pair-in-Settings guidance.
-    private var pairContent: (title: String, message: String) {
-        switch controller.bluetoothAuthorization {
-        case .denied:
-            return (Localization.enableBluetoothTitle, Localization.enableBluetoothInstruction)
-        case .notDetermined, .allowed:
-            return (Localization.pairTitle, Localization.pairInstruction)
-        }
+    private func bluetoothContent(_ bluetooth: POSBluetoothMessage) -> some View {
+        messageContent(icon: POSErrorExclamationMark(), title: bluetooth.title, message: bluetooth.message)
     }
 
     private var printerIcon: some View {
@@ -208,25 +209,12 @@ private extension POSPrinterSetupContent {
             value: "Pair your printer",
             comment: "Title for the printer pairing step in POS settings.")
 
-        static let enableBluetoothTitle = NSLocalizedString(
-            "pos.printerSetup.pair.enableBluetoothTitle",
-            value: "Turn on Bluetooth access",
-            comment: "Title for the receipt printer pairing step in POS settings when the app's Bluetooth "
-                + "permission is disabled.")
-
         static let pairInstruction = NSLocalizedString(
             "pos.printerSetup.pair.pairInSettingsInstruction",
             value: "Turn on your Star Micronics receipt printer, then pair it in the Settings app "
                 + "under Bluetooth. Once it's paired, tap Connect printer to find it.",
             comment: "Instruction for pairing a receipt printer in POS settings. Tells the user to "
                 + "pair the printer in the iOS Settings app under Bluetooth before searching in the app.")
-
-        static let enableBluetoothInstruction = NSLocalizedString(
-            "pos.printerSetup.pair.enableBluetoothInstruction",
-            value: "Bluetooth access is turned off. Tap Open Settings to turn it on, "
-                + "then pair your printer under Bluetooth.",
-            comment: "Instruction shown on the receipt printer pairing step when the app's Bluetooth "
-                + "permission is disabled, telling the merchant to enable it in the iOS Settings app.")
 
         static let searching = NSLocalizedString(
             "pos.printerSetup.searching",
@@ -310,7 +298,7 @@ private extension POSPrinterSetupModal {
         switch controller.discoveryState {
         case .idle:
             return setupButtons(primaryTitle: Localization.connectButton)
-        case .noPrintersFound, .discoveryFailed:
+        case .noPrintersFound, .bluetoothOff, .discoveryFailed:
             return setupButtons(primaryTitle: Localization.searchAgainButton)
         case .error:
             return setupButtons(primaryTitle: Localization.searchAgainButton)
@@ -387,9 +375,9 @@ private extension POSPrinterSetupModal {
             comment: "Button to start printer discovery after pairing in POS settings.")
 
         static let settingsButton = NSLocalizedString(
-            "pos.printerSetup.settingsButton",
-            value: "Open Settings",
-            comment: "Secondary button that opens the app's Settings page, where Bluetooth can be enabled, during receipt printer setup in POS.")
+            "pos.printerSetup.appSettingsButton",
+            value: "Open App Settings",
+            comment: "Button that opens the app's Settings page, where Bluetooth can be enabled, during receipt printer setup in POS.")
 
         static let connectToPrinterButton = NSLocalizedString(
             "pos.printerSetup.foundOne.connectButton",
@@ -427,6 +415,15 @@ private extension POSPrinterSetupModal {
         source: .settings
     )
     .posPreviewModalParentSize()
+}
+
+#Preview("Bluetooth off") {
+    let controller = POSPrinterConnectionController(
+        service: POSReceiptPrinterPreviewService(failsDiscovery: true, bluetoothRadioState: .poweredOff),
+        analytics: EmptyPOSAnalytics(),
+        bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .allowed))
+    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
+        .posPreviewModalParentSize()
 }
 
 #Preview("Printer found") {

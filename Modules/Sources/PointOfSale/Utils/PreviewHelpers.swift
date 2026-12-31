@@ -58,6 +58,7 @@ import protocol Yosemite.POSRefundsServiceProtocol
 import struct Yosemite.POSItemIdentifier
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.PrinterConnectionStatus
+import enum Yosemite.BluetoothRadioState
 import struct Yosemite.PrinterDevice
 import struct Yosemite.PrinterStatus
 import struct Yosemite.ReceiptContent
@@ -815,6 +816,7 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
     private let keepDiscovering: Bool
     private let failsToConnect: Bool
     private let failsDiscovery: Bool
+    private let bluetoothRadioState: BluetoothRadioState
 
     /// - Parameters:
     ///   - devices: printers the discovery stream yields, so previews can land on the found states.
@@ -822,14 +824,17 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
     ///     scanning indicator visible instead of ending the scan.
     ///   - failsToConnect: when `true`, `connect(to:)` throws so previews can land on the error state.
     ///   - failsDiscovery: when `true`, `discover()` throws so previews can land on the error state.
+    ///   - bluetoothRadioState: reported after a failed search, so previews can land on Bluetooth unavailable.
     init(devices: [PrinterDevice] = [],
          keepDiscovering: Bool = false,
          failsToConnect: Bool = false,
-         failsDiscovery: Bool = false) {
+         failsDiscovery: Bool = false,
+         bluetoothRadioState: BluetoothRadioState = .poweredOn) {
         self.devices = devices
         self.keepDiscovering = keepDiscovering
         self.failsToConnect = failsToConnect
         self.failsDiscovery = failsDiscovery
+        self.bluetoothRadioState = bluetoothRadioState
     }
 
     func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus> {
@@ -838,6 +843,10 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
 
     func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
         AsyncStream { $0.yield(nil) }
+    }
+
+    func bluetoothRadioStateUpdates() -> AsyncStream<BluetoothRadioState> {
+        AsyncStream { $0.yield(bluetoothRadioState) }
     }
 
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {

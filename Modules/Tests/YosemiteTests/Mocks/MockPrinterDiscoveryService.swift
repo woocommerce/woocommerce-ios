@@ -51,6 +51,15 @@ final class MockPrinterDiscoveryService: PrinterDiscoveryService {
         }
     }
 
+    var bluetoothRadioState: BluetoothRadioState = .poweredOn
+
+    func bluetoothRadioStateUpdates() -> AsyncStream<BluetoothRadioState> {
+        AsyncStream { continuation in
+            continuation.yield(bluetoothRadioState)
+            continuation.finish()
+        }
+    }
+
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         discoverWasCalled = true
         return AsyncThrowingStream { continuation in

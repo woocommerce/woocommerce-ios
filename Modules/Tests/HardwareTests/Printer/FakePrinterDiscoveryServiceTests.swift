@@ -56,6 +56,28 @@ struct FakePrinterDiscoveryServiceTests {
         #expect(Set(found.map(\.id)).count == expectedCount)
     }
 
+    @Test func test_discover_when_scenario_is_bluetoothOff_then_fails_until_bluetooth_turns_on() async throws {
+        // Given
+        let service = FakePrinterDiscoveryService(scenario: .bluetoothOff, delay: .zero)
+
+        // When
+        await #expect(throws: PrinterError.discoveryFailure) {
+            _ = try await discoveredPrinters(from: service)
+        }
+        var states: [BluetoothRadioState] = []
+        for await state in service.bluetoothRadioStateUpdates() {
+            states.append(state)
+            if state == .poweredOn {
+                break
+            }
+        }
+        let found = try await discoveredPrinters(from: service)
+
+        // Then
+        #expect(states == [.poweredOff, .poweredOn])
+        #expect(found == [printer])
+    }
+
     // MARK: - Connect
 
     @Test func test_connect_when_scenario_is_onePrinter_then_reports_connecting_then_connected() async throws {

@@ -11,6 +11,10 @@ public protocol PrinterDiscoveryService: AnyObject {
     /// which replays the current value immediately on subscription and then emits every subsequent change.
     func printerStatusUpdates() -> AsyncStream<PrinterStatus?>
 
+    /// Streams whether the device's Bluetooth is on, starting with the current state. Subscribing can show the
+    /// Bluetooth permission prompt when the merchant hasn't been asked yet, as discovery does.
+    func bluetoothRadioStateUpdates() -> AsyncStream<BluetoothRadioState>
+
     /// Starts discovering available printers, emitting each device as it is found.
     func discover() -> AsyncThrowingStream<PrinterDevice, Error>
 

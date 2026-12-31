@@ -3,6 +3,7 @@ import Observation
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import enum Yosemite.BluetoothRadioState
 import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 import protocol WooFoundation.BluetoothAuthorizationProviding
@@ -24,7 +25,7 @@ enum POSPrinterSetupSource: String {
 @Observable
 final class POSPrinterConnectionController {
     /// Drives the setup modal: searching → found → connecting, falling back to pairing guidance
-    /// when nothing is found or Bluetooth permission is denied.
+    /// when nothing is found, and to what blocks the search when Bluetooth is denied or off.
     private(set) var discoveryState: PrinterDiscoveryState = .idle
 
     /// Whether a Bluetooth scan is currently running, so the multiple-printers list can show a live
@@ -141,6 +142,7 @@ final class POSPrinterConnectionController {
             // A search that can't run (Bluetooth off) fails at once, so Search again would show the same
             // result with no sign it searched. Runs from the start, so a slower search waits no longer.
             async let minimumSearch: Void? = try? await sleep(Constants.minimumSearchDuration)
+            let failure: PrinterDiscoveryState
             do {
                 for try await device in stream {
                     // A cancelled discovery (a restart, or the merchant moving on to connecting)
@@ -148,17 +150,54 @@ final class POSPrinterConnectionController {
                     guard !Task.isCancelled, let self else { return }
                     handleDiscovered(device)
                 }
-                if self?.discoveredDevices.isEmpty == true {
-                    _ = await minimumSearch
+                guard self?.discoveredDevices.isEmpty == true else {
+                    guard !Task.isCancelled else { return }
+                    self?.isDiscovering = false
+                    return
                 }
-                guard !Task.isCancelled, let self else { return }
-                finishDiscovery()
+                failure = .noPrintersFound
             } catch {
+                failure = .discoveryFailed
+            }
+            guard !Task.isCancelled, let bluetoothUpdates = self?.bluetoothUpdatesAfterFailedSearch() else {
                 _ = await minimumSearch
                 guard !Task.isCancelled, let self else { return }
                 isDiscovering = false
-                discoveryState = bluetoothAuthorization == .denied ? .idle : .discoveryFailed
+                discoveryState = .idle
+                return
             }
+            for await bluetooth in bluetoothUpdates {
+                _ = await minimumSearch
+                guard !Task.isCancelled, let self,
+                      waitsForBluetooth(afterReporting: bluetooth, failure: failure) else { return }
+            }
+        }
+    }
+
+    /// `nil` when the merchant denied Bluetooth access, which the idle step explains how to turn back on.
+    private func bluetoothUpdatesAfterFailedSearch() -> AsyncStream<BluetoothRadioState>? {
+        guard bluetoothAuthorization != .denied else {
+            return nil
+        }
+        return service.bluetoothRadioStateUpdates()
+    }
+
+    /// Shows why the search found nothing: Bluetooth being off, or else `failure`. Searches again once
+    /// Bluetooth is back on. Returns whether it is still waiting for that.
+    private func waitsForBluetooth(afterReporting bluetooth: BluetoothRadioState, failure: PrinterDiscoveryState) -> Bool {
+        isDiscovering = false
+        switch bluetooth {
+        case .poweredOff:
+            discoveryState = .bluetoothOff
+            return true
+        case .poweredOn where discoveryState == .bluetoothOff:
+            startDiscovery()
+            return false
+        case .unknown where discoveryState == .bluetoothOff:
+            return true
+        case .poweredOn, .unknown:
+            discoveryState = failure
+            return false
         }
     }
 
@@ -174,19 +213,8 @@ final class POSPrinterConnectionController {
             discoveryState = .foundOne(device)
         case .foundMultiple:
             discoveryState = .foundMultiple(discoveredDevices)
-        case .idle, .noPrintersFound, .foundOne, .connecting, .discoveryFailed, .error:
+        case .idle, .noPrintersFound, .foundOne, .connecting, .bluetoothOff, .discoveryFailed, .error:
             break
-        }
-    }
-
-    /// The scan ended (timed out or completed). Surface an empty result so the modal can offer a
-    /// retry instead of spinning forever, or return to idle, which explains how to turn Bluetooth
-    /// access back on, when the merchant denied the system prompt the search triggered. Otherwise
-    /// leave the found state in place and just stop the scanning indicator.
-    private func finishDiscovery() {
-        isDiscovering = false
-        if discoveredDevices.isEmpty {
-            discoveryState = bluetoothAuthorization == .denied ? .idle : .noPrintersFound
         }
     }
 

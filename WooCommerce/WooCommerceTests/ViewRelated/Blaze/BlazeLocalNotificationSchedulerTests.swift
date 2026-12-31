@@ -201,17 +201,13 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
 
         let exp = expectation(description: "No Blaze reminder is scheduled")
         exp.isInverted = true
+        pushNotesManager.onRequestLocalNotificationCalled = { exp.fulfill() }
 
         // When
         insertCampaigns([fakeBlazeCampaign])
 
         // Then
-        // No local notifications should be requested
-        if self.pushNotesManager.requestedLocalNotifications.isNotEmpty {
-            exp.fulfill()
-        }
-        // The expectation is only fulfilled by the synchronous check above, so waiting adds no coverage.
-        await fulfillment(of: [exp], timeout: 0)
+        await fulfillment(of: [exp], timeout: 0.5)
     }
 
     @MainActor
@@ -234,17 +230,13 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
 
         let exp = expectation(description: "No Blaze reminder is scheduled")
         exp.isInverted = true
+        pushNotesManager.onRequestLocalNotificationCalled = { exp.fulfill() }
 
         // When
         insertCampaigns([fakeBlazeCampaign])
 
         // Then
-        // No local notifications should be requested
-        if self.pushNotesManager.requestedLocalNotifications.isNotEmpty {
-            exp.fulfill()
-        }
-        // The expectation is only fulfilled by the synchronous check above, so waiting adds no coverage.
-        await fulfillment(of: [exp], timeout: 0)
+        await fulfillment(of: [exp], timeout: 0.5)
     }
 
     @MainActor
@@ -310,16 +302,8 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
         // When
         await sut.scheduleAbandonedCreationReminder()
 
-        let exp = expectation(description: "No Blaze reminder is scheduled")
-        exp.isInverted = true
-
         // Then
-        // No local notifications should be requested
-        if self.pushNotesManager.requestedLocalNotifications.isNotEmpty {
-            exp.fulfill()
-        }
-        // The expectation is only fulfilled by the synchronous check above, so waiting adds no coverage.
-        await fulfillment(of: [exp], timeout: 0)
+        XCTAssertTrue(pushNotesManager.requestedLocalNotifications.isEmpty)
     }
 
     @MainActor
@@ -358,16 +342,8 @@ final class BlazeLocalNotificationSchedulerTests: XCTestCase {
         // When
         await sut.scheduleAbandonedCreationReminder()
 
-        let exp = expectation(description: "No Blaze reminder is scheduled")
-        exp.isInverted = true
-
         // Then
-        // No local notifications should be requested
-        if self.pushNotesManager.requestedLocalNotifications.isNotEmpty {
-            exp.fulfill()
-        }
-        // The expectation is only fulfilled by the synchronous check above, so waiting adds no coverage.
-        await fulfillment(of: [exp], timeout: 0)
+        XCTAssertTrue(pushNotesManager.requestedLocalNotifications.isEmpty)
     }
 
     // MARK: User response

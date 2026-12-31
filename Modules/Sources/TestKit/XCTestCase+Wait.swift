@@ -2,7 +2,7 @@ import Synchronization
 import XCTest
 import Nimble
 
-/// Nimble checks only after each poll interval, and its 10 ms default makes every wait cost at least 10 ms.
+// Most test doubles respond on the next run loop turn. Keep the retry interval short without reducing timeouts.
 private let pollInterval = NimbleTimeInterval.milliseconds(1)
 
 extension XCTestCase {

@@ -920,12 +920,14 @@ struct SupportChatViewModelTests {
     @Test func executeAction_openNotificationSettings_completes_without_error() async {
         // Given
         // The mock returns no settings URL; the real service would open the Settings app and background the test host.
-        let sut = makeSUT(diagnosticsService: MockSupportDiagnosticsService(resultProvider: { _ in [] }))
+        let diagnosticsService = MockSupportDiagnosticsService { _ in [] }
+        let sut = makeSUT(diagnosticsService: diagnosticsService)
 
         // When
         await sut.executeAction(.openNotificationSettings)
 
         // Then
+        #expect(diagnosticsService.didRequestNotificationSettings)
         #expect(sut.isExecutingAction == false)
     }
 
@@ -2615,7 +2617,10 @@ struct SupportChatViewModelTests {
     ) -> SupportDiagnosticsService {
         let connectivityObserver = MockConnectivityObserver()
         connectivityObserver.setStatus(.reachable(type: .ethernetOrWiFi))
-        return SupportDiagnosticsService(stores: stores, connectivityObserver: connectivityObserver, network: MockNetwork())
+        return SupportDiagnosticsService(session: stores.sessionManager,
+                                         stores: stores,
+                                         connectivityObserver: connectivityObserver,
+                                         network: MockNetwork())
     }
 
     private func completeSendMessageSuccessfully(_ action: SupportChatAction) {
@@ -2706,7 +2711,10 @@ private final class MockSupportDiagnosticsService: SupportDiagnosticsServicing {
 
     func enableOrderNotifications(settings: NotificationSettings) async throws {}
 
+    private(set) var didRequestNotificationSettings = false
+
     func openNotificationSettings() -> URL? {
-        nil
+        didRequestNotificationSettings = true
+        return nil
     }
 }

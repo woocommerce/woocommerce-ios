@@ -104,14 +104,13 @@ final class WooShippingPostPurchaseViewModelTests: XCTestCase {
 
     func test_printLabel_fetches_label_data_from_remote() async throws {
         // Given
-        var printData: ShippingLabelPrintData?
+        let expectedData = Data("shipping label".utf8)
+        let printData = ShippingLabelPrintData(mimeType: "application/pdf", base64Content: expectedData.base64EncodedString())
         let stores = MockStoresManager(sessionManager: .testingInstance)
         stores.whenReceivingAction(ofType: WooShippingAction.self) { action in
             switch action {
             case let .printLabel(_, _, _, completion):
-                let data = ShippingLabelPrintData.fake()
-                printData = data
-                completion(.success(data))
+                completion(.success(printData))
             default:
                 XCTFail("Unexpected action: \(action)")
             }
@@ -125,8 +124,7 @@ final class WooShippingPostPurchaseViewModelTests: XCTestCase {
         try await viewModel.printLabel()
 
         // Then
-        XCTAssertNotNil(printData)
-        XCTAssertEqual(presentedPrintData, printData?.data)
+        XCTAssertEqual(presentedPrintData, expectedData)
     }
 
     func test_selectedLabelSize_defaults_to_label() {

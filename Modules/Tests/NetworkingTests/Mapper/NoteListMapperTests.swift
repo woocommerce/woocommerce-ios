@@ -7,25 +7,14 @@ import XCTest
 ///
 final class NoteListMapperTests: XCTestCase {
 
-    /// Sample Notes: 99 Entries!
-    ///
-    private lazy var sampleNotes: [Note] = {
-        return try! Self.sampleNotesResult.get()
-    }()
-
-    /// `Note` is an immutable value type, so the large fixture is decoded once per class instead of once per test.
-    /// `nonisolated(unsafe)`: the value is never mutated and static initialization is thread-safe.
-    ///
+    // The mapped notes are immutable. Decode the large fixture once and report any failure in test setup.
     nonisolated(unsafe) private static let sampleNotesResult = Result { try mapNotes(from: "notifications-load-all") }
+    private var sampleNotes: [Note] = []
 
-
-    /// Broken Notes: 2 (Hopefully gracefully handled) Scenarios.
-    ///
-    private lazy var brokenNotes: [Note] = {
-        return try! mapLoadBrokenNotificationsResponse()
-    }()
-
-
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        sampleNotes = try Self.sampleNotesResult.get()
+    }
 
     /// Verifies that all of the Sample Notifications are properly parsed.
     ///
@@ -35,7 +24,8 @@ final class NoteListMapperTests: XCTestCase {
 
     /// Verifies that the Broken Notification documents are properly parsed.
     ///
-    func test_broken_notifications_are_gracefully_handled() {
+    func test_broken_notifications_are_gracefully_handled() throws {
+        let brokenNotes = try Self.mapNotes(from: "broken-notifications")
         XCTAssertEqual(brokenNotes.count, 2)
     }
 
@@ -88,9 +78,8 @@ final class NoteListMapperTests: XCTestCase {
     ///   - Faulty encoded types are processed correctly (anyways)
     ///   - Parsing does not break completely for a broken nested entity.
     ///
-    func test_broken_notification_gets_default_values_set() {
-        // Broken Note: Zero
-        let note = brokenNotes[0]
+    func test_broken_notification_gets_default_values_set() throws {
+        let note = try XCTUnwrap(Self.mapNotes(from: "broken-notifications").first)
 
         // Plain Fields
         XCTAssertEqual(note.noteID, 123456)
@@ -335,18 +324,8 @@ private extension NoteListMapperTests {
 
     /// Returns the NoteListMapper output upon receiving `filename` (Data Encoded)
     ///
-    func mapNotes(from filename: String) throws -> [Note] {
-        try Self.mapNotes(from: filename)
-    }
-
     static func mapNotes(from filename: String) throws -> [Note] {
-        let response = Loader.contentsOf(filename)!
+        let response = try XCTUnwrap(Loader.contentsOf(filename))
         return try NoteListMapper().map(response: response)
-    }
-
-    /// Returns the NoteListMapper output upon receiving `notifications` endpoint's response.
-    ///
-    func mapLoadBrokenNotificationsResponse() throws -> [Note] {
-        return try mapNotes(from: "broken-notifications")
     }
 }

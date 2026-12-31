@@ -323,7 +323,8 @@ final class DashboardViewModelTests: XCTestCase {
                                            storageManager: storageManager,
                                            blazeEligibilityChecker: blazeEligibilityChecker,
                                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
-                                           analyticsCardsRedesignChecker: redesignChecker)
+                                           analyticsCardsRedesignChecker: redesignChecker,
+                                           pushNotificationEligibilityChecker: pushNotificationEligibilityChecker)
         let showsCardsAtCreation = viewModel.showsRedesignedAnalyticsCards
         redesignChecker.isEnabled = false
         try await assertEventually { redesignChecker.refreshCallCount == 1 }
@@ -579,7 +580,8 @@ final class DashboardViewModelTests: XCTestCase {
         let viewModel = DashboardViewModel(siteID: sampleSiteID,
                                            stores: stores,
                                            analytics: analytics,
-                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker)
+                                           googleAdsEligibilityChecker: googleAdsEligibilityChecker,
+                                           pushNotificationEligibilityChecker: pushNotificationEligibilityChecker)
 
         // When
         viewModel.trackShareStoreButtonTapped()
@@ -595,7 +597,8 @@ final class DashboardViewModelTests: XCTestCase {
                                            stores: stores,
                                            analytics: analytics,
                                            googleAdsEligibilityChecker: googleAdsEligibilityChecker,
-                                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true))
+                                           analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: true),
+                                           pushNotificationEligibilityChecker: pushNotificationEligibilityChecker)
         viewModel.analyticsTimeRange = .thisMonth
 
         // When
@@ -866,6 +869,7 @@ final class DashboardViewModelTests: XCTestCase {
                            aiAssistantEligibilityChecker: MockAIAssistantEligibilityChecker(isEligible: false),
                            analyticsCardsRedesignChecker: MockAnalyticsCardsRedesignChecker(isEnabled: analyticsCardsRedesignEnabled),
                            remoteConfig: remoteConfig,
+                           pushNotificationEligibilityChecker: pushNotificationEligibilityChecker,
                            application: application)
     }
 

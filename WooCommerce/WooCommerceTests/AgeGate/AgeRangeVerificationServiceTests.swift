@@ -360,6 +360,7 @@ final class AgeRangeVerificationServiceTests: XCTestCase {
         XCTAssertTrue(crashLogging.loggedErrors.isEmpty)
     }
 
+    @MainActor
     func test_verifyAgeRange_when_called_concurrently_coalesces_provider_requests() {
         let window = makeWindow()
         let requirementsGate = MockAsyncGate()
@@ -437,32 +438,20 @@ private final class MockAgeRangeProvider: AgeRangeProviding, @unchecked Sendable
     }
 }
 
-/// Suspends callers of `wait()` until `open()` is called; stays open afterwards.
-private final class MockAsyncGate: @unchecked Sendable {
-    private let lock = NSLock()
+@MainActor
+private final class MockAsyncGate {
     private var isOpen = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func wait() async {
-        await withCheckedContinuation { continuation in
-            lock.lock()
-            if isOpen {
-                lock.unlock()
-                continuation.resume()
-            } else {
-                waiters.append(continuation)
-                lock.unlock()
-            }
-        }
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
     }
 
     func open() {
-        lock.lock()
         isOpen = true
-        let pending = waiters
-        waiters = []
-        lock.unlock()
-        pending.forEach { $0.resume() }
+        waiters.forEach { $0.resume() }
+        waiters.removeAll()
     }
 }
 

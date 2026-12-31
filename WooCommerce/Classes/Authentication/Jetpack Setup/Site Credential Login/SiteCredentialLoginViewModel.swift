@@ -38,8 +38,8 @@ final class SiteCredentialLoginViewModel: NSObject, ObservableObject {
          stores: StoresManager = ServiceLocator.stores,
          analytics: Analytics = ServiceLocator.analytics,
          cookieJar: HTTPCookieStorage = HTTPCookieStorage.shared,
-         onLoginSuccess: @escaping () -> Void = {},
-         openForgotPasswordURL: @escaping (LoginFields) -> Void = { WordPressAuthenticator.openForgotPasswordURL($0) }) {
+         openForgotPasswordURL: @escaping (LoginFields) -> Void = WordPressAuthenticator.openForgotPasswordURL,
+         onLoginSuccess: @escaping () -> Void = {}) {
         self.siteURL = siteURL
         self.stores = stores
         self.analytics = analytics

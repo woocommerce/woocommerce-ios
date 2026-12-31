@@ -151,8 +151,7 @@ final class WPComConnectionSetupHandlerTests: XCTestCase {
         mockPluginVersionChecker.result = .failure(NSError(domain: "Test", code: -1))
         let handler = makeHandler(siteAlreadyConnected: true)
         handler.start()
-        // A failed plugin check ends the flow after `running` and `failure`, so wait for the failure itself.
-        await delegateSpy.waitForStepUpdate { $0.contains(where: \.isCheckPluginFailure) }
+        await waitOnMainActor { self.delegateSpy.didFailPluginCheck }
 
         // Reset for retry
         mockPluginVersionChecker.result = .success(.compatible)
@@ -212,17 +211,9 @@ final class WPComConnectionSetupHandlerTests: XCTestCase {
 
         // When
         handler.start()
-        // A failed plugin check ends the flow after `running` and `failure`, so wait for the failure itself.
-        await delegateSpy.waitForStepUpdate { $0.contains(where: \.isCheckPluginFailure) }
 
         // Then
-        let failureUpdate = delegateSpy.stepUpdates.first { update in
-            if case .failure = update.status {
-                return update.step == .checkPlugin
-            }
-            return false
-        }
-        XCTAssertNotNil(failureUpdate)
+        await waitOnMainActor { self.delegateSpy.didFailPluginCheck }
     }
 
     // MARK: - Helpers
@@ -261,17 +252,17 @@ private final class MockWPComConnectionSetupHandlerDelegate: WPComConnectionSetu
     struct StepUpdate {
         let step: SetupStep
         let status: WPComConnectionSetupStep.Status
-
-        var isCheckPluginFailure: Bool {
-            guard case .failure = status else {
-                return false
-            }
-            return step == .checkPlugin
-        }
     }
 
     var stepUpdates: [StepUpdate] = []
     var setupCompleteCalled = false
+
+    var didFailPluginCheck: Bool {
+        stepUpdates.contains { update in
+            guard case .failure = update.status else { return false }
+            return update.step == .checkPlugin
+        }
+    }
 
     func stepDidUpdate(_ step: SetupStep, status: WPComConnectionSetupStep.Status) {
         stepUpdates.append(StepUpdate(step: step, status: status))
@@ -283,13 +274,8 @@ private final class MockWPComConnectionSetupHandlerDelegate: WPComConnectionSetu
 
     /// Polls until the expected number of step updates are received.
     func waitForStepUpdate(count: Int, timeout: TimeInterval = 2.0) async {
-        await waitForStepUpdate(timeout: timeout) { $0.count >= count }
-    }
-
-    /// Polls until the received step updates satisfy `condition`.
-    func waitForStepUpdate(timeout: TimeInterval = 2.0, until condition: ([StepUpdate]) -> Bool) async {
         let deadline = Date().addingTimeInterval(timeout)
-        while !condition(stepUpdates), Date() < deadline {
+        while stepUpdates.count < count, Date() < deadline {
             try? await Task.sleep(nanoseconds: 10_000_000) // 10ms
         }
     }

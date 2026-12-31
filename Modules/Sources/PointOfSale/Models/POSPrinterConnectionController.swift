@@ -70,13 +70,8 @@ final class POSPrinterConnectionController {
     private var statusTask: Task<Void, Never>?
     private var printerStatusTask: Task<Void, Never>?
 
-    /// Printers found in the current scan, excluding duplicates and skipped devices.
+    /// Printers found since the merchant started this search, excluding duplicates.
     private var discoveredDevices: [PrinterDevice] = []
-    /// Printers the merchant chose to skip via "Keep Searching", excluded from later scans.
-    private var skippedDeviceIDs: Set<String> = []
-    /// Latches once two or more printers have been seen, so the flow stays on the list rather than
-    /// snapping back to the single-printer modal.
-    private var hasShownMultiple = false
     /// The setup modal presentation that currently owns the flow. A modal closed and quickly reopened
     /// can run its teardown after the new one starts, so teardown only applies to the current session.
     private var setupSessionID: UUID?
@@ -118,26 +113,26 @@ final class POSPrinterConnectionController {
         startDiscovery()
     }
 
-    /// Starts a fresh Bluetooth discovery, clearing any previously skipped printers.
+    /// Starts a fresh Bluetooth discovery, forgetting the printers found before.
     func startDiscovery() {
-        skippedDeviceIDs = []
-        beginDiscovery()
-    }
-
-    /// Skips the currently offered printer and keeps scanning, mirroring "Keep Searching" in the
-    /// card-reader flow. Restarting the scan guarantees discovery is live again even if the previous
-    /// 30-second window had already elapsed.
-    func keepSearching(skipping device: PrinterDevice) {
-        skippedDeviceIDs.insert(device.id)
-        beginDiscovery()
-    }
-
-    private func beginDiscovery() {
-        discoveryTask?.cancel()
         discoveredDevices = []
-        hasShownMultiple = false
-        isDiscovering = true
         discoveryState = .searching
+        scan()
+    }
+
+    /// Lists every printer found so far, so the merchant can connect to any of them while the search
+    /// continues. The running scan carries on; a new one starts only if its time window already ended.
+    func keepSearching() {
+        discoveryState = .foundMultiple(discoveredDevices)
+        guard !isDiscovering else {
+            return
+        }
+        scan()
+    }
+
+    private func scan() {
+        discoveryTask?.cancel()
+        isDiscovering = true
         discoveryTask = Task { [weak self, sleep] in
             // Reach the stream through a transient `self` so the in-flight `for await` holds only a
             // weak reference; binding `self` strongly here would retain the controller (which owns
@@ -167,22 +162,20 @@ final class POSPrinterConnectionController {
         }
     }
 
-    /// Accumulates a discovered printer (ignoring duplicates and skipped devices) and re-derives the
-    /// presentation state: one printer is confirmed in a modal, two or more in a list. The choice
-    /// latches via `hasShownMultiple`, so once a second printer appears the flow stays on the list.
+    /// Offers the first printer on its own. Later ones wait for Keep Searching instead of replacing that
+    /// step, so its buttons don't move away while the merchant is about to tap them.
     private func handleDiscovered(_ device: PrinterDevice) {
-        guard !skippedDeviceIDs.contains(device.id),
-              !discoveredDevices.contains(where: { $0.id == device.id }) else {
+        guard !discoveredDevices.contains(where: { $0.id == device.id }) else {
             return
         }
         discoveredDevices.append(device)
-        if discoveredDevices.count > 1 {
-            hasShownMultiple = true
-        }
-        if hasShownMultiple {
+        switch discoveryState {
+        case .searching:
+            discoveryState = .foundOne(device)
+        case .foundMultiple:
             discoveryState = .foundMultiple(discoveredDevices)
-        } else if let only = discoveredDevices.first {
-            discoveryState = .foundOne(only)
+        case .idle, .noPrintersFound, .foundOne, .connecting, .discoveryFailed, .error:
+            break
         }
     }
 
@@ -246,8 +239,6 @@ final class POSPrinterConnectionController {
         connectTask?.cancel()
         isDiscovering = false
         discoveredDevices = []
-        skippedDeviceIDs = []
-        hasShownMultiple = false
         discoveryState = .idle
     }
 

@@ -47,6 +47,7 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
     /// When `true`, `discover()` keeps its stream open after emitting `discoveredDevices`, like a
     /// scan still running, until the consumer cancels it.
     var keepsDiscoveryOpen = false
+    private var openDiscovery: AsyncThrowingStream<PrinterDevice, Error>.Continuation?
 
     /// Emits each time a `discover()` stream terminates, whether it finished or its consumer cancelled it.
     let discoveryTerminations: AsyncStream<Void>
@@ -116,10 +117,23 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
             for device in devices {
                 continuation.yield(device)
             }
-            if !keepsOpen {
+            if keepsOpen {
+                openDiscovery = continuation
+            } else {
                 continuation.finish(throwing: error)
             }
         }
+    }
+
+    /// Emits a printer on the scan kept open by `keepsDiscoveryOpen`.
+    func emitDiscoveredDevice(_ device: PrinterDevice) {
+        openDiscovery?.yield(device)
+    }
+
+    /// Ends the scan kept open by `keepsDiscoveryOpen`, like its time window running out.
+    func finishOpenDiscovery(throwing error: Error? = nil) {
+        openDiscovery?.finish(throwing: error)
+        openDiscovery = nil
     }
 
     func stopDiscovery() async {

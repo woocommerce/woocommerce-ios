@@ -412,6 +412,45 @@ final class SettingsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.sections.contains { $0.rows.contains(SettingsViewController.Row.connectivity) })
     }
 
+    func test_sections_contain_beta_features_row_when_authenticated_with_wpcom() {
+        // Given
+        let site = Site.fake().copy(siteID: 123)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: true, defaultSite: site))
+        let viewModel = SettingsViewModel(stores: stores, storageManager: storageManager, isPOSTabVisible: { _ in false })
+
+        // When
+        viewModel.onViewDidLoad()
+
+        // Then
+        XCTAssertTrue(viewModel.sections.contains { $0.rows.contains(SettingsViewController.Row.betaFeatures) })
+    }
+
+    func test_sections_contain_beta_features_row_when_authenticated_without_wpcom_and_POS_tab_is_visible() {
+        // Given
+        let site = Site.fake().copy(siteID: 123)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false, defaultSite: site))
+        let viewModel = SettingsViewModel(stores: stores, storageManager: storageManager, isPOSTabVisible: { _ in true })
+
+        // When
+        viewModel.onViewDidLoad()
+
+        // Then
+        XCTAssertTrue(viewModel.sections.contains { $0.rows.contains(SettingsViewController.Row.betaFeatures) })
+    }
+
+    func test_sections_do_not_contain_beta_features_row_when_authenticated_without_wpcom_and_POS_tab_is_hidden() {
+        // Given
+        let site = Site.fake().copy(siteID: 123)
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true, isWPCom: false, defaultSite: site))
+        let viewModel = SettingsViewModel(stores: stores, storageManager: storageManager, isPOSTabVisible: { _ in false })
+
+        // When
+        viewModel.onViewDidLoad()
+
+        // Then
+        XCTAssertFalse(viewModel.sections.contains { $0.rows.contains(SettingsViewController.Row.betaFeatures) })
+    }
+
     func test_sections_contain_plugins_when_user_is_admin() {
         // Given
         let viewModel = SettingsViewModel(

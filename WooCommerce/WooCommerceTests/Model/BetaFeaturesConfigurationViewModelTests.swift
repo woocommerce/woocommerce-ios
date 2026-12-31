@@ -15,16 +15,6 @@ final class BetaFeaturesConfigurationViewModelTests: XCTestCase {
     }
 
     @MainActor
-    func test_availableFeatures_include_viewAddOns() {
-        // Given
-        let viewModel = BetaFeaturesConfigurationViewModel(appSettings: appSettings,
-                                                           isPOSTabVisible: { false })
-
-        // Then
-        XCTAssertTrue(viewModel.availableFeatures.contains(.viewAddOns))
-    }
-
-    @MainActor
     func test_availableFeatures_include_posLocalCatalog_when_POSTab_is_visible() async {
         // Given
         let viewModel = BetaFeaturesConfigurationViewModel(appSettings: appSettings,

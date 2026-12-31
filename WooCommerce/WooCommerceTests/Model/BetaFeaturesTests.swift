@@ -13,22 +13,22 @@ final class BetaFeaturesTests: XCTestCase {
         appSettings = nil
     }
 
-    func test_viewAddons_defaults_to_false() {
-        let enabled = appSettings.betaFeatureEnabled(.viewAddOns)
+    func test_beta_feature_reads_its_default_value() {
+        let enabled = appSettings.betaFeatureEnabled(.posLocalCatalog)
+        XCTAssertEqual(enabled, true)
+    }
+
+    func test_beta_feature_saves_value() throws {
+        try appSettings.setBetaFeatureEnabled(.posLocalCatalog, enabled: false)
+        let enabled = appSettings.betaFeatureEnabled(.posLocalCatalog)
         XCTAssertEqual(enabled, false)
     }
 
-    func test_viewAddons_defaults_saves_value() throws {
-        try appSettings.setBetaFeatureEnabled(.viewAddOns, enabled: true)
-        let enabled = appSettings.betaFeatureEnabled(.viewAddOns)
-        XCTAssertEqual(enabled, true)
-    }
-
-    func test_viewAddons_binding_reads_and_writes_value() {
-        let enabledBinding = appSettings.betaFeatureEnabledBinding(.viewAddOns)
-        XCTAssertEqual(enabledBinding.wrappedValue, false)
-        enabledBinding.wrappedValue = true
-        let enabled = appSettings.betaFeatureEnabled(.viewAddOns)
-        XCTAssertEqual(enabled, true)
+    func test_beta_feature_binding_reads_and_writes_value() {
+        let enabledBinding = appSettings.betaFeatureEnabledBinding(.posLocalCatalog)
+        XCTAssertEqual(enabledBinding.wrappedValue, true)
+        enabledBinding.wrappedValue = false
+        let enabled = appSettings.betaFeatureEnabled(.posLocalCatalog)
+        XCTAssertEqual(enabled, false)
     }
 }

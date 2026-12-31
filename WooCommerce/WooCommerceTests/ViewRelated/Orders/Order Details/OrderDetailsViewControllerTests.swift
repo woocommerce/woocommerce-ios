@@ -553,15 +553,6 @@ private struct OrderDetailStoreManagerFactory {
             }
         }
 
-        storesManager.whenReceivingAction(ofType: AppSettingsAction.self) { action in
-            switch action {
-            case let .loadOrderAddOnsSwitchState(onCompletion):
-                onCompletion(.success(false))
-            default:
-                break
-            }
-        }
-
         storesManager.whenReceivingAction(ofType: ShippingMethodAction.self) { action in
             switch action {
             case let .synchronizeShippingMethods(_, onCompletion):

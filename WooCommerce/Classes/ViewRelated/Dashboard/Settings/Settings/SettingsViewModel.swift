@@ -107,6 +107,7 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
     private let pushNotesManager: PushNotesManager
     private let analytics: Analytics
     private let pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking
+    private let isPOSTabVisible: @MainActor (Int64) -> Bool
 
     private var isSelfDrivenPNEligible = false
     private var subscriptions: Set<AnyCancellable> = []
@@ -120,13 +121,15 @@ final class SettingsViewModel: SettingsViewModelOutput, SettingsViewModelActions
          defaults: UserDefaults = .standard,
          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager,
          analytics: Analytics = ServiceLocator.analytics,
-         pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking = WooPushNotificationEligibilityCheck()) {
+         pushNotificationEligibilityChecker: WooPushNotificationEligibilityChecking = WooPushNotificationEligibilityCheck(),
+         isPOSTabVisible: @escaping @MainActor (Int64) -> Bool = { POSTabVisibilityChecker.checkInitialVisibility(for: $0) }) {
         self.stores = stores
         self.storageManager = storageManager
         self.defaults = defaults
         self.pushNotesManager = pushNotesManager
         self.analytics = analytics
         self.pushNotificationEligibilityChecker = pushNotificationEligibilityChecker
+        self.isPOSTabVisible = isPOSTabVisible
 
         /// Initialize Sites Results Controller
         ///
@@ -446,9 +449,15 @@ private extension SettingsViewModel {
         try? paymentGatewayAccountsResultsController?.performFetch()
     }
 
-    /// Returns `true` for the add-ons workaround.
+    /// Whether the Experimental Features screen has anything to show, see `BetaFeaturesConfigurationViewModel`.
     var couldShowBetaFeaturesRow: Bool {
-        true
+        if ApplicationPasswordsExperimentAvailabilityChecker(stores: stores).isAvailable {
+            return true
+        }
+        guard let siteID = stores.sessionManager.defaultSite?.siteID else {
+            return false
+        }
+        return isPOSTabVisible(siteID)
     }
 }
 

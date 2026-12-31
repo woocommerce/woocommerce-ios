@@ -1,7 +1,6 @@
 import Foundation
 import UIKit
 import Yosemite
-import class SwiftUI.UIHostingController
 
 /// Implementation of `SearchUICommand` for Coupon search.
 final class CouponSearchUICommand: SearchUICommand {
@@ -64,8 +63,7 @@ final class CouponSearchUICommand: SearchUICommand {
             noticePresenter.presentingViewController = viewController
             noticePresenter.enqueue(notice: notice)
         })
-        let couponDetails = CouponDetails(viewModel: detailsViewModel)
-        let hostingController = UIHostingController(rootView: couponDetails)
+        let hostingController = CouponDetailsHostingController(viewModel: detailsViewModel)
         viewController.navigationController?.pushViewController(hostingController, animated: true)
     }
 
@@ -88,12 +86,12 @@ final class CouponSearchUICommand: SearchUICommand {
 
 // MARK: - Subtypes
 //
-private extension CouponSearchUICommand {
+extension CouponSearchUICommand {
     enum Localization {
-        static let searchBarPlaceholder = NSLocalizedString("Search all coupons", comment: "Coupons Search Placeholder")
+        fileprivate static let searchBarPlaceholder = NSLocalizedString("Search all coupons", comment: "Coupons Search Placeholder")
         static let emptyResultMessage = NSLocalizedString("We're sorry, we couldn't find results for “%@”",
                                                           comment: "Message for empty Coupons search results. The %@ is a " +
                                                           "placeholder for the text entered by the user.")
-        static let couponDeleted = NSLocalizedString("Coupon deleted", comment: "Notice message after deleting coupon from the Coupon Details screen")
+        fileprivate static let couponDeleted = NSLocalizedString("Coupon deleted", comment: "Notice message after deleting coupon from the Coupon Details screen")
     }
 }

@@ -293,14 +293,17 @@ private extension ProductLoaderViewController {
     func didEnter(state: State) {
         switch state {
         case .loading:
+            configureNavigationTitle()
             startSpinner()
         case .productLoaded(let product):
             presentProductDetails(for: product)
         case .productVariationLoaded(let productVariation, let parentProduct):
             presentProductVariationDetails(for: productVariation, parentProduct: parentProduct)
         case .failure:
+            title = nil
             displayFailureOverlay()
         case .notFound:
+            title = nil
             displayNotFoundOverlay()
         }
     }

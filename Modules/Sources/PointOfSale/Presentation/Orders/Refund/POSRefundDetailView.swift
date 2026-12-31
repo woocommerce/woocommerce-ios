@@ -3,19 +3,17 @@ import struct Yosemite.POSOrderRefund
 import struct Yosemite.POSRefundItem
 
 struct POSRefundDetailView: View {
+    @Environment(\.posMetrics) private var metrics
     let refund: POSOrderRefund
-    let title: String
     let paymentMethodDescription: String
     let onClose: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
-        VStack(spacing: POSSpacing.none) {
-            headerView
+        VStack(spacing: metrics.spacing.none) {
             ScrollView {
-                VStack(spacing: POSSpacing.medium) {
+                VStack(spacing: metrics.spacing.medium) {
                     if !refund.items.isEmpty {
                         productRows
                         POSDivider()
@@ -24,12 +22,13 @@ struct POSRefundDetailView: View {
                     POSDivider()
                     refundTotalSection
                 }
-                .padding(.horizontal, POSPadding.xLarge)
-                .padding(.bottom, POSPadding.xLarge)
+                .padding(.horizontal, metrics.padding.xLarge)
+                .padding(.bottom, metrics.padding.xLarge)
             }
         }
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posModalFlowCloseAction(action: onClose)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         // `.posModalFullScreen(horizontalSizeClass == .compact)` removed —
         // `POSRootModalViewModifier` auto-detects compact width. See #17067 review.
     }
@@ -38,34 +37,14 @@ struct POSRefundDetailView: View {
 // MARK: - Subviews
 
 private extension POSRefundDetailView {
-    var headerView: some View {
-        HStack {
-            Text(title)
-                .font(.posHeadingBold)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .lineLimit(1)
-                .minimumScaleFactor(horizontalSizeClass == .compact ? 0.7 : 1.0)
-            Spacer()
-            Button {
-                onClose()
-            } label: {
-                Text(Image(systemName: "xmark"))
-                    .font(.posButtonSymbolLarge)
-            }
-            .accessibilityLabel(Localization.closeButtonAccessibilityLabel)
-        }
-        .foregroundColor(Color.posOnSurface)
-        .padding(POSPadding.xLarge)
-    }
-
     var productRows: some View {
-        VStack(spacing: POSSpacing.none) {
+        VStack(spacing: metrics.spacing.none) {
             ForEach(refund.items) { item in
                 productRow(item: item)
 
                 if item.id != refund.items.last?.id {
                     POSDivider()
-                        .padding(.vertical, POSSpacing.small)
+                        .padding(.vertical, metrics.spacing.small)
                 }
             }
         }
@@ -76,7 +55,7 @@ private extension POSRefundDetailView {
     }
 
     var summaryRows: some View {
-        VStack(spacing: POSSpacing.small) {
+        VStack(spacing: metrics.spacing.small) {
             summaryRow(
                 label: POSRefundSubtotalLabel.make(refund.itemCount),
                 value: refund.formattedItemsSubtotal
@@ -89,8 +68,8 @@ private extension POSRefundDetailView {
     }
 
     var refundTotalSection: some View {
-        VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
-            HStack {
+        VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
+            HStack(spacing: metrics.spacing.none) {
                 Text(Localization.refundTotalLabel)
                     .font(.posBodyLargeBold)
                     .foregroundColor(.posOnSurface)
@@ -106,7 +85,7 @@ private extension POSRefundDetailView {
     }
 
     func summaryRow(label: String, value: String) -> some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Text(label)
                 .font(.posBodyMediumRegular())
                 .foregroundColor(.posOnSurfaceVariantHighest)
@@ -122,12 +101,6 @@ private extension POSRefundDetailView {
 
 private extension POSRefundDetailView {
     enum Localization {
-        static let closeButtonAccessibilityLabel = NSLocalizedString(
-            "pos.refundDetailView.closeButton.accessibilityLabel",
-            value: "Close",
-            comment: "Accessibility label for close button on refund detail dialog"
-        )
-
         static let taxLabel = NSLocalizedString(
             "pos.refundDetailView.taxLabel",
             value: "Tax",
@@ -157,7 +130,6 @@ private extension POSRefundDetailView {
             formattedTax: "$3.60",
             itemCount: 1
         ),
-        title: "Refund #1",
         paymentMethodDescription: "Via WooCommerce In-Person Payments",
         onClose: {}
     )
@@ -179,7 +151,6 @@ private extension POSRefundDetailView {
             formattedTax: "$3.00",
             itemCount: 3
         ),
-        title: "Refund #2",
         paymentMethodDescription: "Via WooCommerce In-Person Payments",
         onClose: {}
     )

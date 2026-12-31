@@ -20,6 +20,13 @@ extension Site {
     var pluginsURL: String {
         adminURL + "plugins.php"
     }
+
+    /// WooCommerce General settings in wp-admin, where the store address, country and currency are set.
+    ///
+    var generalSettingsURL: String {
+        adminURL + "admin.php?page=wc-settings&tab=general"
+    }
+
     /// Payment plugin settings in wp-admin. This can be helpful when the plugin needs to be setup completely.
     ///
     func pluginSettingsSectionURL(from plugin: CardPresentPaymentsPlugin) -> String {
@@ -51,9 +58,12 @@ extension Site {
         adminURL + "admin.php?page=wc-settings&tab=point-of-sale"
     }
 
-    /// Constructs the admin URL for managing POS staff.
-    var posStaffManagementAdminURL: String {
-        adminURL + "admin.php?page=wc-settings&tab=point-of-sale&section=staff"
+    /// Store address to share, or nil when it is a WordPress.com store that isn't public.
+    var urlToShare: URL? {
+        guard !isWordPressComStore || visibility == .publicSite else {
+            return nil
+        }
+        return URL(string: url)
     }
 
     /// Returns the WooCommerce admin URL, or attempts to construct it from the site URL.

@@ -23,11 +23,12 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                                         BluetoothCardReaderPaymentAlertsProvider,
                                                         MockCardPresentPaymentAlertsPresenter>!
     private var receiptEligibilityUseCase: MockReceiptEligibilityUseCase!
+    private var pluginsService: MockPluginsService!
     private var notificationCenter: NotificationCenter!
     private var applicationState: UIApplication.State!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         stores = MockStoresManager(sessionManager: .testingInstance)
         stores.reset()
         mockAnalyticsTracker = MockCollectOrderPaymentAnalyticsTracker()
@@ -35,6 +36,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         alertsPresenter = MockCardPresentPaymentAlertsPresenter()
         mockPreflightController = MockCardPresentPaymentPreflightController()
         receiptEligibilityUseCase = MockReceiptEligibilityUseCase()
+        pluginsService = MockPluginsService()
         notificationCenter = NotificationCenter()
         applicationState = .active
 
@@ -42,20 +44,21 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         setUpUseCase(order: order)
     }
 
+    private func mockOrderRefresh(_ result: Result<Order, Error>, onRequest: @escaping () -> Void = {}) {
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            guard case let .retrieveOrderRemotely(_, _, completion) = action else { return }
+            onRequest()
+            completion(result)
+        }
+    }
+
     private func setUpUseCase(order: Order,
                               configuration: CardPresentPaymentsConfiguration = Mocks.configuration,
+                              isFirstAttempt: @escaping () -> Bool = { false },
                               analyticsTracker: CollectOrderPaymentAnalyticsTracking? = nil) {
-        stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            switch action {
-            case .retrieveOrderRemotely(_, _, let completion):
-                completion(.success(order))
-            default:
-                break
-            }
-        }
-
+        mockOrderRefresh(.success(order))
         useCase = CollectOrderPaymentUseCase(siteID: defaultSiteID,
-                                             order: order,
+                                             order: CardPaymentOrder(order: order, receivedAt: .now, isFirstAttempt: isFirstAttempt),
                                              formattedAmount: "1.5",
                                              rootViewController: MockViewControllerPresenting(),
                                              configuration: configuration,
@@ -67,8 +70,125 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                              preflightController: mockPreflightController,
                                              analyticsTracker: analyticsTracker ?? mockAnalyticsTracker,
                                              receiptEligibilityUseCase: receiptEligibilityUseCase,
+                                             pluginsService: pluginsService,
                                              notificationCenter: notificationCenter,
                                              applicationStateProvider: { [weak self] in self?.applicationState ?? .inactive })
+    }
+
+    private lazy var createdOrder = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, orderKey: "key",
+                                                       status: .autoDraft, currency: "USD", total: "1.50")
+
+    private func startPayment(channel: PaymentChannel = .pos) {
+        useCase.collectPayment(using: .bluetoothScan, channel: channel,
+                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in }, onCompleted: {})
+    }
+
+    private func connectReader() {
+        mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+    }
+
+    private func expectNonRetryableError() -> XCTestExpectation {
+        let blocked = expectation(description: "Non-retryable payment error")
+        alertsPresenter.onPresentCalled = { alert in
+            if alert is CardPresentModalNonRetryableErrorWithoutEmail { blocked.fulfill() }
+        }
+        return blocked
+    }
+
+    func test_collectPayment_when_initial_POS_order_is_current_then_collects_without_fetching() async {
+        // Given
+        setUpUseCase(order: createdOrder, isFirstAttempt: { true })
+        mockOrderRefresh(.success(createdOrder)) { XCTFail("Unexpected order fetch") }
+
+        // When
+        startPayment()
+        await waitForPaymentCollection { connectReader() }
+
+        // Then
+        XCTAssertEqual(mockPaymentOrchestrator.spyCollectPaymentOrder, createdOrder)
+    }
+
+    func test_collectPayment_when_payment_starts_from_order_management_then_fetches() async {
+        // Given
+        let refreshed = createdOrder.copy(customerNote: "Refreshed")
+        setUpUseCase(order: createdOrder)
+        mockOrderRefresh(.success(refreshed))
+
+        // When
+        startPayment(channel: .storeManagement)
+        await waitForPaymentCollection { connectReader() }
+
+        // Then
+        XCTAssertEqual(mockPaymentOrchestrator.spyCollectPaymentOrder, refreshed)
+    }
+
+    func test_collectPayment_when_skip_is_no_longer_allowed_after_reader_setup_then_fetches_and_blocks_paid_order() async {
+        // Given
+        var isFirstAttempt = true
+        setUpUseCase(order: createdOrder, isFirstAttempt: { isFirstAttempt })
+        mockOrderRefresh(.success(createdOrder.copy(datePaid: Date())))
+        let blocked = expectNonRetryableError()
+        startPayment()
+
+        // When
+        isFirstAttempt = false
+        connectReader()
+        await fulfillment(of: [blocked], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallCollectPayment)
+        XCTAssertEqual(mockAnalyticsTracker.spyTrackPaymentFailureError?.localizedDescription,
+                       CollectOrderPaymentUseCaseError.orderAlreadyPaid.localizedDescription)
+    }
+
+    func test_collectPayment_when_capture_fails_then_immediate_retry_fetches_and_blocks_paid_order() async throws {
+        try await assertRetryBlocked(refreshed: createdOrder.copy(datePaid: Date()), expected: .orderAlreadyPaid)
+    }
+
+    func test_collectPayment_when_total_changes_after_failed_capture_then_blocks_retry() async throws {
+        try await assertRetryBlocked(refreshed: createdOrder.copy(total: "2.50"), expected: .orderTotalChanged)
+    }
+
+    private func assertRetryBlocked(refreshed: Order, expected: CollectOrderPaymentUseCaseError) async throws {
+        // Given
+        mockPreflightController = MockCardPresentPaymentPreflightController()
+        setUpUseCase(order: createdOrder, isFirstAttempt: { true })
+        var requests = 0
+        mockOrderRefresh(.success(refreshed)) { requests += 1 }
+        mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
+            completion(.failure(CardReaderServiceError.paymentCapture(underlyingError: .internalServiceError)))
+        }
+        startPayment()
+        await waitForPaymentCollection { connectReader() }
+        XCTAssertEqual(requests, 0)
+        let retry = try XCTUnwrap(alertsPresenter.spyPresentedAlertViewModels.last as? CardPresentModalErrorWithoutEmail)
+        let blocked = expectNonRetryableError()
+
+        // When
+        retry.didTapPrimaryButton(in: nil)
+        await fulfillment(of: [blocked], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertEqual(requests, 1)
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallRetryPayment)
+        XCTAssertEqual(mockAnalyticsTracker.spyTrackPaymentFailureError?.localizedDescription, expected.localizedDescription)
+    }
+
+    func test_collectPayment_when_created_order_is_below_minimum_then_blocks_without_fetch() async {
+        // Given
+        let order = createdOrder.copy(total: "0.01")
+        setUpUseCase(order: order, isFirstAttempt: { true })
+        mockOrderRefresh(.success(order)) { XCTFail("Unexpected network request") }
+        let blocked = expectNonRetryableError()
+
+        // When
+        startPayment()
+        connectReader()
+        await fulfillment(of: [blocked], timeout: Constants.expectationTimeout)
+
+        // Then
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallCollectPayment)
+        XCTAssertTrue(mockAnalyticsTracker.spyTrackPaymentFailureError is CollectOrderPaymentUseCaseNotValidAmountError)
     }
 
     func test_retryApproach_when_paymentCapture_fails_with_paymentIntentIdMissing_then_dontRetry() {
@@ -93,7 +213,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in }, onCancel: {
                 promise(())
-            }, onPaymentCompletion: {}, onCompleted: {})
+            }, onPaymentCompletion: { _ in }, onCompleted: {})
             self.mockPreflightController.cancelConnection(readerModel: Mocks.cardReaderModel, gatewayID: Mocks.paymentGatewayAccount, source: .foundReader)
         }
 
@@ -122,7 +242,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: { canceled.fulfill() },
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
 
@@ -161,7 +281,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
             cancellationRequested.fulfill()
         }
         useCase.collectPayment(using: .bluetoothScan, channel: .pos,
-                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {}, onCompleted: {})
+                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in }, onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -194,11 +314,11 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(analytics.events.last?.properties["pos_time_since_payment_confirmed_ms"] as? Int, 75)
     }
 
-    func test_interac_confirmation_during_cancellation_when_no_newer_pos_confirmation_then_preserves_legacy_event_without_timing() async throws {
+    func test_interac_confirmation_during_cancellation_when_no_newer_pos_confirmation_then_omits_success_and_timing() async throws {
         try await assertInteracConfirmationDuringCancellation(newerPOSConfirmation: false)
     }
 
-    func test_interac_confirmation_during_cancellation_when_newer_pos_confirmation_exists_then_preserves_event_and_timestamp() async throws {
+    func test_interac_confirmation_during_cancellation_when_newer_pos_confirmation_exists_then_omits_success_and_preserves_timestamp() async throws {
         try await assertInteracConfirmationDuringCancellation(newerPOSConfirmation: true)
     }
 
@@ -229,7 +349,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
         setUpUseCase(order: order, analyticsTracker: tracker)
         useCase.collectPayment(using: .bluetoothScan, channel: .pos,
-                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {}, onCompleted: {})
+                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in }, onCompleted: {})
         tracker.trackCheckoutTapped()
         tracker.trackProcessingCompletion(intent: .fake(), recordPaymentConfirmation: true)
         // When
@@ -263,7 +383,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: { canceled.fulfill() },
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
 
@@ -292,7 +412,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: { didCancelFlow = true },
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
@@ -339,7 +459,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: { didCancelFlow = true },
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
@@ -391,7 +511,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: { didCancelFlow = true },
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
@@ -412,7 +532,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
         // When
         waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
                 promise(())
             }, onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -423,88 +543,97 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         assertEqual(interacPaymentMethod, mockAnalyticsTracker.spyTrackSuccessfulPaymentCapturedPaymentData?.paymentMethod)
     }
 
-    func test_collectPayment_enables_terminal_payment_preparation_when_route_is_available_for_Canada() throws {
+    func test_collectPayment_when_payment_completes_then_passes_receipt_parameters_to_onPaymentCompletion() throws {
         // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .CA)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockTerminalPaymentPreparationRoute(isAvailable: true)
-
-        let interacPaymentMethod = PaymentMethod.interacPresent(details: .fake())
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: interacPaymentMethod)])
+        let paymentMethod = PaymentMethod.cardPresent(details: .fake())
+        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: paymentMethod)])
+        let receiptParameters = CardPresentReceiptParameters.fake()
         mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: interacPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: paymentMethod,
+                                                                                                    receiptParameters: receiptParameters))
 
         // When
-        waitFor { promise in
+        let completionReceiptParameters: CardPresentReceiptParameters? = waitFor { promise in
             self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
-                promise(())
+                promise($0)
             }, onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
 
         // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, true)
+        XCTAssertEqual(completionReceiptParameters, receiptParameters)
     }
 
-    func test_collectPayment_disables_terminal_payment_preparation_when_route_is_not_available_for_Canada() throws {
-        // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .CA)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockTerminalPaymentPreparationRoute(isAvailable: false)
+    func test_collectPayment_enables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_supported() {
+        for version in ["10.8.0", "10.8.1", "11.0.0"] {
+            // Given
+            pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: version, active: true))
 
-        let interacPaymentMethod = PaymentMethod.interacPresent(details: .fake())
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: interacPaymentMethod)])
-        mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: interacPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+            // When
+            let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
 
-        // When
-        waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
-                promise(())
-            }, onCompleted: {})
-            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+            // Then
+            XCTAssertEqual(isEnabled, true, "Version \(version)")
+            XCTAssertEqual(pluginsService.spyLoadedSiteID, defaultSiteID)
+            XCTAssertEqual(pluginsService.spyLoadedIsActive, true)
         }
-
-        // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, false)
     }
 
-    func test_collectPayment_enables_terminal_payment_preparation_without_checking_route_for_Australia() throws {
-        // Given
-        let configuration = CardPresentPaymentsConfiguration(country: .AU)
-        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
-        setUpUseCase(order: order, configuration: configuration)
-        mockUnexpectedTerminalPaymentPreparationRouteCheck()
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_not_supported() {
+        for version in ["9.9.0", "10.7.1", "10.8.0-test-1", ""] {
+            // Given
+            pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: version, active: true))
 
-        let eftposPaymentMethod = PaymentMethod.cardPresent(details: CardPresentTransactionDetails(last4: "0978",
-                                                                                                   expMonth: 12,
-                                                                                                   expYear: 2030,
-                                                                                                   cardholderName: nil,
-                                                                                                   brand: .eftposAu,
-                                                                                                   generatedCard: nil,
-                                                                                                   receipt: nil,
-                                                                                                   emvAuthData: nil,
-                                                                                                   wallet: nil,
-                                                                                                   network: nil))
-        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: eftposPaymentMethod)])
-        mockSuccessfulCardPresentPaymentActions(intent: intent,
-                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: eftposPaymentMethod,
-                                                                                                    receiptParameters: .fake()))
+            // When
+            let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
+
+            // Then
+            XCTAssertEqual(isEnabled, false, "Version \(version)")
+        }
+    }
+
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_WooPayments_version_is_unknown() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: nil)
 
         // When
-        waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
-                promise(())
-            }, onCompleted: {})
-            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
-        }
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA)
 
         // Then
-        XCTAssertEqual(mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled, true)
+        XCTAssertEqual(isEnabled, false)
+    }
+
+    func test_collectPayment_disables_terminal_payment_preparation_for_Canada_when_gateway_is_Stripe() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: "10.8.0", active: true))
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .CA, gatewayID: StripeAccount.gatewayID)
+
+        // Then
+        XCTAssertEqual(isEnabled, false)
+    }
+
+    func test_collectPayment_enables_terminal_payment_preparation_for_Australia_when_WooPayments_version_is_unknown() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: nil)
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .AU)
+
+        // Then
+        XCTAssertEqual(isEnabled, true)
+    }
+
+    func test_collectPayment_disables_terminal_payment_preparation_for_other_countries() {
+        // Given
+        pluginsService.setMockPlugin(.wooPayments, systemPlugin: .fake().copy(version: "10.8.0", active: true))
+
+        // When
+        let isEnabled = terminalPaymentPreparationEnabledAfterCollectingPayment(country: .US)
+
+        // Then
+        XCTAssertEqual(isEnabled, false)
     }
 
     func test_collectPayment_success_with_customer_then_modal_presented_with_email() throws {
@@ -521,7 +650,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
         // When we make a successful payment
         waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
                 promise(())
             }, onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -559,7 +688,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: { promise(()) },
+                                        onPaymentCompletion: { _ in promise(()) },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -567,6 +696,23 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         // Then
         XCTAssertEqual(retrievedClientSecret, clientSecret)
         XCTAssertTrue(mockAnalyticsTracker.didCallTrackSuccessfulPayment)
+    }
+
+    func test_pos_recovery_when_refreshed_method_is_missing_then_preserves_interac_timings() {
+        assertRecoveredInteracTimings(refreshedMethod: nil)
+    }
+
+    func test_pos_recovery_when_refreshed_method_is_unknown_then_preserves_interac_timings() {
+        assertRecoveredInteracTimings(refreshedMethod: .unknown)
+    }
+
+    func test_pos_recovery_when_refreshed_method_is_known_then_uses_it() {
+        // When
+        let events = recoverPOSInteracPayment(refreshedMethod: .cardPresent(details: .fake()))
+
+        // Then
+        XCTAssertEqual(events.map(\.eventName), ["card_present_collect_payment_success"])
+        XCTAssertEqual(events.first?.properties["payment_method_type"] as? String, "card")
     }
 
     func test_ambiguous_server_capture_error_does_not_return_success_when_refreshed_intent_requires_capture() throws {
@@ -591,7 +737,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: { XCTFail("Payment should not complete") },
+                                        onPaymentCompletion: { _ in XCTFail("Payment should not complete") },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -619,7 +765,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: { XCTFail("Payment should not complete") },
+                                        onPaymentCompletion: { _ in XCTFail("Payment should not complete") },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -653,7 +799,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: {},
+                                        onPaymentCompletion: { _ in },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -671,7 +817,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                                     BluetoothCardReaderPaymentAlertsProvider,
                                                     MockCardPresentPaymentAlertsPresenter>(
             siteID: 122,
-            order: order,
+            order: CardPaymentOrder(order: order, receivedAt: nil, isFirstAttempt: { false }),
             formattedAmount: "0.49",
             rootViewController: MockViewControllerPresenting(),
             configuration: Mocks.configuration,
@@ -707,7 +853,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                 channel: .storeManagement,
                 onFailure: { _ in },
                 onCancel: {},
-                onPaymentCompletion: {},
+                onPaymentCompletion: { _ in },
                 onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -832,7 +978,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
         // When
         waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
                 promise(())
             }, onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -865,7 +1011,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
 
         // When
         waitFor { promise in
-            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
                 promise(())
             }, onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -901,7 +1047,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: {},
+                                        onPaymentCompletion: { _ in },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -935,7 +1081,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: {},
+                                        onPaymentCompletion: { _ in },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -970,7 +1116,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                         channel: .storeManagement,
                                         onFailure: { _ in },
                                         onCancel: {},
-                                        onPaymentCompletion: {},
+                                        onPaymentCompletion: { _ in },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
@@ -989,7 +1135,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: {},
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: reader, gatewayID: Mocks.paymentGatewayAccount)
@@ -1008,7 +1154,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: {},
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: reader, gatewayID: Mocks.paymentGatewayAccount)
@@ -1032,7 +1178,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: {},
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.tapToPay(), gatewayID: Mocks.paymentGatewayAccount)
@@ -1054,7 +1200,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .pos,
                                onFailure: { _ in },
                                onCancel: {},
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -1070,7 +1216,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                                channel: .storeManagement,
                                onFailure: { _ in },
                                onCancel: {},
-                               onPaymentCompletion: {},
+                               onPaymentCompletion: { _ in },
                                onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
@@ -1106,7 +1252,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                 channel: .storeManagement,
                 onFailure: { _ in },
                 onCancel: {},
-                onPaymentCompletion: {
+                onPaymentCompletion: { _ in
                     eventOrder.append(.paymentCompletion)
                     promise(())
                 },
@@ -1137,7 +1283,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                 channel: .storeManagement,
                 onFailure: { _ in },
                 onCancel: {},
-                onPaymentCompletion: {
+                onPaymentCompletion: { _ in
                     didCompletePayment = true
                     promise(())
                 },
@@ -1198,7 +1344,7 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
                     XCTFail("Payment should not be canceled")
                     promise(())
                 },
-                onPaymentCompletion: {
+                onPaymentCompletion: { _ in
                     paymentCompleted = true
                     promise(())
                 },
@@ -1241,7 +1387,7 @@ private extension CollectOrderPaymentUseCaseTests {
         milliseconds = 250
         pending.confirm(PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: .interacPresent(details: .fake()))]))
         // Then
-        XCTAssertEqual(analytics.events.filter { $0.eventName == "card_interac_collect_payment_success" }.count, 1)
+        XCTAssertFalse(analytics.events.contains { $0.eventName == "card_interac_collect_payment_success" })
         // When
         pending.finishCancellation(.failure(TestError.cancellationFailed))
         milliseconds = 300
@@ -1262,13 +1408,53 @@ private extension CollectOrderPaymentUseCaseTests {
         var finishCancellation: ((Result<Void, Error>) -> Void)?
         mockPaymentOrchestrator.mockCancelPaymentHandler = { finishCancellation = $0 }
         useCase.collectPayment(using: .bluetoothScan, channel: channel,
-                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: {}, onCompleted: {})
+                               onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in }, onCompleted: {})
         await waitForPaymentCollection {
             mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
         let waitingAlert = try XCTUnwrap(alertsPresenter.spyPresentedAlertViewModels.last)
         waitingAlert.didTapSecondaryButton(in: ImmediateDismissViewController())
         return (try XCTUnwrap(mockPaymentOrchestrator.spyProcessingCompletion), try XCTUnwrap(finishCancellation))
+    }
+
+    func assertRecoveredInteracTimings(refreshedMethod: PaymentMethod?) {
+        let events = recoverPOSInteracPayment(refreshedMethod: refreshedMethod)
+
+        // Then
+        XCTAssertEqual(events.map(\.eventName), ["card_present_collect_payment_success", "card_interac_collect_payment_success"])
+        XCTAssertEqual(events.first?.properties["payment_method_type"] as? String, "card_interac")
+        for event in events {
+            XCTAssertEqual(event.properties["pos_time_since_checkout_started_ms"] as? Int, 300)
+            XCTAssertEqual(event.properties["pos_time_since_payment_confirmed_ms"] as? Int, 200)
+        }
+    }
+
+    func recoverPOSInteracPayment(refreshedMethod: PaymentMethod?) -> [MockPOSAnalytics.TrackedEvent] {
+        // Given
+        let analytics = MockPOSAnalytics()
+        var milliseconds = 0
+        let tracker = POSCollectOrderPaymentAnalyticsAdaptor(analytics: analytics, monotonicMilliseconds: { milliseconds })
+        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5")
+        setUpUseCase(order: order, analyticsTracker: tracker)
+        tracker.trackCheckoutTapped()
+        tracker.prepareForCardPayment(order: POSPaymentAnalyticsOrder(orderID: defaultOrderID, currency: "CAD", total: "1.5", paymentMethodID: ""))
+        let intent = ambiguousCapturePaymentIntent().copy(status: .succeeded)
+        let confirmed = intent.copy(charges: [.fake().copy(paymentMethod: .interacPresent(details: .fake()))])
+        mockFailedCardPresentPaymentActions(intent: confirmed, error: CardReaderServiceError.paymentCapture())
+        stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
+            guard case let .retrievePaymentIntent(_, completion) = action else { return }
+            milliseconds = 300
+            completion(.success(intent.copy(charges: [.fake().copy(paymentMethod: refreshedMethod)])))
+        }
+
+        // When
+        milliseconds = 100
+        waitFor { promise in
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .pos,
+                                        onFailure: { _ in XCTFail() }, onCancel: {}, onPaymentCompletion: { _ in promise(()) }, onCompleted: {})
+            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+        }
+        return analytics.events
     }
 
     func ambiguousCapturePaymentIntent() -> PaymentIntent {
@@ -1296,40 +1482,32 @@ private extension CollectOrderPaymentUseCaseTests {
                                         channel: .storeManagement,
                                         onFailure: onFailure,
                                         onCancel: {},
-                                        onPaymentCompletion: {},
+                                        onPaymentCompletion: { _ in },
                                         onCompleted: {})
             self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
         }
     }
 
-    func mockTerminalPaymentPreparationRoute(isAvailable: Bool) {
-        stores.whenReceivingAction(ofType: SettingAction.self) { [defaultSiteID] action in
-            switch action {
-            case let .retrieveSiteAPI(siteID, _, completion):
-                XCTAssertEqual(siteID, defaultSiteID)
-                completion(.success(SiteAPI(siteID: siteID,
-                                            namespaces: [],
-                                            applicationPasswordAvailable: false,
-                                            routes: isAvailable ? [Mocks.prepareTerminalPaymentRoute] : [])))
-            default:
-                XCTFail("Unexpected setting action: \(action)")
-            }
-        }
-    }
-
-    func mockUnexpectedTerminalPaymentPreparationRouteCheck() {
+    func terminalPaymentPreparationEnabledAfterCollectingPayment(country: CountryCode,
+                                                                 gatewayID: String = WCPayAccount.gatewayID) -> Bool? {
+        // The preflight mock replays its last connection to new subscribers.
+        mockPreflightController = MockCardPresentPaymentPreflightController()
+        setUpUseCase(order: Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, total: "1.5"),
+                     configuration: CardPresentPaymentsConfiguration(country: country))
         stores.whenReceivingAction(ofType: SettingAction.self) { action in
-            switch action {
-            case let .retrieveSiteAPI(siteID, _, completion):
-                XCTFail("AU terminal payment preparation should not depend on the site route list.")
-                completion(.success(SiteAPI(siteID: siteID,
-                                            namespaces: [],
-                                            applicationPasswordAvailable: false,
-                                            routes: [])))
-            default:
-                XCTFail("Unexpected setting action: \(action)")
-            }
+            XCTFail("Unexpected setting action before collecting a payment: \(action)")
         }
+        let paymentMethod = PaymentMethod.cardPresent(details: .fake())
+        mockSuccessfulCardPresentPaymentActions(intent: PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: paymentMethod)]),
+                                                capturedPaymentData: CardPresentCapturedPaymentData(paymentMethod: paymentMethod,
+                                                                                                    receiptParameters: .fake()))
+        waitFor { promise in
+            self.useCase.collectPayment(using: .bluetoothScan, channel: .storeManagement, onFailure: { _ in }, onCancel: {}, onPaymentCompletion: { _ in
+                promise(())
+            }, onCompleted: {})
+            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: gatewayID)
+        }
+        return mockPaymentOrchestrator.spyTerminalPaymentPreparationEnabled
     }
 
     func mockSuccessfulCardPresentPaymentActions(intent: PaymentIntent, capturedPaymentData: CardPresentCapturedPaymentData) {
@@ -1368,7 +1546,6 @@ private extension CollectOrderPaymentUseCaseTests {
         static let configuration = CardPresentPaymentsConfiguration(country: .US)
         static let cardReaderModel: String = "WISEPAD_3"
         static let paymentGatewayAccount: String = "woocommerce-payments"
-        static let prepareTerminalPaymentRoute = "/wc/v3/payments/orders/(?P<order_id>\\w+)/prepare_terminal_payment"
     }
 }
 

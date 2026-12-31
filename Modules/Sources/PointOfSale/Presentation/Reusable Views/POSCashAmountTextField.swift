@@ -5,6 +5,7 @@ struct POSCashAmountTextField: View {
     @Binding var input: POSCashAmountInputState
     @FocusState.Binding var isFocused: Bool
     let onSubmit: () -> Void
+    @State private var selection: TextSelection?
 
     private let formatter: POSCashAmountInputFormatter
     private let preset: Decimal?
@@ -27,7 +28,10 @@ struct POSCashAmountTextField: View {
                 .foregroundStyle(Color.posOnSurface)
                 .font(.posHeadingRegular)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            TextField("", text: $input.displayText)
+            TextField("", text: $input.displayText,
+                      selection: validatedSelection,
+                      prompt: Text(formatter.formattedAmount(from: ""))
+                        .foregroundColor(.posOnDisabledContainer))
                 .keyboardType(formatter.hasFractionDigits ? .decimalPad : .numberPad)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.posOnSurface)
@@ -36,7 +40,7 @@ struct POSCashAmountTextField: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .disableNumberPadPopover()
                 .focused($isFocused)
-                .focused()
+                .posAutofocus($isFocused)
                 .onSubmit {
                     onSubmit()
                 }
@@ -53,10 +57,32 @@ struct POSCashAmountTextField: View {
                 .onDisappear {
                     isFocused = false
                 }
+                .onChange(of: isFocused) { _, _ in
+                    selectPresetIfNeeded()
+                }
+                .onChange(of: input.isDisplayingPreset) { _, _ in
+                    selectPresetIfNeeded()
+                }
                 .onChange(of: input.displayText) { oldValue, newValue in
                     handleTextChange(oldValue: oldValue, newValue: newValue)
                 }
         }
+    }
+
+    private var validatedSelection: Binding<TextSelection?> {
+        Binding(
+            get: { POSAmountTextSelection.validated(selection, for: input.displayText) },
+            set: { selection = $0 }
+        )
+    }
+
+    /// A preset is replaced by the first key press, so it is shown selected to signal that.
+    /// Watches both focus and the preset because either can arrive first.
+    private func selectPresetIfNeeded() {
+        guard isFocused, input.isDisplayingPreset else {
+            return
+        }
+        selection = TextSelection(range: input.displayText.startIndex..<input.displayText.endIndex)
     }
 
     private func handleTextChange(oldValue: String, newValue: String) {
@@ -80,6 +106,7 @@ struct POSCashAmountTextField: View {
         input.amount = formattedAmount
         if input.displayText != formattedAmount {
             input.displayText = formattedAmount
+            selection = POSAmountTextSelection.caretAtEnd(of: formattedAmount)
         }
     }
 }

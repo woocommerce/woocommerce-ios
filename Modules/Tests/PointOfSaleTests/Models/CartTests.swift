@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import PointOfSale
+import struct Yosemite.POSCart
 import struct Yosemite.POSCustomAmount
 import struct Yosemite.POSItemIdentifier
 import enum Yosemite.POSItem
@@ -107,6 +108,34 @@ struct CartTests {
         #expect(cart.totalItemCount == 1)
     }
 
+    @Test func test_POSCart_init_when_cart_has_only_custom_amounts_then_keeps_only_plugin_coupons() {
+        // Given
+        var cart = Cart()
+        cart.coupons = [makeCoupon(code: "CORE"), makeCoupon(code: "PLUGIN", mayDiscountCustomAmounts: true)]
+        cart.customAmounts = [POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)]
+
+        // When
+        let posCart = POSCart(cart: cart)
+
+        // Then
+        #expect(posCart.coupons.map(\.code) == ["PLUGIN"])
+        #expect(posCart.customAmounts == cart.customAmounts)
+    }
+
+    @Test func test_POSCart_init_when_product_is_added_to_custom_amounts_then_includes_coupon() {
+        // Given
+        var cart = Cart()
+        cart.coupons = [makeCoupon(code: "CORE")]
+        cart.customAmounts = [POSCustomAmount(name: "Service fee", amount: "10.00", isTaxable: true)]
+        cart.add(makeVariation(name: "Large", isSearchResult: false))
+
+        // When
+        let posCart = POSCart(cart: cart)
+
+        // Then
+        #expect(posCart.coupons.map(\.code) == ["CORE"])
+    }
+
     private func makeVariation(name: String, isSearchResult: Bool) -> POSItem {
         let variation = POSVariation(id: POSItemIdentifier(underlyingType: .variation, itemID: 2),
                                      name: name,
@@ -125,12 +154,13 @@ struct CartTests {
         return .variation(variation)
     }
 
-    private func makeCoupon(code: String) -> Cart.CouponItem {
+    private func makeCoupon(code: String, mayDiscountCustomAmounts: Bool = false) -> Cart.CouponItem {
         Cart.CouponItem(
             id: UUID(),
             posItemIdentifier: POSItemIdentifier(underlyingType: .coupon, itemID: 1),
             code: code,
-            summary: "Free shipping"
+            summary: "Free shipping",
+            mayDiscountCustomAmounts: mayDiscountCustomAmounts
         )
     }
 }

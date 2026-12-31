@@ -45,6 +45,11 @@ struct POSOutlinedButtonStyle: ButtonStyle {
         self.state = isLoading ? .loading : .idle
     }
 
+    init(size: POSButtonSize, state: POSButtonState) {
+        self.size = size
+        self.state = state
+    }
+
     func makeBody(configuration: Configuration) -> some View {
         POSButtonStyleInternal(configuration: configuration, variant: .outlined, size: size, state: state)
             .disabled(state != .idle)
@@ -90,16 +95,80 @@ struct POSTonalButtonStyle: ButtonStyle {
     }
 }
 
+struct POSTextButtonStyle: ButtonStyle {
+    private let size: POSButtonSize
+
+    init(size: POSButtonSize) {
+        self.size = size
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        POSButtonStyleInternal(configuration: configuration, variant: .text, size: size, state: .idle)
+    }
+}
+
+/// For buttons whose label draws its own look, such as tappable rows, cards, links and icon buttons.
+struct POSPlainButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        POSPlainButtonStyleBody(configuration: configuration)
+    }
+}
+
+extension ButtonStyle where Self == POSPlainButtonStyle {
+    static var posPlain: POSPlainButtonStyle { POSPlainButtonStyle() }
+}
+
+private struct POSPlainButtonStyleBody: View {
+    @Environment(\.isEnabled) private var isEnabled
+
+    let configuration: ButtonStyleConfiguration
+
+    var body: some View {
+        // Worked out here because the keyframe content closure is not main-actor isolated.
+        let fixedOpacity = fixedOpacity
+        configuration.label
+            // Triggering on `isPressed` starts the release keyframes in the same update as the release,
+            // so the label does not show full opacity for a frame before the fade.
+            .keyframeAnimator(initialValue: Constants.releasedOpacity, trigger: configuration.isPressed) { content, releaseOpacity in
+                content.opacity(fixedOpacity ?? releaseOpacity)
+            } keyframes: { _ in
+                // Taps in a scroll view report press and release almost together, because the scroll view
+                // delays touches to detect scrolling. Keeping the highlight briefly after release makes quick taps visible.
+                MoveKeyframe(Constants.pressedOpacity)
+                LinearKeyframe(Constants.pressedOpacity, duration: Constants.releaseHoldDuration)
+                LinearKeyframe(Constants.releasedOpacity, duration: Constants.releaseFadeDuration, timingCurve: .easeOut)
+            }
+    }
+
+    /// The opacity when it does not come from the release keyframes.
+    private var fixedOpacity: Double? {
+        if !isEnabled {
+            return Constants.disabledOpacity
+        }
+        return configuration.isPressed ? Constants.pressedOpacity : nil
+    }
+
+    private enum Constants {
+        static let pressedOpacity: Double = 0.7
+        static let releasedOpacity: Double = 1.0
+        static let disabledOpacity: Double = 0.5
+        static let releaseHoldDuration: TimeInterval = 0.1
+        static let releaseFadeDuration: TimeInterval = 0.25
+    }
+}
+
 /// The visual variant of the POS button.
 fileprivate enum POSButtonVariant {
     case filled
     case outlined
     case infoCardOutlined
     case tonal
+    case text
 }
 
 private struct POSButtonStyleInternal: View {
     @Environment(\.isEnabled) var isEnabled
+    @Environment(\.posMetrics) private var metrics
 
     let configuration: ButtonStyleConfiguration
     let variant: POSButtonVariant
@@ -111,6 +180,7 @@ private struct POSButtonStyleInternal: View {
             containerView {
                 ZStack(alignment: .center) {
                     configuration.label
+                        .multilineTextAlignment(.center)
                         .opacity(state == .idle ? 1 : 0)
                     progressView
                         .renderedIf(state == .loading)
@@ -119,8 +189,8 @@ private struct POSButtonStyleInternal: View {
                 }
             }
         }
-        .padding(.vertical, size.padding.vertical)
-        .padding(.horizontal, size.padding.horizontal)
+        .padding(.vertical, size.padding(in: metrics).vertical)
+        .padding(.horizontal, size.padding(in: metrics).horizontal)
         .font(size.font)
         .background(backgroundColor)
         .foregroundColor(foregroundColor)
@@ -136,7 +206,7 @@ private struct POSButtonStyleInternal: View {
     private func containerView(@ViewBuilder content: () -> some View) -> some View {
         switch size {
         case .normal:
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 Spacer()
                 content()
                 Spacer()
@@ -154,7 +224,7 @@ private struct POSButtonStyleInternal: View {
     private var successView: some View {
         Image(systemName: "checkmark.circle")
             .font(size == .normal ? .title2 : .body)
-            .foregroundColor(.posOnPrimaryContainer)
+            .foregroundColor(variant == .filled ? .posOnPrimaryContainer : .posOnSurface)
     }
 
     private var backgroundColor: Color {
@@ -171,6 +241,8 @@ private struct POSButtonStyleInternal: View {
                 .posSurface
         case (.tonal, false):
                 .posDisabledContainer
+        case (.text, _):
+                .clear
         }
     }
 
@@ -191,6 +263,10 @@ private struct POSButtonStyleInternal: View {
         case (.tonal, true):
                 .posOnSurface
         case (.tonal, false):
+                .posOnDisabledContainer
+        case (.text, true):
+                .posOnSurface
+        case (.text, false):
                 .posOnDisabledContainer
         }
     }
@@ -220,14 +296,14 @@ private extension POSButtonStyleInternal {
 // MARK: - POSButtonSize Extensions
 
 private extension POSButtonSize {
-    var padding: (vertical: CGFloat, horizontal: CGFloat) {
+    func padding(in metrics: POSMetrics) -> (vertical: CGFloat, horizontal: CGFloat) {
         switch self {
         case .normal:
-            (vertical: POSPadding.large, horizontal: POSPadding.large)
+            (vertical: metrics.padding.large, horizontal: metrics.padding.large)
         case .extraSmall:
-            (vertical: POSPadding.small, horizontal: POSPadding.medium)
+            (vertical: metrics.padding.small, horizontal: metrics.padding.medium)
         case .compact:
-            (vertical: POSPadding.small, horizontal: POSPadding.medium)
+            (vertical: metrics.padding.small, horizontal: metrics.padding.medium)
         }
     }
 
@@ -272,7 +348,7 @@ private extension POSButtonSize {
 struct POSButtonStyle_Previews: View {
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: POSSpacing.xLarge) {
+            VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.xLarge) {
                 previewSection(title: "Filled Buttons - Normal",
                                variant: .filled, size: .normal)
 
@@ -285,6 +361,9 @@ struct POSButtonStyle_Previews: View {
                 previewSection(title: "Outlined Buttons - Extra Small",
                                variant: .outlined, size: .extraSmall)
 
+                previewSection(title: "Text Buttons - Normal",
+                               variant: .text, size: .normal)
+
                 LoadingPreviewSection(title: "Loading Buttons - Normal", size: .normal)
 
                 LoadingPreviewSection(title: "Loading Buttons - Extra Small", size: .extraSmall)
@@ -294,7 +373,7 @@ struct POSButtonStyle_Previews: View {
                 LoadingStatePreviewSection(title: "Loading State Buttons - Extra Small", size: .extraSmall)
 
                 // Example with long text
-                VStack(alignment: .leading, spacing: POSSpacing.medium) {
+                VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.medium) {
                     Text("Long Text Examples")
                         .font(.headline)
 
@@ -305,12 +384,12 @@ struct POSButtonStyle_Previews: View {
                         .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                 }
             }
-            .padding()
+            .posPadding(\.medium)
         }
     }
 
     private func previewSection(title: String, variant: POSButtonVariant, size: POSButtonSize) -> some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.medium) {
             Text(title)
                 .font(.headline)
 
@@ -343,6 +422,13 @@ struct POSButtonStyle_Previews: View {
                 Button("Disabled Button") {}
                     .buttonStyle(POSTonalButtonStyle(size: size))
                     .disabled(true)
+            case .text:
+                Button("Enabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
+
+                Button("Disabled Button") {}
+                    .buttonStyle(POSTextButtonStyle(size: size))
+                    .disabled(true)
             }
         }
     }
@@ -354,7 +440,7 @@ private struct LoadingPreviewSection: View {
     @State private var showsLoadingState: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.medium) {
             Text(title)
                 .font(.headline)
 
@@ -384,7 +470,7 @@ private struct LoadingStatePreviewSection: View {
     @State private var currentState: POSButtonState = .idle
 
     var body: some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.medium) {
             Text(title)
                 .font(.headline)
 

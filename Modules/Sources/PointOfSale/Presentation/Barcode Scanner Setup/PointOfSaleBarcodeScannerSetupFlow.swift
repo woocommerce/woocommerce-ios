@@ -69,6 +69,7 @@ class PointOfSaleBarcodeScannerSetupFlow {
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: Localization.backButtonTitle,
+                isBack: true,
                 action: { [weak self] in
                     self?.previousStep()
                 }
@@ -315,6 +316,7 @@ struct PointOfSaleBarcodeScannerBackOnlyButtonCustomization: PointOfSaleBarcodeS
             primaryButton: nil,
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: Localization.backButtonTitle,
+                isBack: true,
                 action: { flow.previousStep() }
             )
         )
@@ -334,10 +336,12 @@ struct PointOfSaleBarcodeScannerErrorButtonCustomization: PointOfSaleBarcodeScan
         return PointOfSaleFlowButtonConfiguration(
             primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: Localization.retryButtonTitle,
+                stepsBackward: true,
                 action: { flow.transition(to: .retry) }
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: Localization.backButtonTitle,
+                isBack: true,
                 action: { flow.transition(to: .back) }
             )
         )
@@ -382,10 +386,12 @@ struct PointOfSaleBarcodeScannerProductBarcodeSetupInformationButtonCustomizatio
         return PointOfSaleFlowButtonConfiguration(
             primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: PointOfSaleBarcodeScannerSetupFlow.Localization.doneButtonTitle,
+                dismissesModal: true,
                 action: { flow.onDismiss() }
             ),
             secondaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig(
                 title: PointOfSaleBarcodeScannerSetupFlow.Localization.backButtonTitle,
+                isBack: true,
                 action: { flow.transition(to: .back) }
             )
         )

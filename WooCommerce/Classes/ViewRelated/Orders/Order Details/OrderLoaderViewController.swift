@@ -105,7 +105,7 @@ private extension OrderLoaderViewController {
             return self.state = .success(order: storedOrder)
         }
 
-        let action = OrderAction.retrieveOrder(siteID: siteID, orderID: orderID) { [weak self] order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: siteID, orderID: orderID) { [weak self] order, error in
             guard let self else {
                 return
             }
@@ -292,6 +292,7 @@ private extension OrderLoaderViewController {
     func didEnter(state: State) {
         switch state {
         case .loading:
+            configureNavigationItem()
             startSpinner()
         case .success(let order):
             presentOrderDetails(for: order)
@@ -300,6 +301,7 @@ private extension OrderLoaderViewController {
             }
             onOrderLoaded?(order)
         case .failure:
+            title = nil
             displayFailureOverlay()
         }
     }

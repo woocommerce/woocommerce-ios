@@ -8,7 +8,10 @@ import Storage
 internal protocol SettingStoreMethodsProtocol: Sendable {
     func synchronizeGeneralSiteSettings(siteID: Int64, onCompletion: @escaping @Sendable (Error?) -> Void)
     func synchronizeProductSiteSettings(siteID: Int64, onCompletion: @escaping @Sendable (Error?) -> Void)
-    func retrieveSiteAPI(siteID: Int64, detectUnexpectedResponses: Bool, onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void)
+    func synchronizeSubscriptionSiteSettings(siteID: Int64) async throws
+    func retrieveSiteAPI(siteID: Int64,
+                         detectUnexpectedResponses: Bool,
+                         onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void)
     // periphery:ignore
     func retrievePointOfSaleSettings(siteID: Int64) async throws -> [SiteSetting]
     func retrieveCouponSetting(siteID: Int64, onCompletion: @escaping @Sendable (Result<Bool, Error>) -> Void)
@@ -68,11 +71,24 @@ internal final class SettingStoreMethods: SettingStoreMethodsProtocol {
         }
     }
 
+    /// Synchronizes the Woo Subscriptions site settings associated with the provided Site ID.
+    /// Stored settings are left untouched when the request fails.
+    ///
+    func synchronizeSubscriptionSiteSettings(siteID: Int64) async throws {
+        let settings = try await siteSettingsRemote.loadSubscriptionSettings(for: siteID)
+        await storageManager.performAndSaveAsync({ storage in
+            self.upsertSettings(settings, in: storage, siteID: siteID, settingGroup: SiteSettingGroup.subscriptions)
+        })
+    }
+
     /// Retrieves the site API information associated with the provided Site ID (if any!).
     /// This call does NOT persist returned data into the Storage layer.
     ///
-    func retrieveSiteAPI(siteID: Int64, detectUnexpectedResponses: Bool = false, onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void) {
-        siteAPIRemote.loadAPIInformation(for: siteID, detectUnexpectedResponses: detectUnexpectedResponses, completion: onCompletion)
+    func retrieveSiteAPI(siteID: Int64,
+                         detectUnexpectedResponses: Bool = false,
+                         onCompletion: @escaping @Sendable (Result<SiteAPI, Error>) -> Void) {
+        siteAPIRemote.loadAPIInformation(for: siteID, detectUnexpectedResponses: detectUnexpectedResponses,
+                                         completion: onCompletion)
     }
 
     /// Retrieves Point of Sale settings

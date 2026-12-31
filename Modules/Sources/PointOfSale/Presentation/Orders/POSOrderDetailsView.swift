@@ -13,17 +13,20 @@ private enum POSOrderDetailsNavigationDestination: Hashable {
 }
 
 struct POSOrderDetailsView: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let order: POSOrder
     let onBack: () -> Void
     @Binding private var detailNavigationPath: NavigationPath
     @Binding private var activeRefundSelectionOrderID: Int64?
-    @State var autoStartNextRefundFlow: Bool = false
     var onRefundSuccess: (() -> Void)? = nil
     var onRefundFailure: ((Error) -> Void)? = nil
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posHeaderBackButtonPadding) private var backButtonPadding
     @Environment(\.siteTimezone) private var siteTimezone
+    @Environment(\.posAccessSession) private var session
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.posCurrencyProvider) private var currencyProvider
@@ -31,9 +34,22 @@ struct POSOrderDetailsView: View {
     @State private var refundSelectionState: RefundSelectionState?
     @State private var refundModalState: RefundModalState?
     @State private var refundFlowPreparationID: UUID?
+    @State private var refundApprovalScope: POSPINSessionTokens.Token?
     @State private var currentRefundReason: String?
     @State private var selectedRefundForDetail: POSOrderRefund?
     @State private var refundOverrideHandler = POSManagerOverrideHandler()
+    /// Items last shown for a selected order. On a phone this screen keeps sliding away after its order
+    /// is deselected, and the controller has no items for a `nil` selection.
+    @State private var lastItemsState: POSOrderDetailsItemsState?
+    @State private var lastSelectedOrder: POSOrder?
+
+    private var itemsState: POSOrderDetailsItemsState {
+        let controller = orderListModel.ordersController
+        guard controller.selectedOrder == nil, let lastItemsState else {
+            return controller.orderDetailsItemsState
+        }
+        return lastItemsState
+    }
 
     private var shouldShowBackButton: Bool {
         horizontalSizeClass == .compact
@@ -43,12 +59,15 @@ struct POSOrderDetailsView: View {
         DateFormatter.posDateAndTimeFormatter(timeZone: siteTimezone)
     }
 
+    private var isRefundApprovalCurrent: Bool {
+        refundApprovalScope.map { session.isCurrent($0) } ?? false
+    }
+
     init(
         order: POSOrder,
         detailNavigationPath: Binding<NavigationPath> = .constant(NavigationPath()),
         activeRefundSelectionOrderID: Binding<Int64?> = .constant(nil),
         onBack: @escaping () -> Void,
-        autoStartNextRefundFlow: Bool = false,
         onRefundSuccess: (() -> Void)? = nil,
         onRefundFailure: ((Error) -> Void)? = nil
     ) {
@@ -56,7 +75,6 @@ struct POSOrderDetailsView: View {
         self.onBack = onBack
         self._detailNavigationPath = detailNavigationPath
         self._activeRefundSelectionOrderID = activeRefundSelectionOrderID
-        self._autoStartNextRefundFlow = State(initialValue: autoStartNextRefundFlow)
         self.onRefundSuccess = onRefundSuccess
         self.onRefundFailure = onRefundFailure
     }
@@ -65,25 +83,30 @@ struct POSOrderDetailsView: View {
         // The `order` prop is captured at navigation time and goes stale once the controller
         // refreshes refund details. Prefer the controller's live `selectedOrder` so the view
         // re-renders when refunds are loaded or the order is refetched after a refund.
-        let order = orderListModel.ordersController.selectedOrder ?? self.order
-        VStack(spacing: POSSpacing.none) {
+        let order = orderListModel.ordersController.selectedOrder ?? lastSelectedOrder ?? self.order
+        VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(
                 title: POSOrderListView.Localization.orderTitle(order.number),
                 backButtonConfiguration: shouldShowBackButton ? .init(state: .enabled, action: onBack) : nil,
                 trailingContent: {
-                    actionsSection(setup: availableActionsSetup)
+                    POSPageHeaderActions(actions: pageActions(for: order))
                 },
                 bottomContent: {
                     headerBottomContent(for: order)
                 }
             )
-            .posHeaderBackButtonPadding(horizontalSizeClass == .compact ? backButtonPadding : POSPadding.none)
+            .posHeaderBackButtonPadding(horizontalSizeClass == .compact ? backButtonPadding : metrics.padding.none)
             .fixedSize(horizontal: false, vertical: true)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: POSSpacing.medium) {
-                    switch orderListModel.ordersController.orderDetailsItemsState {
+                VStack(alignment: .leading, spacing: metrics.spacing.medium) {
+                    if orderListModel.requiresRefundReview(for: order.id) {
+                        Text(POSRefundCardPresentPresentationError.unableToConfirmRefund.localizedDescription)
+                            .font(.posBodyMediumRegular())
+                            .foregroundStyle(Color.posOnSurface)
+                    }
+                    switch itemsState {
                     case .loading(let rowCount):
                         ghostItemsSection(rowCount: rowCount)
                         ghostRefundedProductsSection
@@ -100,6 +123,7 @@ struct POSOrderDetailsView: View {
                         sectionTitle: Localization.totalsTitle,
                         subtotalLabel: Localization.itemsLabel,
                         subtotalAmount: order.formattedSubtotal,
+                        customAmountsAmount: order.formattedCustomAmountsTotal,
                         discountAmount: order.formattedDiscountTotal,
                         taxAmount: order.formattedTotalTax,
                         totalAmount: order.formattedTotal,
@@ -112,19 +136,20 @@ struct POSOrderDetailsView: View {
                         selectedRefundForDetail: $selectedRefundForDetail
                     )
                 }
-                .padding(.top, POSPadding.xSmall)
-                .posContentPadding(.horizontal, POSPadding.medium)
-                .padding(.bottom, POSPadding.medium)
+                .padding(.top, metrics.padding.xSmall)
+                .posContentPadding(.horizontal, metrics.padding.medium)
+                .padding(.bottom, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
-        .posModal(item: $selectedRefundForDetail) { refund in
-            let sortedRefunds = order.refunds.sorted(by: { $0.refundID < $1.refundID })
-            let index = (sortedRefunds.firstIndex(where: { $0.refundID == refund.refundID }) ?? 0) + 1
+        .posModal(item: $selectedRefundForDetail,
+                  style: POSModalStyle(size: .large,
+                                       height: .hug,
+                                       header: .shown(title: refundTitle(for: selectedRefundForDetail, in: order)),
+                                       compactStyle: .fullScreen())) { refund in
             POSRefundDetailView(
                 refund: refund,
-                title: Localization.refundTitle(index),
                 paymentMethodDescription: Localization.viaPaymentMethod(order.paymentMethodTitle),
                 onClose: { selectedRefundForDetail = nil }
             )
@@ -154,10 +179,11 @@ struct POSOrderDetailsView: View {
             }
         }
         .posFullScreenCover(isPresented: isRefundModalPresented) {
-            if let state = refundModalState {
+            if let state = refundModalState, let refundApprovalScope {
                 POSRefundModalContentView(
                     state: state,
                     modalState: $refundModalState,
+                    approvalScope: refundApprovalScope,
                     order: order,
                     onDismiss: { dismissRefundFlow() },
                     onReturnToSelection: { returnToRefundSelection() },
@@ -182,6 +208,19 @@ struct POSOrderDetailsView: View {
             .posHeaderBackButtonIcon(systemName: "xmark")
         }
         .posManagerOverrideModal(handler: refundOverrideHandler)
+        .onChange(of: refundApprovalScope != nil && !isRefundApprovalCurrent, initial: true) { _, approvalExpired in
+            if approvalExpired {
+                dismissRefundFlow()
+            }
+        }
+        .onChange(of: orderListModel.ordersController.orderDetailsItemsState, initial: true) { _, newValue in
+            guard orderListModel.ordersController.selectedOrder != nil else { return }
+            lastItemsState = newValue
+        }
+        .onChange(of: orderListModel.ordersController.selectedOrder, initial: true) { _, newValue in
+            guard let newValue else { return }
+            lastSelectedOrder = newValue
+        }
         .task {
             await orderListModel.ordersController.loadOrderRefunds()
         }
@@ -189,10 +228,6 @@ struct POSOrderDetailsView: View {
             await orderListModel.preloadRefund()
         }
         .onAppear {
-            if autoStartNextRefundFlow {
-                autoStartNextRefundFlow = false
-                initiateRefundFlow()
-            }
             analytics.track(event: WooAnalyticsEvent.PointOfSale.orderDetailsLoaded(
                 orderID: order.id,
                 orderStatus: order.status.rawValue,
@@ -213,15 +248,22 @@ private struct POSRefundNothingToRefundError: LocalizedError {
 // MARK: - Main Sections
 
 private extension POSOrderDetailsView {
+    /// "Refund #N", where N is the refund's position by ID among the order's refunds.
+    func refundTitle(for refund: POSOrderRefund?, in order: POSOrder) -> String {
+        let sortedRefunds = order.refunds.sorted(by: { $0.refundID < $1.refundID })
+        let index = (sortedRefunds.firstIndex(where: { $0.refundID == refund?.refundID }) ?? 0) + 1
+        return Localization.refundTitle(index)
+    }
+
     @ViewBuilder
     func itemsSection(products: [POSOrderItem], customAmounts: [POSOrderCustomAmount]) -> some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
             Text(Localization.itemsTitle)
                 .font(.posBodyXLargeRegular)
                 .foregroundStyle(Color.posOnSurface)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: POSSpacing.small) {
+            VStack(spacing: metrics.spacing.small) {
                 ForEach(Array(products.enumerated()), id: \.element.itemID) { index, item in
                     productRow(item: item)
 
@@ -239,28 +281,35 @@ private extension POSOrderDetailsView {
                 }
             }
         }
-        .padding(POSPadding.medium)
+        .padding(metrics.padding.medium)
         .background(Color.posSurfaceContainerLowest)
         .posItemCardBorderStyles()
     }
 
     @ViewBuilder
     func customAmountRow(customAmount: POSOrderCustomAmount) -> some View {
-        HStack(alignment: .center, spacing: POSSpacing.medium) {
+        HStack(alignment: .center, spacing: metrics.spacing.medium) {
             CustomAmountAvatar(name: customAmount.name)
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
+                .posItemCardImage()
 
-            Text(customAmount.name)
-                .font(.posBodyLargeBold)
-                .foregroundStyle(Color.posOnSurface)
-                .fixedSize(horizontal: false, vertical: true)
+            let layout = AnyLayout.posItemRowDetails(stacked: dynamicTypeSize.isAccessibilitySize, metrics: metrics)
+            layout {
+                Text(customAmount.name)
+                    .font(.posBodyLargeBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Spacer()
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer()
+                }
 
-            Text(customAmount.formattedTotal)
-                .font(.posBodyMediumRegular())
-                .foregroundStyle(Color.posOnSurface)
+                Text(customAmount.formattedTotal)
+                    .font(.posBodyMediumRegular())
+                    .foregroundStyle(Color.posOnSurface)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Localization.customAmountRowAccessibilityLabel(name: customAmount.name, total: customAmount.formattedTotal))
@@ -272,13 +321,13 @@ private extension POSOrderDetailsView {
         // so render exactly that many placeholder rows. The layout doesn't shrink/grow when the
         // refund details finish loading and the real rows replace the skeleton.
         let count = max(1, rowCount)
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
             Text(Localization.itemsTitle)
                 .font(.posBodyXLargeRegular)
                 .foregroundStyle(Color.posOnSurface)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: POSSpacing.small) {
+            VStack(spacing: metrics.spacing.small) {
                 ForEach(0..<count, id: \.self) { index in
                     ghostRefundedProductRow
 
@@ -288,7 +337,7 @@ private extension POSOrderDetailsView {
                 }
             }
         }
-        .padding(POSPadding.medium)
+        .padding(metrics.padding.medium)
         .background(Color.posSurfaceContainerLowest)
         .posItemCardBorderStyles()
         .accessibilityElement(children: .ignore)
@@ -297,7 +346,7 @@ private extension POSOrderDetailsView {
 
     @ViewBuilder
     var ghostRefundedProductsSection: some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
             Text(Localization.refundedItemsTitle)
                 .font(.posBodyXLargeRegular)
                 .foregroundStyle(Color.posOnSurface)
@@ -305,7 +354,7 @@ private extension POSOrderDetailsView {
 
             ghostRefundedProductRow
         }
-        .padding(POSPadding.medium)
+        .padding(metrics.padding.medium)
         .background(Color.posSurfaceContainerLowest)
         .posItemCardBorderStyles()
         .accessibilityElement(children: .ignore)
@@ -314,14 +363,15 @@ private extension POSOrderDetailsView {
 
     @ViewBuilder
     var ghostRefundedProductRow: some View {
-        HStack(alignment: .center, spacing: POSSpacing.medium) {
+        HStack(alignment: .center, spacing: metrics.spacing.medium) {
             Rectangle()
                 .fill(Color.posOnSurfaceVariantLowest.opacity(POSLoadingPlaceholderStyle.imageBaseOpacity))
-                .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+                .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
                 .shimmering(gradient: POSLoadingPlaceholderStyle.shimmerGradient)
+                .posItemCardImage()
 
-            VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
+            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                 POSPlaceholderText(.redactedPlaceholder(length: 8), font: .posBodyLargeBold)
                 POSPlaceholderText(.redactedPlaceholder(length: 6), font: .posBodyMediumRegular())
             }
@@ -334,13 +384,13 @@ private extension POSOrderDetailsView {
 
     @ViewBuilder
     func refundedProductsSection(_ items: [POSRefundItem]) -> some View {
-        VStack(alignment: .leading, spacing: POSSpacing.medium) {
+        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
             Text(Localization.refundedItemsTitle)
                 .font(.posBodyXLargeRegular)
                 .foregroundStyle(Color.posOnSurface)
                 .accessibilityAddTraits(.isHeader)
 
-            VStack(spacing: POSSpacing.small) {
+            VStack(spacing: metrics.spacing.small) {
                 ForEach(items) { item in
                     refundedProductRow(item: item)
 
@@ -350,7 +400,7 @@ private extension POSOrderDetailsView {
                 }
             }
         }
-        .padding(POSPadding.medium)
+        .padding(metrics.padding.medium)
         .background(Color.posSurfaceContainerLowest)
         .posItemCardBorderStyles()
     }
@@ -362,7 +412,7 @@ private extension POSOrderDetailsView {
 private extension POSOrderDetailsView {
     @ViewBuilder
     func headerBottomContent(for order: POSOrder) -> some View {
-        VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
+        VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
             Text(dateFormatter.string(from: order.dateCreated))
                 .font(.posBodyMediumRegular())
                 .foregroundStyle(Color.posOnSurfaceVariantHighest)
@@ -375,10 +425,10 @@ private extension POSOrderDetailsView {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer().frame(height: POSSpacing.xSmall)
+            Spacer().frame(height: metrics.spacing.xSmall)
             POSOrderBadgeView(order: order)
         }
-        .padding(.top, POSSpacing.xSmall)
+        .padding(.top, metrics.spacing.xSmall)
         .multilineTextAlignment(.leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(headerBottomContentAccessibilityLabel(for: order))
@@ -402,11 +452,17 @@ private extension POSOrderDetailsView {
 private extension POSOrderDetailsView {
     @ViewBuilder
     func productRow(item: POSOrderItem) -> some View {
-        HStack(alignment: .center, spacing: POSSpacing.medium) {
+        HStack(alignment: .center, spacing: metrics.spacing.medium) {
             productImageView(item: item)
-            productDetailsView(item: item)
-            Spacer()
-            productTotalView(item: item)
+            let layout = AnyLayout.posItemRowDetails(stacked: dynamicTypeSize.isAccessibilitySize, metrics: metrics)
+            layout {
+                productDetailsView(item: item)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer()
+                }
+                productTotalView(item: item)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(productRowAccessibilityLabel(for: item))
@@ -426,14 +482,15 @@ private extension POSOrderDetailsView {
     @ViewBuilder
 
     func productImageView(item: POSOrderItem) -> some View {
-        POSItemImageView(imageSource: item.imageSrc, imageSize: Constants.productImageSize, scale: 1)
-            .frame(width: Constants.productImageSize, height: Constants.productImageSize)
+        POSItemImageView(imageSource: item.imageSrc, imageSize: metrics.rowImageSize, scale: 1)
+            .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
             .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
+            .posItemCardImage()
     }
 
     @ViewBuilder
     func productDetailsView(item: POSOrderItem) -> some View {
-        VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
+        VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
             Text(item.name)
                 .font(.posBodyLargeBold)
                 .foregroundStyle(Color.posOnSurface)
@@ -520,64 +577,39 @@ private extension POSOrderDetailsView {
     /// immediately; otherwise the manager-override modal is presented and the flow starts once an
     /// authorized staff member approves.
     func requestRefundPermission() {
+        guard orderListModel.canStartRefund(for: order.id) else { return }
+        let scope = session.accessScope
         refundOverrideHandler.gate(.issueRefunds, reason: Localization.refundOverrideDescription(order.number)) { _ in
+            guard session.isCurrent(scope) else { return }
+            refundApprovalScope = scope
             initiateRefundFlow()
         }
     }
 
-    struct OrderDetailsActionsSetup {
-        let primary: OrderDetailsAction?
-        let secondary: [OrderDetailsAction]
-    }
-
-    var availableActionsSetup: OrderDetailsActionsSetup {
-        let email: OrderDetailsAction = .emailReceipt
+    func pageActions(for order: POSOrder) -> POSPageActions {
+        let email = pageAction(for: .emailReceipt)
 
         switch order.status {
         case .refunded:
-            return .init(primary: email, secondary: [])
+            return .init(primary: email)
         case .completed:
-            switch orderListModel.refundActionAvailability {
+            guard orderListModel.canStartRefund(for: order.id) else { return .init(primary: email) }
+            switch order.refundActionAvailability {
             case .available:
-                return .init(primary: .issueRefund, secondary: [email])
-
+                return .init(primary: pageAction(for: .issueRefund), secondary: [email])
             case .unavailable:
-                return .init(primary: email, secondary: [])
+                return .init(primary: email)
             }
         default:
-            return .init(primary: nil, secondary: [])
+            return .empty
         }
     }
 
-    @ViewBuilder
-    func actionsSection(setup: OrderDetailsActionsSetup) -> some View {
-        if let primary = setup.primary {
-            HStack(spacing: POSSpacing.large) {
-                Button(action: handler(for: primary)) {
-                    Text(primary.title)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
-                .buttonStyle(POSFilledButtonStyle(size: .extraSmall))
-                .accessibilityHint(primary.accessibilityHint)
-            }
-        }
-
-        if !setup.secondary.isEmpty {
-            Menu {
-                ForEach(setup.secondary) { action in
-                    Button(action.title, action: handler(for: action))
-                        .accessibilityHint(action.accessibilityHint)
-                }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.posBodyLargeBold)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    .foregroundColor(.posOnSurface)
-                    .padding(POSPadding.small)
-            }
-            .menuIndicator(.hidden)
-        }
+    func pageAction(for action: OrderDetailsAction) -> POSPageAction {
+        POSPageAction(id: action.id,
+                      title: action.title,
+                      accessibilityHint: action.accessibilityHint,
+                      action: handler(for: action))
     }
 }
 
@@ -585,7 +617,7 @@ private extension POSOrderDetailsView {
     @ViewBuilder
     var divider: some View {
         POSDivider()
-            .padding(.vertical, POSSpacing.small)
+            .padding(.vertical, metrics.spacing.small)
     }
 }
 
@@ -607,6 +639,7 @@ private extension POSOrderDetailsView {
     }
 
     func initiateRefundFlow() {
+        guard isRefundApprovalCurrent else { return }
         analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowStarted())
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
@@ -633,8 +666,11 @@ private extension POSOrderDetailsView {
     }
 
     func navigateToRefundReview() {
+        guard let approvalScope = refundApprovalScope, session.isCurrent(approvalScope) else { return }
         Task { @MainActor in
-            switch await orderListModel.prepareRefundReview() {
+            let result = await orderListModel.prepareRefundReview()
+            guard approvalScope == refundApprovalScope, session.isCurrent(approvalScope) else { return }
+            switch result {
             case .ready(var reviewData):
                 reviewData.refundReason = currentRefundReason
                 refundModalState = .review(reviewData)
@@ -659,6 +695,7 @@ private extension POSOrderDetailsView {
     /// quantities. The flow is already running, so unlike `initiateRefundFlow()` this does not
     /// report a refund flow start.
     func refreshRefundSelection() {
+        guard isRefundApprovalCurrent else { return }
         let preparationID = UUID()
         refundFlowPreparationID = preparationID
         refundModalState = nil
@@ -695,6 +732,7 @@ private extension POSOrderDetailsView {
             analytics.track(event: WooAnalyticsEvent.PointOfSale.refundFlowAborted(step: step))
         }
         refundFlowPreparationID = nil
+        refundApprovalScope = nil
         refundSelectionState = nil
         refundModalState = nil
         currentRefundReason = nil
@@ -732,12 +770,6 @@ private extension POSOrderDetailsView {
     }
 }
 
-
-// MARK: - Constants
-
-private enum Constants {
-    static let productImageSize: CGFloat = 56
-}
 
 // MARK: - Localization
 
@@ -834,8 +866,8 @@ private enum Localization {
 
     static func refundOverrideDescription(_ orderNumber: String) -> String {
         let format = NSLocalizedString(
-            "pos.orderDetailsView.refundOverride.description",
-            value: "Refunding Order #%1$@ requires approval",
+            "pos.orderDetailsView.refundApproval.description",
+            value: "Enter the Admin PIN to issue a refund for order #%1$@.",
             comment: "Message shown in the manager-override PIN prompt when a staff member without the "
                 + "issue-refunds permission tries to start a refund. %1$@ is the order number."
         )

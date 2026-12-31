@@ -5,11 +5,12 @@ import enum Networking.NetworkError
 @testable import WooCommerce
 
 final class TopPerformersDashboardViewModelTests: XCTestCase {
+    private let itemLimit = TopPerformersCardDataSyncUseCase.topEarnerStatsLimit
 
     @MainActor
     func test_dates_for_custom_range_are_correct_for_non_custom_time_range() throws {
         // Given
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, siteTimezone: .current, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, siteTimezone: .current, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // When
         viewModel.didSelectTimeRange(.thisWeek)
@@ -25,7 +26,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
     @MainActor
     func test_dates_for_custom_range_are_correct_for_custom_time_range() throws {
         // Given
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // When
         let startDate = try XCTUnwrap(Date().adding(days: -100))
@@ -51,7 +52,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
         }
 
         // When
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // Then
         XCTAssertEqual(viewModel.timeRange, .today) // initial value
@@ -73,7 +74,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
                 break
             }
         }
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // When
         viewModel.didSelectTimeRange(.thisYear)
@@ -89,7 +90,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
         mockTopPerformersStats(with: stores, error: DotcomError.noRestRoute())
 
         // When
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
         XCTAssertTrue(viewModel.analyticsEnabled) // Initial value
 
         // When
@@ -106,7 +107,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
         mockTopPerformersStats(with: stores, error: NetworkError.notFound(response: nil))
 
         // When
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
         XCTAssertTrue(viewModel.analyticsEnabled) // Initial value
 
         // When
@@ -117,9 +118,28 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
     }
 
     @MainActor
+    func test_reloadDataIfNeeded_when_data_is_fresh_after_a_failed_sync_then_clears_syncingError() async {
+        // Given — a previous sync failed, and the range now has fresh cached data.
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        mockTopPerformersStats(with: stores, error: NetworkError.timeout())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, stores: stores, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
+        await viewModel.reloadDataIfNeeded(forceRefresh: true)
+        XCTAssertNotNil(viewModel.syncingError)
+        DashboardTimestampStore.saveTimestamp(.now, for: .topPerformers, at: viewModel.timeRange.timestampRange)
+
+        // When — non-forced reload serves the cached data.
+        await viewModel.reloadDataIfNeeded(forceRefresh: false)
+
+        // Then
+        XCTAssertNil(viewModel.syncingError)
+
+        DashboardTimestampStore.removeTimestamp(for: .topPerformers, at: viewModel.timeRange.timestampRange)
+    }
+
+    @MainActor
     func test_dismissTopPerformers_triggers_onDismiss() {
         // Given
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
         var onDismissTriggered = false
         viewModel.onDismiss = {
             onDismissTriggered = true
@@ -137,7 +157,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
         // Given
         let analyticsProvider = MockAnalyticsProvider()
         let analytics = WooAnalytics(analyticsProvider: analyticsProvider)
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), analytics: analytics)
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: itemLimit, analytics: analytics)
 
         // When
         viewModel.dismissTopPerformers()
@@ -151,7 +171,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
     @MainActor
     func test_shouldShowAnalyticsImportUpdateModeInfoButton_when_setting_has_not_loaded_then_returns_false() {
         // Given
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // Then
         XCTAssertFalse(viewModel.shouldShowAnalyticsImportUpdateModeInfoButton)
@@ -160,7 +180,7 @@ final class TopPerformersDashboardViewModelTests: XCTestCase {
     @MainActor
     func test_shouldShowAnalyticsImportUpdateModeInfoButton_when_setting_has_loaded_then_returns_true() {
         // Given
-        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init())
+        let viewModel = TopPerformersDashboardViewModel(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: itemLimit)
 
         // When
         viewModel.setAnalyticsImportUpdateMode(.immediate)

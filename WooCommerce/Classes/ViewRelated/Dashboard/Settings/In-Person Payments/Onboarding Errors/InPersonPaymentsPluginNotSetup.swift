@@ -6,8 +6,8 @@ struct InPersonPaymentsPluginNotSetup: View {
     let plugin: CardPresentPaymentsPlugin
     let analyticReason: String
     private let cardPresentConfiguration = CardPresentConfigurationLoader().configuration
+    @Binding var presentedSetupURL: URL?
     let onRefresh: () -> Void
-    @State private var presentedSetupURL: URL? = nil
 
     var body: some View {
         ScrollableVStack {
@@ -53,9 +53,6 @@ struct InPersonPaymentsPluginNotSetup: View {
                 tappedAnalyticEvent: learnMoreAnalyticEvent))
             .padding(.vertical, 8)
         }
-        .sheet(item: $presentedSetupURL, onDismiss: onRefresh) { url in
-            AuthenticatableWebView(url: url, title: Localization.primaryButton)
-        }
     }
 
     private var setupURL: URL? {
@@ -94,7 +91,7 @@ private enum Localization {
 
 struct InPersonPaymentsPluginNotSetup_Previews: PreviewProvider {
     static var previews: some View {
-        InPersonPaymentsPluginNotSetup(plugin: .wcPay, analyticReason: "", onRefresh: {})
+        InPersonPaymentsPluginNotSetup(plugin: .wcPay, analyticReason: "", presentedSetupURL: .constant(nil), onRefresh: {})
     }
 }
 

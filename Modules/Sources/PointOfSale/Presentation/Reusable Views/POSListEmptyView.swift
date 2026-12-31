@@ -4,41 +4,42 @@ import WooFoundation
 protocol POSListEmptyViewModelProtocol {
     var title: String { get }
     var subtitle: String { get }
+    var attributedSubtitle: AttributedString { get }
     var hint: String? { get }
     var buttonTitle: String? { get }
     var icon: Image { get }
 }
 
 extension POSListEmptyViewModelProtocol {
+    var attributedSubtitle: AttributedString { AttributedString(subtitle) }
     var hint: String? { nil }
 }
 
 struct POSListEmptyView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.floatingControlAreaSize) private var floatingControlAreaSize: CGSize
     private let viewModel: any POSListEmptyViewModelProtocol
 
     private let onAction: (() -> Void)?
-
-    @State private var viewWidth: CGFloat = 0
+    private let actionAccessibilityIdentifier: String?
 
     @Environment(\.keyboardObserver) private var keyboard
 
-    init(viewModel: any POSListEmptyViewModelProtocol, onAction: (() -> Void)? = nil) {
+    init(viewModel: any POSListEmptyViewModelProtocol,
+         actionAccessibilityIdentifier: String? = nil,
+         onAction: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.actionAccessibilityIdentifier = actionAccessibilityIdentifier
         self.onAction = onAction
     }
 
     var body: some View {
-        ScrollableVStack {
-            Spacer()
-            VStack(alignment: .center, spacing: POSSpacing.none) {
-                let shouldShowIcon: Bool = !dynamicTypeSize.isAccessibilitySize && !keyboard.isFullSizeKeyboardVisible
-
-                if shouldShowIcon {
+        POSStatusScreenLayout(buttonsWidth: .capped) {
+            VStack(alignment: .center, spacing: metrics.spacing.none) {
+                if !dynamicTypeSize.isAccessibilitySize {
                     icon
 
-                    Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.imageAndTextSpacing)
+                    Spacer().frame(height: metrics.spacing.medium)
                 }
 
                 Text(viewModel.title)
@@ -47,44 +48,40 @@ struct POSListEmptyView: View {
                     .font(.posHeadingBold)
                     .multilineTextAlignment(.center)
 
-                Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.textSpacing)
+                Spacer().frame(height: metrics.spacing.small)
 
-                Text(viewModel.subtitle)
+                Text(viewModel.attributedSubtitle)
                     .foregroundStyle(Color.posOnSurface)
                     .font(.posBodyLargeRegular())
-                    .padding([.leading, .trailing])
+                    .posPadding(.horizontal, \.medium)
                     .multilineTextAlignment(.center)
 
                 if let hint = viewModel.hint {
-                    Spacer().frame(height: POSSpacing.small)
+                    Spacer().frame(height: metrics.spacing.small)
                     Text(hint)
                         .foregroundStyle(Color.posOnSurfaceVariantHighest)
                         .font(.posBodyLargeRegular())
-                        .padding([.leading, .trailing])
+                        .posPadding(.horizontal, \.medium)
                         .multilineTextAlignment(.center)
                 }
-
-                Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.textAndButtonSpacing)
-
-                if let onAction, let buttonTitle = viewModel.buttonTitle {
-                    Button(action: {
-                        onAction()
-                    }, label: {
-                        Text(buttonTitle)
-                    })
-                    .buttonStyle(POSFilledButtonStyle(size: .normal))
-                    .frame(width: viewWidth / 2)
-                    .padding([.leading, .trailing])
+            }
+            .multilineTextAlignment(.center)
+        } buttons: {
+            if let onAction, let buttonTitle = viewModel.buttonTitle {
+                let button = Button(action: {
+                    onAction()
+                }, label: {
+                    Text(buttonTitle)
+                })
+                .buttonStyle(POSFilledButtonStyle(size: .normal))
+                if let actionAccessibilityIdentifier {
+                    button.accessibilityIdentifier(actionAccessibilityIdentifier)
+                } else {
+                    button
                 }
             }
-            Spacer()
         }
-        .multilineTextAlignment(.center)
-        .padding(.bottom, !keyboard.isFullSizeKeyboardVisible ? floatingControlAreaSize.height : 0)
         .animation(.default, value: keyboard.keyboardHeight)
-        .measureWidth { width in
-            viewWidth = width
-        }
     }
 
     @ViewBuilder
@@ -92,14 +89,8 @@ struct POSListEmptyView: View {
         viewModel.icon
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .frame(width: Constants.iconSize, height: Constants.iconSize)
+            .frame(width: metrics.statusIllustrationSize, height: metrics.statusIllustrationSize)
             .foregroundColor(.posOnSurfaceVariantHighest)
-    }
-}
-
-private extension POSListEmptyView {
-    enum Constants {
-        static let iconSize: CGFloat = 88
     }
 }
 
@@ -201,13 +192,13 @@ struct POSListEmptyViewModel: POSListEmptyViewModelProtocol {
             comment: "Text appearing on screen when a POS product search returns no results."
         )
         static let emptyProductsSearchSubtitle = NSLocalizedString(
-            "pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.3",
-            value: "We couldn't find any matching products. Try adjusting your search term.",
+            "pos.pointOfSaleItemListEmptyView.emptyProductsSearchSubtitle.4",
+            value: "Try a different search.",
             comment: "Subtitle text suggesting to modify search terms when no products are found in the POS product search."
         )
         static let emptyProductsSearchHint = NSLocalizedString(
-            "pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint",
-            value: "Variation names can't be searched, so use the parent product name.",
+            "pos.pointOfSaleItemListEmptyView.emptyProductsSearchHint.2",
+            value: "To find a variation, search for its parent product.",
             comment: "Text providing additional search tips when no products are found in the POS product search."
         )
         static let emptyVariableParentProductTitle = NSLocalizedString(

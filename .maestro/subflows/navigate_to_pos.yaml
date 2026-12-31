@@ -1,0 +1,24 @@
+appId: ${APP_ID}
+---
+# The POS tab appears only after the store's eligibility check finishes, and
+# right after login it has no accessibility id, so match its title.
+- extendedWaitUntil:
+    visible: "POS"
+    timeout: 30000
+- tapOn: "POS"
+# A store opening POS for the first time sees the onboarding guide over it.
+- extendedWaitUntil:
+    visible:
+      id: "pos-product-card-.*|pos-ineligible-view|pos-onboarding-guide-start-selling-button"
+    timeout: 90000
+- runFlow:
+    when:
+      visible:
+        id: "pos-onboarding-guide-start-selling-button"
+    commands:
+      - tapOn:
+          id: "pos-onboarding-guide-start-selling-button"
+- extendedWaitUntil:
+    visible:
+      id: "pos-product-card-.*|pos-ineligible-view"
+    timeout: 90000

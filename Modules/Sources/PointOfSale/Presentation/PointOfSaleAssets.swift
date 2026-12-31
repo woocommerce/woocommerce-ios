@@ -25,6 +25,15 @@ enum PointOfSaleAssets: CaseIterable {
     case netum1228BCPairBarcode
     case testEan13Barcode
     case noOrders
+    case lock
+    case lockShackleFill
+    case lockShackleStroke
+    case accessControl
+    case checkCircle
+    case onboardingVideoThumbnail
+    case tshirtsSync
+    case cashRegister
+    case noPaymentMethods
 
     var image: Image {
         Image(imageName, bundle: .module)
@@ -82,6 +91,24 @@ enum PointOfSaleAssets: CaseIterable {
             "netum-1228bc-pair-barcode"
         case .noOrders:
             "pos-no-orders"
+        case .lock:
+            "pos-lock"
+        case .lockShackleFill:
+            "pos-lock-shackle-fill"
+        case .lockShackleStroke:
+            "pos-lock-shackle-stroke"
+        case .accessControl:
+            "pos-access-control"
+        case .checkCircle:
+            "pos-check-circle"
+        case .onboardingVideoThumbnail:
+            "pos-onboarding-video-thumbnail"
+        case .tshirtsSync:
+            "pos-tshirts-sync"
+        case .cashRegister:
+            "pos-cash-register"
+        case .noPaymentMethods:
+            "pos-no-payment-methods"
         }
     }
 }

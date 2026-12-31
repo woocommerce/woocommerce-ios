@@ -3,14 +3,10 @@ import YosemiteTestHelpers
 @testable import WooCommerce
 import Yosemite
 
+@MainActor
 final class WooShippingPostPurchaseViewModelTests: XCTestCase {
 
-    private var storageManager: MockStorageManager!
-
-    override func setUp() {
-        super.setUp()
-        storageManager = MockStorageManager()
-    }
+    private lazy var storageManager = MockStorageManager()
 
     func test_inits_with_provided_properties() {
         // Given
@@ -106,7 +102,6 @@ final class WooShippingPostPurchaseViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.commercialInvoiceURL, URL(string: customsFormURL))
     }
 
-    @MainActor
     func test_printLabel_fetches_label_data_from_remote() async throws {
         // Given
         var printData: ShippingLabelPrintData?

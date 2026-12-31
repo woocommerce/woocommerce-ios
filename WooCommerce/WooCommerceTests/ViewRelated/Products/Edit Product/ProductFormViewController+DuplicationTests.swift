@@ -236,7 +236,6 @@ private extension ProductFormViewController_DuplicationTests {
 private final class TestContext {
     private let originalAnalytics: Analytics
     private let originalNoticePresenter: NoticePresenter
-    private let noticePresenter = DefaultNoticePresenter()
     let analyticsProvider = MockAnalyticsProvider()
     let window = UIWindow(frame: UIScreen.main.bounds)
 
@@ -244,8 +243,7 @@ private final class TestContext {
         originalAnalytics = ServiceLocator.analytics
         originalNoticePresenter = ServiceLocator.noticePresenter
         ServiceLocator.setAnalytics(WooAnalytics(analyticsProvider: analyticsProvider))
-        // The app's presenter belongs to its own window, outside this fixture's view hierarchy.
-        ServiceLocator.setNoticePresenter(noticePresenter)
+        ServiceLocator.setNoticePresenter(MockNoticePresenter())
         window.makeKeyAndVisible()
     }
 
@@ -258,12 +256,10 @@ private final class TestContext {
 
     func present(_ viewController: UIViewController) {
         window.rootViewController = UINavigationController(rootViewController: viewController)
-        noticePresenter.presentingViewController = window.rootViewController
         viewController.loadViewIfNeeded()
     }
 
     func cleanUp() {
-        noticePresenter.presentingViewController = nil
         window.resignKey()
         window.rootViewController = nil
         ServiceLocator.setAnalytics(originalAnalytics)

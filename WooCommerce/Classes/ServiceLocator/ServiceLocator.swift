@@ -52,6 +52,10 @@ final class ServiceLocator {
         }
     }()
 
+    private static let _remoteConfig = RemoteConfigService(identifier: Bundle.main.bundleIdentifier ?? "",
+                                                           marketingVersion: Bundle.main.marketingVersion,
+                                                           allowsOverrides: !BuildConfiguration.current.isProduction)
+
     /// ImageService
     ///
     private static var _imageService: ImageService = DefaultImageService()
@@ -66,7 +70,8 @@ final class ServiceLocator {
 
     /// Push Notifications Manager
     ///
-    private static var _pushNotesManager: PushNotesManager = PushNotificationsManager()
+    // AppDelegate initializes this service synchronously in willFinishLaunching.
+    private static var _pushNotesManager: PushNotesManager = MainActor.assumeIsolated { PushNotificationsManager() }
 
     /// Shipping Settings
     ///
@@ -98,15 +103,17 @@ final class ServiceLocator {
     ///
     private static var _fileLogger: Logs = DDFileLogger()
 
+    /// Recent warning and error log provider
+    ///
+    private static let _recentApplicationLogProvider = RecentApplicationLogProvider()
+
     /// Application Log Provider
     ///
     private static var _applicationLogProvider: ApplicationLogProvider = DefaultApplicationLogProvider()
 
     /// Crash Logging Stack
     ///
-    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack(
-        featureFlagService: featureFlagService
-    )
+    private static var _crashLogging: CrashLoggingStack = WooCrashLoggingStack()
 
     /// Support for external Card Readers
     ///
@@ -124,7 +131,14 @@ final class ServiceLocator {
 
     /// Support for discovering and connecting to external receipt printers
     ///
-    private static var _printerDiscovery: PrinterDiscoveryService = StarPrinterService()
+    private static var _printerDiscovery: PrinterDiscoveryService = {
+        #if DEBUG
+        if let scenario = ProcessConfiguration.fakeReceiptPrinterScenario {
+            return FakePrinterDiscoveryService(scenario: scenario)
+        }
+        #endif
+        return StarPrinterService()
+    }()
 
     /// Observer for network connectivity
     ///
@@ -185,6 +199,14 @@ final class ServiceLocator {
     /// - Returns: An implementation of the FeatureFlagService protocol. It defaults to OverridableFeatureFlagService
     static var featureFlagService: FeatureFlagService {
         return _featureFlagService
+    }
+
+    static var remoteConfig: RemoteConfigProviding {
+        _remoteConfig
+    }
+
+    static var remoteConfigService: RemoteConfigService {
+        _remoteConfig
     }
 
     /// Provides the access point to the image service.
@@ -312,6 +334,10 @@ final class ServiceLocator {
         return _fileLogger
     }
 
+    static var recentApplicationLogProvider: RecentApplicationLogProvider {
+        _recentApplicationLogProvider
+    }
+
     static var applicationLogProvider: ApplicationLogProvider {
         return _applicationLogProvider
     }
@@ -355,8 +381,8 @@ final class ServiceLocator {
 
     /// Provides the access point to the receipt printer device service used to discover and connect to physical printers.
     /// - Returns: An implementation of the ReceiptPrinterServiceProtocol protocol.
-    static var posReceiptPrinterService: ReceiptPrinterServiceProtocol {
-        ReceiptPrinterService(printerDiscoveryService: _printerDiscovery)
+    static func posReceiptPrinterService(siteTimezone: TimeZone) -> ReceiptPrinterServiceProtocol {
+        ReceiptPrinterService(printerDiscoveryService: _printerDiscovery, currencySettings: currencySettings, siteTimezone: siteTimezone)
     }
 
     /// Provides access point to the ConnectivityObserver.

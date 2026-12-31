@@ -1,19 +1,17 @@
 import SwiftUI
 
 struct POSRefundReaderDisconnectedView: View {
+    @Environment(\.posMetrics) private var metrics
     let onConnect: () -> Void
     let onCancel: () -> Void
     let onBack: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var paymentMessageNamespace
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            VStack(spacing: POSSpacing.none) {
-                Spacer(minLength: POSSpacing.large)
-
+            POSStatusScreenLayout(buttonsWidth: .capped) {
                 PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(
                     viewModel: .init(
                         title: Localization.title,
@@ -22,9 +20,7 @@ struct POSRefundReaderDisconnectedView: View {
                     ),
                     animation: .init(namespace: paymentMessageNamespace)
                 )
-
-                Spacer(minLength: POSSpacing.large)
-
+            } buttons: {
                 buttonsSection
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -32,7 +28,7 @@ struct POSRefundReaderDisconnectedView: View {
             headerView
         }
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
         .posEdgeSwipeBackAction(onBack: onBack)
     }
 }
@@ -49,29 +45,28 @@ private extension POSRefundReaderDisconnectedView {
     }
 
     var regularHeaderView: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Button(action: onBack) {
                 Text(Image(systemName: "chevron.backward"))
                     .font(.posButtonSymbolLarge)
             }
+            .buttonStyle(.posPlain)
             .accessibilityLabel(Localization.backButtonAccessibilityLabel)
 
             Spacer()
         }
         .foregroundColor(Color.posOnSurface)
-        .padding(POSPadding.xLarge)
+        .padding(metrics.padding.xLarge)
     }
 
     var buttonsSection: some View {
-        VStack(spacing: POSSpacing.medium) {
+        VStack(spacing: metrics.spacing.medium) {
             Button(Localization.connectButton, action: onConnect)
                 .buttonStyle(POSFilledButtonStyle(size: .normal))
 
             Button(Localization.cancelButton, action: onCancel)
                 .buttonStyle(POSOutlinedButtonStyle(size: .normal))
         }
-        .frame(maxWidth: .infinity)
-        .posPhoneFullScreenButtonPadding(horizontalSizeClass: horizontalSizeClass)
     }
 }
 

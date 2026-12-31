@@ -81,7 +81,7 @@ private extension IssueRefundCoordinatingController {
 
         // Confirmation & submission action
         refundConfirmationViewController.onRefundButtonAction = { [weak self, weak refundConfirmationViewController] in
-            self?.presetRefundConfirmationAlert(amount: viewModel.refundAmount) { didConfirm in
+            self?.presentRefundConfirmationAlert(for: viewModel) { didConfirm in
                 if didConfirm {
                     refundConfirmationViewController?.submitRefund()
                 }
@@ -96,7 +96,9 @@ private extension IssueRefundCoordinatingController {
         // Issued refund action
         refundConfirmationViewController.onRefundCompletion = { [weak self] error in
             if error == nil {
-                self?.dismissIssueRefundFlow(presentSuccessNotice: true)
+                self?.dismissIssueRefundFlow(with: .success)
+            } else if let rejection = error as? RefundAPIError, rejection == .refundSentOrderUpdateFailed {
+                self?.dismissIssueRefundFlow(with: .orderUpdateFailed(rejection))
             } else {
                 self?.dismissProgressViewController()
             }
@@ -108,16 +110,16 @@ private extension IssueRefundCoordinatingController {
     /// Displays a confirmation alert before issuing a refund.
     /// - Parameter onCompletion: Closure to be invoked with the user selection. `True` continue with the refund. `False` don't issue the refund.
     ///
-    func presetRefundConfirmationAlert(amount: String, onCompletion: @escaping (Bool) -> Void) {
-        let actionSheet = UIAlertController(title: Localization.confirmationTitle(amount: amount),
-                                            message: Localization.confirmationBody,
+    func presentRefundConfirmationAlert(for viewModel: RefundConfirmationViewModel, onCompletion: @escaping (Bool) -> Void) {
+        let actionSheet = UIAlertController(title: viewModel.refundConfirmationTitle,
+                                            message: viewModel.refundConfirmationMessage,
                                             preferredStyle: .alert)
         actionSheet.view.tintColor = .text
         actionSheet.addCancelActionWithTitle(Localization.cancel) { _ in
             onCompletion(false)
         }
 
-        actionSheet.addDefaultActionWithTitle(Localization.refund) { _ in
+        actionSheet.addDefaultActionWithTitle(viewModel.refundActionTitle) { _ in
             onCompletion(true)
         }
 
@@ -128,7 +130,7 @@ private extension IssueRefundCoordinatingController {
     ///
     func presentDismissConfirmationAlert() {
         UIAlertController.presentDiscardChangesActionSheet(viewController: self) { [weak self] in
-            self?.dismissIssueRefundFlow(presentSuccessNotice: false)
+            self?.dismissIssueRefundFlow(with: .cancelled)
         }
     }
 
@@ -147,14 +149,31 @@ private extension IssueRefundCoordinatingController {
         dismiss(animated: true)
     }
 
-    /// Dismisses the whole `IssueRefund` flow and presents a success notice if required.
+    enum RefundFlowOutcome {
+        case success
+        case orderUpdateFailed(RefundAPIError)
+        case cancelled
+    }
+
+    /// Dismisses the whole `IssueRefund` flow before showing its outcome.
     ///
-    func dismissIssueRefundFlow(presentSuccessNotice: Bool) {
-        presentingViewController?.dismiss(animated: true) { [weak self] in
-            if presentSuccessNotice {
-                self?.systemNoticePresenter.enqueue(notice: .init(title: Localization.refundSuccess))
+    func dismissIssueRefundFlow(with outcome: RefundFlowOutcome) {
+        guard let presenter = presentingViewController else { return }
+        presenter.dismiss(animated: true) {
+            switch outcome {
+            case .success:
+                self.systemNoticePresenter.enqueue(notice: .init(title: Localization.refundSuccess))
+            case .orderUpdateFailed(let rejection):
+                let alert = UIAlertController(title: rejection.title,
+                                              message: rejection.errorDescription,
+                                              preferredStyle: .alert)
+                alert.view.tintColor = .text
+                alert.addAction(UIAlertAction(title: Localization.dismissRefundWarning, style: .default))
+                presenter.present(alert, animated: true)
+            case .cancelled:
+                break
             }
-            self?.onDismissCallback?()
+            self.onDismissCallback?()
         }
     }
 }
@@ -187,15 +206,13 @@ extension IssueRefundCoordinatingController: UIAdaptivePresentationControllerDel
 // MARK: Constants
 private extension IssueRefundCoordinatingController {
     enum Localization {
-        static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let cancel = NSLocalizedString("Cancel", comment: "The title of the button to cancel issuing a refund.")
         static let issuingRefund = NSLocalizedString("Issuing Refund...", comment: "Text of the screen that is displayed while the refund is being created.")
         static let refundSuccess = NSLocalizedString("🎉 Products successfully refunded",
                                                      comment: "Text of the notice that is displayed after the refund is created.")
-        static let confirmationBody = NSLocalizedString("Are you sure you want to issue a refund? This can't be undone.",
-                                                        comment: "The text on the confirmation alert before issuing a refund.")
-        static func confirmationTitle(amount: String) -> String {
-            "\(refund) \(amount)"
-        }
+        static let dismissRefundWarning = NSLocalizedString("issueRefund.refundSentOrderUpdateFailed.dismiss",
+                                                            value: "OK",
+                                                            comment: "Button that dismisses the warning after a refund was sent " +
+                                                            "and the store could not finish updating the order.")
     }
 }

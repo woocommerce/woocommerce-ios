@@ -14,5 +14,6 @@ protocol POSMarkAsPaidHandling {
     ///   - note: Optional merchant-supplied free-form note (e.g. "Bank transfer from Maria").
     ///     When non-empty it is attached to the order as a private order note for
     ///     reconciliation context. Nil/empty preserves existing behaviour.
-    func markOrderAsPaid(for order: Order, note: String?) async throws
+    /// - Returns: The paid order from the server.
+    func markOrderAsPaid(for order: Order, note: String?) async throws -> Order
 }

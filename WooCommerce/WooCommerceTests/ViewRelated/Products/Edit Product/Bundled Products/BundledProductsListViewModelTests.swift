@@ -4,6 +4,7 @@ import YosemiteTestHelpers
 @testable import Yosemite
 @testable import Storage
 
+@MainActor
 final class BundledProductsListViewModelTests: XCTestCase {
 
     private let sampleSiteID: Int64 = 12345
@@ -16,17 +17,16 @@ final class BundledProductsListViewModelTests: XCTestCase {
     }
     private var stores: MockStoresManager!
 
-    override func setUp() {
-        super.setUp()
-        stores = MockStoresManager(sessionManager: .testingInstance)
+    override func setUp() async throws {
+        try await super.setUp()
         storageManager = MockStorageManager()
-        stores.reset()
+        stores = MockStoresManager(sessionManager: .testingInstance)
     }
 
-    override func tearDown() {
-        storageManager = nil
+    override func tearDown() async throws {
         stores = nil
-        super.tearDown()
+        storageManager = nil
+        try await super.tearDown()
     }
 
     func test_view_model_prefills_bundle_item_data_correctly() throws {

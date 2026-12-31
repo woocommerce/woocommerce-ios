@@ -4,15 +4,16 @@ struct CustomAmountEntryRow: View {
     let onTap: () -> Void
 
     @ScaledMetric private var scale: CGFloat = 1.0
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var dimension: CGFloat {
-        min(Constants.productCardSize * scale, Constants.maximumProductCardSize)
+        min(metrics.productCardSize * scale, metrics.productCardSize * Constants.maximumCardSizeMultiplier)
     }
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: Constants.cardSpacing) {
+            HStack(spacing: metrics.spacing.none) {
                 ZStack {
                     Color.posSurfaceDim
 
@@ -29,8 +30,9 @@ struct CustomAmountEntryRow: View {
                         }
                 }
                 .frame(width: dimension, height: dimension)
+                .posItemCardImage()
 
-                VStack(alignment: .leading, spacing: Constants.textSpacing) {
+                VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                     Text(Localization.title)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         .foregroundStyle(Constants.titleColor)
@@ -42,15 +44,14 @@ struct CustomAmountEntryRow: View {
                         .foregroundStyle(Constants.detailColor)
                         .font(Constants.itemDetailFont)
                 }
-                .padding(.horizontal, Constants.horizontalTextPadding * (1 / scale))
-                .padding(.vertical, Constants.verticalTextPadding * (1 / scale))
+                .posItemCardTextPadding()
                 Spacer()
             }
             .frame(maxWidth: .infinity, idealHeight: dynamicTypeSize.isAccessibilitySize ? nil : dimension)
             .background(Constants.backgroundColor)
             .posItemCardBorderStyles()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(Localization.title))
         .accessibilityHint(Text(Localization.subtitle))
@@ -77,14 +78,14 @@ private extension CustomAmountEntryRow {
 #if DEBUG
 #Preview("iPad") {
     CustomAmountEntryRow(onTap: {})
-        .padding()
-        .frame(maxWidth: 320)
+        .posPadding(\.medium)
+        .frame(maxWidth: 320) // swiftlint:disable:this pos_hardcoded_frame_size
 }
 
 #Preview("iPad — Accessibility XL") {
     CustomAmountEntryRow(onTap: {})
-        .padding()
-        .frame(maxWidth: 320)
+        .posPadding(\.medium)
+        .frame(maxWidth: 320) // swiftlint:disable:this pos_hardcoded_frame_size
         .dynamicTypeSize(.accessibility3)
 }
 #endif

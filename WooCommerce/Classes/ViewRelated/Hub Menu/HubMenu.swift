@@ -164,6 +164,7 @@ private extension HubMenu {
             switch destination {
             case .settings:
                 ViewControllerContainer(SettingsViewController())
+                    .background(Color(.listBackground).ignoresSafeArea())
                     // SwiftUI would otherwise size the representable to the safe area, hard-clipping
                     // the list above the iOS 26 floating tab bar.
                     .ignoresSafeArea(.container, edges: .bottom)
@@ -180,19 +181,24 @@ private extension HubMenu {
                 webView(url: viewModel.storeURL,
                         title: HubMenuViewModel.Localization.viewStore,
                         shouldAuthenticate: false)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if let url = viewModel.storeURLToShare {
+                            ShareStoreButton(url: url, onTap: viewModel.trackViewStoreShareButtonTapped)
+                        }
+                    }
+                }
             case .inbox:
                 Inbox(viewModel: viewModel.inboxViewModel)
             case .reviews:
                 ReviewsView(siteID: viewModel.siteID)
+                    .background(Color(.listBackground).ignoresSafeArea())
                     .navigationBarTitleDisplayMode(.inline)
                     .navigationTitle(Localization.reviews)
             case .coupons:
                 couponListView
             case .customers:
                 CustomersListView(viewModel: .init(siteID: viewModel.siteID))
-            case .bookings:
-                BookingsTabView(siteID: viewModel.siteID)
-                    .navigationTitle(HubMenuViewModel.Localization.bookings)
             case .reviewDetails(let parcel):
                 reviewDetailView(parcel: parcel)
             case .blazeCampaignDetails(let campaignID):

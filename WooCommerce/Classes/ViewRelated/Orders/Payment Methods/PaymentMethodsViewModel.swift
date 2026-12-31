@@ -6,6 +6,7 @@ import WooFoundation
 import Experiments
 
 import protocol Storage.StorageManagerType
+import struct PointOfSale.CardPaymentOrder
 
 /// ViewModel for the `PaymentsMethodsView`
 ///
@@ -34,6 +35,10 @@ final class PaymentMethodsViewModel: ObservableObject {
     /// Currently set while marking the order as complete
     ///
     @Published private(set) var showLoadingIndicator = false
+
+    private var paymentOrderRefresh: Task<Order?, Never>?
+
+    var onPaymentOrderRefreshStarted: ((Task<Order?, Never>) -> Void)?
 
     /// Stores the payment link for the order.
     ///
@@ -67,7 +72,7 @@ final class PaymentMethodsViewModel: ObservableObject {
 
     /// Order's ID to update
     ///
-    private let orderID: Int64
+    let orderID: Int64
 
     /// Formatted total to charge.
     ///
@@ -76,6 +81,9 @@ final class PaymentMethodsViewModel: ObservableObject {
     let total: String
 
     let channel: PaymentChannel
+
+    private let orderReceivedAt: ContinuousClock.Instant?
+    private var selectedPaymentMethodsCount = 0
 
     /// Transmits notice presentation intents.
     ///
@@ -175,6 +183,7 @@ final class PaymentMethodsViewModel: ObservableObject {
          formattedTotal: String,
          flow: WooAnalyticsEvent.PaymentsFlow.Flow,
          channel: PaymentChannel,
+         orderReceivedAt: ContinuousClock.Instant? = nil,
          dependencies: Dependencies = Dependencies()) {
         self.siteID = siteID
         self.orderID = orderID
@@ -183,6 +192,7 @@ final class PaymentMethodsViewModel: ObservableObject {
         self.formattedTotal = formattedTotal
         self.flow = flow
         self.channel = channel
+        self.orderReceivedAt = orderReceivedAt
         self.orderDurationRecorder = dependencies.orderDurationRecorder
         presentNoticeSubject = dependencies.presentNoticeSubject
         cardPresentPaymentsOnboardingPresenter = dependencies.cardPresentPaymentsOnboardingPresenter
@@ -276,7 +286,7 @@ final class PaymentMethodsViewModel: ObservableObject {
                                                                         BluetoothCardReaderPaymentAlertsProvider,
                                                                         CardPresentPaymentAlertsPresenter>(
             siteID: self.siteID,
-            order: order,
+            order: cardPaymentOrder(for: order),
             formattedAmount: self.formattedTotal,
             rootViewController: rootViewController,
             configuration: cardPresentPaymentsConfiguration,
@@ -301,9 +311,6 @@ final class PaymentMethodsViewModel: ObservableObject {
                 guard let self else { return }
 
                 trackFlowFailed()
-                // Update order in case its status and/or other details are updated after a failed in-person payment
-                updateOrderAsynchronously()
-
                 if shouldReturnToOrderDetails(for: discoveryMethod, error: error) {
                     onFailure()
                     return
@@ -312,12 +319,11 @@ final class PaymentMethodsViewModel: ObservableObject {
             onCancel: {
                 // No tracking required because the flow remains on screen to choose other payment methods.
             },
-            onPaymentCompletion: {
-                // No tracking required at present because it's handled internally.
+            onPaymentCompletion: { [weak self] _ in
+                self?.startPaymentOrderRefresh()
             },
             onCompleted: { [weak self] in
-                // Update order in case its status and/or other details are updated after a successful in-person payment
-                self?.updateOrderAsynchronously()
+                self?.startPaymentOrderRefresh()
 
                 // Inform success to consumer
                 onSuccess()
@@ -331,6 +337,14 @@ final class PaymentMethodsViewModel: ObservableObject {
                 // Tracks completion
                 self?.trackFlowCompleted(method: .card, cardReaderType: discoveryMethod.analyticsCardReaderType)
             })
+    }
+
+    @MainActor
+    func cardPaymentOrder(for order: Order) -> CardPaymentOrder {
+        let receivedAt = order.total == total ? orderReceivedAt : nil
+        return CardPaymentOrder(order: order, receivedAt: receivedAt, isFirstAttempt: { [weak self] in
+            self?.selectedPaymentMethodsCount == 1
+        })
     }
 
     /// Tracks the collect by cash intention.
@@ -547,8 +561,32 @@ private extension PaymentMethodsViewModel {
     }
 
     func updateOrderAsynchronously() {
-        let action = OrderAction.retrieveOrder(siteID: siteID, orderID: orderID) { _, _  in }
+        let action = OrderAction.refreshOrderIfModified(siteID: siteID, orderID: orderID) { _, _  in }
         stores.dispatch(action)
+    }
+
+    @MainActor
+    func startPaymentOrderRefresh() {
+        guard paymentOrderRefresh == nil else { return }
+        let (refreshedOrder, finishRefresh) = AsyncStream<Order>.makeStream()
+        let action = OrderAction.retrieveOrderRemotely(siteID: siteID, orderID: orderID) { result in
+            switch result {
+            case .success(let order):
+                finishRefresh.yield(order)
+            case .failure(let error):
+                DDLogError("⛔️ Error refreshing order after payment: \(error)")
+            }
+            finishRefresh.finish()
+        }
+        stores.dispatch(action)
+        let refresh = Task<Order?, Never> {
+            for await order in refreshedOrder {
+                return order
+            }
+            return nil
+        }
+        paymentOrderRefresh = refresh
+        onPaymentOrderRefreshStarted?(refresh)
     }
 
     /// Tracks the `paymentsFlowCompleted` event.
@@ -593,6 +631,7 @@ private extension PaymentMethodsViewModel {
     ///
     func trackCollectIntention(method: WooAnalyticsEvent.PaymentsFlow.PaymentMethod,
                                cardReaderType: WooAnalyticsEvent.PaymentsFlow.CardReaderType?) {
+        selectedPaymentMethodsCount += 1
 
         analytics.track(event: WooAnalyticsEvent.PaymentsFlow.paymentsFlowCollect(flow: flow,
                                                                                   method: method,

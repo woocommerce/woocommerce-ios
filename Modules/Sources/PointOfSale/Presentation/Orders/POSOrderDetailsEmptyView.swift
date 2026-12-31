@@ -1,9 +1,11 @@
 import SwiftUI
 
 struct POSOrderDetailsEmptyView: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     var body: some View {
         ZStack {
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 POSPageHeaderView(
                     title: Localization.title,
                     backButtonConfiguration: nil
@@ -11,7 +13,7 @@ struct POSOrderDetailsEmptyView: View {
                 Spacer()
             }
 
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 Spacer()
 
                 PointOfSaleAssets.noOrders.decorativeImage
@@ -20,7 +22,7 @@ struct POSOrderDetailsEmptyView: View {
                     .frame(width: Constants.iconSize, height: Constants.iconSize)
                     .foregroundColor(.posOnSurface)
 
-                Spacer().frame(height: POSSpacing.medium)
+                Spacer().frame(height: metrics.spacing.medium)
 
                 Text(Localization.noOrderSelected)
                     .font(.posBodyLargeRegular())
@@ -30,7 +32,7 @@ struct POSOrderDetailsEmptyView: View {
                 Spacer()
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
         .navigationBarHidden(true)
     }
 }

@@ -101,7 +101,8 @@ struct InboxNoteRowViewModel: Identifiable, Equatable {
     static func == (lhs: InboxNoteRowViewModel, rhs: InboxNoteRowViewModel) -> Bool {
         lhs.id == rhs.id &&
         lhs.siteID == rhs.siteID &&
-        lhs.isRead == rhs.isRead
+        lhs.isRead == rhs.isRead &&
+        lhs.isActioned == rhs.isActioned
     }
 }
 
@@ -122,6 +123,7 @@ extension InboxNoteRowViewModel {
         stores.dispatch(action)
     }
 
+    @MainActor
     func dismissInboxNote(onCompletion: @escaping (Result<Void, Error>) -> Void) {
         ServiceLocator.analytics.track(.inboxNoteAction,
                                        withProperties: ["action": "dismiss"])

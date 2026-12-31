@@ -9,7 +9,7 @@ struct PointOfSaleCardPresentPaymentAlert: View {
 
     var body: some View {
         alertContent
-            .posModalSizing()
+            .posModalPadding()
     }
 
     @ViewBuilder
@@ -65,6 +65,12 @@ struct PointOfSaleCardPresentPaymentAlert: View {
     /// Allows to smoothly transition from one view to another while also transitioning to full-screen
     @Namespace private var namespace
     private var animation: POSCardPresentPaymentAlertAnimation { .init(namespace: namespace) }
+}
+
+extension POSModalStyle {
+    static var cardReaderConnection: POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
+    }
 }
 
 struct POSCardPresentPaymentAlertAnimation {

@@ -509,9 +509,16 @@ extension MockObjectGraph {
         )
     }
 
-    static func createSiteSummaryStats(siteId: Int64, period: StatGranularity, latestDateToInclude: Date, visitors: Int, views: Int) -> SiteSummaryStats {
+    static func createSiteSummaryStats(siteId: Int64,
+                                       siteTimezone: TimeZone,
+                                       period: StatGranularity,
+                                       latestDateToInclude: Date,
+                                       visitors: Int,
+                                       views: Int) -> SiteSummaryStats {
 
-        let formattedDate = StatsStoreV4.buildDateString(from: latestDateToInclude, timeRange: .today)
+        // The dashboard looks these stats up by the day in the site time zone, as `SiteStatsRemote` stores them.
+        // The shared `statsDayFormatter` stays in the device time zone here because no stats request runs.
+        let formattedDate = DateFormatter.Stats.createStatsDayFormatter(timezone: siteTimezone).string(from: latestDateToInclude)
         return SiteSummaryStats(
             siteID: siteId,
             date: formattedDate,

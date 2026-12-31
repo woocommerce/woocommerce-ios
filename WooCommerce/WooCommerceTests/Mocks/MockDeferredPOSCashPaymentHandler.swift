@@ -5,7 +5,8 @@ import struct Yosemite.Order
 final class MockDeferredPOSCashPaymentHandler: POSCashPaymentHandling {
     var onComplete: (@MainActor () async -> Void)?
 
-    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws {
+    func completeCashPayment(for order: Order, changeDueAmount: String?) async throws -> Order {
         await onComplete?()
+        return order
     }
 }

@@ -3,9 +3,9 @@ import SwiftUI
 // Container view for displaying information modals in the POS.
 //
 struct PointOfSaleInformationModal<Content: View>: View {
+    @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.posModalParentSize) private var parentSize
     let title: AttributedString
     let content: Content
 
@@ -22,19 +22,19 @@ struct PointOfSaleInformationModal<Content: View>: View {
         self.content = content()
     }
 
-    @ViewBuilder
     var body: some View {
-        if isCompactWidth {
-            compactBody
-        } else {
-            regularBody
+        Group {
+            if isCompactWidth {
+                compactBody
+            } else {
+                regularBody
+            }
         }
+        .posModalStepTitle(String(title.characters))
     }
 
     private var regularBody: some View {
-        VStack(spacing: POSSpacing.xxLarge) {
-            header
-
+        VStack(spacing: metrics.spacing.xxLarge) {
             ScrollView {
                 modalContent
                     .measureHeight { height in
@@ -48,46 +48,27 @@ struct PointOfSaleInformationModal<Content: View>: View {
 
             okButton
         }
-        .padding(contentPadding)
+        .posModalCardPadding()
         .background(Color.posSurfaceBright)
-        .frame(width: modalFrameWidth)
     }
 
+    /// The phone bottom sheet adds the padding.
     private var compactBody: some View {
-        VStack(spacing: POSSpacing.none) {
-            header
-
-            Spacer(minLength: POSSpacing.none)
-
-            VStack(spacing: POSSpacing.xxLarge) {
+        VStack(alignment: .leading, spacing: metrics.spacing.xLarge) {
+            ViewThatFits(in: .vertical) {
+                modalContent
                 ScrollView {
                     modalContent
-                        .measureHeight { height in
-                            // Workaround for ScrollView not updating its height immediately on iOS 17
-                            withAnimation(.easeIn(duration: 0)) {
-                                contentHeight = height
-                            }
-                        }
                 }
-                .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
-                .frame(maxHeight: contentHeight)
-
-                okButton
             }
 
-            Spacer(minLength: POSSpacing.none)
+            okButton
         }
-        .padding(contentPadding)
-        .background(Color.posSurfaceBright)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var header: some View {
-        PointOfSaleModalHeader(isPresented: $isPresented, title: .constant(title))
+        .frame(maxWidth: .infinity)
     }
 
     private var modalContent: some View {
-        VStack {
+        VStack(spacing: metrics.spacing.medium) {
             content
         }
     }
@@ -99,10 +80,16 @@ struct PointOfSaleInformationModal<Content: View>: View {
             Text(Localization.okButtonTitle)
         }
         .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+        .posModalDismissButton()
     }
 }
 
+extension POSModalStyle {
+    static let informationModal = POSModalStyle(size: .large, height: .hug, header: .untitled, compactStyle: .bottomSheet)
+}
+
 struct PointOfSaleInformationModalParagraphView<Content: View>: View {
+    @Environment(\.posMetrics) private var metrics
     enum Style {
         case `default`
         case outlined
@@ -110,16 +97,16 @@ struct PointOfSaleInformationModalParagraphView<Content: View>: View {
 
     let content: Content
     let style: Style
-    let spacing: CGFloat
+    let spacing: KeyPath<POSMetrics.Scale, CGFloat>
 
-    init(style: Style = .default, spacing: CGFloat = POSSpacing.small, @ViewBuilder content: () -> Content) {
+    init(style: Style = .default, spacing: KeyPath<POSMetrics.Scale, CGFloat> = \.small, @ViewBuilder content: () -> Content) {
         self.content = content()
         self.style = style
         self.spacing = spacing
     }
 
     var body: some View {
-        VStack(alignment: style == .default ? .leading : .center, spacing: spacing) {
+        VStack(alignment: style == .default ? .leading : .center, spacing: metrics.spacing[keyPath: spacing]) {
             content
         }
         .if(style == .default, transform: { view in
@@ -143,12 +130,13 @@ private struct PointOfSaleInformationModalDefaultParagraphStyle: ViewModifier {
 }
 
 private struct PointOfSaleInformationModalOutlinedParagraphStyle: ViewModifier {
+    @Environment(\.posMetrics) private var metrics
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .center)
             .font(.posBodySmallRegular())
             .foregroundStyle(Color.posOnSurface)
-            .padding(POSPadding.medium)
+            .padding(metrics.padding.medium)
             .background(Color.posSurfaceDim)
             .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
             .multilineTextAlignment(.center)
@@ -159,23 +147,6 @@ private struct PointOfSaleInformationModalOutlinedParagraphStyle: ViewModifier {
 private extension PointOfSaleInformationModal {
     var isCompactWidth: Bool {
         horizontalSizeClass == .compact
-    }
-
-    var contentPadding: CGFloat {
-        isCompactWidth ? POSPadding.xLarge : POSPadding.xxLarge
-    }
-
-    var modalFrameWidth: CGFloat {
-        min(Constants.modalFrameWidth, maxAvailableRegularWidth)
-    }
-
-    var maxAvailableRegularWidth: CGFloat {
-        max(parentSize.width - (Constants.regularHorizontalMargin * 2), 0)
-    }
-
-    enum Constants {
-        static var modalFrameWidth: CGFloat { 896 }
-        static var regularHorizontalMargin: CGFloat { POSPadding.medium }
     }
 }
 

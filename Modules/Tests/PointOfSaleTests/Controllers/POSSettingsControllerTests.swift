@@ -82,6 +82,33 @@ struct POSSettingsControllerTests {
         #expect(sut.connectedCardReader?.name == "WisePad 3")
         #expect(sut.connectedCardReader?.batteryLevel == 0.75)
     }
+
+    @Test func test_init_when_stores_have_different_payment_methods_then_loads_the_ones_for_its_store() {
+        // Given
+        let currentStorePreferences = POSPaymentMethodPreferences(disabledNonCardMethods: [.cash])
+        let paymentSettings = MockPOSPaymentSettingsService()
+        paymentSettings.paymentMethodPreferencesBySite = [
+            sampleSiteID: currentStorePreferences,
+            456: POSPaymentMethodPreferences(isCardEnabled: false)
+        ]
+
+        // When
+        let sut = PointOfSaleSettingsController(siteID: sampleSiteID,
+                                                settingsService: mockSettingsService,
+                                                cardPresentPaymentService: mockCardPresentPaymentService,
+                                                pluginsService: mockPluginService,
+                                                defaultSiteName: "Test Store",
+                                                siteSettings: [],
+                                                grdbManager: nil,
+                                                catalogSyncCoordinator: nil,
+                                                isLocalCatalogEligible: true,
+                                                receiptSettingsAdminURL: "",
+                                                analytics: MockPOSAnalytics(),
+                                                paymentSettings: paymentSettings)
+
+        // Then
+        #expect(sut.paymentMethodPreferences.preferences == currentStorePreferences)
+    }
 }
 
 @MainActor
@@ -109,10 +136,11 @@ final class MockPOSSettingsController: POSSettingsControllerProtocol {
                                                                               defaultSiteName: "Sample Store",
                                                                               siteSettings: [],
                                                                               receiptSettingsAdminURL: "")
-    var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: MockPOSPaymentSettingsService(),
-                                                         analytics: MockPOSAnalytics())
+    var paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: MockPOSPaymentSettingsService())
+    lazy var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: MockPOSPaymentSettingsService(),
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: MockPOSAnalytics())
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel?
     var printerConnectionController: POSPrinterConnectionController?
     var isLocalCatalogEligible = true
-    var staffSettingsService: POSStaffSettingsService?
 }

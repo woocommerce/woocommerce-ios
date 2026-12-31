@@ -16,6 +16,7 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     private var analytics: Analytics
     private var storageManager: StorageManagerType
     private var stores: StoresManager
+    private let featureFlagService: RemoteFeatureFlagServiceProtocol
     private var orderSynchronizer: OrderSynchronizer
     private let currencySettings: CurrencySettings
     private let currencyFormatter: CurrencyFormatter
@@ -50,6 +51,10 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     /// All shipping methods for the store.
     ///
     private var allShippingMethods: [ShippingMethod] = []
+
+    /// Whether the picker lists shipping zone methods. Set from the remote kill switch.
+    ///
+    @Published private(set) var isZoneMethodsEnabled = false
 
     // MARK: Payment data
 
@@ -108,12 +113,14 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
          analytics: Analytics = ServiceLocator.analytics,
          storageManager: StorageManagerType = ServiceLocator.storageManager,
          stores: StoresManager = ServiceLocator.stores,
+         featureFlagService: RemoteFeatureFlagServiceProtocol? = nil,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings) {
         self.siteID = siteID
         self.flow = flow
         self.analytics = analytics
         self.storageManager = storageManager
         self.stores = stores
+        self.featureFlagService = featureFlagService ?? RemoteFeatureFlagService(stores: stores)
         self.orderSynchronizer = orderSynchronizer
         self.currencySettings = currencySettings
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
@@ -147,6 +154,7 @@ final class EditableOrderShippingLineViewModel: ObservableObject {
     func addShippingLine() {
         shippingLineDetails = ShippingLineSelectionDetailsViewModel(siteID: siteID,
                                                                     shippingLine: nil,
+                                                                    showsZoneMethods: isZoneMethodsEnabled,
                                                                     storeCurrencySettings: currencySettings,
                                                                     didSelectSave: saveShippingLine,
                                                                     didSelectRemove: removeShippingLine)
@@ -177,6 +185,7 @@ private extension EditableOrderShippingLineViewModel {
     func configureShippingLineRowViewModels() {
         updateShippingMethodsResultsController()
         syncShippingMethods()
+        syncShippingZonesIfEnabled()
 
         orderSynchronizer.orderPublisher
             .map { $0.shippingLines }
@@ -199,7 +208,9 @@ private extension EditableOrderShippingLineViewModel {
                                                                                     shippingID: shippingLine.shippingID,
                                                                                     initialMethodID: shippingLine.methodID ?? "",
                                                                                     initialMethodTitle: shippingLine.methodTitle,
+                                                                                    initialInstanceID: shippingLine.instanceID,
                                                                                     shippingTotal: shippingLine.total,
+                                                                                    showsZoneMethods: isZoneMethodsEnabled,
                                                                                     storeCurrencySettings: currencySettings,
                                                                                     didSelectSave: saveShippingLine,
                                                                                     didSelectRemove: removeShippingLine)
@@ -245,6 +256,29 @@ private extension EditableOrderShippingLineViewModel {
                 }
             case let .failure(error):
                 DDLogError("⛔️ Error retrieving available shipping methods: \(error)")
+            }
+        }
+        stores.dispatch(action)
+    }
+
+    /// Synchronizes shipping zones with their methods, unless the remote kill switch turns the feature off.
+    ///
+    func syncShippingZonesIfEnabled() {
+        let featureFlagService = featureFlagService
+        Task { @MainActor [weak self] in
+            // On by default, so the feature works when flags can't be fetched or the key isn't set remotely.
+            let isEnabled = await featureFlagService.isEnabled(.orderShippingZoneMethods, defaultValue: true)
+            guard let self else { return }
+            isZoneMethodsEnabled = isEnabled
+            guard isEnabled else { return }
+            syncShippingZones()
+        }
+    }
+
+    func syncShippingZones() {
+        let action = ShippingZoneAction.synchronizeShippingZones(siteID: siteID) { result in
+            if case let .failure(error) = result {
+                DDLogError("⛔️ Error retrieving shipping zones: \(error)")
             }
         }
         stores.dispatch(action)

@@ -479,8 +479,8 @@ final class WPComPushNotificationsBenefitsViewModelTests: XCTestCase {
 
     private func makeViewModel(
         isJCPSite: Bool = false,
-        jetpackConnectionService: JetpackConnectionServiceProtocol = MockJetpackConnectionService(),
-        pluginVersionChecker: PluginVersionCheckerProtocol? = nil,
+        jetpackConnectionService: JetpackConnectionServiceProtocol? = nil,
+        pluginVersionChecker: (PluginVersionCheckerProtocol & Sendable)? = nil,
         analytics: Analytics = ServiceLocator.analytics
     ) -> WPComPushNotificationsBenefitsViewModel {
         let site = Site.fake().copy(isJetpackThePluginInstalled: !isJCPSite, isJetpackConnected: true)
@@ -489,7 +489,7 @@ final class WPComPushNotificationsBenefitsViewModelTests: XCTestCase {
             siteID: sampleSiteID,
             siteURL: "https://example.com",
             stores: stores,
-            jetpackConnectionService: jetpackConnectionService,
+            jetpackConnectionService: jetpackConnectionService ?? MockJetpackConnectionService(),
             pluginVersionChecker: pluginVersionChecker,
             analytics: analytics,
             onDismiss: {}

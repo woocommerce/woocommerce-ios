@@ -2,10 +2,11 @@ import SwiftUI
 
 /// Displays the WooPayments onboarding UI based on the state.
 struct PointOfSaleCardPresentPaymentOnboardingView: View {
+    @Environment(\.posMetrics) private var metrics
     @ObservedObject var viewModel: PointOfSaleCardPresentPaymentOnboardingViewModel
 
     var body: some View {
-        VStack(spacing: Constants.verticalSpacing) {
+        VStack(spacing: metrics.spacing.large) {
             AnyView(viewModel.onboardingViewContainer.view)
                 // Hides the navigation bar title `navigationTitle` in `CardPresentPaymentsOnboardingView`.
                 .toolbar(.hidden)
@@ -13,15 +14,17 @@ struct PointOfSaleCardPresentPaymentOnboardingView: View {
         .posModalCloseButton(action: viewModel.cancelOnboarding,
                              accessibilityLabel: Localization.cancelOnboarding)
         .safariSheet(url: $viewModel.onboardingURL)
-        .posModalSizing(fullScreenWhenCompact: true)
+        .posModalPadding()
+    }
+}
+
+extension POSModalStyle {
+    static var cardPaymentsOnboarding: POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
 }
 
 private extension PointOfSaleCardPresentPaymentOnboardingView {
-    enum Constants {
-        static let verticalSpacing: CGFloat = POSSpacing.large
-    }
-
     enum Localization {
         static let cancelOnboarding = NSLocalizedString(
             "pointOfSaleDashboard.payments.onboarding.cancel",
@@ -30,7 +33,6 @@ private extension PointOfSaleCardPresentPaymentOnboardingView {
         )
     }
 }
-
 
 #if DEBUG
 

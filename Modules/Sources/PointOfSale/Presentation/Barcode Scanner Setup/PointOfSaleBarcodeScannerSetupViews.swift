@@ -2,23 +2,19 @@ import SwiftUI
 
 // MARK: - Scanner Selection View
 struct PointOfSaleBarcodeScannerSetupSelectionView: View {
+    @Environment(\.posMetrics) private var metrics
     let options: [PointOfSaleBarcodeScannerSetupFlowOption]
     let onSelection: (PointOfSaleBarcodeScannerType) -> Void
 
     var body: some View {
-        VStack(spacing: POSSpacing.large) {
-            VStack(spacing: POSSpacing.small) {
-                Text(Localization.setupHeading)
-                    .accessibilityAddTraits(.isHeader)
-                    .font(.posHeadingBold)
-                Text(Localization.setupIntroMessage)
-                    .font(.posBodyLargeRegular())
-            }
-            .foregroundStyle(Color.posOnSurface)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: metrics.spacing.large) {
+            Text(Localization.setupIntroMessage)
+                .font(.posBodyLargeRegular())
+                .foregroundStyle(Color.posOnSurface)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
 
-            VStack(spacing: POSSpacing.medium) {
+            VStack(spacing: metrics.spacing.medium) {
                 ForEach(options) { option in
                     Button {
                         onSelection(option.scannerType)
@@ -29,6 +25,7 @@ struct PointOfSaleBarcodeScannerSetupSelectionView: View {
                 }
             }
         }
+        .posModalStepTitle(Localization.setupHeading)
     }
 }
 

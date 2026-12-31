@@ -28,19 +28,13 @@ struct POSTabVisibilityCheckerTests {
 
     // MARK: `checkVisibility`
 
-    @Test(arguments: [
-        (country: Country.us, currency: CurrencyCode.USD),
-        (country: Country.pr, currency: CurrencyCode.USD),
-        (country: Country.gb, currency: CurrencyCode.GBP),
-        (country: Country.ca, currency: CurrencyCode.CAD)
-    ])
+    @Test(arguments: supportedCountries)
     fileprivate func is_visible_when_all_conditions_satisfied(country: Country, currency: CurrencyCode) async throws {
         // Given
         let featureFlagService = MockFeatureFlagService()
         setupCountry(country: country, currency: currency)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -61,7 +55,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: country, currency: currency)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -87,7 +80,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: country, currency: currency)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -106,7 +98,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .us)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -124,7 +115,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .nl, currency: .EUR)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -142,7 +132,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .es, currency: .EUR)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -160,29 +149,9 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .au, currency: .AUD)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == true)
-    }
-
-    @Test func is_visible_on_iPad_when_operating_system_is_below_iOS_26_and_all_conditions_satisfied() async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: .gb, currency: .GBP)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in false })
 
         // When
         let result = await checker.checkVisibility()
@@ -197,7 +166,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .nl, currency: .EUR)
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -215,7 +183,6 @@ struct POSTabVisibilityCheckerTests {
         setupCountry(country: .us)
         accountWhitelistedInBackend(false)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -250,7 +217,6 @@ struct POSTabVisibilityCheckerTests {
 
         accountWhitelistedInBackend(true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -259,150 +225,6 @@ struct POSTabVisibilityCheckerTests {
         let result = await checker.checkVisibility()
 
         // Then - Should be invisible because fresh settings show unsupported ES (not cached US)
-        #expect(result == false)
-    }
-
-    @Test func is_invisible_when_device_is_not_iPad() async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: .us)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone, // Not iPad
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService)
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test(arguments: phoneSupportedCountries)
-    func is_visible_when_device_is_phone_for_supported_country(country: Country, currency: CurrencyCode) async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: country, currency: currency)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in true })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == true)
-    }
-
-    @Test(arguments: phoneSupportedCountries)
-    func is_invisible_when_device_is_phone_and_operating_system_is_below_iOS_26_for_supported_country(country: Country, currency: CurrencyCode) async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: country, currency: currency)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in false })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test(arguments: [
-        (country: Country.us, currency: CurrencyCode.USD),
-        (country: Country.pr, currency: CurrencyCode.USD),
-        (country: Country.ca, currency: CurrencyCode.CAD)
-    ])
-    func is_invisible_when_device_is_phone_and_store_is_supported_non_uk_country(country: Country, currency: CurrencyCode) async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: country, currency: currency)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in true })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test func is_visible_when_device_is_phone_and_US_store_and_phonePointOfSaleUS_flag_enabled() async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: .us, currency: .USD)
-        accountWhitelistedInBackend(true, phonePointOfSaleUSFlagEnabled: true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in true })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == true)
-    }
-
-    @Test(arguments: [
-        (country: Country.pr, currency: CurrencyCode.USD),
-        (country: Country.ca, currency: CurrencyCode.CAD)
-    ])
-    func is_invisible_when_device_is_phone_and_non_US_store_even_if_phonePointOfSaleUS_flag_enabled(country: Country,
-                                                                                                   currency: CurrencyCode) async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: country, currency: currency)
-        accountWhitelistedInBackend(true, phonePointOfSaleUSFlagEnabled: true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in true })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test func is_invisible_when_device_is_phone_and_store_is_expansion_country() async throws {
-        // Given
-        let featureFlagService = MockFeatureFlagService()
-        setupCountry(country: .nl, currency: .EUR)
-        accountWhitelistedInBackend(true)
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              siteSettings: siteSettings,
-                                              stores: stores,
-                                              featureFlagService: featureFlagService,
-                                              isOperatingSystemAtLeast: { _ in true })
-
-        // When
-        let result = await checker.checkVisibility()
-
-        // Then
         #expect(result == false)
     }
 
@@ -418,7 +240,6 @@ struct POSTabVisibilityCheckerTests {
         siteSettings.mockSettingsStream = settingsSubject.eraseToAnyPublisher()
 
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               stores: stores,
                                               featureFlagService: featureFlagService)
@@ -446,7 +267,6 @@ struct POSTabVisibilityCheckerTests {
         connectivityObserver.setStatus(.notReachable)
         setupPOSTabVisibility(siteID: siteID, isVisible: true)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               eligibilityService: eligibilityService,
                                               stores: stores,
                                               connectivityObserver: connectivityObserver)
@@ -465,7 +285,6 @@ struct POSTabVisibilityCheckerTests {
         connectivityObserver.setStatus(.notReachable)
         setupPOSTabVisibility(siteID: siteID, isVisible: false)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               eligibilityService: eligibilityService,
                                               stores: stores,
                                               connectivityObserver: connectivityObserver)
@@ -485,7 +304,6 @@ struct POSTabVisibilityCheckerTests {
         accountWhitelistedInBackend(true)
         setupPOSTabVisibility(siteID: siteID, isVisible: false)
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               siteSettings: siteSettings,
                                               eligibilityService: eligibilityService,
                                               stores: stores,
@@ -504,7 +322,6 @@ struct POSTabVisibilityCheckerTests {
     @Test func checkInitialVisibility_returns_true_when_cached_tab_visibility_is_enabled() async throws {
         // Given
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               eligibilityService: eligibilityService,
                                               stores: stores)
         setupPOSTabVisibility(siteID: siteID, isVisible: true)
@@ -519,7 +336,6 @@ struct POSTabVisibilityCheckerTests {
     @Test func checkInitialVisibility_returns_false_when_cached_tab_visibility_is_disabled() async throws {
         // Given
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               eligibilityService: eligibilityService,
                                               stores: stores)
         setupPOSTabVisibility(siteID: siteID, isVisible: false)
@@ -534,7 +350,6 @@ struct POSTabVisibilityCheckerTests {
     @Test func checkInitialVisibility_returns_false_when_cached_tab_visibility_is_unavailable() async throws {
         // Given
         let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .pad,
                                               eligibilityService: eligibilityService,
                                               stores: stores)
         setupPOSTabVisibility(siteID: siteID, isVisible: nil)
@@ -546,51 +361,32 @@ struct POSTabVisibilityCheckerTests {
         #expect(result == false)
     }
 
-    @Test func checkInitialVisibility_returns_false_on_phone_when_cached_tab_visibility_is_enabled() async throws {
-        // Given
-        let checker = POSTabVisibilityChecker(site: site,
-                                              userInterfaceIdiom: .phone,
-                                              eligibilityService: eligibilityService,
-                                              stores: stores)
-        setupPOSTabVisibility(siteID: siteID, isVisible: true)
-
-        // When
-        let result = checker.checkInitialVisibility()
-
-        // Then
-        #expect(result == false)
-    }
-
-    @Test func static_checkInitialVisibility_returns_true_on_iPad_when_cached_tab_visibility_is_enabled() async throws {
+    @Test func static_checkInitialVisibility_returns_true_when_cached_tab_visibility_is_enabled() async throws {
         // Given
         setupPOSTabVisibility(siteID: siteID, isVisible: true)
 
         // When
         let result = POSTabVisibilityChecker.checkInitialVisibility(for: siteID,
-                                                                    userInterfaceIdiom: .pad,
                                                                     eligibilityService: eligibilityService)
 
         // Then
         #expect(result == true)
     }
-
-    @Test func static_checkInitialVisibility_returns_false_on_phone_when_cached_tab_visibility_is_enabled() async throws {
-        // Given
-        setupPOSTabVisibility(siteID: siteID, isVisible: true)
-
-        // When
-        let result = POSTabVisibilityChecker.checkInitialVisibility(for: siteID,
-                                                                    userInterfaceIdiom: .phone,
-                                                                    eligibilityService: eligibilityService)
-
-        // Then
-        #expect(result == false)
-    }
 }
 
 extension POSTabVisibilityCheckerTests {
-    nonisolated static let phoneSupportedCountries: [(country: Country, currency: CurrencyCode)] = [
-        (country: .gb, currency: .GBP)
+    nonisolated static let supportedCountries: [(country: Country, currency: CurrencyCode)] = [
+        (country: .us, currency: .USD),
+        (country: .pr, currency: .USD),
+        (country: .ca, currency: .CAD),
+        (country: .gb, currency: .GBP),
+        (country: .nl, currency: .EUR),
+        (country: .ie, currency: .EUR),
+        (country: .fi, currency: .EUR),
+        (country: .lu, currency: .EUR),
+        (country: .nz, currency: .NZD),
+        (country: .sg, currency: .SGD),
+        (country: .au, currency: .AUD)
     ]
 
     func setupCountry(country: Country, currency: CurrencyCode = .USD) {
@@ -606,17 +402,13 @@ extension POSTabVisibilityCheckerTests {
 
     /// Configures the mock stores to respond to `FeatureFlagAction.isRemoteFeatureFlagEnabled`.
     /// `isAllowed` controls the `.pointOfSale` flag (whitelisting).
-    /// `phonePointOfSaleUSFlagEnabled` controls the flag opening Phone POS to US stores.
-    func accountWhitelistedInBackend(_ isAllowed: Bool = false,
-                                     phonePointOfSaleUSFlagEnabled: Bool = false) {
+    func accountWhitelistedInBackend(_ isAllowed: Bool = false) {
         stores.whenReceivingAction(ofType: FeatureFlagAction.self) { action in
             switch action {
             case let .isRemoteFeatureFlagEnabled(flag, _, _, completion):
                 switch flag {
                 case .pointOfSale:
                     completion(isAllowed)
-                case .phonePointOfSaleUS:
-                    completion(phonePointOfSaleUSFlagEnabled)
                 default:
                     completion(false)
                 }
@@ -637,6 +429,11 @@ extension POSTabVisibilityCheckerTests {
         case gb = "GB"
         case es = "ES"
         case nl = "NL"
+        case ie = "IE"
+        case fi = "FI"
+        case lu = "LU"
+        case nz = "NZ"
+        case sg = "SG"
         case au = "AU"
 
         var countryCode: CountryCode {
@@ -653,6 +450,16 @@ extension POSTabVisibilityCheckerTests {
                 return .ES
             case .nl:
                 return .NL
+            case .ie:
+                return .IE
+            case .fi:
+                return .FI
+            case .lu:
+                return .LU
+            case .nz:
+                return .NZ
+            case .sg:
+                return .SG
             case .au:
                 return .AU
             }

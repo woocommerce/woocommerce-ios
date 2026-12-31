@@ -84,4 +84,34 @@ struct MagicLinkPushHandlingTests {
         #expect(handled == false)
         #expect(navigationController.viewControllers == [rootViewController])
     }
+
+    @Test func test_trackOpenedMagicLink_when_login_link_then_tracks_opened_once_and_returns_token() {
+        // Given
+        WordPressAuthenticator.initializeForTesting()
+        let spy = WordPressAuthenticatorDelegateSpy()
+        WordPressAuthenticator.shared.delegate = spy
+        let url = URL(string: "woocommerce://magic-login?token=token&flow=login")!
+
+        // When
+        let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url)
+
+        // Then
+        #expect(token == "token")
+        #expect(spy.trackedEvents.filter { $0 == .loginMagicLinkOpened }.count == 1)
+    }
+
+    @Test func test_trackOpenedMagicLink_when_url_has_no_token_then_returns_nil_and_tracks_nothing() {
+        // Given
+        WordPressAuthenticator.initializeForTesting()
+        let spy = WordPressAuthenticatorDelegateSpy()
+        WordPressAuthenticator.shared.delegate = spy
+        let url = URL(string: "woocommerce://magic-login?flow=login")!
+
+        // When
+        let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url)
+
+        // Then
+        #expect(token == nil)
+        #expect(spy.trackedEvents.isEmpty)
+    }
 }

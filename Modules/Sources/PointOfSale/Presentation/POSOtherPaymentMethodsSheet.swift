@@ -1,31 +1,52 @@
 import SwiftUI
 
-/// Bottom sheet shown when the merchant taps "Other payment methods" on phone POS checkout.
 /// Lists secondary payment methods, keeping Card reader visible but disabled while Bluetooth is active.
 struct POSOtherPaymentMethodsSheet: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posModalDismissAction) private var dismissModal
     var isTapToPayAvailable: Bool = false
     var isTapToPayEnabled: Bool = true
     var onTapToPay: (() -> Void)?
     var isCardReaderAvailable: Bool = true
     /// False while Bluetooth is already active for this payment.
     var isCardReaderEnabled: Bool = true
-    let onCardReader: () -> Void
-    var isScanToPayAvailable: Bool = false
-    var onScanToPay: (() -> Void)?
-    var isMarkOrderAsPaidAvailable: Bool = false
-    var onMarkOrderAsPaid: (() -> Void)?
-
-    @Environment(\.dismiss) private var dismiss
+    var onCardReader: () -> Void = {}
+    /// Shown in this order, after the card options.
+    var methods: [POSNonCardPaymentMethod] = []
+    var onSelectMethod: (POSNonCardPaymentMethod) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: POSSpacing.none) {
-            Text(Localization.title)
-                .font(.posHeadingBold)
-                .foregroundStyle(Color.posOnSurface)
-                .padding(.horizontal, POSPadding.medium)
-                .padding(.top, POSPadding.large)
-                .padding(.bottom, POSPadding.medium)
+        VStack(alignment: .leading, spacing: metrics.spacing.none) {
+            HStack(alignment: .top, spacing: metrics.spacing.medium) {
+                Text(Localization.title)
+                    .font(.posHeadingBold)
+                    .foregroundStyle(Color.posOnSurface)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(1)
 
+                // The phone bottom sheet closes with the grabber instead.
+                if horizontalSizeClass != .compact {
+                    POSModalCloseButton(closeAction: dismiss)
+                }
+            }
+            .padding(.bottom, metrics.padding.medium)
+
+            ViewThatFits(in: .vertical) {
+                rows
+                ScrollView {
+                    rows
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .if(horizontalSizeClass != .compact) {
+            $0.posModalPadding()
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: metrics.spacing.none) {
             if isTapToPayAvailable, let onTapToPay {
                 row(systemImage: "wave.3.right.circle",
                     title: Localization.tapToPayTitle,
@@ -48,30 +69,20 @@ struct POSOtherPaymentMethodsSheet: View {
                 }
             }
 
-            if isScanToPayAvailable, let onScanToPay {
-                row(systemImage: "qrcode",
-                    title: Localization.scanToPayTitle,
-                    subtitle: Localization.scanToPaySubtitle,
-                    accessibilityIdentifier: "pos-other-payments-scan-to-pay") {
+            ForEach(methods, id: \.self) { method in
+                row(systemImage: method.systemImage,
+                    title: method.title,
+                    subtitle: method.subtitle,
+                    accessibilityIdentifier: method.sheetAccessibilityIdentifier) {
                     dismiss()
-                    onScanToPay()
+                    onSelectMethod(method)
                 }
             }
-
-            if isMarkOrderAsPaidAvailable, let onMarkOrderAsPaid {
-                row(systemImage: "checkmark.circle",
-                    title: Localization.markAsPaidTitle,
-                    subtitle: Localization.markAsPaidSubtitle,
-                    accessibilityIdentifier: "pos-other-payments-mark-as-paid") {
-                    dismiss()
-                    onMarkOrderAsPaid()
-                }
-            }
-
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.posSurface)
+    }
+
+    private func dismiss() {
+        dismissModal?()
     }
 
     @ViewBuilder
@@ -82,13 +93,13 @@ struct POSOtherPaymentMethodsSheet: View {
                      isEnabled: Bool = true,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: POSSpacing.medium) {
+            HStack(alignment: .center, spacing: metrics.spacing.medium) {
                 Image(systemName: systemImage)
                     .font(.posBodyLargeBold)
                     .foregroundStyle(isEnabled ? Color.posPrimary : Color.posOnSurfaceVariantLowest)
                     .frame(width: Constants.iconFrameWidth)
 
-                VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
+                VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                     Text(title)
                         .font(.posBodyMediumBold)
                         .foregroundStyle(isEnabled ? Color.posOnSurface : Color.posOnSurfaceVariantLowest)
@@ -98,13 +109,13 @@ struct POSOtherPaymentMethodsSheet: View {
                         .multilineTextAlignment(.leading)
                 }
 
-                Spacer(minLength: POSSpacing.small)
+                Spacer(minLength: metrics.spacing.small)
             }
-            .padding(POSPadding.medium)
+            .padding(.vertical, metrics.padding.medium)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .disabled(!isEnabled)
         .accessibilityIdentifier(accessibilityIdentifier)
         .accessibilityElement(children: .combine)
@@ -115,10 +126,48 @@ struct POSOtherPaymentMethodsSheet: View {
 private extension POSOtherPaymentMethodsSheet {
     enum Constants {
         /// Fixed width for the leading icon in each payment method row. Not a
-        /// POSSpacing token — it sizes the icon column, not a semantic gap.
+        /// POSMetrics token — it sizes the icon column, not a semantic gap.
         static let iconFrameWidth: CGFloat = 28
     }
+}
 
+private extension POSNonCardPaymentMethod {
+    var sheetAccessibilityIdentifier: String {
+        switch self {
+        case .cash: "pos-other-payments-cash"
+        case .scanToPay: "pos-other-payments-scan-to-pay"
+        case .markAsPaid: "pos-other-payments-mark-as-paid"
+        }
+    }
+}
+
+extension POSNonCardPaymentMethod {
+    var systemImage: String {
+        switch self {
+        case .cash: "banknote"
+        case .scanToPay: "qrcode"
+        case .markAsPaid: "checkmark.circle"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .cash: TotalsView.SharedLocalization.cashPaymentTitle
+        case .scanToPay: POSOtherPaymentMethodsSheet.Localization.scanToPayTitle
+        case .markAsPaid: POSOtherPaymentMethodsSheet.Localization.markAsPaidTitle
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .cash: POSOtherPaymentMethodsSheet.Localization.cashSubtitle
+        case .scanToPay: POSOtherPaymentMethodsSheet.Localization.scanToPaySubtitle
+        case .markAsPaid: POSOtherPaymentMethodsSheet.Localization.markAsPaidSubtitle
+        }
+    }
+}
+
+extension POSOtherPaymentMethodsSheet {
     enum Localization {
         static let title = NSLocalizedString(
             "pos.otherPaymentMethods.sheet.title",
@@ -155,6 +204,11 @@ private extension POSOtherPaymentMethodsSheet {
             value: "Card reader is already selected for this payment.",
             comment: "Row subtitle in the Other Payment Methods sheet when the external Bluetooth card reader option is disabled because it is already active."
         )
+        static let cashSubtitle = NSLocalizedString(
+            "pos.otherPaymentMethods.cash.subtitle",
+            value: "Accept cash payments and record change.",
+            comment: "Description of cash payments in the Point of Sale payment methods settings and in the Other Payment Methods sheet."
+        )
         static let scanToPayTitle = NSLocalizedString(
             "pos.otherPaymentMethods.scanToPay.title",
             value: "Scan to pay",
@@ -180,40 +234,32 @@ private extension POSOtherPaymentMethodsSheet {
 
 #if DEBUG
 #Preview("Card reader only") {
-    POSOtherPaymentMethodsSheet(onCardReader: {})
+    POSOtherPaymentMethodsSheet()
 }
 
 #Preview("All methods enabled") {
     POSOtherPaymentMethodsSheet(
         isTapToPayAvailable: true,
         onTapToPay: {},
-        onCardReader: {},
-        isScanToPayAvailable: true,
-        onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
-        onMarkOrderAsPaid: {}
+        methods: [.scanToPay, .markAsPaid]
     )
 }
 
 #Preview("Card reader disabled") {
     POSOtherPaymentMethodsSheet(
         isCardReaderEnabled: false,
-        onCardReader: {},
-        isScanToPayAvailable: true,
-        onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
-        onMarkOrderAsPaid: {}
+        methods: [.scanToPay, .markAsPaid]
     )
 }
 
 #Preview("Secondary methods only") {
     POSOtherPaymentMethodsSheet(
         isCardReaderAvailable: false,
-        onCardReader: {},
-        isScanToPayAvailable: true,
-        onScanToPay: {},
-        isMarkOrderAsPaidAvailable: true,
-        onMarkOrderAsPaid: {}
+        methods: [.scanToPay, .markAsPaid]
     )
 }
 #endif
+
+extension POSModalStyle {
+    static let paymentMethodsSheet = POSModalStyle(size: .medium, height: .hug, header: .none, compactStyle: .bottomSheet)
+}

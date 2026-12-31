@@ -2,6 +2,7 @@ import Foundation
 import Yosemite
 
 /// View model for UPS Terms and Conditions acceptance.
+@MainActor
 final class UPSTermsViewModel: ObservableObject, CarrierTermsViewModel {
     @Published var isTOSAccepted = false
     @Published var isProhibitedItemsAccepted = false
@@ -33,7 +34,6 @@ final class UPSTermsViewModel: ObservableObject, CarrierTermsViewModel {
         self.stores = stores
     }
 
-    @MainActor
     func confirmAcceptance() async throws -> Bool {
         isConfirming = true
         defer {

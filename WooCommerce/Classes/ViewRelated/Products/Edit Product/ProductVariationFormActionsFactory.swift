@@ -72,7 +72,7 @@ private extension ProductVariationFormActionsFactory {
             shouldShowSubscriptionRow ? .subscriptionFreeTrial(editable: editable) : nil,
             shouldShowSubscriptionRow ? .subscriptionExpiry(editable: editable) : nil,
             .attributes(editable: editable),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .status(editable: editable),
             shouldShowShippingSettingsRow ? .shippingSettings(editable: editable): nil,
             .inventorySettings(editable: canEditInventorySettingsRow),

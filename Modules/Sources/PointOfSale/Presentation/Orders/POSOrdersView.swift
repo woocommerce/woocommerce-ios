@@ -86,35 +86,39 @@ struct POSOrdersView: View {
                 activeRefundSelectionOrderID = nil
                 selectOrder(nil)
             }
-            .alert(Localization.cancelRefundAlertTitle,
-                   isPresented: $isCancelRefundConfirmationPresented,
-                   presenting: pendingOrderSelection) { order in
-                Button(Localization.keepEditingRefundButton, role: .cancel) {
-                    pendingOrderSelection = nil
-                }
-                Button(Localization.cancelRefundButton, role: .destructive) {
-                    cancelActiveRefundSelectionAndSelect(order)
-                }
-            } message: { _ in
-                Text(Localization.cancelRefundAlertMessage)
+            .posQuestionDialog(isPresented: $isCancelRefundConfirmationPresented,
+                               onDismiss: { pendingOrderSelection = nil }) {
+                cancelRefundConfirmationDialog
             }
         }
+    }
+
+    private var cancelRefundConfirmationDialog: POSQuestionDialog {
+        POSQuestionDialog(title: Localization.cancelRefundAlertTitle,
+                          message: Localization.cancelRefundAlertMessage,
+                          primaryAction: .init(title: Localization.cancelRefundButton, action: {
+                              let order = pendingOrderSelection
+                              isCancelRefundConfirmationPresented = false
+                              if let order {
+                                  cancelActiveRefundSelectionAndSelect(order)
+                              }
+                          }),
+                          cancelAction: .init(title: Localization.keepEditingRefundButton, action: {
+                              isCancelRefundConfirmationPresented = false
+                              pendingOrderSelection = nil
+                          }))
     }
 
     @ViewBuilder
     private func errorView(_ error: PointOfSaleErrorState) -> some View {
         ZStack {
-            VStack {
-                Spacer()
-                POSListErrorView(error: error, onAction: {
-                    Task { @MainActor in
-                        await orderListModel.ordersController.loadOrders()
-                    }
-                })
-                Spacer()
-            }
+            POSListErrorView(error: error, onAction: {
+                Task { @MainActor in
+                    await orderListModel.ordersController.loadOrders()
+                }
+            })
 
-            VStack {
+            VStack(spacing: 0) {
                 POSPageHeaderView(
                     title: POSOrderListView.Localization.ordersTitle,
                     backButtonConfiguration: .init(state: .enabled, action: {
@@ -129,19 +133,15 @@ struct POSOrdersView: View {
     @ViewBuilder
     private func emptyView() -> some View {
         ZStack {
-            VStack {
-                Spacer()
-                POSListEmptyView(
-                    viewModel: POSOrderListEmptyViewModel(isSearching: false)
-                ) {
-                    Task { @MainActor in
-                        await orderListModel.ordersController.loadOrders()
-                    }
+            POSListEmptyView(
+                viewModel: POSOrderListEmptyViewModel(isSearching: false)
+            ) {
+                Task { @MainActor in
+                    await orderListModel.ordersController.loadOrders()
                 }
-                Spacer()
             }
 
-            VStack {
+            VStack(spacing: 0) {
                 POSPageHeaderView(
                     title: POSOrderListView.Localization.ordersTitle,
                     backButtonConfiguration: .init(state: .enabled, action: {

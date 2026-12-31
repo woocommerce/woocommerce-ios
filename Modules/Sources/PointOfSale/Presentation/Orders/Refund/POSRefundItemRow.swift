@@ -2,17 +2,18 @@ import SwiftUI
 import typealias Yosemite.OrderItemAttribute
 
 struct POSRefundItemRow: View {
+    @Environment(\.posMetrics) private var metrics
     let item: POSRefundSelectableItem
     let onToggle: () -> Void
 
     @ScaledMetric private var scale: CGFloat = 1.0
 
     private var imageSize: CGFloat {
-        min(Constants.imageSize * scale, Constants.maximumImageSize)
+        min(metrics.rowImageSize * scale, metrics.rowImageSize * Constants.maximumImageSizeMultiplier)
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: POSSpacing.medium) {
+        HStack(alignment: .center, spacing: metrics.spacing.medium) {
             POSCheckbox(isSelected: item.isSelected, onToggle: onToggle)
 
             if item.isLumpSum {
@@ -25,7 +26,7 @@ struct POSRefundItemRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
             }
 
-            VStack(alignment: .leading, spacing: POSSpacing.xSmall) {
+            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                 Text(item.name)
                     .font(.posBodyMediumBold)
                     .foregroundStyle(Color.posOnSurface)
@@ -42,7 +43,7 @@ struct POSRefundItemRow: View {
 
             Spacer()
         }
-        .padding(.vertical, POSPadding.medium)
+        .padding(.vertical, metrics.padding.medium)
         .contentShape(Rectangle())
         .onTapGesture {
             onToggle()
@@ -86,8 +87,7 @@ struct POSRefundItemRow: View {
 
 private extension POSRefundItemRow {
     enum Constants {
-        static let imageSize: CGFloat = 56
-        static let maximumImageSize: CGFloat = imageSize * 2
+        static let maximumImageSizeMultiplier: CGFloat = 2
     }
 
     enum Localization {
@@ -149,7 +149,7 @@ private extension POSRefundItemRow {
             onToggle: {}
         )
 
-        Divider()
+        POSDivider()
 
         POSRefundItemRow(
             item: POSRefundSelectableItem(

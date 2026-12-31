@@ -2,8 +2,118 @@ import Testing
 @testable import PointOfSale
 import struct Yosemite.POSItemIdentifier
 import struct Yosemite.POSCustomAmount
+import enum Yosemite.CardReaderServiceError
 
 struct TotalsViewHelperTests {
+    // MARK: - Merchant payment choices
+
+    @Test(arguments: [CardPresentPaymentReaderConnectionStatus.disconnected, .connected(.init(name: "", batteryLevel: nil))])
+    func test_bottomControlState_when_cards_are_off_then_shows_methods_with_any_reader_state(status: CardPresentPaymentReaderConnectionStatus) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: nil, alternateCardRail: nil, nonCardMethods: [.scanToPay]))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, status: status) == .choices(choices))
+    }
+
+    @Test(arguments: [PointOfSaleCardPaymentState.cardInserted, .processingPayment, .paymentError])
+    func test_bottomControlState_when_cards_turn_off_after_a_card_was_read_then_hides_methods(card: PointOfSaleCardPaymentState) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: nil, alternateCardRail: nil, nonCardMethods: [.cash]))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .init(card: card, cash: .idle)) == .hidden)
+    }
+
+    @Test func test_bottomControlState_when_connected_reader_is_the_only_method_then_shows_no_buttons() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .readerConnected, alternateCardRail: nil, nonCardMethods: []))
+        let connected = CardPresentPaymentReaderConnectionStatus.connected(.init(name: "", batteryLevel: nil))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .init(card: .acceptingCard, cash: .idle), status: connected) == .hidden)
+    }
+
+    @Test func test_bottomControlState_when_reader_is_required_and_disconnected_then_shows_connect_button() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .readerDisconnected, alternateCardRail: nil, nonCardMethods: []))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle) == .choices(choices))
+    }
+
+    @Test func test_bottomControlState_when_free_order_completes_then_hides_button_only_after_completion() {
+        // Given
+        var processing = PointOfSalePaymentState.idle
+        processing.freeOrder = .processing
+        var completed = PointOfSalePaymentState.idle
+        completed.freeOrder = .completed
+
+        // When / Then
+        #expect(choicesState(.completeFreeOrder, paymentState: processing) == .choices(.completeFreeOrder))
+        #expect(choicesState(.completeFreeOrder, paymentState: completed) == .hidden)
+    }
+
+    @Test func test_bottomControlState_when_tap_to_pay_is_the_only_method_then_shows_buttons_only_with_its_prompt() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: []))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, isTapToPayHeroVisible: true) == .choices(choices))
+        #expect(choicesState(choices, paymentState: .init(card: .preparingReader, cash: .idle)) == .hidden)
+    }
+
+    @Test(arguments: [
+        (PointOfSaleCardPaymentState.acceptingCard, POSCardPaymentRail?.some(.tapToPay)),
+        (.processingPayment, nil),
+        (.cardPaymentSuccessful, nil)
+    ])
+    func test_cardSwitchRail_when_reader_is_connected_then_switches_only_before_processing(card: PointOfSaleCardPaymentState,
+                                                                                         expected: POSCardPaymentRail?) {
+        // Given
+        let options = POSPaymentOptions(cardPrompt: .readerConnected, alternateCardRail: .tapToPay, nonCardMethods: [.scanToPay, .cash])
+
+        // When
+        let rail = cardSwitchRail(options, paymentState: .init(card: card, cash: .idle), isTapToPayHeroVisible: false)
+
+        // Then
+        #expect(rail == expected)
+    }
+
+    @Test func test_cardSwitchRail_when_tap_to_pay_prompt_is_visible_then_depends_on_the_sheet() {
+        // Given
+        let withoutSheet = POSPaymentOptions(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: [.scanToPay, .cash])
+        let withSheet = POSPaymentOptions(cardPrompt: .tapToPay, alternateCardRail: .bluetoothReader, nonCardMethods: [.scanToPay, .cash, .markAsPaid])
+
+        // When / Then
+        #expect(cardSwitchRail(withoutSheet, paymentState: .idle, isTapToPayHeroVisible: true) == .bluetoothReader)
+        #expect(cardSwitchRail(withSheet, paymentState: .idle, isTapToPayHeroVisible: true) == nil)
+    }
+
+    private let loadedOrder = PointOfSaleOrderState.loaded(.init(cartTotal: "10", orderTotal: "10", taxTotal: "0", orderTotalDecimal: 10))
+
+    private func cardSwitchRail(_ options: POSPaymentOptions,
+                                paymentState: PointOfSalePaymentState,
+                                isTapToPayHeroVisible: Bool) -> POSCardPaymentRail? {
+        TotalsViewHelper().cardSwitchRail(options: options,
+                                          orderState: loadedOrder,
+                                          paymentState: paymentState,
+                                          cardReaderConnectionStatus: .connected(.init(name: "", batteryLevel: nil)),
+                                          isTapToPayHeroVisible: isTapToPayHeroVisible)
+    }
+
+    private func choicesState(_ choices: POSPaymentChoices,
+                              paymentState: PointOfSalePaymentState,
+                              status: CardPresentPaymentReaderConnectionStatus = .disconnected,
+                              isTapToPayHeroVisible: Bool = false) -> TotalsViewHelper.BottomControlState {
+        TotalsViewHelper().bottomControlState(choices: choices,
+                                              orderState: loadedOrder,
+                                              paymentState: paymentState,
+                                              cardReaderConnectionStatus: status,
+                                              isTapToPayHeroVisible: isTapToPayHeroVisible)
+    }
+
+    // MARK: - Existing layout
 
     @Test(arguments: [
         (PointOfSaleCardPaymentState.validatingOrderError),
@@ -307,7 +417,7 @@ struct TotalsViewHelperTests {
     }
 
     @Test
-    func test_bottomControlState_when_tapToPay_unavailable_without_other_methods_then_returns_checkout_methods() {
+    func test_bottomControlState_when_tapToPay_unavailable_and_reader_disconnected_without_other_methods_then_returns_reader_and_cash() {
         // Given
         let helper = TotalsViewHelper()
 
@@ -321,7 +431,43 @@ struct TotalsViewHelperTests {
                                               isBluetoothReaderSelected: false)
 
         // Then
-        #expect(state == .checkoutMethods([.cardReader, .cashPayment]))
+        #expect(state == .readerAndCash)
+    }
+
+    @Test
+    func test_bottomControlState_when_tapToPay_state_missing_and_reader_disconnected_without_other_methods_then_returns_reader_and_cash() {
+        // Given
+        let helper = TotalsViewHelper()
+
+        // When
+        let state = helper.bottomControlState(orderState: loadedOrderState,
+                                              paymentState: idlePaymentState,
+                                              cardReaderConnectionStatus: .disconnected,
+                                              tapToPayAvailabilityState: nil,
+                                              hasOtherPaymentMethodsAvailable: false,
+                                              isTapToPayHeroVisible: false,
+                                              isBluetoothReaderSelected: false)
+
+        // Then
+        #expect(state == .readerAndCash)
+    }
+
+    @Test
+    func test_bottomControlState_when_tapToPay_unavailable_and_reader_connected_accepting_card_without_other_methods_then_returns_cash_method() {
+        // Given
+        let helper = TotalsViewHelper()
+
+        // When
+        let state = helper.bottomControlState(orderState: loadedOrderState,
+                                              paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                              cardReaderConnectionStatus: .connected(.init(name: "Reader", batteryLevel: 0.5)),
+                                              tapToPayAvailabilityState: .unavailable(reason: .deviceNotSupported),
+                                              hasOtherPaymentMethodsAvailable: false,
+                                              isTapToPayHeroVisible: false,
+                                              isBluetoothReaderSelected: false)
+
+        // Then
+        #expect(state == .checkoutMethods([.cashPayment]))
     }
 
     @Test
@@ -361,16 +507,17 @@ struct TotalsViewHelperTests {
     }
 
     @Test
-    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_and_other_methods_then_returns_false() {
+    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_button_on_strip_then_returns_false() {
         // Given
         let helper = TotalsViewHelper()
 
         // When / Then
         #expect(helper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: .readerAndOtherMethods) == false)
+        #expect(helper.shouldShowCardReaderInOtherPaymentMethods(bottomControlState: .readerAndCash) == false)
     }
 
     @Test
-    func test_shouldShowCardReaderInOtherPaymentMethods_when_not_reader_and_other_methods_then_returns_true() {
+    func test_shouldShowCardReaderInOtherPaymentMethods_when_reader_button_not_on_strip_then_returns_true() {
         // Given
         let helper = TotalsViewHelper()
 
@@ -389,5 +536,78 @@ struct TotalsViewHelperTests {
 
     private var idlePaymentState: PointOfSalePaymentState {
         PointOfSalePaymentState(card: .idle, cash: .idle)
+    }
+}
+
+extension TotalsViewHelperTests {
+    @Test
+    func test_showsPaymentStatusScreen_when_cash_payment_succeeded_then_returns_true() {
+        let sut = TotalsViewHelper()
+
+        let result = sut.showsPaymentStatusScreen(paymentState: PointOfSalePaymentState(card: .idle, cash: .paymentSuccess),
+                                                  readerConnectionStatus: .disconnected,
+                                                  inlineMessage: nil)
+
+        #expect(result)
+    }
+
+    @MainActor
+    @Test
+    func test_showsPaymentStatusScreen_when_payment_is_cancelled_on_reader_then_returns_true() {
+        let sut = TotalsViewHelper()
+
+        let result = sut.showsPaymentStatusScreen(paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                                  readerConnectionStatus: .connected(Self.reader),
+                                                  inlineMessage: Self.cancelledOnReaderMessage)
+
+        #expect(result)
+    }
+
+    @MainActor
+    @Test
+    func test_showsPaymentStatusScreen_when_error_is_shown_with_order_totals_then_returns_false() {
+        let sut = TotalsViewHelper()
+        let message = PointOfSaleCardPresentPaymentMessageType.paymentIntentCreationError(
+            viewModel: PointOfSaleCardPresentPaymentIntentCreationErrorMessageViewModel(error: CardReaderServiceError.paymentCapture(),
+                                                                                        tryPaymentAgainButtonAction: {},
+                                                                                        editOrderButtonAction: {}))
+
+        let result = sut.showsPaymentStatusScreen(paymentState: PointOfSalePaymentState(card: .paymentIntentCreationError, cash: .idle),
+                                                  readerConnectionStatus: .connected(Self.reader),
+                                                  inlineMessage: message)
+
+        #expect(!result)
+    }
+
+    @MainActor
+    @Test
+    func test_showsPaymentStatusScreen_when_reader_is_reconnecting_then_returns_false() {
+        let sut = TotalsViewHelper()
+
+        let result = sut.showsPaymentStatusScreen(paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                                  readerConnectionStatus: .reconnecting(Self.reader),
+                                                  inlineMessage: Self.cancelledOnReaderMessage)
+
+        #expect(!result)
+    }
+
+    @Test
+    func test_showsPaymentStatusScreen_when_payment_is_processing_then_returns_false() {
+        let sut = TotalsViewHelper()
+
+        let result = sut.showsPaymentStatusScreen(paymentState: PointOfSalePaymentState(card: .processingPayment, cash: .idle),
+                                                  readerConnectionStatus: .connected(Self.reader),
+                                                  inlineMessage: .processing(viewModel: PointOfSaleCardPresentPaymentProcessingMessageViewModel()))
+
+        #expect(!result)
+    }
+}
+
+private extension TotalsViewHelperTests {
+    static let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 0.5)
+
+    @MainActor
+    static var cancelledOnReaderMessage: PointOfSaleCardPresentPaymentMessageType {
+        .cancelledOnReader(viewModel: PointOfSaleCardPresentPaymentCancelledOnReaderMessageViewModel(tryPaymentAgainButtonAction: {}))
     }
 }

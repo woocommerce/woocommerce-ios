@@ -1,10 +1,19 @@
+import Foundation
 import Observation
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 import protocol WooFoundation.BluetoothAuthorizationProviding
 import struct WooFoundation.CoreBluetoothAuthorizationProvider
+import struct WooFoundation.WooAnalyticsEvent
+
+/// Where the merchant opened printer setup from, tracked with the setup events.
+enum POSPrinterSetupSource: String {
+    case settings
+    case printReceipt = "print_receipt"
+}
 
 /// Owns receipt-printer discovery and the connection lifecycle for POS settings.
 ///
@@ -14,7 +23,8 @@ import struct WooFoundation.CoreBluetoothAuthorizationProvider
 @MainActor
 @Observable
 final class POSPrinterConnectionController {
-    /// Drives the setup modal: pairing → searching → found → connecting → error.
+    /// Drives the setup modal: searching → found → connecting, falling back to pairing guidance
+    /// when nothing is found or Bluetooth permission is denied.
     private(set) var discoveryState: PrinterDiscoveryState = .idle
 
     /// Whether a Bluetooth scan is currently running, so the multiple-printers list can show a live
@@ -26,6 +36,17 @@ final class POSPrinterConnectionController {
 
     var connectedPrinterName: String? {
         connectedPrinter?.name
+    }
+
+    /// The connected printer's paper, cover and firmware details, `nil` until the printer reports them.
+    private(set) var connectedPrinterStatus: PrinterStatus?
+
+    var printerStatus: POSPrinterStatus? {
+        connectedPrinterStatus.map(POSPrinterStatus.init)
+    }
+
+    var printerFirmwareVersion: String? {
+        connectedPrinterStatus?.firmwareVersion
     }
 
     /// Whether a printer is currently connected, derived from `connectedPrinter`.
@@ -41,10 +62,13 @@ final class POSPrinterConnectionController {
     }
 
     private let service: ReceiptPrinterServiceProtocol
+    private let analytics: POSAnalyticsProviding
     private let bluetoothAuthorizationProvider: BluetoothAuthorizationProviding
+    private let sleep: @MainActor (Duration) async throws -> Void
     private var discoveryTask: Task<Void, Never>?
     private var connectTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
+    private var printerStatusTask: Task<Void, Never>?
 
     /// Printers found in the current scan, excluding duplicates and skipped devices.
     private var discoveredDevices: [PrinterDevice] = []
@@ -53,18 +77,45 @@ final class POSPrinterConnectionController {
     /// Latches once two or more printers have been seen, so the flow stays on the list rather than
     /// snapping back to the single-printer modal.
     private var hasShownMultiple = false
+    /// The setup modal presentation that currently owns the flow. A modal closed and quickly reopened
+    /// can run its teardown after the new one starts, so teardown only applies to the current session.
+    private var setupSessionID: UUID?
+    private var setupSource: POSPrinterSetupSource?
 
     init(service: ReceiptPrinterServiceProtocol,
-         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider()) {
+         analytics: POSAnalyticsProviding,
+         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider(),
+         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.service = service
+        self.analytics = analytics
         self.bluetoothAuthorizationProvider = bluetoothAuthorizationProvider
+        self.sleep = sleep
         observeConnectionStatus()
+        observePrinterStatus()
     }
 
     isolated deinit {
         discoveryTask?.cancel()
         connectTask?.cancel()
         statusTask?.cancel()
+        printerStatusTask?.cancel()
+    }
+
+    /// Opens setup with a search, so BLE and already-paired printers connect without the pair-in-Settings
+    /// step, which only appears if nothing is found. With Bluetooth permission denied discovery can't run,
+    /// so setup stays idle to offer Open Settings. Repeated calls for the same session leave it as is.
+    func startSetup(sessionID: UUID, source: POSPrinterSetupSource) {
+        guard sessionID != setupSessionID else {
+            return
+        }
+        setupSessionID = sessionID
+        setupSource = source
+        analytics.track(event: .PointOfSale.receiptPrinterSetupStarted(source: source))
+        resetSetup()
+        guard bluetoothAuthorization != .denied else {
+            return
+        }
+        startDiscovery()
     }
 
     /// Starts a fresh Bluetooth discovery, clearing any previously skipped printers.
@@ -87,11 +138,14 @@ final class POSPrinterConnectionController {
         hasShownMultiple = false
         isDiscovering = true
         discoveryState = .searching
-        discoveryTask = Task { [weak self] in
+        discoveryTask = Task { [weak self, sleep] in
             // Reach the stream through a transient `self` so the in-flight `for await` holds only a
             // weak reference; binding `self` strongly here would retain the controller (which owns
             // this task) and stop its deinit — and this task's cancellation — from running.
             guard let stream = self?.service.discover() else { return }
+            // A search that can't run (Bluetooth off) fails at once, so Search again would show the same
+            // result with no sign it searched. Runs from the start, so a slower search waits no longer.
+            async let minimumSearch: Void? = try? await sleep(Constants.minimumSearchDuration)
             do {
                 for try await device in stream {
                     // A cancelled discovery (a restart, or the merchant moving on to connecting)
@@ -99,12 +153,16 @@ final class POSPrinterConnectionController {
                     guard !Task.isCancelled, let self else { return }
                     handleDiscovered(device)
                 }
+                if self?.discoveredDevices.isEmpty == true {
+                    _ = await minimumSearch
+                }
                 guard !Task.isCancelled, let self else { return }
                 finishDiscovery()
             } catch {
+                _ = await minimumSearch
                 guard !Task.isCancelled, let self else { return }
                 isDiscovering = false
-                discoveryState = .error
+                discoveryState = bluetoothAuthorization == .denied ? .idle : .discoveryFailed
             }
         }
     }
@@ -129,12 +187,13 @@ final class POSPrinterConnectionController {
     }
 
     /// The scan ended (timed out or completed). Surface an empty result so the modal can offer a
-    /// retry instead of spinning forever; otherwise leave the found state in place and just stop the
-    /// scanning indicator.
+    /// retry instead of spinning forever, or return to idle, which explains how to turn Bluetooth
+    /// access back on, when the merchant denied the system prompt the search triggered. Otherwise
+    /// leave the found state in place and just stop the scanning indicator.
     private func finishDiscovery() {
         isDiscovering = false
         if discoveredDevices.isEmpty {
-            discoveryState = .noPrintersFound
+            discoveryState = bluetoothAuthorization == .denied ? .idle : .noPrintersFound
         }
     }
 
@@ -144,6 +203,7 @@ final class POSPrinterConnectionController {
         connectTask?.cancel()
         isDiscovering = false
         discoveryState = .connecting(device)
+        let setupSource = setupSource
         connectTask = Task { [weak self] in
             // Reach the service through a transient `self` so the in-flight connect holds only a weak
             // reference; binding `self` strongly here would retain the controller for the whole
@@ -152,6 +212,10 @@ final class POSPrinterConnectionController {
             await service.stopDiscovery()
             do {
                 try await service.connect(to: device)
+                // Tracked from this attempt's own result, even once cancelled, so a connect that finishes after
+                // the modal closed or reopened is credited to the setup that started it. The modal also closes,
+                // cancelling this task, as soon as the printer reports connected.
+                self?.analytics.track(event: .PointOfSale.receiptPrinterConnected(source: setupSource))
             } catch {
                 // A superseded connect (another printer tapped, or setup cancelled) must not
                 // report an error over the newer flow.
@@ -165,9 +229,19 @@ final class POSPrinterConnectionController {
         await service.disconnect()
     }
 
-    /// Tears down any in-flight discovery and returns to the pairing screen, so reopening the
-    /// modal always starts fresh.
-    func cancelSetup() async {
+    /// Tears down the session's in-flight discovery and returns to idle. Ignored once a newer
+    /// session has started. Cancelling the discovery task ends its stream, and the service then stops
+    /// that scan only, so a late teardown can't end the reopened modal's search.
+    func cancelSetup(sessionID: UUID) {
+        guard sessionID == setupSessionID else {
+            return
+        }
+        setupSessionID = nil
+        setupSource = nil
+        resetSetup()
+    }
+
+    private func resetSetup() {
         discoveryTask?.cancel()
         connectTask?.cancel()
         isDiscovering = false
@@ -175,7 +249,6 @@ final class POSPrinterConnectionController {
         skippedDeviceIDs = []
         hasShownMultiple = false
         discoveryState = .idle
-        await service.stopDiscovery()
     }
 
     private func observeConnectionStatus() {
@@ -196,5 +269,64 @@ final class POSPrinterConnectionController {
                 }
             }
         }
+    }
+
+    private func observePrinterStatus() {
+        // Weak for the same reason as `observeConnectionStatus()`.
+        printerStatusTask = Task { [weak self] in
+            guard let updates = self?.service.printerStatusUpdates() else { return }
+            for await status in updates {
+                guard let self else { return }
+                connectedPrinterStatus = status
+            }
+        }
+    }
+}
+
+/// The receipt printer status shown in Settings. Which statuses to show is still being designed, so the mapping from
+/// the printer's paper and cover state lives only here.
+enum POSPrinterStatus: Equatable {
+    case ready
+    case paperLow
+    case paperOut
+    case coverOpen
+
+    enum Severity: Equatable {
+        case none
+        case warning
+        case error
+    }
+
+    /// Paper low still prints, so it warns; paper out and cover open stop printing.
+    var severity: Severity {
+        switch self {
+        case .ready:
+            .none
+        case .paperLow:
+            .warning
+        case .paperOut, .coverOpen:
+            .error
+        }
+    }
+
+    init(_ status: PrinterStatus) {
+        if status.isCoverOpen {
+            self = .coverOpen
+            return
+        }
+        switch status.paper {
+        case .ready:
+            self = .ready
+        case .nearEmpty:
+            self = .paperLow
+        case .empty:
+            self = .paperOut
+        }
+    }
+}
+
+private extension POSPrinterConnectionController {
+    enum Constants {
+        static let minimumSearchDuration: Duration = .seconds(1)
     }
 }

@@ -5,9 +5,11 @@ import enum Alamofire.AFError
 import enum Networking.NetworkError
 import enum NetworkingCore.DotcomError
 import protocol WooFoundation.Analytics
+import class WordPressAuthenticator.WordPressAuthenticator
 
 /// View model for `JetpackSetupView`.
 ///
+@MainActor
 final class JetpackSetupViewModel: ObservableObject {
     let siteURL: String
     let siteID: Int64
@@ -77,7 +79,7 @@ final class JetpackSetupViewModel: ObservableObject {
     private(set) lazy var descriptionAttributedString: NSAttributedString = {
         let font: UIFont = .body
         let boldFont: UIFont = font.bold
-        let siteName = siteURL.trimHTTPScheme()
+        let siteName = WordPressAuthenticator.displaySiteAddress(for: siteURL)
 
         let attributedString = NSMutableAttributedString(
             string: String(format: Localization.description, siteName),
@@ -266,7 +268,7 @@ private extension JetpackSetupViewModel {
         connectionType = .web
         trackSetup()
         let authenticatedWithWPCom = !stores.isAuthenticatedWithoutWPCom
-        Task { @MainActor [weak self] in
+        Task { [weak self] in
             guard let self else { return }
             do {
                 let url = try await self.connectionService.fetchJetpackConnectionURL(authenticatedWithWPCom: authenticatedWithWPCom)
@@ -322,7 +324,7 @@ private extension JetpackSetupViewModel {
         // Set synchronously so the UI immediately reflects the connection step.
         // For .alreadyConnected, this transitions to .done in the next run-loop tick.
         currentSetupStep = .connection
-        Task { @MainActor [weak self] in
+        Task { [weak self] in
             guard let self else { return }
             do {
                 if afterConnection {

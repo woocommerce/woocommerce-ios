@@ -41,6 +41,11 @@ final class ProductInventorySettingsViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        tableView.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -402,9 +407,9 @@ private extension ProductInventorySettingsViewController {
             return
         }
 
-        let coordinator = ProducBarcodeScannerCoordinator(sourceNavigationController: navigationController) { barcode in
+        let coordinator = ProducBarcodeScannerCoordinator(sourceNavigationController: navigationController, onBarcodeScanned: { barcode in
             onCompletion(barcode.payloadStringValue)
-        }
+        }, offersHardwareScanner: true)
 
         view.endEditing(true)
         skuBarcodeScannerCoordinator = coordinator

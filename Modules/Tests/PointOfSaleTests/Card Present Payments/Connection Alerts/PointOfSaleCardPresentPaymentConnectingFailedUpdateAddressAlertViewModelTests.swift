@@ -3,6 +3,7 @@ import TestKit
 import XCTest
 @testable import PointOfSale
 
+@MainActor
 final class PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewModelTests: XCTestCase {
 
     func test_manual_equatable_conformance_number_of_properties_unchanged() {
@@ -92,6 +93,20 @@ final class PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewM
         // Then
         XCTAssertTrue(sut.shouldShowSettingsWebView)
         XCTAssertEqual(retryCount, 0)
+    }
+
+    func test_settings_web_view_when_dismissed_then_retries_reader_search() throws {
+        var retryCount = 0
+        let sut = PointOfSaleCardPresentPaymentConnectingFailedUpdateAddressAlertViewModel(
+            settingsAdminUrl: URL(string: "https://example.com")!,
+            showsInAuthenticatedWebView: true,
+            retrySearchAction: { retryCount += 1 },
+            cancelSearchAction: {})
+        try XCTUnwrap(sut.primaryButtonViewModel).actionHandler()
+
+        sut.settingsWebViewWasDismissed()
+
+        XCTAssertEqual(retryCount, 1)
     }
 
     func test_application_will_enter_foreground_when_alert_released_then_does_not_retry_search() throws {

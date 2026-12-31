@@ -84,15 +84,15 @@ private struct PreviewWrapper: View {
             },
             content: {
                 ForEach(items, id: \.name) { item in
-                    HStack {
+                    HStack(spacing: POSMetrics.regular.spacing.none) {
                         Text(item.name)
                             .font(.title)
                         Spacer()
                     }
-                    .padding()
+                    .posPadding(\.medium)
                 }
             })
-        .frame(height: 400)
+        .frame(height: 400) // swiftlint:disable:this pos_hardcoded_frame_size
     }
 }
 

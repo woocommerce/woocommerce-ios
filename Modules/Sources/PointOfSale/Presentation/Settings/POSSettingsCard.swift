@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct POSSettingsCard: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     let title: String
@@ -23,7 +24,7 @@ struct POSSettingsCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: POSPadding.xSmall) {
+            VStack(alignment: .leading, spacing: metrics.padding.xSmall) {
                 Text(title)
                     .font(.posBodyLargeBold)
                     .foregroundStyle(Color.posOnSurface)
@@ -31,7 +32,7 @@ struct POSSettingsCard: View {
                     .font(.posBodyMediumRegular())
                     .foregroundStyle(.secondary)
             }
-            .padding()
+            .posPadding(\.medium)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.posSurfaceContainerLowest)
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -43,7 +44,7 @@ struct POSSettingsCard: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.posPlain)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(title), \(subtitle)")
     }
@@ -51,7 +52,7 @@ struct POSSettingsCard: View {
 
 #if DEBUG
 #Preview {
-    VStack {
+    VStack(spacing: POSMetrics.regular.spacing.small) {
         POSSettingsCard(
             title: "Documentation",
             subtitle: "Learn more about accepting mobile payments",

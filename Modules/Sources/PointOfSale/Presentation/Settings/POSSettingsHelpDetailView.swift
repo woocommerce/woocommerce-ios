@@ -2,23 +2,21 @@ import SwiftUI
 import struct WooFoundation.SafariView
 
 struct POSSettingsHelpDetailView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posExternalViews) private var externalViews
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
 
     @State private var showProductRestrictions = false
     @State private var showDocumentation = false
     @State private var showSupport = false
 
-    private var backgroundColor: Color {
-        Color.posSurface
-    }
-
     var body: some View {
-        VStack(spacing: POSSpacing.none) {
+        VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(title: Localization.helpTitle)
                 .foregroundColor(.posSurface)
 
             ScrollView {
-                VStack(spacing: POSSpacing.small) {
+                VStack(spacing: metrics.spacing.small) {
                     POSSettingsCard(
                         title: Localization.productRestrictionsInfo,
                         subtitle: Localization.productRestrictionsInfoSubtitle,
@@ -43,11 +41,11 @@ struct POSSettingsHelpDetailView: View {
                         }
                     )
                 }
-                .posContentPadding(.horizontal, POSPadding.medium)
+                .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
         .background(backgroundColor)
-        .posModal(isPresented: $showProductRestrictions) {
+        .posModal(isPresented: $showProductRestrictions, style: .informationModal) {
             // TODO: Remove copy on POSFloatingControlView.documentationView
             // WOOMOB-1168
             SimpleProductsOnlyInformation(isPresented: $showProductRestrictions)

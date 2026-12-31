@@ -128,7 +128,7 @@ struct ProductDescriptionGenerationView: View {
                             focusedField = nil
                         } label: {
                             if viewModel.isGenerationInProgress {
-                                ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                                ProgressView()
                             } else {
                                 Label(Localization.regenerateText, systemImage: "arrow.counterclockwise")
                                     .bodyStyle()
@@ -258,7 +258,9 @@ final class ProductDescriptionGenerationPreviewStores: DefaultStoresManager {
     override func dispatch(_ action: Action) {
         if let action = action as? ProductAction {
             if case let .generateProductDescription(_, _, _, _, completion) = action {
-                completion(result)
+                MainActor.assumeIsolated { [result] in
+                    completion(result)
+                }
             }
         }
     }

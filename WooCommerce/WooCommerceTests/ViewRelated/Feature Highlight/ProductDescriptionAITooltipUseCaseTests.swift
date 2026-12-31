@@ -49,6 +49,7 @@ final class ProductDescriptionAITooltipUseCaseTests: XCTestCase {
         let product = Product.fake().copy(fullDescription: "This is a non-empty product description.")
         let model = EditableProductModel(product: product)
         XCTAssertFalse(sut.shouldShowTooltip(for: model))
+        XCTAssertFalse(sut.shouldShowTooltip(for: model, isAlreadyPresented: true))
     }
 
     // MARK: Counter
@@ -74,6 +75,21 @@ final class ProductDescriptionAITooltipUseCaseTests: XCTestCase {
         XCTAssertFalse(sut.shouldShowTooltip(for: model))
     }
 
+    func test_shouldShowTooltip_when_third_impression_is_already_presented_then_keeps_it_visible() {
+        // Given
+        var sut = ProductDescriptionAITooltipUseCase(userDefaults: MockUserDefaults(), isDescriptionAIEnabled: true)
+        let product = EditableProductModel(product: Product.fake().copy(fullDescription: ""))
+        sut.numberOfTimesWriteWithAITooltipIsShown = 2
+        XCTAssertTrue(sut.shouldShowTooltip(for: product))
+
+        // When
+        sut.numberOfTimesWriteWithAITooltipIsShown += 1
+
+        // Then
+        XCTAssertTrue(sut.shouldShowTooltip(for: product, isAlreadyPresented: true))
+        XCTAssertFalse(sut.shouldShowTooltip(for: product))
+    }
+
     // MARK: Dismissed by user
 
     func test_shouldShowTooltip_is_true_only_when_hasDismissedWriteWithAITooltip_is_false() {
@@ -95,6 +111,7 @@ final class ProductDescriptionAITooltipUseCaseTests: XCTestCase {
         let product = Product.fake().copy(fullDescription: "")
         let model = EditableProductModel(product: product)
         XCTAssertFalse(sut.shouldShowTooltip(for: model))
+        XCTAssertFalse(sut.shouldShowTooltip(for: model, isAlreadyPresented: true))
     }
 }
 

@@ -57,12 +57,12 @@ final class AuthenticatedWebViewController: UIViewController {
         self.init(stores: stores,
                   viewModel: viewModel,
                   extraCredentials: extraCredentials,
-                  webView: WKWebView(frame: .zero))
+                  webView: WKWebView(frame: .zero, configuration: WKWebViewConfiguration()))
     }
 
     /// Hosts a JS-initiated popup web view supplied by WebKit's `createWebViewWith`.
     /// The supplied web view must keep the `WKWebViewConfiguration` provided by WebKit.
-    convenience init(popupWebView: WKWebView) {
+    private convenience init(popupWebView: WKWebView) {
         self.init(stores: ServiceLocator.stores,
                   viewModel: PopupAuthenticatedWebViewModel(),
                   extraCredentials: nil,
@@ -513,7 +513,7 @@ extension AuthenticatedWebViewController: WKNavigationDelegate {
             loadContent(url: initialURL)
             return .cancel
         }
-        return await viewModel.decidePolicy(for: response)
+        return await viewModel.decidePolicy(for: response, isForMainFrame: navigationResponse.isForMainFrame)
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

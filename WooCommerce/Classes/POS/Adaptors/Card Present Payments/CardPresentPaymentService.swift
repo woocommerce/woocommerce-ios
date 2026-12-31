@@ -1,7 +1,6 @@
 import Combine
 import PointOfSale
 import Foundation
-import struct Yosemite.Order
 import struct Yosemite.CardPresentPaymentsConfiguration
 import struct Yosemite.CardReader
 import enum Yosemite.CardPresentPaymentAction
@@ -174,7 +173,9 @@ final class CardPresentPaymentService: CardPresentPaymentFacade {
     }
 
     @MainActor
-    func collectPayment(for order: Order, using connectionMethod: CardReaderConnectionMethod, channel: PaymentChannel) async throws -> CardPresentPaymentResult {
+    func collectPayment(for order: CardPaymentOrder,
+                        using connectionMethod: CardReaderConnectionMethod,
+                        channel: PaymentChannel) async throws -> CardPresentPaymentResult {
         paymentTask?.cancel()
         collectOrderPaymentAnalyticsTracker.clearPaymentConfirmation()
 
@@ -200,9 +201,9 @@ final class CardPresentPaymentService: CardPresentPaymentFacade {
         self.paymentTask = paymentTask
 
         switch try await paymentTask.value {
-        case .success:
+        case .success(let cardDetails):
             // TODO: fetch the receipt URL to return an accurate value.
-            let transaction = CardPresentPaymentTransaction()
+            let transaction = CardPresentPaymentTransaction(cardDetails: cardDetails)
             return .success(transaction)
         case .cancellation:
             return .cancellation

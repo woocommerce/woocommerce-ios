@@ -1,45 +1,58 @@
 import SwiftUI
 
 struct POSSettingsPaymentsDetailView: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
+    @Environment(\.posFeatureFlags) private var featureFlags
+    @State private var methodsApproval = POSManagerOverrideHandler()
     private let viewModel: POSSettingsPaymentsViewModel
-    /// Gates an edit action on `editPOSSettings`. Defaults to running it directly (previews / no host gate).
-    private let requestEditPermission: POSPermissionRequest
 
-    init(viewModel: POSSettingsPaymentsViewModel,
-         requestEditPermission: @escaping POSPermissionRequest = { $0() }) {
+    init(viewModel: POSSettingsPaymentsViewModel) {
         self.viewModel = viewModel
-        self.requestEditPermission = requestEditPermission
     }
 
     var body: some View {
-        VStack(spacing: POSSpacing.none) {
+        VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(title: Localization.paymentsTitle)
                 .foregroundColor(.posSurface)
 
             ScrollView {
-                VStack(spacing: POSSpacing.medium) {
+                VStack(spacing: metrics.spacing.medium) {
+                    if showsPaymentMethods {
+                        POSSettingsPaymentMethodsCard(viewModel: viewModel, approvalHandler: methodsApproval)
+                    }
                     POSInformationCard {
-                        POSInformationCardFieldRowWithToggle(
-                            label: Localization.paymentSuccessSoundTitle,
-                            value: Localization.paymentSuccessSoundSubtitle,
-                            showSeparator: false,
-                            isOn: paymentSuccessSoundBinding
-                        )
+                        VStack(alignment: .leading, spacing: metrics.spacing.medium) {
+                            if showsPaymentMethods {
+                                Text(Localization.otherSettingsTitle)
+                                    .font(.posBodyLargeBold)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            POSInformationCardFieldRowWithToggle(
+                                label: Localization.paymentSuccessSoundTitle,
+                                value: Localization.paymentSuccessSoundSubtitle,
+                                showSeparator: false,
+                                isOn: paymentSuccessSoundBinding
+                            )
+                        }
                     }
                 }
-                .posContentPadding(.horizontal, POSPadding.medium)
+                .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
-        .background(Color.posSurface)
+        .background(backgroundColor)
+        .posManagerOverrideModal(handler: methodsApproval)
     }
 
-    /// Toggling the sound is an edit, so route changes through `editPOSSettings`:
-    /// the value only flips once the operator holds the cap or a manager approves the override.
+    private var showsPaymentMethods: Bool {
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods)
+    }
+
     private var paymentSuccessSoundBinding: Binding<Bool> {
         Binding(
             get: { viewModel.isPaymentSuccessSoundEnabled },
             set: { newValue in
-                requestEditPermission { viewModel.setPaymentSuccessSoundEnabled(newValue) }
+                viewModel.setPaymentSuccessSoundEnabled(newValue)
             }
         )
     }
@@ -51,6 +64,12 @@ private extension POSSettingsPaymentsDetailView {
             "posSettingsPaymentsDetailView.title",
             value: "Payments",
             comment: "Navigation title for the payments settings in Point of Sale settings."
+        )
+
+        static let otherSettingsTitle = NSLocalizedString(
+            "posSettingsPaymentsDetailView.otherSettings.title",
+            value: "Other settings",
+            comment: "Heading above the settings that are not payment methods in the Point of Sale payments settings."
         )
 
         static let paymentSuccessSoundTitle = NSLocalizedString(
@@ -69,7 +88,6 @@ private extension POSSettingsPaymentsDetailView {
 
 #if DEBUG
 #Preview {
-    POSSettingsPaymentsDetailView(viewModel: POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
-                                                                          analytics: EmptyPOSAnalytics()))
+    POSSettingsPaymentsDetailView(viewModel: POSSettingsPreviewController().paymentsViewModel)
 }
 #endif

@@ -18,12 +18,23 @@ final class ExtendedAddProductImageCollectionViewCellTests: XCTestCase {
         XCTAssertEqual(cell?.imageView.clipsToBounds, true)
     }
 
-    func testTextLabelStyleIsSetToBody() {
+    func testTextLabelStyleIsSetToBody() throws {
+        let title = try XCTUnwrap(cell?.title)
         let mockLabel = UILabel()
-        mockLabel.applyEmptyStateTitleStyle()
+        mockLabel.applySecondaryBodyStyle()
 
-        XCTAssertEqual(cell?.title?.font, mockLabel.font)
-        XCTAssertEqual(cell?.title?.textColor, mockLabel.textColor)
+        XCTAssertEqual(title.font, mockLabel.font)
+        XCTAssertEqual(title.textColor, mockLabel.textColor)
+        XCTAssertTrue(title.adjustsFontForContentSizeCategory)
+    }
+
+    func test_text_label_wraps_over_multiple_lines() throws {
+        // Given
+        let title = try XCTUnwrap(cell?.title)
+
+        // Then
+        XCTAssertEqual(title.numberOfLines, 0)
+        XCTAssertEqual(title.lineBreakMode, .byWordWrapping)
     }
 
     func testVariationAndProductProductImageLabelsDiffer() {

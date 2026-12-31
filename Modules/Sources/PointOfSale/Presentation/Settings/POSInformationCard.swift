@@ -9,7 +9,7 @@ struct POSInformationCard<Content: View>: View {
 
     var body: some View {
         content
-            .padding()
+            .posPadding(\.medium)
             .frame(maxWidth: .infinity)
             .background(Color.posSurfaceContainerLowest)
             .posItemCardBorderStyles()
@@ -17,6 +17,7 @@ struct POSInformationCard<Content: View>: View {
 }
 
 struct POSInformationCardFieldRow: View {
+    @Environment(\.posMetrics) private var metrics
     enum ButtonStyle {
         case `default`
         case primary
@@ -35,9 +36,13 @@ struct POSInformationCardFieldRow: View {
     let buttonAction: (() -> Void)?
     let buttonStyle: ButtonStyle
     let isButtonEnabled: Bool
+    let valueIcon: String?
+    let valueColor: Color?
 
     init(label: String,
          value: String,
+         valueIcon: String? = nil,
+         valueColor: Color? = nil,
          showSeparator: Bool = true,
          labelStyle: LabelStyle = .regular,
          buttonTitle: String? = nil,
@@ -46,6 +51,8 @@ struct POSInformationCardFieldRow: View {
          isButtonEnabled: Bool = true) {
         self.label = label
         self.value = value
+        self.valueIcon = valueIcon
+        self.valueColor = valueColor
         self.showSeparator = showSeparator
         self.labelStyle = labelStyle
         self.buttonTitle = buttonTitle
@@ -55,14 +62,20 @@ struct POSInformationCardFieldRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: POSPadding.small) {
-            HStack(alignment: .center, spacing: POSSpacing.medium) {
-                VStack(alignment: .leading, spacing: POSPadding.small) {
+        VStack(alignment: .leading, spacing: metrics.padding.small) {
+            HStack(alignment: .center, spacing: metrics.spacing.medium) {
+                VStack(alignment: .leading, spacing: metrics.padding.small) {
                     Text(label)
                         .font(labelStyle == .bold ? .posBodyMediumBold : .posBodyMediumRegular())
-                    Text(value)
-                        .font(.posBodyMediumRegular())
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: metrics.spacing.small) {
+                        if let valueIcon {
+                            Image(systemName: valueIcon)
+                                .accessibilityHidden(true)
+                        }
+                        Text(value)
+                    }
+                    .font(.posBodyMediumRegular())
+                    .foregroundStyle(valueColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
                 }
 
                 Spacer()
@@ -79,8 +92,8 @@ struct POSInformationCardFieldRow: View {
             }
 
             if showSeparator {
-                Divider()
-                    .padding(.top, POSPadding.small)
+                POSDivider()
+                    .padding(.top, metrics.padding.small)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

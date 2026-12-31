@@ -1,5 +1,4 @@
 import Combine
-import EventHorizonSDK
 import StoreDesignSystem
 import SwiftUI
 import UIKit
@@ -9,7 +8,6 @@ import Experiments
 import enum WooFoundationCore.BuildConfiguration
 import protocol WooFoundation.Analytics
 import protocol PointOfSale.POSEntryPointEligibilityCheckerProtocol
-import enum PointOfSale.POSLockStateKey
 import struct PointOfSale.POSHTTPSConfigurationNotice
 
 
@@ -28,10 +26,6 @@ enum WooTab {
     /// Products Tab
     ///
     case products
-
-    /// Bookings Tab
-    ///
-    case bookings
 
     /// Point of Sale Tab
     ///
@@ -53,8 +47,6 @@ extension WooTab {
             return (StoreIcon.Box.regular, StoreIcon.Box.solid)
         case .hubMenu:
             return (StoreIcon.Grid.regular, StoreIcon.Grid.solid)
-        case .bookings:
-            return (StoreIcon.Calendar.regular, StoreIcon.Calendar.solid)
         case .pointOfSale:
             return nil
         }
@@ -65,18 +57,16 @@ extension WooTab {
     /// - Parameters:
     ///   - visibleIndex: the index of visible tabs on the tab bar
     ///   - isPOSTabVisible: indicates if the Point of Sale tab is visible.
-    ///   - isBookingsTabVisible: indicates if the Bookings tab is visible.
-    init(visibleIndex: Int, isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) {
-        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+    init(visibleIndex: Int, isPOSTabVisible: Bool) {
+        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible)
         self = tabs[visibleIndex]
     }
 
     /// Returns the visible tab index.
     /// - Parameters:
     ///   - isPOSTabVisible: indicates if the Point of Sale tab is visible.
-    ///   - isBookingsTabVisible: indicates if the Bookings tab is visible.
-    func visibleIndex(isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) -> Int {
-        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+    func visibleIndex(isPOSTabVisible: Bool) -> Int {
+        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible)
         guard let tabIndex = tabs.firstIndex(where: { $0 == self }) else {
             assertionFailure("Trying to get the visible tab index for tab \(self) while the visible tabs are: \(tabs)")
             return 0
@@ -88,14 +78,9 @@ extension WooTab {
     ///
     /// - Parameters:
     ///   - isPOSTabVisible: indicates if the Point of Sale tab is visible.
-    ///   - isBookingsTabVisible: indicates if the Bookings tab is visible.
     /// - Returns: visible tabs in the tab bar.
-    static func visibleTabs(isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) -> [WooTab] {
+    static func visibleTabs(isPOSTabVisible: Bool) -> [WooTab] {
         var tabs: [WooTab] = [.myStore, .orders, .products]
-
-        if isBookingsTabVisible {
-            tabs.append(.bookings)
-        }
 
         if isPOSTabVisible {
             tabs.append(.pointOfSale)
@@ -148,13 +133,11 @@ final class MainTabBarController: UITabBarController {
         },
         visibleTabs: { [weak self] in
             guard let self else { return [] }
-            return WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+            return WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible)
         },
         selectedTab: { [weak self] in
             guard let self else { return nil }
-            return WooTab(visibleIndex: selectedIndex,
-                          isPOSTabVisible: isPOSTabVisible,
-                          isBookingsTabVisible: isBookingsTabVisible)
+            return WooTab(visibleIndex: selectedIndex, isPOSTabVisible: isPOSTabVisible)
         },
         onAction: { [weak self] in
             guard let self else { return }
@@ -181,12 +164,11 @@ final class MainTabBarController: UITabBarController {
     private let posContainerController = TabContainerController()
     private var posTabCoordinator: POSTabCoordinator?
 
-    /// One-shot signal that the POS tab should auto-reopen at cold launch if the persisted
-    /// lock state for the active site is true. Flipped to false after the first attempt so
-    /// subsequent site switches don't keep yanking the user back into POS.
-    private var needsPOSAutoReopenCheck = true
-
-    private let bookingsContainerController = TabContainerController()
+    private(set) lazy var posContainment = POSContainment(host: self,
+                                                         stores: stores,
+                                                         featureFlags: featureFlagService,
+                                                         userDefaults: userDefaults,
+                                                         coordinator: { [weak self] in self?.posTabCoordinator })
 
     private let hubMenuContainerController = TabContainerController()
     private var hubMenuTabCoordinator: HubMenuCoordinator?
@@ -202,24 +184,17 @@ final class MainTabBarController: UITabBarController {
     private let productImageUploader: ProductImageUploaderProtocol
     private let stores: StoresManager
     private let analytics: Analytics
+    private let pushNotesManager: PushNotesManager
     private let posTabVisibilityCheckerFactory: ((_ site: Site) -> POSTabVisibilityCheckerProtocol)
     private let posEligibilityService: POSEligibilityServiceProtocol
-    private let bookingsEligibilityCheckerFactory: ((_ site: Site) -> BookingsTabEligibilityCheckerProtocol)
     private let userDefaults: UserDefaults
-    private let isPad: Bool
 
     private var productImageUploadErrorsSubscription: AnyCancellable?
 
     private var posTabVisibilityChecker: POSTabVisibilityCheckerProtocol?
     private var posEligibilityCheckTask: Task<Void, Never>?
 
-    /// periphery: ignore - keeping strong ref of the checker to keep its async task alive
-    private var bookingsEligibilityChecker: BookingsTabEligibilityCheckerProtocol?
-    private var bookingsEligibilityCheckTask: Task<Void, Never>?
-
     private var isPOSTabVisible: Bool = false
-    private var isBookingsTabVisible: Bool = false
-    private var isBookingsFeatureAvailable: Bool = false
 
     /// periphery: ignore - used in tests
     init?(coder: NSCoder,
@@ -228,27 +203,22 @@ final class MainTabBarController: UITabBarController {
           productImageUploader: ProductImageUploaderProtocol = ServiceLocator.productImageUploader,
           analytics: Analytics = ServiceLocator.analytics,
           stores: StoresManager = ServiceLocator.stores,
+          pushNotesManager: PushNotesManager = ServiceLocator.pushNotesManager,
           posTabVisibilityCheckerFactory: ((Site) -> POSTabVisibilityCheckerProtocol)? = nil,
           posEligibilityService: POSEligibilityServiceProtocol = POSEligibilityService(),
-          bookingsEligibilityCheckerFactory: ((Site) -> BookingsTabEligibilityCheckerProtocol)? = nil,
-          userDefaults: UserDefaults = .standard,
-          // Injected for mocking in tests.
-          isPad: Bool? = nil) {
+          userDefaults: UserDefaults = .standard) {
         self.featureFlagService = featureFlagService
         self.noticePresenter = noticePresenter
         self.productImageUploader = productImageUploader
         self.analytics = analytics
         self.stores = stores
+        self.pushNotesManager = pushNotesManager
         self.httpsConfigurationWarningViewModel = HTTPSConfigurationWarningViewModel(stores: stores)
         self.posTabVisibilityCheckerFactory = posTabVisibilityCheckerFactory ?? { site in
             POSTabVisibilityChecker(site: site)
         }
         self.posEligibilityService = posEligibilityService
-        self.bookingsEligibilityCheckerFactory = bookingsEligibilityCheckerFactory ?? { site in
-            BookingsTabEligibilityChecker(site: site)
-        }
         self.userDefaults = userDefaults
-        self.isPad = isPad ?? UIDevice.isPad()
         super.init(coder: coder)
     }
 
@@ -259,23 +229,19 @@ final class MainTabBarController: UITabBarController {
         self.productImageUploader = ServiceLocator.productImageUploader
         self.analytics = ServiceLocator.analytics
         self.stores = ServiceLocator.stores
+        self.pushNotesManager = ServiceLocator.pushNotesManager
         self.httpsConfigurationWarningViewModel = HTTPSConfigurationWarningViewModel(stores: ServiceLocator.stores)
         self.posTabVisibilityCheckerFactory = { site in
             POSTabVisibilityChecker(site: site)
         }
         self.posEligibilityService = POSEligibilityService()
-        self.bookingsEligibilityCheckerFactory = { site in
-            BookingsTabEligibilityChecker(site: site)
-        }
         self.userDefaults = .standard
-        self.isPad = UIDevice.isPad()
         super.init(coder: coder)
     }
 
     deinit {
         cancellableSiteID?.cancel()
         posEligibilityCheckTask?.cancel()
-        bookingsEligibilityCheckTask?.cancel()
     }
 
     // MARK: - Overridden Methods
@@ -286,7 +252,7 @@ final class MainTabBarController: UITabBarController {
 
         delegate = self
 
-        // Setup initial visibility for conditional tabs (POS, Bookings)
+        // Setup initial visibility for conditional tabs (POS)
         setupConditionalTabsInitialVisibility()
 
         observeSiteIDForViewControllers()
@@ -320,11 +286,13 @@ final class MainTabBarController: UITabBarController {
         ///
 
         startListeningToOrdersBadge()
+        posContainment.updateLaunchCover()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
+        posContainment.reopenIfNeeded()
         viewModel.onViewDidAppear()
         httpsConfigurationWarningPresenter.update()
     }
@@ -348,11 +316,11 @@ final class MainTabBarController: UITabBarController {
     }
 
     override func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        let currentlySelectedTab = WooTab(visibleIndex: selectedIndex, isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let currentlySelectedTab = WooTab(visibleIndex: selectedIndex, isPOSTabVisible: isPOSTabVisible)
         guard let userSelectedIndex = tabBar.items?.firstIndex(of: item) else {
                 return
         }
-        let userSelectedTab = WooTab(visibleIndex: userSelectedIndex, isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let userSelectedTab = WooTab(visibleIndex: userSelectedIndex, isPOSTabVisible: isPOSTabVisible)
 
         // Did we reselect the already-selected tab?
         if currentlySelectedTab == userSelectedTab {
@@ -381,10 +349,10 @@ final class MainTabBarController: UITabBarController {
     ///   - animated: Whether the tab switch is animated.
     ///   - completion: Invoked when switching to the tab's root screen is complete with the root view controller.
     func navigateToTabWithViewController(_ tab: WooTab, animated: Bool = false, completion: ((UIViewController) -> Void)? = nil) {
-        dismiss(animated: animated) { [weak self] in
+        posContainment.dismissPresentation(animated: animated) { [weak self] in
             guard let self else { return }
             httpsConfigurationWarningPresenter.update(for: tab)
-            selectedIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+            selectedIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)
             // Lays out the new tab before the completion runs. Since iOS 26 a tab's split view
             // adds its columns only during layout, and presenting from them before that fails.
             view.layoutIfNeeded()
@@ -477,18 +445,9 @@ final class MainTabBarController: UITabBarController {
     private func setupConditionalTabsInitialVisibility(for siteID: Int64) {
         let isPOSTabVisible = POSTabVisibilityChecker.checkInitialVisibility(
             for: siteID,
-            userInterfaceIdiom: isPad ? .pad : .phone,
             eligibilityService: posEligibilityService
         )
-        let isBookingsTabVisible = shouldShowBookingsTab(
-            isPOSTabVisible: isPOSTabVisible,
-            bookingsFeatureAvailable: false
-        )
-
-        updateTabViewControllers(
-            isPOSTabVisible: isPOSTabVisible,
-            isBookingsTabVisible: isBookingsTabVisible
-        )
+        updateTabViewControllers(isPOSTabVisible: isPOSTabVisible)
     }
 }
 
@@ -498,7 +457,7 @@ extension MainTabBarController: UITabBarControllerDelegate {
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
         let isSelectingPOSTab = viewController == posContainerController
         if isSelectingPOSTab {
-            posTabCoordinator?.openPOS(entryPoint: .posTab)
+            posContainment.openPOS(entryPoint: .posTab)
         }
         return !isSelectingPOSTab
     }
@@ -556,8 +515,6 @@ private extension MainTabBarController {
             ServiceLocator.analytics.track(event: .Orders.ordersSelected())
         case .products:
             ServiceLocator.analytics.track(event: .Products.productListSelected())
-        case .bookings:
-            ServiceLocator.analytics.track(Event.mainTabBookingsSelect())
         case .hubMenu:
             ServiceLocator.analytics.track(.hubMenuTabSelected)
         case .pointOfSale:
@@ -575,8 +532,6 @@ private extension MainTabBarController {
             ServiceLocator.analytics.track(event: .Orders.ordersReselected())
         case .products:
             ServiceLocator.analytics.track(event: .Products.productListReselected())
-        case .bookings:
-            ServiceLocator.analytics.track(Event.mainTabBookingsReselect())
         case .hubMenu:
             ServiceLocator.analytics.track(.hubMenuTabReselected)
             break
@@ -683,24 +638,35 @@ extension MainTabBarController {
     }
 
     private static func showStore(with siteID: Int64, onCompletion: @escaping (Bool) -> Void) {
-        let stores = ServiceLocator.stores
-
-        // Already showing that store, do nothing
-        guard siteID != stores.sessionManager.defaultStoreID else {
-            onCompletion(true)
-            return
+        AppDelegate.shared.tabBarController?.performStoreSwitch(to: siteID, storedSiteOnly: true) { result in
+            if let result { onCompletion(result) }
         }
+    }
 
-        SwitchStoreUseCase(stores: stores).switchToStoreIfSiteIsStored(with: siteID) { siteChanged in
-            guard siteChanged else {
-                return onCompletion(false)
+    private func performStoreSwitch(to siteID: Int64, storedSiteOnly: Bool, onCompletion: @escaping (Bool?) -> Void) {
+        guard !posContainment.blocksExit else { return onCompletion(nil) }
+
+        let generation = posContainment.presentationGeneration
+        let proceed = { [weak self] in
+            guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+            guard siteID != stores.sessionManager.defaultStoreID else { return onCompletion(true) }
+            let switcher = SwitchStoreUseCase(stores: stores)
+            let completed: (Bool) -> Void = { [weak self] siteChanged in
+                guard let self, generation == posContainment.presentationGeneration else { return onCompletion(nil) }
+                if siteChanged {
+                    let presenter = SwitchStoreNoticePresenter(siteID: siteID, stores: stores, noticePresenter: noticePresenter)
+                    presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
+                }
+                onCompletion(siteChanged)
             }
-
-            let presenter = SwitchStoreNoticePresenter(siteID: siteID)
-            presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
-
-            onCompletion(true)
+            if storedSiteOnly {
+                switcher.switchToStoreIfSiteIsStored(with: siteID, onCompletion: completed)
+            } else {
+                switcher.switchStore(with: siteID, onCompletion: completed)
+            }
         }
+
+        posContainment.leavePOS(then: proceed)
     }
 
     static func presentAddProductFlow() {
@@ -797,6 +763,14 @@ extension MainTabBarController {
                 }
             }
         })
+    }
+
+    /// Switches to the Orders tab and returns it to the order list. The tab's content is a split view
+    /// rather than a navigation controller, so switching tabs alone leaves its last screen on top.
+    static func navigateToOrderList() {
+        switchToOrdersTab {
+            ordersTabSplitViewWrapper()?.showOrderList()
+        }
     }
 
     static func presentOrderCreationFlow(for customerID: Int64, billing: Address?, shipping: Address?) {
@@ -915,11 +889,13 @@ extension MainTabBarController: DeepLinkNavigator {
     }
 
     private func observeStoreConnectionError() {
-        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedSiteID
-            .map { $0 != nil }
+        storeConnectionErrorSubscription = storeConnectionErrorViewModel.$presentedError
             .removeDuplicates()
-            .sink { [weak self] isPresented in
-                isPresented ? self?.presentStoreConnectionErrorModal() : self?.dismissStoreConnectionErrorModal()
+            .sink { [weak self] error in
+                self?.dismissStoreConnectionErrorModal()
+                if let error {
+                    self?.presentStoreConnectionErrorModal(for: error)
+                }
             }
     }
 
@@ -930,14 +906,14 @@ extension MainTabBarController: DeepLinkNavigator {
     /// the warning covers every tab just the same, support is presented normally over it, and removing
     /// the warning never disturbs anything the merchant has open.
     ///
-    private func presentStoreConnectionErrorModal() {
-        guard storeConnectionErrorModal == nil else {
-            return
-        }
-
+    private func presentStoreConnectionErrorModal(for error: StoreConnectionError) {
         let modalView = StoreConnectionErrorModal(
+            error: error,
             onContactSupport: { [weak self] in
-                self?.presentStoreConnectionErrorSupportForm()
+                self?.presentStoreConnectionErrorSupportForm(for: error)
+            },
+            onLogOut: { [weak self] in
+                self?.storeConnectionErrorViewModel.logOutTapped()
             },
             onDismiss: { [weak self] in
                 self?.storeConnectionErrorViewModel.dismissTapped()
@@ -975,9 +951,9 @@ extension MainTabBarController: DeepLinkNavigator {
 
     /// Opens support over the warning, which stays behind it so the merchant returns to it afterwards.
     ///
-    private func presentStoreConnectionErrorSupportForm() {
+    private func presentStoreConnectionErrorSupportForm(for error: StoreConnectionError) {
         let viewModel = SupportFormViewModel(sourceTag: StoreConnectionErrorSupport.sourceTag,
-                                             additionalTags: StoreConnectionErrorSupport.additionalTags,
+                                             additionalTags: StoreConnectionErrorSupport.additionalTags(for: error),
                                              mobileStatusReportProvider: MobileStatusReportProvider())
         SupportFormHostingController(viewModel: viewModel).show(from: self)
     }
@@ -1003,9 +979,7 @@ private extension MainTabBarController {
 
         // Sets POS tab initial visibility based on cached value if available.
         let initialVisibility = posTabVisibilityChecker.checkInitialVisibility()
-        let isBookingsTabVisible = shouldShowBookingsTab(isPOSTabVisible: initialVisibility,
-                                                         bookingsFeatureAvailable: isBookingsFeatureAvailable)
-        updateTabViewControllers(isPOSTabVisible: initialVisibility, isBookingsTabVisible: isBookingsTabVisible)
+        updateTabViewControllers(isPOSTabVisible: initialVisibility)
 
         // Cancels any existing task.
         posEligibilityCheckTask?.cancel()
@@ -1019,9 +993,7 @@ private extension MainTabBarController {
             guard !Task.isCancelled else { return }
             analytics.track(.pointOfSaleTabVisibilityChecked, withProperties: ["is_visible": isPOSTabVisible])
             cachePOSTabVisibility(siteID: siteID, isPOSTabVisible: isPOSTabVisible)
-            let isBookingsTabVisible = shouldShowBookingsTab(isPOSTabVisible: isPOSTabVisible,
-                                                             bookingsFeatureAvailable: isBookingsFeatureAvailable)
-            updateTabViewControllers(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+            updateTabViewControllers(isPOSTabVisible: isPOSTabVisible)
             viewModel.loadHubMenuTabBadge()
 
             // Update POS eligibility - coordinator will check actual eligibility if tab is visible
@@ -1029,20 +1001,19 @@ private extension MainTabBarController {
         }
     }
 
-    func updateTabViewControllers(isPOSTabVisible: Bool, isBookingsTabVisible: Bool = false) {
-        guard isPOSTabVisible != self.isPOSTabVisible || isBookingsTabVisible != self.isBookingsTabVisible || (viewControllers?.count ?? 0) == 0 else {
+    func updateTabViewControllers(isPOSTabVisible: Bool) {
+        guard isPOSTabVisible != self.isPOSTabVisible || (viewControllers?.count ?? 0) == 0 else {
             return
         }
         var controllers = [UIViewController]()
-        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible)
         tabs.forEach { tab in
-            let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+            let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)
             let tabViewController = rootTabViewController(tab: tab)
             controllers.insert(tabViewController, at: tabIndex)
         }
         viewControllers = controllers
         self.isPOSTabVisible = isPOSTabVisible
-        self.isBookingsTabVisible = isBookingsTabVisible
         httpsConfigurationWarningPresenter.updateAll()
         reattachStoreConnectionErrorModalIfNeeded()
     }
@@ -1068,8 +1039,6 @@ private extension MainTabBarController {
                 return ordersContainerController
             case .products:
                 return productsContainerController
-            case .bookings:
-                return bookingsContainerController
             case .hubMenu:
                 return hubMenuContainerController
             case .pointOfSale:
@@ -1089,7 +1058,6 @@ private extension MainTabBarController {
                 httpsConfigurationWarningViewModel.update(site: site,
                                                           fallbackSiteAddress: stores.sessionManager.defaultCredentials?.siteAddress)
                 observePOSEligibilityForPOSTabVisibility(site: site)
-                observeBookingsEligibilityForBookingsTabVisibility(site: site)
             }
 
         // Re-validates POS visibility and eligibility whenever the app returns to the foreground,
@@ -1098,13 +1066,27 @@ private extension MainTabBarController {
         cancellableForeground = NotificationCenter.default
             .publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [weak self] _ in
-                guard let self, let site = conditionalTabsSite else {
+                guard let self else {
+                    return
+                }
+                resetBadgeCountForSelectedTab()
+                guard let site = conditionalTabsSite else {
                     return
                 }
                 httpsConfigurationWarningViewModel.update(site: site,
                                                           fallbackSiteAddress: stores.sessionManager.defaultCredentials?.siteAddress)
                 observePOSEligibilityForPOSTabVisibility(site: site)
             }
+    }
+
+    /// The tab's `viewWillAppear` does not run on foreground return, so a push counted while it was visible
+    /// would otherwise keep the app icon badge set.
+    func resetBadgeCountForSelectedTab() {
+        if selectedViewController === ordersContainerController {
+            pushNotesManager.resetBadgeCount(type: .storeOrder)
+        } else if selectedViewController === productsContainerController {
+            pushNotesManager.resetBadgeCount(type: .storeStock)
+        }
     }
 
     func observeSiteIDForViewControllers() {
@@ -1143,8 +1125,7 @@ private extension MainTabBarController {
         hubMenuTabCoordinator?.activate(siteID: siteID)
 
         // Sets dashboard to be the default tab.
-        selectedIndex = WooTab.myStore.visibleIndex(isPOSTabVisible: isPOSTabVisible,
-                                                    isBookingsTabVisible: isBookingsTabVisible)
+        selectedIndex = WooTab.myStore.visibleIndex(isPOSTabVisible: isPOSTabVisible)
 
         // Create POS tab coordinator with eligibility service from stores
         let coordinator = POSTabCoordinator(
@@ -1174,14 +1155,7 @@ private extension MainTabBarController {
             }
         )
         posTabCoordinator = coordinator
-        autoReopenPOSIfNeeded(siteID: siteID)
-
-        // Setup bookings wrapped view controller
-        let bookingsViewController = createBookingsViewController(siteID: siteID)
-        bookingsContainerController.wrappedController = bookingsViewController
-
-        // Updates site ID for the bookings tab to display correct bookings
-        (bookingsContainerController.wrappedController as? BookingsTabViewHostingController)?.didSwitchStore(id: siteID)
+        posContainment.reopenIfNeeded()
 
         configureStoreDesignSystemTabIconsIfNeeded()
         httpsConfigurationWarningPresenter.updateAll()
@@ -1193,7 +1167,7 @@ private extension MainTabBarController {
             return
         }
 
-        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let tabs = WooTab.visibleTabs(isPOSTabVisible: isPOSTabVisible)
         let displayScale = tabBar.traitCollection.displayScale
         for (tab, item) in zip(tabs, items) {
             guard let icons = tab.storeDesignSystemIcons else {
@@ -1212,50 +1186,17 @@ private extension MainTabBarController {
         OrdersSplitViewWrapperController(siteID: siteID)
     }
 
-    func createBookingsViewController(siteID: Int64) -> UIViewController {
-        BookingsTabViewHostingController(siteID: siteID)
-    }
-
     func createHubMenuTabCoordinator() -> HubMenuCoordinator {
         HubMenuCoordinator(tabContainerController: hubMenuContainerController,
                            storesManager: stores,
                            httpsConfigurationWarningViewModel: httpsConfigurationWarningViewModel,
                            tapToPayBadgePromotionChecker: viewModel.tapToPayBadgePromotionChecker,
-                           willPresentReviewDetailsFromPushNotification: { [weak self] in
-            await withCheckedContinuation { [weak self] continuation in
-                self?.navigateTo(.hubMenu) {
-                    continuation.resume(returning: ())
-                }
+                           openHubMenu: { [weak self] siteID, completion in
+            self?.performStoreSwitch(to: siteID, storedSiteOnly: false) { [weak self] result in
+                guard result != nil else { return }
+                self?.navigateTo(.hubMenu, completion: completion)
             }
         })
-    }
-
-    func observeBookingsEligibilityForBookingsTabVisibility(site: Site) {
-        let bookingsEligibilityChecker = bookingsEligibilityCheckerFactory(site)
-        self.bookingsEligibilityChecker = bookingsEligibilityChecker
-
-        // Cancels any existing task.
-        bookingsEligibilityCheckTask?.cancel()
-
-        // Starts observing the Bookings eligibility state.
-        bookingsEligibilityCheckTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let isBookingsFeatureAvailable = await bookingsEligibilityChecker.checkVisibility()
-            // TODO: Add analytics tracking for bookings tab visibility
-            self.isBookingsFeatureAvailable = isBookingsFeatureAvailable
-            let isBookingsTabVisible = shouldShowBookingsTab(isPOSTabVisible: isPOSTabVisible,
-                                                             bookingsFeatureAvailable: isBookingsFeatureAvailable)
-            updateTabViewControllers(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
-        }
-    }
-}
-
-private extension MainTabBarController {
-    func shouldShowBookingsTab(isPOSTabVisible: Bool, bookingsFeatureAvailable: Bool) -> Bool {
-        guard bookingsFeatureAvailable else {
-            return false
-        }
-        return isPad ? !isPOSTabVisible : true
     }
 }
 
@@ -1277,7 +1218,7 @@ private extension MainTabBarController {
 
     func updateMenuTabBadge(with action: NotificationBadgeActionType) {
         let tab = WooTab.hubMenu
-        let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+        let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)
 
         switch action {
         case .show:
@@ -1298,7 +1239,7 @@ private extension MainTabBarController {
             }
 
             let tab = WooTab.orders
-            let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible, isBookingsTabVisible: isBookingsTabVisible)
+            let tabIndex = tab.visibleIndex(isPOSTabVisible: isPOSTabVisible)
 
             guard let orderTab: UITabBarItem = self.tabBar.items?[safe: tabIndex] else {
                 return
@@ -1345,7 +1286,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureSavingProductAfterImageUploadNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1368,7 +1309,7 @@ private extension MainTabBarController {
             guard let self else { return }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                await self.showProductDetails(for: error)
+                self.showProductDetails(for: error)
                 self.analytics.track(event: .ImageUpload
                     .failureUploadingImageNoticeTapped(productOrVariation: error.productOrVariationEventProperty))
             }
@@ -1380,16 +1321,13 @@ private extension MainTabBarController {
         }
     }
 
-    func showProductDetails(for error: ProductImageUploadErrorInfo) async {
-        // Switches to the correct store first if needed.
-        let switchStoreUseCase = SwitchStoreUseCase(stores: stores)
-        let siteChanged = await switchStoreUseCase.switchStore(with: error.siteID)
-        if siteChanged {
-            let presenter = SwitchStoreNoticePresenter(siteID: error.siteID,
-                                                       noticePresenter: self.noticePresenter)
-            presenter.presentStoreSwitchedNoticeWhenSiteIsAvailable(configuration: .switchingStores)
+    func showProductDetails(for error: ProductImageUploadErrorInfo) {
+        performStoreSwitch(to: error.siteID, storedSiteOnly: false) { [weak self] result in
+            if result != nil { self?.presentProductUploadError(error) }
         }
+    }
 
+    private func presentProductUploadError(_ error: ProductImageUploadErrorInfo) {
         if let productsSplitViewWrapperController = productsContainerController.wrappedController as? ProductsSplitViewWrapperController,
            let productForm = productsSplitViewWrapperController.currentProductForm(for: error.productOrVariationID.id) {
             // Ask the product form to display an alert about the error
@@ -1418,24 +1356,6 @@ private extension MainTabBarController {
     }
 }
 
-private extension MainTabBarController {
-    /// Reopen POS on cold launch if the active site's persisted key says it was locked.
-    func autoReopenPOSIfNeeded(siteID: Int64) {
-        guard featureFlagService.isFeatureFlagEnabled(.pointOfSaleRoles) else { return }
-        guard needsPOSAutoReopenCheck else { return }
-        // Consume the one-shot only when the active site is the locked one.
-        guard userDefaults.bool(forKey: POSLockStateKey.key(for: siteID)) else { return }
-        needsPOSAutoReopenCheck = false
-
-        // Capture the just-created coordinator weakly so a site change between
-        // scheduling and execution can't redirect this auto-reopen at a different
-        // coordinator. If the active site changes mid-flight the old coordinator
-        // is released and the closure no-ops.
-        DispatchQueue.main.async { [weak coordinator = posTabCoordinator] in
-            coordinator?.openPOS(entryPoint: .autoReopen)
-        }
-    }
-}
 
 private extension MainTabBarController {
     enum Constants {

@@ -6,10 +6,12 @@ struct CouponCardView: View {
     private let isApplied: Bool
 
     @ScaledMetric private var scale: CGFloat = 1.0
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.posHidesItemCardImage) private var hidesImage
 
     private var dimension: CGFloat {
-        min(Constants.productCardSize * scale, Constants.maximumProductCardSize)
+        min(metrics.productCardSize * scale, metrics.productCardSize * Constants.maximumCardSizeMultiplier)
     }
 
     init(coupon: POSCoupon, isApplied: Bool = false) {
@@ -18,14 +20,22 @@ struct CouponCardView: View {
     }
 
     var body: some View {
-        HStack(spacing: Constants.cardSpacing) {
+        HStack(spacing: metrics.spacing.none) {
             POSCouponImageView(size: dimension,
                                state: imageState)
+            .posItemCardImage()
 
-            VStack(alignment: .leading, spacing: Constants.textSpacing) {
+            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
                 Text(coupon.code)
                     .foregroundStyle(titleColor)
                     .font(Constants.itemTitleFont)
+
+                if imageState == .applied && hidesImage {
+                    Label(Localization.appliedAccessibilityValue, systemImage: "checkmark")
+                        .foregroundStyle(Color.posSuccess)
+                        .font(Constants.itemDetailFont)
+                        .accessibilityHidden(true)
+                }
 
                 Text(coupon.summary)
                     .foregroundStyle(summaryColor)
@@ -41,14 +51,14 @@ struct CouponCardView: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            .padding(.horizontal, Constants.horizontalTextPadding * (1 / scale))
-            .padding(.vertical, Constants.verticalTextPadding * (1 / scale))
+            .posItemCardTextPadding()
             Spacer()
         }
         .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? nil : dimension)
         .background(cardBackgroundColor)
         .posItemCardBorderStyles()
         .accessibilityValue(accessibilityValue)
+        .accessibilityHint(accessibilityHint)
     }
 }
 
@@ -65,7 +75,14 @@ private extension CouponCardView {
         static let appliedAccessibilityValue = NSLocalizedString(
             "couponCardView.appliedAccessibilityValue",
             value: "Applied",
-            comment: "Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart."
+            comment: "Accessibility value read for a coupon card in the coupon list when the coupon is already applied to the cart. " +
+            "Also shown on the card at large text sizes."
+        )
+
+        static let appliedAccessibilityHint = NSLocalizedString(
+            "couponCardView.appliedAccessibilityHint",
+            value: "Removes the coupon from the cart",
+            comment: "Accessibility hint for an applied coupon card in the coupon list. Activating the card removes the coupon from the cart."
         )
     }
 
@@ -78,6 +95,10 @@ private extension CouponCardView {
 
     var accessibilityValue: String {
         imageState == .applied ? Localization.appliedAccessibilityValue : ""
+    }
+
+    var accessibilityHint: String {
+        imageState == .applied ? Localization.appliedAccessibilityHint : ""
     }
 
     func formattedExpirationText(date: Date) -> String {
@@ -104,8 +125,8 @@ private extension CouponCardView {
 
 #if DEBUG
 #Preview("Coupon states") {
-    VStack(spacing: 16) {
-        VStack(alignment: .leading) {
+    VStack(spacing: POSMetrics.regular.spacing.medium) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Active Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -116,7 +137,7 @@ private extension CouponCardView {
             ))
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Applied Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -127,7 +148,7 @@ private extension CouponCardView {
             ), isApplied: true)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Expired Coupon")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -139,6 +160,6 @@ private extension CouponCardView {
             ))
         }
     }
-    .padding()
+    .posPadding(\.medium)
 }
 #endif

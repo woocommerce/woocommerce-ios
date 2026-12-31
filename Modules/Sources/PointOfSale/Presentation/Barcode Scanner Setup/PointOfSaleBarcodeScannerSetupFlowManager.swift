@@ -8,6 +8,7 @@ import WooFoundation
 class PointOfSaleBarcodeScannerSetupFlowManager {
     var currentState: PointOfSaleBarcodeScannerSetupFlowState = .scannerSelection
     @ObservationIgnored @Binding var isPresented: Bool
+    @ObservationIgnored var onDismiss: (() -> Void)?
     private var currentFlow: PointOfSaleBarcodeScannerSetupFlow?
     private let analytics: POSAnalyticsProviding
     // Read from the nonisolated deinit; otherwise only set once from `init` on the main actor.
@@ -16,6 +17,10 @@ class PointOfSaleBarcodeScannerSetupFlowManager {
 
     var currentStepKey: String? {
         currentFlow?.currentStepKey.rawValue
+    }
+
+    var currentPageID: String {
+        currentFlow?.currentStepKey.pageID.rawValue ?? Constants.scannerSelectionPageID
     }
 
     init(isPresented: Binding<Bool>, analytics: POSAnalyticsProviding) {
@@ -40,10 +45,18 @@ class PointOfSaleBarcodeScannerSetupFlowManager {
                 self?.goBackToSelection()
             },
             onDismiss: { [weak self] in
-                self?.isPresented = false
+                self?.dismiss()
             }
         )
         currentState = .setupFlow(scannerType)
+    }
+
+    private func dismiss() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            isPresented = false
+        }
     }
 
     func goBackToSelection() {
@@ -96,5 +109,9 @@ class PointOfSaleBarcodeScannerSetupFlowManager {
     private func handleKeyboardConnected() {
         guard case .setupFlow(let scannerType) = currentState else { return }
         analytics.track(event: WooAnalyticsEvent.PointOfSale.barcodeScannerSetupScannerConnected(scanner: scannerType))
+    }
+
+    private enum Constants {
+        static let scannerSelectionPageID = "scannerSelection"
     }
 }

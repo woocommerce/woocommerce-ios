@@ -34,7 +34,8 @@ protocol PaginatedListSelectorDataSource {
     /// - Parameters:
     ///   - onCompletion: called on sync completion that returns either an error or a boolean that indicates
     ///                   whether there might be the next page to sync.
-    func sync(pageNumber: Int, pageSize: Int, onCompletion: ((Result<Bool, Error>) -> Void)?)
+    @MainActor
+    func sync(pageNumber: Int, pageSize: Int, onCompletion: (@MainActor @Sendable (Result<Bool, Error>) -> Void)?)
 }
 
 /// `PaginatedListSelectorDataSource` implementing this protocol enables intra-table drag-and-drop in `PaginatedListSelectorViewController`.
@@ -55,7 +56,7 @@ extension PaginatedListSelectorDataSource {
 /// Displays a paginated list (implemented by table view) for the user to select a generic model.
 ///
 final class PaginatedListSelectorViewController<DataSource: PaginatedListSelectorDataSource, Model, StorageModel, Cell>: UIViewController,
-    UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, PaginationTrackerDelegate, GhostableViewController
+    UITableViewDataSource, UITableViewDelegate, UITableViewDragDelegate, @MainActor PaginationTrackerDelegate, GhostableViewController
 where DataSource.StorageModel == StorageModel, Model == DataSource.StorageModel.ReadOnlyType, Model: Equatable, DataSource.Cell == Cell {
     private let viewProperties: PaginatedListSelectorViewProperties
     private var dataSource: DataSource
@@ -63,9 +64,10 @@ where DataSource.StorageModel == StorageModel, Model == DataSource.StorageModel.
 
     private let rowType = Cell.self
 
-    lazy var ghostTableViewController = GhostTableViewController(options: GhostTableViewOptions(sectionHeaderVerticalSpace: .large,
-                                                                                                cellClass: Cell.self,
-                                                                                                separatorStyle: viewProperties.separatorStyle))
+    lazy var ghostTableViewController = GhostTableViewController(
+        options: GhostTableViewOptions(sectionHeaderVerticalSpace: viewProperties.loadingSectionHeaderVerticalSpace,
+                                       cellClass: Cell.self,
+                                       separatorStyle: viewProperties.separatorStyle))
 
     private lazy var tableView = UITableView(frame: .zero, style: viewProperties.tableViewStyle)
 
@@ -148,6 +150,11 @@ where DataSource.StorageModel == StorageModel, Model == DataSource.StorageModel.
         configureDragAndDrop()
         configureScrollWatcher()
         configurePaginationTracker()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        tableView.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -301,7 +308,12 @@ private extension PaginatedListSelectorViewController {
 
         view.addSubview(tableView)
         tableView.translatesAutoresizingMaskIntoConstraints = false
-        view.pinSubviewToAllEdges(tableView)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor)
+        ])
 
         registerTableViewCells()
     }
@@ -382,7 +394,7 @@ private extension PaginatedListSelectorViewController {
     /// Renders the Placeholder Orders: For safety reasons, we'll also halt ResultsController <> UITableView glue.
     ///
     func displayPlaceholderProducts() {
-        displayGhostContent()
+        displayGhostContent(over: tableView)
 
         resultsController.stopForwardingEvents()
     }

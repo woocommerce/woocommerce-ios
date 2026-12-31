@@ -1,8 +1,10 @@
+import SwiftUI
 import XCTest
 
 @testable import WooCommerce
 import Yosemite
 import protocol WooFoundation.Analytics
+import protocol Experiments.FeatureFlagService
 
 @MainActor
 final class ProductSearchUICommandTests: XCTestCase {
@@ -24,12 +26,36 @@ final class ProductSearchUICommandTests: XCTestCase {
 
     // MARK: - `createHeaderView`
 
-    func test_createHeaderView_returns_a_non_nil_view() {
+    func test_createHeaderView_when_storeDesignSystem_is_on_and_the_header_reports_SKU_then_results_reload_with_the_SKU_filter() throws {
+        // Given
+        let featureFlagService = MockFeatureFlagService()
+        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = true
+        let command = ProductSearchUICommand(siteID: sampleSiteID, featureFlagService: featureFlagService)
+        var resynchronizeCount = 0
+        command.resynchronizeModels = { resynchronizeCount += 1 }
+        let headerView = command.createHeaderView()
+        let header = try XCTUnwrap(headerView?.next as? UIHostingController<ProductSearchFilterHeader>)
+
         // When
-        let command = ProductSearchUICommand(siteID: sampleSiteID)
+        header.rootView.onSelect(.sku)
 
         // Then
-        XCTAssertNotNil(command.createHeaderView())
+        XCTAssertEqual(resynchronizeCount, 1)
+        XCTAssertEqual(command.searchResultsPredicate(keyword: "🍁")?.predicateFormat,
+                       "SUBQUERY(searchResults, $result, $result.keyword == \"🍁\" AND $result.filterKey == \"sku\").@count > 0")
+    }
+
+    func test_createHeaderView_when_storeDesignSystem_is_off_then_keeps_the_system_segmented_control() throws {
+        // Given
+        let featureFlagService = MockFeatureFlagService()
+        featureFlagService.isFeatureFlagEnabledReturnValue[.storeDesignSystem] = false
+        let command = ProductSearchUICommand(siteID: sampleSiteID, featureFlagService: featureFlagService)
+
+        // When
+        let headerView = try XCTUnwrap(command.createHeaderView())
+
+        // Then
+        XCTAssertTrue(headerView.subviews.first is UISegmentedControl)
     }
 
     // MARK: - `searchResultsPredicate`
@@ -232,10 +258,12 @@ private final class EndEditingSpyView: UIView {
 private extension ProductSearchUICommand {
     convenience init(siteID: Int64,
                      stores: StoresManager = ServiceLocator.stores,
-                     analytics: Analytics = ServiceLocator.analytics) {
+                     analytics: Analytics = ServiceLocator.analytics,
+                     featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService) {
         self.init(siteID: siteID,
                   stores: stores,
                   analytics: analytics,
+                  featureFlagService: featureFlagService,
                   onProductSelection: { _ in },
                   onCancel: {})
     }

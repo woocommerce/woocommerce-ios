@@ -3,74 +3,51 @@ import struct Yosemite.PrinterDevice
 import enum WooFoundation.BluetoothAuthorization
 import protocol WooFoundation.BluetoothAuthorizationProviding
 
-/// Drives the receipt-printer setup flow from a `POSPrinterConnectionController`, presenting
-/// pairing, discovery, connection, and error states. Dismisses itself once a printer connects.
+/// Drives the receipt-printer setup flow from a `POSPrinterConnectionController`, opening on a
+/// printer search and presenting discovery, connection, pairing guidance, and error states.
+/// Dismisses itself once a printer connects.
 struct POSPrinterSetupModal: View {
+    @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     let controller: POSPrinterConnectionController
-    @Environment(\.posModalParentSize) private var parentSize
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-
-    private var isCompactWidth: Bool {
-        horizontalSizeClass == .compact
-    }
+    let source: POSPrinterSetupSource
+    @State private var setupSessionID = UUID()
 
     var body: some View {
-        // Size a single `modalCore` via these bounds so it keeps one view identity across size-class
-        // changes on iPad, preserving any state internal to the modal.
         modalCore
-            .frame(minWidth: modalMinWidth, maxWidth: modalMaxWidth,
-                   minHeight: modalMinHeight, maxHeight: modalMaxHeight)
-            .fixedSize(horizontal: false, vertical: !isCompactWidth)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .onChange(of: controller.isConnected) { _, isConnected in
                 if isConnected {
                     isPresented = false
                 }
             }
-            .onDisappear {
-                Task {
-                    await controller.cancelSetup()
-                }
+            .onAppear {
+                controller.startSetup(sessionID: setupSessionID, source: source)
             }
-    }
-
-    // In compact width the modal fills the screen to avoid the cramped iPad-tuned card, so its bounds
-    // are pinned to the parent. In regular width it hugs its content up to a share of the parent.
-    private var modalMinWidth: CGFloat? {
-        isCompactWidth ? parentSize.width : nil
-    }
-
-    private var modalMaxWidth: CGFloat {
-        isCompactWidth ? parentSize.width : parentSize.width * Constants.parentWidthRatio
-    }
-
-    private var modalMinHeight: CGFloat? {
-        isCompactWidth ? parentSize.height : nil
-    }
-
-    private var modalMaxHeight: CGFloat {
-        isCompactWidth ? parentSize.height : parentSize.height * Constants.maxParentHeightRatio
+            .onDisappear {
+                controller.cancelSetup(sessionID: setupSessionID)
+            }
     }
 
     private var modalCore: some View {
-        VStack(spacing: POSSpacing.xLarge) {
-            ScrollView(showsIndicators: false) {
-                HStack {
-                    Spacer()
-                    POSPrinterSetupContent(controller: controller)
-                    Spacer()
+        POSModalFlowSteps(step: controller.discoveryState.step) {
+            VStack(spacing: metrics.spacing.xLarge) {
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
+                    POSPrinterSetupContent(controller: controller, state: controller.discoveryState)
+                    Spacer(minLength: metrics.spacing.none)
+                }
+                .scrollVerticallyIfNeeded(showsIndicators: true)
+
+                if let buttonConfiguration {
+                    POSFlowButtonsView(configuration: buttonConfiguration)
                 }
             }
-            .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
-
-            if let buttonConfiguration {
-                POSFlowButtonsView(configuration: buttonConfiguration)
-            }
+            .posModalCloseButton(action: {
+                isPresented = false
+            })
+            .posModalPadding()
         }
-        .posModalCloseButton(action: {
-            isPresented = false
-        })
-        .padding(POSPadding.xLarge)
         .background(Color.posSurfaceBright)
     }
 }
@@ -80,30 +57,37 @@ struct POSPrinterSetupModal: View {
 /// The step-specific body of the printer setup modal, switching on the controller's discovery state
 /// to present pairing guidance, progress, results, or errors.
 private struct POSPrinterSetupContent: View {
+    @Environment(\.posMetrics) private var metrics
     let controller: POSPrinterConnectionController
+    // Passed in, not read from the controller, so the page sliding out keeps showing its own state.
+    let state: PrinterDiscoveryState
 
     var body: some View {
-        switch controller.discoveryState {
+        switch state {
         case .idle:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
-                           title: Localization.pairTitle,
-                           message: pairMessage)
+            messageContent(icon: printerIcon,
+                           title: pairContent.title,
+                           message: pairContent.message)
         case .searching:
             progressContent(message: Localization.searching)
         case .noPrintersFound:
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: Localization.noPrintersTitle,
                            message: Localization.noPrintersMessage)
         case .foundOne(let device):
-            messageContent(icon: PointOfSaleAssets.printer.decorativeImage,
+            messageContent(icon: printerIcon,
                            title: String(format: Localization.foundPrinterFormat, device.name),
                            message: Localization.foundPrinterMessage)
         case .foundMultiple(let devices):
             deviceList(devices)
         case .connecting(let device):
             progressContent(message: String(format: Localization.connectingFormat, device.name))
+        case .discoveryFailed:
+            messageContent(icon: POSErrorExclamationMark(),
+                           title: Localization.discoveryFailedTitle,
+                           message: Localization.discoveryFailedMessage)
         case .error:
-            messageContent(icon: PointOfSaleAssets.exclamationMark.decorativeImage,
+            messageContent(icon: POSErrorExclamationMark(),
                            title: Localization.errorTitle,
                            message: Localization.errorMessage)
         }
@@ -111,24 +95,28 @@ private struct POSPrinterSetupContent: View {
 
     /// On the pairing step, call out the disabled Bluetooth permission when that's the blocker;
     /// otherwise show the standard pair-in-Settings guidance.
-    private var pairMessage: String {
+    private var pairContent: (title: String, message: String) {
         switch controller.bluetoothAuthorization {
         case .denied:
-            return Localization.enableBluetoothInstruction
+            return (Localization.enableBluetoothTitle, Localization.enableBluetoothInstruction)
         case .notDetermined, .allowed:
-            return Localization.pairInstruction
+            return (Localization.pairTitle, Localization.pairInstruction)
         }
     }
 
-    private func messageContent(icon: Image, title: String, message: String) -> some View {
-        VStack(spacing: POSSpacing.xLarge) {
-            icon
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(width: Constants.iconSize, height: Constants.iconSize)
-                .foregroundStyle(Color.posOnSurface)
+    private var printerIcon: some View {
+        PointOfSaleAssets.printer.decorativeImage
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
+            .foregroundStyle(Color.posOnSurface)
+    }
 
-            VStack(alignment: .center, spacing: POSSpacing.small) {
+    private func messageContent(icon: some View, title: String, message: String) -> some View {
+        VStack(spacing: metrics.spacing.xLarge) {
+            icon
+
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(title)
                     .font(.posHeadingBold)
                     .foregroundColor(.posOnSurface)
@@ -137,13 +125,13 @@ private struct POSPrinterSetupContent: View {
                 Text(message)
                     .font(.posBodyLargeRegular())
                     .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
             }
+            .multilineTextAlignment(.center)
         }
     }
 
     private func progressContent(message: String) -> some View {
-        VStack(spacing: POSSpacing.xLarge) {
+        VStack(spacing: metrics.spacing.xLarge) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
                 .padding(Constants.spinnerStrokeOverflow)
@@ -156,19 +144,14 @@ private struct POSPrinterSetupContent: View {
     }
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
-        VStack(spacing: POSSpacing.large) {
-            Text(Localization.severalPrintersTitle)
-                .font(.posHeadingBold)
-                .foregroundColor(.posOnSurface)
-                .accessibilityAddTraits(.isHeader)
-
+        VStack(spacing: metrics.spacing.large) {
             if controller.isDiscovering {
                 scanningIndicator
             }
 
-            VStack(spacing: POSSpacing.none) {
+            VStack(spacing: metrics.spacing.small) {
                 ForEach(devices) { device in
-                    HStack(spacing: POSSpacing.medium) {
+                    HStack(spacing: metrics.spacing.medium) {
                         Text(device.name)
                             .font(.posBodyLargeRegular())
                             .foregroundStyle(Color.posOnSurface)
@@ -179,14 +162,17 @@ private struct POSPrinterSetupContent: View {
                         .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                         .accessibilityLabel(String(format: Localization.connectRowAccessibilityFormat, device.name))
                     }
-                    .padding(.vertical, POSPadding.small)
+                    .padding(.vertical, metrics.padding.xSmall)
                 }
             }
+            .padding(metrics.padding.medium)
+            .background(Color.posSurface)
         }
+        .posModalStepTitle(Localization.severalPrintersTitle)
     }
 
     private var scanningIndicator: some View {
-        HStack(spacing: POSSpacing.medium) {
+        HStack(spacing: metrics.spacing.medium) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle(size: Constants.scanningSpinnerSize,
                                                         lineWidth: Constants.scanningSpinnerLineWidth))
@@ -200,7 +186,6 @@ private struct POSPrinterSetupContent: View {
 // MARK: - Content constants and strings
 private extension POSPrinterSetupContent {
     enum Constants {
-        static let iconSize: CGFloat = 112
         /// The spinner's stroke is centered on its radius, so it overflows the style's frame by
         /// half the line width (default 48). Pad by that amount so the enclosing ScrollView
         /// doesn't clip the donut top and bottom.
@@ -214,6 +199,12 @@ private extension POSPrinterSetupContent {
             "pos.printerSetup.pair.title",
             value: "Pair your printer",
             comment: "Title for the printer pairing step in POS settings.")
+
+        static let enableBluetoothTitle = NSLocalizedString(
+            "pos.printerSetup.pair.enableBluetoothTitle",
+            value: "Turn on Bluetooth access",
+            comment: "Title for the receipt printer pairing step in POS settings when the app's Bluetooth "
+                + "permission is disabled.")
 
         static let pairInstruction = NSLocalizedString(
             "pos.printerSetup.pair.pairInSettingsInstruction",
@@ -282,6 +273,17 @@ private extension POSPrinterSetupContent {
                 + "then search again.",
             comment: "Message shown when no receipt printers are discovered in POS settings.")
 
+        static let discoveryFailedTitle = NSLocalizedString(
+            "pos.printerSetup.discoveryFailed.title",
+            value: "Couldn't search for printers",
+            comment: "Title shown when the receipt printer search fails to run in POS settings.")
+
+        static let discoveryFailedMessage = NSLocalizedString(
+            "pos.printerSetup.discoveryFailed.message",
+            value: "Make sure Bluetooth is on, then search again.",
+            comment: "Message shown when the receipt printer search fails to run in POS settings, "
+                + "most often because the device's Bluetooth is switched off.")
+
         static let errorTitle = NSLocalizedString(
             "pos.printerSetup.error.title",
             value: "Something went wrong",
@@ -300,7 +302,7 @@ private extension POSPrinterSetupModal {
         switch controller.discoveryState {
         case .idle:
             return setupButtons(primaryTitle: Localization.connectButton)
-        case .noPrintersFound:
+        case .noPrintersFound, .discoveryFailed:
             return setupButtons(primaryTitle: Localization.searchAgainButton)
         case .error:
             return setupButtons(primaryTitle: Localization.searchAgainButton)
@@ -312,13 +314,7 @@ private extension POSPrinterSetupModal {
                 secondaryButton: .init(title: Localization.keepSearchingButton, action: {
                     controller.keepSearching(skipping: device)
                 }))
-        case .foundMultiple:
-            return .init(
-                primaryButton: nil,
-                secondaryButton: .init(title: Localization.cancelButton, action: {
-                    isPresented = false
-                }))
-        case .searching, .connecting:
+        case .foundMultiple, .searching, .connecting:
             return nil
         }
     }
@@ -326,27 +322,17 @@ private extension POSPrinterSetupModal {
     func setupButtons(primaryTitle: String) -> PointOfSaleFlowButtonConfiguration {
         // While the app's Bluetooth permission is off, discovery can't run, so Open Settings is the
         // only action worth offering.
+        let primaryButton: PointOfSaleFlowButtonConfiguration.ButtonConfig
         if controller.bluetoothAuthorization == .denied {
-            return .init(primaryButton: .init(title: Localization.settingsButton, action: {
+            primaryButton = .init(title: Localization.settingsButton, action: {
                 openDeviceSettings()
-            }),
-                         secondaryButton: cancelButton)
+            })
+        } else {
+            primaryButton = .init(title: primaryTitle, action: {
+                controller.startDiscovery()
+            })
         }
-        return .init(primaryButton: .init(title: primaryTitle, action: {
-            controller.startDiscovery()
-        }),
-                     secondaryButton: cancelButton)
-    }
-
-    /// Compact width pairs the primary action with a stacked Cancel. Regular width keeps the
-    /// single-button modal, where the close button in the corner is the way out.
-    var cancelButton: PointOfSaleFlowButtonConfiguration.ButtonConfig? {
-        guard isCompactWidth else {
-            return nil
-        }
-        return .init(title: Localization.cancelButton, action: {
-            isPresented = false
-        })
+        return .init(primaryButton: primaryButton, secondaryButton: nil)
     }
 
     func openDeviceSettings() {
@@ -357,13 +343,29 @@ private extension POSPrinterSetupModal {
     }
 }
 
-// MARK: - Constants
-private extension POSPrinterSetupModal {
-    enum Constants {
-        static let maxParentHeightRatio: CGFloat = 0.9
-        static let parentWidthRatio: CGFloat = 0.75
+extension POSModalStyle {
+    static var receiptPrinterSetup: POSModalStyle {
+        POSModalStyle(size: .medium, height: .fixed, header: .untitled, compactStyle: .fullScreen(preservesOnLock: true))
     }
+}
 
+private extension PrinterDiscoveryState {
+    /// The printer list grows in place while the search continues, so it stays one step.
+    /// The modal opens idle and starts searching at once, so these two share a step and nothing slides on open.
+    var step: PrinterDiscoveryState {
+        switch self {
+        case .foundMultiple:
+            return .foundMultiple([])
+        case .idle:
+            return .searching
+        default:
+            return self
+        }
+    }
+}
+
+// MARK: - Strings
+private extension POSPrinterSetupModal {
     enum Localization {
         static let connectButton = NSLocalizedString(
             "pos.printerSetup.connectButton",
@@ -385,11 +387,6 @@ private extension POSPrinterSetupModal {
             value: "Keep Searching",
             comment: "Button to skip the discovered receipt printer and keep searching in POS settings.")
 
-        static let cancelButton = NSLocalizedString(
-            "pos.printerSetup.foundMultiple.cancelButton",
-            value: "Cancel",
-            comment: "Button to close the receipt printer setup without connecting in POS settings.")
-
         static let searchAgainButton = NSLocalizedString(
             "pos.printerSetup.searchAgainButton",
             value: "Search again",
@@ -400,7 +397,9 @@ private extension POSPrinterSetupModal {
 #if DEBUG
 #Preview {
     POSPrinterSetupModal(isPresented: .constant(true),
-                         controller: POSPrinterConnectionController(service: POSReceiptPrinterPreviewService()))
+                         controller: POSPrinterConnectionController(service: POSReceiptPrinterPreviewService(),
+                                                                    analytics: EmptyPOSAnalytics()),
+                         source: .settings)
         .posPreviewModalParentSize()
 }
 
@@ -409,7 +408,9 @@ private extension POSPrinterSetupModal {
         isPresented: .constant(true),
         controller: POSPrinterConnectionController(
             service: POSReceiptPrinterPreviewService(),
-            bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .denied))
+            analytics: EmptyPOSAnalytics(),
+            bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .denied)),
+        source: .settings
     )
     .posPreviewModalParentSize()
 }
@@ -418,27 +419,32 @@ private extension POSPrinterSetupModal {
     let controller = POSPrinterConnectionController(
         service: POSReceiptPrinterPreviewService(
             devices: [PrinterDevice(id: "1", name: "Star TSP100")],
-            keepDiscovering: true))
-    controller.startDiscovery()
-    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller)
+            keepDiscovering: true),
+        analytics: EmptyPOSAnalytics(),
+        bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .allowed))
+    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
         .posPreviewModalParentSize()
 }
 
 #Preview("Discovery error") {
     let controller = POSPrinterConnectionController(
-        service: POSReceiptPrinterPreviewService(failsDiscovery: true))
-    controller.startDiscovery()
-    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller)
+        service: POSReceiptPrinterPreviewService(failsDiscovery: true),
+        analytics: EmptyPOSAnalytics(),
+        bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .allowed))
+    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
         .posPreviewModalParentSize()
 }
 
 #Preview("Failed to connect") {
     let device = PrinterDevice(id: "1", name: "Star TSP100")
     let controller = POSPrinterConnectionController(
-        service: POSReceiptPrinterPreviewService(devices: [device], failsToConnect: true))
-    controller.connect(to: device)
-    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller)
+        service: POSReceiptPrinterPreviewService(devices: [device], failsToConnect: true),
+        analytics: EmptyPOSAnalytics())
+    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
         .posPreviewModalParentSize()
+        .task {
+            controller.connect(to: device)
+        }
 }
 
 #Preview("Several printers found") {
@@ -446,9 +452,10 @@ private extension POSPrinterSetupModal {
         service: POSReceiptPrinterPreviewService(
             devices: [PrinterDevice(id: "1", name: "Star TSP100"),
                       PrinterDevice(id: "2", name: "Star mC-Print3")],
-            keepDiscovering: true))
-    controller.startDiscovery()
-    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller)
+            keepDiscovering: true),
+        analytics: EmptyPOSAnalytics(),
+        bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .allowed))
+    return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
         .posPreviewModalParentSize()
 }
 

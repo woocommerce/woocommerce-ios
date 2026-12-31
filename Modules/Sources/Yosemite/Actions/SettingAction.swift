@@ -25,6 +25,11 @@ public enum SettingAction: Action {
     ///
     case synchronizeProductSiteSettings(siteID: Int64, onCompletion: @Sendable (Error?) -> Void)
 
+    /// Synchronizes the site's Woo Subscriptions settings.
+    /// The settings group only exists while the Woo Subscriptions plugin is active.
+    ///
+    case synchronizeSubscriptionSiteSettings(siteID: Int64, onCompletion: @Sendable (Result<Void, Error>) -> Void)
+
     /// Retrieves the site API details (used to determine the WC version)
     ///
     case retrieveSiteAPI(siteID: Int64, detectUnexpectedResponses: Bool = false, onCompletion: @Sendable (Result<SiteAPI, Error>) -> Void)

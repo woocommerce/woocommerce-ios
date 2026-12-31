@@ -4,11 +4,11 @@ import PointOfSale
 import WooFoundation
 import Combine
 import os
-import struct Yosemite.Order
 import struct Yosemite.CardPresentPaymentsConfiguration
 import protocol Yosemite.StoresManager
 import enum Yosemite.CardPresentPaymentAction
 import enum Yosemite.PaymentChannel
+import struct Yosemite.CardPresentTransactionDetails
 
 @MainActor
 final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
@@ -31,10 +31,20 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
         self.collectOrderPaymentAnalyticsTracker = collectOrderPaymentAnalyticsTracker
         paymentEventPublisher
             .filter { [isCancelled] _ in isCancelled.withLock { $0 } == false }
+            .scan(CardPresentPaymentEvent.idle) { previous, event in
+                // Retry prompts change the instructions but have no cancellation action of their own.
+                guard case .show(.displayReaderMessage(.retryPrompt)) = event else { return event }
+                switch previous {
+                case .show(.tapSwipeOrInsertCard), .show(.cardInserted):
+                    return previous
+                default:
+                    return event
+                }
+            }
             .assign(to: &$latestPaymentEvent)
     }
 
-    func collectPaymentTask(for order: Order,
+    func collectPaymentTask(for order: CardPaymentOrder,
                             using connectionMethod: CardReaderConnectionMethod,
                             siteID: Int64,
                             preflightController: CardPresentPaymentPreflightControllerProtocol,
@@ -43,7 +53,7 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
                             paymentEventSubject: any Subject<CardPresentPaymentEvent, Never>,
                             channel: PaymentChannel) -> Task<CardPresentPaymentAdaptedCollectOrderPaymentResult, Error> {
         return Task {
-            guard let formattedAmount = currencyFormatter.formatAmount(order.total, with: order.currency) else {
+            guard let formattedAmount = currencyFormatter.formatAmount(order.order.total, with: order.order.currency) else {
                 throw CardPresentPaymentServiceError.invalidAmount
             }
 
@@ -95,10 +105,11 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
                             paymentEventSubject.send(.idle)
                             continuation.resume(returning: CardPresentPaymentAdaptedCollectOrderPaymentResult.cancellation)
                         },
-                        onPaymentCompletion: {
+                        onPaymentCompletion: { receiptParameters in
                             guard let continuation = nillableContinuation else { return }
                             nillableContinuation = nil
-                            continuation.resume(returning: CardPresentPaymentAdaptedCollectOrderPaymentResult.success)
+                            continuation.resume(returning: CardPresentPaymentAdaptedCollectOrderPaymentResult.success(
+                                cardDetails: receiptParameters?.cardDetails))
                         },
                         onCompleted: {
                             // This isn't required for our use case yet.
@@ -120,8 +131,8 @@ final class CardPresentPaymentCollectOrderPaymentUseCaseAdaptor {
     }
 }
 
-enum CardPresentPaymentAdaptedCollectOrderPaymentResult {
-    case success
+enum CardPresentPaymentAdaptedCollectOrderPaymentResult: Equatable {
+    case success(cardDetails: CardPresentTransactionDetails?)
     case cancellation
 }
 

@@ -25,13 +25,21 @@ class PointOfSalePreviewOrderController: PointOfSaleOrderControllerProtocol {
 
     func clearOrder() { }
 
-    func collectCashPayment(changeDueAmount: String?) async throws {}
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order {
+        orderState.order ?? OrderFactory.newOrder(currency: .USD)
+    }
 
-    func markOrderAsPaidManually(note: String?) async throws {}
+    func markOrderAsPaidManually(note: String?) async throws -> Order {
+        orderState.order ?? OrderFactory.newOrder(currency: .USD)
+    }
 
-    func confirmScanToPayPayment() async throws {}
+    func completeFreeOrder() async throws -> Order {
+        orderState.order ?? OrderFactory.newOrder(currency: .USD)
+    }
 
-    func recordScanToPayPaymentMethod() async {}
+    func confirmScanToPayPayment() async throws -> Order? { nil }
+
+    func recordScanToPayPaymentMethod() async -> Order? { nil }
 
     func reloadCurrentOrder() async throws -> Order {
         guard case let .loaded(_, order, _) = orderState else {

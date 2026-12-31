@@ -13,6 +13,9 @@ public struct ShippingLine: Codable, Equatable, Sendable, GeneratedFakeable, Gen
     ///
     public let methodID: String?
 
+    /// Shipping zone method instance ID. `nil` is not sent; `"0"` unlinks the line from a zone method.
+    public let instanceID: String?
+
     public let total: String
     public let totalTax: String
     public let taxes: [ShippingLineTax]
@@ -25,6 +28,7 @@ public struct ShippingLine: Codable, Equatable, Sendable, GeneratedFakeable, Gen
     public init(shippingID: Int64,
                 methodTitle: String,
                 methodID: String?,
+                instanceID: String? = nil,
                 total: String,
                 totalTax: String,
                 taxes: [ShippingLineTax],
@@ -34,6 +38,7 @@ public struct ShippingLine: Codable, Equatable, Sendable, GeneratedFakeable, Gen
         self.refundedItemID = refundedItemID
         self.methodTitle = methodTitle
         self.methodID = methodID
+        self.instanceID = instanceID
         self.total = total
         self.totalTax = totalTax
         self.taxes = taxes
@@ -50,6 +55,7 @@ extension ShippingLine {
         self.init(shippingID: try container.decode(Int64.self, forKey: .shippingID),
                   methodTitle: try container.decode(String.self, forKey: .methodTitle),
                   methodID: try container.decodeIfPresent(String.self, forKey: .methodID),
+                  instanceID: container.failsafeDecodeIfPresent(stringForKey: .instanceID),
                   total: try container.decode(String.self, forKey: .total),
                   totalTax: try container.decode(String.self, forKey: .totalTax),
                   taxes: try container.decode([ShippingLineTax].self, forKey: .taxes),
@@ -64,6 +70,7 @@ extension ShippingLine {
         try container.encode(shippingID, forKey: .shippingID)
         try container.encode(methodTitle, forKey: .methodTitle)
         try container.encode(methodID, forKey: .methodID)
+        try container.encodeIfPresent(instanceID, forKey: .instanceID)
         try container.encode(total, forKey: .total)
     }
 }
@@ -78,6 +85,7 @@ private extension ShippingLine {
         case shippingID            = "id"
         case methodTitle           = "method_title"
         case methodID              = "method_id"
+        case instanceID            = "instance_id"
         case total                 = "total"
         case totalTax              = "total_tax"
         case taxes                 = "taxes"

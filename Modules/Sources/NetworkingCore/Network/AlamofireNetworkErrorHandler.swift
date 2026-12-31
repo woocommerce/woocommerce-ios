@@ -20,13 +20,16 @@ final class AlamofireNetworkErrorHandler: Sendable {
     nonisolated(unsafe) private let userDefaults: UserDefaults
     private let credentials: Credentials?
     private let notificationCenter: NotificationCenter
+    private let connectionErrorRecorder: StoreConnectionErrorRecording
 
     init(credentials: Credentials?,
          userDefaults: UserDefaults = .standard,
-         notificationCenter: NotificationCenter = .default) {
+         notificationCenter: NotificationCenter = .default,
+         connectionErrorRecorder: StoreConnectionErrorRecording = StoreConnectionErrorMonitor.shared) {
         self.credentials = credentials
         self.userDefaults = userDefaults
         self.notificationCenter = notificationCenter
+        self.connectionErrorRecorder = connectionErrorRecorder
     }
 
     // MARK: - Public interface
@@ -71,15 +74,9 @@ final class AlamofireNetworkErrorHandler: Sendable {
         originalRequest: URLRequestConvertible,
         failure: Error?
     ) {
-        guard let urlRequest = try? originalRequest.asURLRequest() else { return }
+        guard let request = originalRequest.originalResponseRequest as? JetpackRequest else { return }
         let retriedRequest: RetriedJetpackRequest? = state.withLock { state in
-            let retriedRequestIndex = state.retriedJetpackRequests.firstIndex { retriedRequest in
-                guard let retriedURLRequest = try? retriedRequest.request.asURLRequest() else {
-                    return false
-                }
-                return urlRequest.url == retriedURLRequest.url &&
-                       urlRequest.httpMethod == retriedURLRequest.httpMethod
-            }
+            let retriedRequestIndex = state.retriedJetpackRequests.firstIndex { $0.request == request }
 
             guard let index = retriedRequestIndex else { return nil }
 
@@ -121,6 +118,7 @@ final class AlamofireNetworkErrorHandler: Sendable {
     func handleFailureForDirectRequestIfNeeded(originalRequest: URLRequestConvertible,
                                                convertedRequest: URLRequestConvertible,
                                                failure: Error?,
+                                               statusCode: Int?,
                                                onRetry: @escaping () -> Void,
                                                onCompletion: @escaping () -> Void) {
         if shouldRetryJetpackRequest(originalRequest: originalRequest,
@@ -129,22 +127,33 @@ final class AlamofireNetworkErrorHandler: Sendable {
             onRetry()
         } else {
             flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: originalRequest, failure: failure)
+            recordConnectionIfNeeded(convertedRequest: convertedRequest, statusCode: statusCode)
             onCompletion()
         }
     }
 
+    /// Records that a site signed in without WordPress.com accepts its application password, as any direct request it
+    /// answers normally shows. `Remote` judges the Jetpack tunnel instead, which these sites don't have.
+    ///
+    /// `statusCode` is `nil` when the request failed before the site answered, which `networkingError` doesn't report.
+    func recordConnectionIfNeeded(convertedRequest: URLRequestConvertible, statusCode: Int?) {
+        guard let statusCode, (200..<300).contains(statusCode), convertedRequest is RESTRequest else {
+            return
+        }
+        switch credentials {
+        case .wporg, .applicationPassword:
+            connectionErrorRecorder.recordSuccessfulConnection(siteID: WooConstants.placeholderSiteID)
+        case .wpcom, .none:
+            break
+        }
+    }
+
     func isRequestRetried(_ request: URLRequestConvertible) -> Bool {
-        guard let urlRequest = try? request.asURLRequest() else {
+        guard let request = request.originalResponseRequest as? JetpackRequest else {
             return false
         }
         let retriedJetpackRequests = state.withLock { $0.retriedJetpackRequests }
-        return retriedJetpackRequests.contains { retriedRequest in
-            guard let currentItem = try? retriedRequest.request.asURLRequest() else {
-                return false
-            }
-            return currentItem.url == urlRequest.url &&
-                   currentItem.httpMethod == urlRequest.httpMethod
-        }
+        return retriedJetpackRequests.contains { $0.request == request }
     }
 
     func flagSiteAsUnsupported(for siteID: Int64, flow: RequestFlow, cause: AppPasswordFlagCause, error: Error) {
@@ -278,6 +287,7 @@ private extension AlamofireNetworkErrorHandler {
     }
 }
 /// Helper type to keep track of retried requests with accompanied error
+/// Matched by comparing `request` itself, because tunneled POST, PUT and DELETE requests all share one URL and HTTP method.
 struct RetriedJetpackRequest {
     let request: JetpackRequest
     let error: Error

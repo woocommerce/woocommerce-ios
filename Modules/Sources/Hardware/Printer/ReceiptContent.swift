@@ -8,15 +8,18 @@ public struct ReceiptContent: Codable {
     public let parameters: CardPresentReceiptParameters
     public let cartTotals: [ReceiptTotalLine]
     public let orderNote: String?
+    public let paymentMethodTitle: String?
 
     public init(parameters: CardPresentReceiptParameters,
                 lineItems: [ReceiptLineItem],
                 cartTotals: [ReceiptTotalLine],
-                orderNote: String?) {
+                orderNote: String?,
+                paymentMethodTitle: String? = nil) {
         self.lineItems = lineItems
         self.parameters = parameters
         self.cartTotals = cartTotals
         self.orderNote = orderNote
+        self.paymentMethodTitle = paymentMethodTitle
     }
 }
 
@@ -26,6 +29,7 @@ extension ReceiptContent {
         case parameters = "parameters"
         case cartTotals = "cart_totals"
         case orderNote = "order_note"
+        case paymentMethodTitle = "payment_method_title"
     }
 }
 
@@ -39,9 +43,10 @@ public extension ReceiptContent {
             "Discount %1$@",
             comment: "Line description for 'Discount' cart total on the receipt. Only shown when non-zero. %1$@ is the coupon code(s)")
 
-        public static let feesLineDescription = NSLocalizedString(
-            "Fees",
-            comment: "Line description for 'Fees' cart total on the receipt. Only shown when non-zero."
+        public static let defaultFeeLineDescription = NSLocalizedString(
+            "receipt.defaultFeeLineDescription",
+            value: "Custom amount",
+            comment: "Line description on the receipt for a fee or custom amount whose name is missing or blank. Only shown when non-zero."
         )
 
         public static let shippingLineDescription = NSLocalizedString(

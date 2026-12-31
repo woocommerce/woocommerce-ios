@@ -1,17 +1,18 @@
 import SwiftUI
 
 struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageView: View {
+    @Environment(\.posMetrics) private var metrics
     let viewModel: PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageViewModel
     let animation: POSCardPresentPaymentInLineMessageAnimation
     @AccessibilityFocusState private var isMessageFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .center, spacing: Constants.imageAndTextSpacing) {
+        VStack(alignment: .center, spacing: metrics.spacing.xLarge) {
             POSCardPresentPaymentMessageViewImage(imageName: viewModel.imageName)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
                 .renderedIf(!dynamicTypeSize.isAccessibilitySize)
-            VStack(alignment: .center, spacing: PointOfSaleCardPresentPaymentLayout.textSpacing) {
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(viewModel.title)
                     .foregroundStyle(Color.posOnSurfaceVariantHighest)
                     .font(.posBodyLargeRegular())
@@ -20,22 +21,21 @@ struct PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageView: View {
                 Text(viewModel.message)
                     .font(.posHeadingBold)
                     .foregroundStyle(Color.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isMessageFocused)
                     .matchedGeometryEffect(id: animation.messageTransitionId, in: animation.namespace, properties: .position)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused($isMessageFocused)
         }
         .multilineTextAlignment(.center)
         .accessibilityIdentifier("pos-card-payment-message")
         .onAppear {
             isMessageFocused = true
         }
-    }
-}
-
-private extension PointOfSaleCardPresentPaymentTapSwipeInsertCardMessageView {
-    enum Constants {
-        static let imageAndTextSpacing: CGFloat = POSSpacing.xLarge
+        .onChange(of: viewModel.message) { _, message in
+            guard viewModel.retryPrompt != nil else { return }
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 }
 

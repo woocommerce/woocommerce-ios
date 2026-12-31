@@ -2,6 +2,7 @@ import Combine
 import Yosemite
 import protocol WooFoundation.Analytics
 
+@MainActor
 final class ProductImagesSaver {
     /// Initially set when product save is requested when all images at the time of request are uploaded.
     /// As each pending image is uploaded, the statuses are also updated and ready to save when none is pending upload.
@@ -41,7 +42,7 @@ final class ProductImagesSaver {
     ///   - onProductSave: called after the product is updated remotely with the uploaded images.
     @MainActor
     func saveProductImagesWhenNoneIsPendingUploadAnymore(imageActionHandler: ProductImageActionHandlerProtocol,
-                                                         onProductSave: @escaping (Result<[ProductImage], Error>) -> Void) {
+                                                         onProductSave: @escaping @MainActor @Sendable (Result<[ProductImage], Error>) -> Void) {
         /// Reset previously saved product
         savedProduct = nil
 
@@ -59,7 +60,7 @@ final class ProductImagesSaver {
 
 private extension ProductImagesSaver {
     func observeImageStatusesToSaveProductRemotelyWhenNoneIsPendingUploadAnymore(
-        onProductSave: @escaping (Result<[ProductImage], Error>) -> Void
+        onProductSave: @escaping @MainActor @Sendable (Result<[ProductImage], Error>) -> Void
     ) {
         uploadStatusesSubscription = imageStatusesToSaveSubject
             .filter { $0.hasPendingUpload == false }
@@ -70,7 +71,7 @@ private extension ProductImagesSaver {
             })
     }
 
-    func saveProductImages(_ images: [ProductImage], onProductSave: @escaping (Result<[ProductImage], Error>) -> Void) {
+    func saveProductImages(_ images: [ProductImage], onProductSave: @escaping @MainActor @Sendable (Result<[ProductImage], Error>) -> Void) {
         switch productOrVariationID {
         case .product(let productID):
             let action = ProductAction.updateProductImages(siteID: siteID,

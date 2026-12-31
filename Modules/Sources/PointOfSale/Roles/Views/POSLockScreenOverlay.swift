@@ -2,24 +2,32 @@ import SwiftUI
 
 struct POSLockScreenOverlay<Content: View>: View {
     private let content: Content
-    @State private var model: POSLockScreenModel
+    private let session: POSAccessSession
 
-    init(session: POSAccessSession, @ViewBuilder content: () -> Content) {
+    private let locksInBackground: () -> Bool
+
+    init(session: POSAccessSession, locksInBackground: @escaping () -> Bool, @ViewBuilder content: () -> Content) {
         self.content = content()
-        self._model = State(initialValue: POSLockScreenModel(session: session))
+        self.session = session
+        self.locksInBackground = locksInBackground
     }
 
     var body: some View {
-        content
-            .disabled(model.isLocked)
-            .accessibilityHidden(model.isLocked)
+        ZStack { content }
+            .disabled(session.isLocked)
+            .accessibilityHidden(session.isLocked)
+            // Keep POS mounted; hide its covered rendering without animating the lock-state change.
+            .opacity(session.isLocked ? 0 : 1)
+            .animation(nil, value: session.isLocked)
+            .background(POSLockPresentationHost(session: session,
+                                                 locksInBackground: locksInBackground,
+                                                 lockContent: POSLockScreenView(session: session).id(ObjectIdentifier(session))))
             .overlay {
-                if model.isLocked {
-                    POSLockScreenView(model: model)
-                        .transition(.opacity)
+                if session.isLocked {
+                    // Keep the source opaque before its scene window is attached.
+                    Color.posSurfaceContainerLow.ignoresSafeArea()
                 }
             }
-            .animation(.easeInOut(duration: POSLockScreenOverlayConstants.animationDuration), value: model.isLocked)
     }
 }
 
@@ -27,7 +35,7 @@ private struct POSLockScreenOverlayModifier: ViewModifier {
     @Environment(\.posAccessSession) private var session
 
     func body(content: Content) -> some View {
-        POSLockScreenOverlay(session: session) {
+        POSLockScreenOverlay(session: session, locksInBackground: { false }) {
             content
         }
     }
@@ -39,15 +47,12 @@ extension View {
     }
 }
 
-private enum POSLockScreenOverlayConstants {
-    static let animationDuration: TimeInterval = 0.2
-}
-
 #if DEBUG
 #Preview("Modifier over dashboard") {
     NavigationStack {
         PointOfSaleDashboardView()
             .environment(POSPreviewHelpers.makePreviewAggregateModel())
+            .environment(POSPreviewHelpers.makePreviewOrdersModel(state: .empty))
             .environmentObject(POSModalManager())
             .posLockScreenOverlay()
     }

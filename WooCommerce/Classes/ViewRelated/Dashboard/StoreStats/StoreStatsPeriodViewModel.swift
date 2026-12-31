@@ -116,7 +116,12 @@ final class StoreStatsPeriodViewModel {
     private lazy var summaryStatsResultsController: ResultsController<StorageSiteSummaryStats> = {
         let formattedDateString: String = {
             let date = timeRange.latestDate(currentDate: currentDate, siteTimezone: siteTimezone)
-            return StatsStoreV4.buildDateString(from: date, timeRange: .today)
+            // Stored summary stats are keyed by the day in the site time zone (`SiteStatsRemote`).
+            // The shared `statsDayFormatter` stays in the device time zone until the first stats request,
+            // so on a cold launch with the device ahead of the store it would query the next day and match nothing.
+            return StatsStoreV4.summaryStatsDate(latestDate: date,
+                                                 siteTimezone: siteTimezone,
+                                                 quantity: timeRange.summaryStatsQuantity)
         }()
         let predicate = NSPredicate(format: "siteID = %ld AND period == %@ AND date == %@",
                                     siteID,
@@ -187,7 +192,8 @@ private extension StoreStatsPeriodViewModel {
     func createTimeRangeBarViewModel(orderStatsData: OrderStatsData, selectedIntervalIndex: Int?) -> StatsTimeRangeBarViewModel? {
         let orderStatsIntervals = orderStatsData.intervals
         guard let startDate = orderStatsIntervals.first?.dateStart(timeZone: self.siteTimezone),
-              let endDate = orderStatsIntervals.last?.dateStart(timeZone: self.siteTimezone) else {
+              let lastInterval = orderStatsIntervals.last,
+              let endDate = lastInterval.dateEnd(timeZone: siteTimezone) ?? lastInterval.dateStart(timeZone: siteTimezone) else {
             if case let .custom(start, end) = timeRange {
                 // Ensure the bar is visible for updating the custom range even when no data is available.
                 return StatsTimeRangeBarViewModel(startDate: start,

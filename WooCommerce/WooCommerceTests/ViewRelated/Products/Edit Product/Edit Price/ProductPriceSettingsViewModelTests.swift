@@ -66,10 +66,12 @@ final class ProductPriceSettingsViewModelTests: XCTestCase {
 
     // `retrieveProductTaxClass`
 
-    func testHandlingNilRetrievedTaxClass() {
+    func test_retrieving_missing_tax_class_keeps_the_stored_class() {
         // Arrange
         let mockStoresManager = MockTaxClassStoresManager(missingTaxClass: nil, sessionManager: SessionManager.testingInstance)
+        let originalStores = ServiceLocator.stores
         ServiceLocator.setStores(mockStoresManager)
+        defer { ServiceLocator.setStores(originalStores) }
 
         let originalTaxClass = "zero"
         let product = Product.fake().copy(taxClass: originalTaxClass)
@@ -85,7 +87,7 @@ final class ProductPriceSettingsViewModelTests: XCTestCase {
         waitForExpectations(timeout: Constants.expectationTimeout, handler: nil)
 
         // Assert
-        XCTAssertEqual(viewModel.taxClass?.slug, "standard")
+        XCTAssertEqual(viewModel.taxClass?.slug, originalTaxClass)
     }
 
     func testHandlingNonNilRetrievedTaxClass() {

@@ -13,17 +13,21 @@ import class Yosemite.POSCatalogSettingsService
 
 @MainActor
 protocol POSSettingsControllerProtocol {
+    var securityController: POSSecuritySettingsController? { get }
     var connectedCardReader: CardPresentPaymentCardReader? { get }
     var storeViewModel: POSSettingsStoreViewModel { get }
     var paymentsViewModel: POSSettingsPaymentsViewModel { get }
+    var paymentMethodPreferences: POSPaymentMethodPreferencesModel { get }
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel? { get }
     var isLocalCatalogEligible: Bool { get }
 
     /// Owns receipt-printer discovery and connection. `nil` when the printer feature flag is off,
     /// which also hides the Receipt printers section in hardware settings.
     var printerConnectionController: POSPrinterConnectionController? { get }
+}
 
-    var staffSettingsService: POSStaffSettingsService? { get }
+extension POSSettingsControllerProtocol {
+    var securityController: POSSecuritySettingsController? { nil }
 }
 
 @MainActor
@@ -31,12 +35,13 @@ protocol POSSettingsControllerProtocol {
     private(set) var connectedCardReader: CardPresentPaymentCardReader?
     private var cancellables: AnyCancellable?
 
+    private(set) var securityController: POSSecuritySettingsController?
     let storeViewModel: POSSettingsStoreViewModel
     let paymentsViewModel: POSSettingsPaymentsViewModel
+    let paymentMethodPreferences: POSPaymentMethodPreferencesModel
     let localCatalogViewModel: POSSettingsLocalCatalogViewModel?
     let isLocalCatalogEligible: Bool
     let printerConnectionController: POSPrinterConnectionController?
-    let staffSettingsService: POSStaffSettingsService?
 
     init(siteID: Int64,
          settingsService: PointOfSaleSettingsServiceProtocol,
@@ -49,16 +54,19 @@ protocol POSSettingsControllerProtocol {
          isLocalCatalogEligible: Bool,
          receiptSettingsAdminURL: String,
          analytics: POSAnalyticsProviding,
-         printerConnectionController: POSPrinterConnectionController? = nil,
-         staffSettingsService: POSStaffSettingsService? = nil) {
-        self.staffSettingsService = staffSettingsService
+         paymentSettings: POSPaymentSettingsServiceProtocol = POSPaymentSettingsService(),
+         printerConnectionController: POSPrinterConnectionController? = nil) {
         self.storeViewModel = POSSettingsStoreViewModel(siteID: siteID,
                                                         settingsService: settingsService,
                                                         pluginsService: pluginsService,
                                                         defaultSiteName: defaultSiteName,
                                                         siteSettings: siteSettings,
                                                         receiptSettingsAdminURL: receiptSettingsAdminURL)
-        self.paymentsViewModel = POSSettingsPaymentsViewModel(analytics: analytics)
+        let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: siteID, paymentSettings: paymentSettings)
+        self.paymentMethodPreferences = paymentMethodPreferences
+        self.paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: paymentSettings,
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: analytics)
         self.isLocalCatalogEligible = isLocalCatalogEligible
 
         if let catalogSyncCoordinator, let grdbManager {
@@ -74,6 +82,10 @@ protocol POSSettingsControllerProtocol {
         self.printerConnectionController = printerConnectionController
 
         observeCardReader(from: cardPresentPaymentService)
+    }
+
+    func configureSecurity(store: POSPINManaging, session: POSAccessSession, lockSettings: POSLockSettings) {
+        securityController = POSSecuritySettingsController(store: store, session: session, lockSettings: lockSettings)
     }
 
     private func observeCardReader(from service: CardPresentPaymentFacade) {
@@ -108,8 +120,11 @@ final class POSSettingsPreviewController: POSSettingsControllerProtocol {
                                                                               siteSettings: [],
                                                                               receiptSettingsAdminURL: "")
 
-    var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
-                                                         analytics: EmptyPOSAnalytics())
+    let paymentMethodPreferences = POSPaymentMethodPreferencesModel(siteID: 123, paymentSettings: POSPaymentSettingsPreviewService())
+
+    lazy var paymentsViewModel = POSSettingsPaymentsViewModel(paymentSettings: POSPaymentSettingsPreviewService(),
+                                                              methodPreferences: paymentMethodPreferences,
+                                                              analytics: EmptyPOSAnalytics())
 
     var localCatalogViewModel: POSSettingsLocalCatalogViewModel?
 
@@ -119,11 +134,9 @@ final class POSSettingsPreviewController: POSSettingsControllerProtocol {
         localCatalogViewModel != nil
     }
 
-    var staffSettingsService: POSStaffSettingsService?
-
     static func withPrinter() -> POSSettingsPreviewController {
         let controller = POSSettingsPreviewController()
-        controller.printerConnectionController = POSPrinterConnectionController(service: POSReceiptPrinterPreviewService())
+        controller.printerConnectionController = POSPrinterConnectionController(service: POSReceiptPrinterPreviewService(), analytics: EmptyPOSAnalytics())
         return controller
     }
 }
@@ -134,12 +147,21 @@ final class MockPointOfSaleSettingsService: PointOfSaleSettingsServiceProtocol {
     }
 }
 
-/// Keeps the setting in memory so previews don't write to the device's app settings.
+/// Keeps the settings in memory so previews don't write to the device's app settings.
 final class POSPaymentSettingsPreviewService: POSPaymentSettingsServiceProtocol {
     private(set) var isPaymentSuccessSoundEnabled = true
+    private var paymentMethodPreferences = POSPaymentMethodPreferences()
 
     func setPaymentSuccessSoundEnabled(_ isEnabled: Bool) {
         isPaymentSuccessSoundEnabled = isEnabled
+    }
+
+    func paymentMethodPreferences(for siteID: Int64) -> POSPaymentMethodPreferences {
+        paymentMethodPreferences
+    }
+
+    func setPaymentMethodPreferences(_ preferences: POSPaymentMethodPreferences, for siteID: Int64) {
+        paymentMethodPreferences = preferences
     }
 }
 

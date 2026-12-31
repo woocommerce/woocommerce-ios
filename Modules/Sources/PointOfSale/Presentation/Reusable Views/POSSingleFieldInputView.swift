@@ -9,6 +9,8 @@ import WooFoundation
 ///
 /// Consumers provide domain-specific logic for validation, async actions, and analytics
 struct POSSingleFieldInputView: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let title: String
     let placeholder: String
     let buttonTitle: String
@@ -22,6 +24,20 @@ struct POSSingleFieldInputView: View {
     var keyboardType: UIKeyboardType = .default
     var autocapitalization: TextInputAutocapitalization = .sentences
     var disableAutocorrection: Bool = false
+    var selectAllOnFocus: Bool = false
+    var submitLabel: SubmitLabel = .return
+    var textFieldAccessibilityIdentifier: String = ""
+    var submitButtonAccessibilityIdentifier: String = ""
+    var horizontalPadding: KeyPath<POSMetrics.Scale, CGFloat> = \.medium
+    var fillsAvailableHeight: Bool = false
+    var keyboardFollowsNavigationPop: Bool = false
+    var closesOnEdgeSwipe: Bool = false
+    var subtitle: String? = nil
+    /// Secondary text under the field, such as what happens after the action.
+    var footnote: String? = nil
+
+    @State private var selection: TextSelection?
+    @State private var availableHeight: CGFloat = 0
 
     @FocusState private var isTextFieldFocused: Bool
 
@@ -31,26 +47,23 @@ struct POSSingleFieldInputView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .center, spacing: conditionalPadding(POSSpacing.medium)) {
+            VStack(alignment: .center, spacing: conditionalPadding(metrics.spacing.medium)) {
                 POSPageHeaderView(
                     title: title,
+                    subtitle: subtitle,
                     backButtonConfiguration: .init(
                         state: buttonState != .idle ? .disabled : .enabled,
-                        action: {
-                            withAnimation {
-                                onClose()
-                                isTextFieldFocused = false
-                            }
-                        }
+                        action: close
                     )
                 )
 
-                VStack(alignment: .center, spacing: conditionalPadding(POSSpacing.medium)) {
+                VStack(alignment: .center, spacing: conditionalPadding(metrics.spacing.medium)) {
                     Spacer()
 
-                    VStack(alignment: .center, spacing: POSSpacing.xSmall) {
+                    VStack(alignment: .center, spacing: metrics.spacing.xSmall) {
                         TextField("",
                                   text: $text,
+                                  selection: $selection,
                                   prompt: Text(placeholder).foregroundColor(.posOnDisabledContainer))
                         .foregroundStyle(Color.posOnSurface)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -59,10 +72,24 @@ struct POSSingleFieldInputView: View {
                         .autocorrectionDisabled(disableAutocorrection)
                         .multilineTextAlignment(.center)
                         .font(POSFontStyle.posHeadingRegular)
-                        .focused()
                         .focused($isTextFieldFocused)
+                        .submitLabel(submitLabel)
+                        .accessibilityIdentifier(textFieldAccessibilityIdentifier)
+                        .posAutofocus($isTextFieldFocused)
+                        .onChange(of: isTextFieldFocused) { _, focused in
+                            if focused && selectAllOnFocus {
+                                selection = TextSelection(range: text.startIndex..<text.endIndex)
+                            }
+                        }
                         .onSubmit {
                             onSubmit()
+                        }
+
+                        if let footnote {
+                            Text(footnote)
+                                .font(POSFontStyle.posBodySmallRegular())
+                                .foregroundColor(.posOnSurfaceVariantHighest)
+                                .multilineTextAlignment(.center)
                         }
 
                         if let errorMessage {
@@ -86,10 +113,12 @@ struct POSSingleFieldInputView: View {
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .frame(maxWidth: .infinity)
                     .disabled(buttonState != .idle || !isButtonEnabled)
+                    .accessibilityIdentifier(submitButtonAccessibilityIdentifier)
                 }
-                .padding(.horizontal, POSPadding.medium)
-                .padding(.bottom, keyboardFrame.height)
+                .padding(.horizontal, metrics.padding[keyPath: horizontalPadding])
+                .padding(.bottom, pinsButtonAboveKeyboard ? metrics.padding.medium : keyboardFrame.height)
             }
+            .frame(minHeight: pinsButtonAboveKeyboard ? availableHeight : nil)
             .animation(.easeInOut, value: errorMessage)
             .onChange(of: text) {
                 errorMessage = nil
@@ -100,20 +129,32 @@ struct POSSingleFieldInputView: View {
             }
             .animation(.default, value: shouldMinimizePadding)
         }
-        .background(Color.posSurfaceBright)
+        .background(Color.posSurfaceBright.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { availableHeight = $0 }
+        .posEdgeSwipeBackAction(isEnabled: closesOnEdgeSwipe && buttonState == .idle, onBack: close)
     }
 }
 
 // MARK: - Helpers
 
 private extension POSSingleFieldInputView {
-    enum Constants {
-        static let minimumPadding: CGFloat = POSSpacing.xSmall
+    var pinsButtonAboveKeyboard: Bool {
+        fillsAvailableHeight || horizontalSizeClass == .compact
+    }
+
+    func close() {
+        withAnimation {
+            onClose()
+            // Device check, not size class: on iPad the keyboard stays up through a navigation pop.
+            if !keyboardFollowsNavigationPop || UIDevice.current.userInterfaceIdiom != .phone {
+                isTextFieldFocused = false
+            }
+        }
     }
 
     func conditionalPadding(_ padding: CGFloat) -> CGFloat {
         if shouldMinimizePadding {
-            return Constants.minimumPadding
+            return metrics.spacing.xSmall
         }
         return padding
     }

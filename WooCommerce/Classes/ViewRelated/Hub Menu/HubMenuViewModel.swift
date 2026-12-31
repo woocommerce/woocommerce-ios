@@ -25,7 +25,6 @@ enum HubMenuNavigationDestination: Hashable {
     case reviews
     case coupons
     case customers
-    case bookings
     case reviewDetails(parcel: ProductReviewFromNoteParcel)
 }
 
@@ -52,6 +51,8 @@ final class HubMenuViewModel: ObservableObject {
     @Published private(set) var planName = ""
 
     @Published private(set) var storeURL = WooConstants.URLs.blog.asURL()
+
+    @Published private(set) var storeURLToShare: URL?
 
     @Published private(set) var woocommerceAdminURL = WooConstants.URLs.blog.asURL()
 
@@ -82,10 +83,6 @@ final class HubMenuViewModel: ObservableObject {
     private let blazeEligibilityChecker: BlazeEligibilityCheckerProtocol
     private let googleAdsEligibilityChecker: GoogleAdsEligibilityChecker
 
-    private let posEligibilityService: POSEligibilityServiceProtocol
-    private let bookingsEligibilityCheckerFactory: (Site) -> BookingsTabEligibilityCheckerProtocol
-    private let isPad: Bool
-
     private let appPasswordSupportState = ApplicationPasswordsExperimentState()
 
     private(set) lazy var inboxViewModel = InboxViewModel(siteID: siteID)
@@ -94,8 +91,6 @@ final class HubMenuViewModel: ObservableObject {
 
     @Published private var isSiteEligibleForBlaze = false
     @Published private var isSiteEligibleForGoogleAds = false
-    @Published private var isSiteEligibleForBookings = false
-    @Published private var isPOSTabCachedVisible = false
 
     private var cancellables: Set<AnyCancellable> = []
 
@@ -108,6 +103,7 @@ final class HubMenuViewModel: ObservableObject {
                 cardPresentPaymentsConfiguration: CardPresentConfigurationLoader().configuration,
                 onboardingUseCase: CardPresentPaymentsOnboardingUseCase(),
                 cardReaderSupportDeterminer: CardReaderSupportDeterminer(siteID: siteID),
+                tapToPayBadgePromotionChecker: tapToPayBadgePromotionChecker,
                 wooPaymentsPayoutService: WooPaymentsPayoutService(
                     siteID: siteID,
                     credentials: credentials,
@@ -130,12 +126,6 @@ final class HubMenuViewModel: ObservableObject {
          generalAppSettings: GeneralAppSettingsStorage = ServiceLocator.generalAppSettings,
          blazeEligibilityChecker: BlazeEligibilityCheckerProtocol = BlazeEligibilityChecker(),
          googleAdsEligibilityChecker: GoogleAdsEligibilityChecker = DefaultGoogleAdsEligibilityChecker(),
-         posEligibilityService: POSEligibilityServiceProtocol = POSEligibilityService(),
-         bookingsEligibilityCheckerFactory: @escaping (Site) -> BookingsTabEligibilityCheckerProtocol = { site in
-             BookingsTabEligibilityChecker(site: site)
-         },
-         // Injected for mocking in tests.
-         isPad: Bool? = nil,
          analytics: Analytics = ServiceLocator.analytics) {
         self.siteID = siteID
         self.credentials = stores.sessionManager.defaultCredentials
@@ -145,9 +135,6 @@ final class HubMenuViewModel: ObservableObject {
         self.switchStoreEnabled = stores.isAuthenticatedWithoutWPCom == false
         self.blazeEligibilityChecker = blazeEligibilityChecker
         self.googleAdsEligibilityChecker = googleAdsEligibilityChecker
-        self.posEligibilityService = posEligibilityService
-        self.bookingsEligibilityCheckerFactory = bookingsEligibilityCheckerFactory
-        self.isPad = isPad ?? UIDevice.isPad()
         self.cardPresentPaymentsOnboarding = CardPresentPaymentsOnboardingUseCase()
         self.analytics = analytics
         observeSiteForUIUpdates()
@@ -219,6 +206,10 @@ final class HubMenuViewModel: ObservableObject {
         analytics.track(.hubMenuOptionTapped, withProperties: [AnalyticsKeys.trackingOption: menu.trackingOption])
     }
 
+    func trackViewStoreShareButtonTapped() {
+        analytics.track(.viewStoreShareButtonTapped)
+    }
+
     func createGoogleAdsCampaignCoordinator(with navigationController: UINavigationController) -> GoogleAdsCampaignCoordinator {
         GoogleAdsCampaignCoordinator(
             siteID: siteID,
@@ -249,21 +240,14 @@ private extension HubMenuViewModel {
     }
 
     func setupGeneralElements() {
-        Publishers.CombineLatest(
-            $shouldShowNewFeatureBadgeOnPayments,
-            $isSiteEligibleForBookings
-        )
-        .combineLatest(Publishers.CombineLatest($isSiteEligibleForBlaze, $isSiteEligibleForGoogleAds))
-        .map { [weak self] combinedResults -> [HubMenuItem] in
+        Publishers.CombineLatest3($shouldShowNewFeatureBadgeOnPayments, $isSiteEligibleForBlaze, $isSiteEligibleForGoogleAds)
+        .map { [weak self] shouldShowBadgeOnPayments, eligibleForBlaze, eligibleForGoogleAds -> [HubMenuItem] in
             guard let self else { return [] }
-
-            let ((shouldShowBadgeOnPayments, eligibleForBookings), (eligibleForBlaze, eligibleForGoogleAds)) = combinedResults
 
             return createGeneralElements(
                 shouldShowBadgeOnPayments: shouldShowBadgeOnPayments,
                 eligibleForGoogleAds: eligibleForGoogleAds,
-                eligibleForBlaze: eligibleForBlaze,
-                eligibleForBookings: eligibleForBookings
+                eligibleForBlaze: eligibleForBlaze
             )
         }
         .assign(to: &$generalElements)
@@ -276,15 +260,10 @@ private extension HubMenuViewModel {
 
     func createGeneralElements(shouldShowBadgeOnPayments: Bool,
                                eligibleForGoogleAds: Bool,
-                               eligibleForBlaze: Bool,
-                               eligibleForBookings: Bool) -> [HubMenuItem] {
+                               eligibleForBlaze: Bool) -> [HubMenuItem] {
         var items: [HubMenuItem] = []
 
         items.append(Payments(iconBadge: shouldShowBadgeOnPayments ? .dot : nil))
-
-        if shouldShowBookingsInMenu, eligibleForBookings {
-            items.append(Bookings())
-        }
 
         if eligibleForGoogleAds {
             items.append(GoogleAds())
@@ -328,6 +307,10 @@ private extension HubMenuViewModel {
             .assign(to: &$storeURL)
 
         $currentSite
+            .map { $0?.urlToShare }
+            .assign(to: &$storeURLToShare)
+
+        $currentSite
             .compactMap { $0?.name }
             .assign(to: &$storeTitle)
 
@@ -358,17 +341,6 @@ private extension HubMenuViewModel {
     }
 
     func updateMenuItemEligibility(with site: Yosemite.Site) {
-        isPOSTabCachedVisible = posEligibilityService.loadCachedPOSTabVisibility(siteID: site.siteID) ?? false
-
-        if shouldShowBookingsInMenu {
-            let bookingsEligibilityChecker = bookingsEligibilityCheckerFactory(site)
-            Task { @MainActor in
-                isSiteEligibleForBookings = await bookingsEligibilityChecker.checkVisibility()
-            }
-        } else {
-            isSiteEligibleForBookings = false
-        }
-
         Task { @MainActor in
             isSiteEligibleForGoogleAds = await googleAdsEligibilityChecker.isSiteEligible(siteID: site.siteID)
             hasGoogleAdsCampaigns = await checkIfSiteHasGoogleAdsCampaigns()
@@ -430,10 +402,6 @@ private extension HubMenuViewModel {
                 continuation.resume(with: result)
             })
         }
-    }
-
-    var shouldShowBookingsInMenu: Bool {
-        isPad && isPOSTabCachedVisible
     }
 }
 
@@ -615,20 +583,6 @@ extension HubMenuViewModel {
         let navigationDestination: HubMenuNavigationDestination? = .customers
     }
 
-    struct Bookings: HubMenuItem {
-        static var id = "bookings"
-
-        let title: String = Localization.bookings
-        let description: String = Localization.bookingsDescription
-        let icon: UIImage = (UIImage(systemName: "calendar") ?? .productImage)
-            .withRenderingMode(.alwaysTemplate)
-        let iconColor: UIColor = .accent
-        let accessibilityIdentifier: String = "menu-bookings"
-        let trackingOption: String = "bookings"
-        let iconBadge: HubMenuBadgeType? = nil
-        let navigationDestination: HubMenuNavigationDestination? = .bookings
-    }
-
     enum Localization {
         static let settings = NSLocalizedString(
             "Settings",
@@ -719,18 +673,6 @@ extension HubMenuViewModel {
             "hubMenu.customersDescription",
             value: "Get customer insights",
             comment: "Description of one of the hub menu options")
-
-        static let bookings = NSLocalizedString(
-            "hubMenu.bookings",
-            value: "Bookings",
-            comment: "Title of the Bookings menu in the hub menu"
-        )
-
-        static let bookingsDescription = NSLocalizedString(
-            "hubMenu.bookingsDescription",
-            value: "Manage your client appointments",
-            comment: "Description of the Bookings menu in the hub menu"
-        )
     }
 
     enum AnalyticsKeys {

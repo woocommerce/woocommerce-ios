@@ -5,7 +5,7 @@ public final class ExternalAppScreen {
 
     public init() {}
 
-    let universalLinks = [
+    private let universalLinks = [
         "payments": "https://woocommerce.com/mobile/payments",
         "orders": "https://www.woocommerce.com/mobile/orders/details?blog_id=161477129&order_id=3337"
     ]
@@ -18,6 +18,8 @@ public final class ExternalAppScreen {
             throw NSError(domain: "UI Test", code: 0, userInfo: [NSLocalizedDescriptionKey: "Invalid universal link: \(universalLink)"])
         }
 
-        XCUIDevice.shared.system.open(url)
+        let app = XCUIApplication()
+        app.launchArguments = ["disable-animations", "mocked-wpcom-api", "-ui_testing"]
+        app.open(url)
     }
 }

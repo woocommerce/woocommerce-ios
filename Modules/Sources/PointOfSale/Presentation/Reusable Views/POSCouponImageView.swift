@@ -69,41 +69,41 @@ private extension POSCouponImageView {
 }
 
 #Preview("ImageView states") {
-    VStack(spacing: 16) {
-        VStack(alignment: .leading) {
+    VStack(spacing: POSMetrics.regular.spacing.medium) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Normal")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             POSCouponImageView(size: 100)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Success")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             POSCouponImageView(size: 100, state: .success)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Applied")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             POSCouponImageView(size: 100, state: .applied)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Error")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             POSCouponImageView(size: 100, state: .error)
         }
 
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: POSMetrics.regular.spacing.small) {
             Text("Expired")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             POSCouponImageView(size: 100, state: .expired)
         }
     }
-    .padding()
+    .posPadding(\.medium)
 }

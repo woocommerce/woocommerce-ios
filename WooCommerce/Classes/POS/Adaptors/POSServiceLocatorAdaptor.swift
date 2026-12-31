@@ -12,13 +12,18 @@ import protocol PointOfSale.POSFeatureFlagProviding
 import protocol PointOfSale.POSConnectivityProviding
 import protocol PointOfSale.POSExternalNavigationProviding
 import protocol PointOfSale.POSExternalViewProviding
+import protocol PointOfSale.POSPINRecoveryProviding
+import struct PointOfSale.POSAuthenticatedStorePage
 
 final class POSServiceLocatorAdaptor: POSDependencyProviding {
-    init() {
+    private let entryPoint: POSAnalyticsEntryPoint
+
+    init(entryPoint: POSAnalyticsEntryPoint) {
+        self.entryPoint = entryPoint
     }
 
     var analytics: POSAnalyticsProviding {
-        POSAnalyticsAdaptor()
+        POSAnalyticsAdaptor(entryPoint: entryPoint)
     }
 
     var currency: POSCurrencySettingsProviding {
@@ -40,11 +45,17 @@ final class POSServiceLocatorAdaptor: POSDependencyProviding {
     @MainActor var externalViews: POSExternalViewProviding {
         POSExternalViewAdaptor()
     }
+
+    @MainActor var pinRecovery: POSPINRecoveryProviding {
+        POSPINRecoveryService()
+    }
 }
 
 // MARK: - Individual Service Adaptors
 
 private struct POSAnalyticsAdaptor: POSAnalyticsProviding {
+    let entryPoint: POSAnalyticsEntryPoint
+
     func track(event: WooAnalyticsEvent) {
         ServiceLocator.analytics.track(event: event)
     }
@@ -54,7 +65,12 @@ private struct POSAnalyticsAdaptor: POSAnalyticsProviding {
     }
 
     func track(_ stat: WooAnalyticsStat, parameters: [String: WooAnalyticsEventPropertyType] = [:]) {
-        ServiceLocator.analytics.track(stat, withProperties: parameters)
+        var properties = parameters
+        if stat == .pointOfSaleLocked {
+            // The launch lock can appear before Tracks has entered POS mode.
+            properties[POSAnalyticsEntryPoint.propertyKey] = entryPoint.rawValue
+        }
+        ServiceLocator.analytics.track(stat, withProperties: properties)
     }
 
     func track(_ stat: WooAnalyticsStat, parameters: [String: WooAnalyticsEventPropertyType] = [:], error: Error) {
@@ -124,6 +140,8 @@ private struct POSExternalViewAdaptor: POSExternalViewProviding {
     }
 
     func createAuthenticatedWebView(url: URL, title: String, completion: @escaping () -> Void) -> AnyView {
-        AnyView(WCAuthenticatedWebView(url: url, title: title, completion: completion))
+        AnyView(POSAuthenticatedStorePage(close: completion) {
+            WCAuthenticatedWebView(url: url, title: title, completion: completion)
+        })
     }
 }

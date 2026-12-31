@@ -1,107 +1,104 @@
 import SwiftUI
 
 struct POSManagerOverrideView: View {
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.isPOSModalFullScreenFlow) private var isFullScreenFlow
+    @Environment(\.posModalCompactStyle) private var compactStyle
+
+    @State private var contentHeightAboveKeypad: CGFloat = 0
 
     let handler: POSManagerOverrideHandler
     let request: POSManagerOverrideRequest
 
     var body: some View {
-        Group {
-            if isCompactWidth {
-                compactContent
-            } else {
-                modalContent
+        fittedContent
+            .posModalStepTitle(request.title)
+            .posModalFlowCloseAction { handler.cancel() }
+            .frame(maxWidth: POSPINEntryView.contentWidth)
+            .padding(.horizontal, isFullScreenFlow ? metrics.padding.large : metrics.padding.none)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .task(id: request.id) {
+                handler.requestPresented(request.id)
+                await handler.observeWait()
             }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
 private extension POSManagerOverrideView {
-    var isCompactWidth: Bool {
-        horizontalSizeClass == .compact
+    var regularSpacing: CGFloat {
+        compactStyle == .bottomSheet ? metrics.spacing.xxLarge : metrics.spacing.medium
     }
 
-    var modalContent: some View {
-        VStack(spacing: POSPINEntryView.titleToPINSpacing) {
-            header(spacing: POSSpacing.medium)
+    var fittedContent: some View {
+        let preferredKeypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: metrics.pinKeySize, metrics: metrics).height
+        return GeometryReader { geometry in
+            let compactSpacing = verticalSizeClass == .compact || geometry.size.height < preferredKeypadHeight
+            let spacing = compactSpacing ? metrics.spacing.small : regularSpacing
+            let keypadSpace = CGSize(width: geometry.size.width, height: max(0, geometry.size.height - contentHeightAboveKeypad))
+            let keySize = POSPINEntryViewHelper.fittedKeySize(in: keypadSpace, preferred: metrics.pinKeySize,
+                                                             minimum: Constants.minimumKeySize, metrics: metrics)
+            let keypadHeight = POSPINEntryViewHelper.lockScreenKeypadSize(keySize: keySize, metrics: metrics).height
 
-            pinEntry
-                .frame(height: POSPINEntryView.preferredHeight)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: spacing) {
+                        POSManagerOverrideHeader(reason: request.reason)
+                        POSPINEntryView(state: pinEntryState,
+                                        style: .approval(keySize: keySize, spacing: spacing),
+                                        onComplete: { pin in await handler.submit(pin: pin) })
+                    }
+                    .onGeometryChange(for: CGFloat.self) { max(0, $0.size.height - keypadHeight) } action: {
+                        contentHeightAboveKeypad = $0
+                    }
+                    .frame(minHeight: geometry.size.height)
+                    .id(Constants.contentScrollID)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: showsPINFeedback) { _, showsFeedback in
+                    // A PIN submitted from the bottom row can leave the feedback above the visible area.
+                    if showsFeedback { scroll.scrollTo(Constants.contentScrollID, anchor: .top) }
+                }
+            }
         }
-        .frame(maxWidth: POSPINEntryView.contentWidth)
-        .padding(.top, Constants.modalTopInset)
-        .posModalCloseButton(action: { handler.cancel() }, accessibilityLabel: Localization.close)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(idealHeight: preferredKeypadHeight + contentHeightAboveKeypad,
+               maxHeight: isFullScreenFlow ? .infinity : preferredKeypadHeight + contentHeightAboveKeypad)
     }
 
-    var compactContent: some View {
-        VStack(spacing: POSPINEntryView.titleToPINSpacing) {
-            header(spacing: POSSpacing.small)
+    var pinEntryState: POSPINEntryState {
+        handler.pinEntryState(for: request.id)
+    }
 
-            pinEntry
-                .frame(height: POSPINEntryView.preferredHeight)
+    var showsPINFeedback: Bool {
+        switch pinEntryState {
+        case .error, .waiting, .unavailable: true
+        case .idle, .checkingLockout, .loading: false
         }
-        .frame(maxWidth: POSPINEntryView.contentWidth)
-        .padding(.horizontal, POSPadding.large)
-        .posModalCloseButton(action: { handler.cancel() }, accessibilityLabel: Localization.close)
-        .padding(POSPadding.large)
-        // Size to content and let the modal center it, like the lock screen and the iPad layout. Filling
-        // the screen pushed the close button under the status bar (status-bar overlap, untappable).
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    func header(spacing: CGFloat) -> some View {
-        VStack(spacing: spacing) {
-            title
-            reason
-        }
-    }
-
-    var title: some View {
-        Text(Localization.title)
-            .font(.posHeadingBold)
-            .foregroundStyle(Color.posOnSurface)
-            .multilineTextAlignment(.center)
-            .lineLimit(1)
-            .minimumScaleFactor(Constants.titleMinimumScaleFactor)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    var reason: some View {
-        Text(request.reason)
-            .font(.posBodyMediumRegular())
-            .foregroundStyle(Color.posOnSurfaceVariantHighest)
-            .multilineTextAlignment(.center)
-            .lineLimit(2)
-            .minimumScaleFactor(Constants.compactReasonMinimumScaleFactor)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    var pinEntry: some View {
-        POSPINEntryView(state: handler.pinEntryState) { pin in
-            await handler.submit(pin: pin)
-        }
-    }
-
-    enum Localization {
-        static let title = NSLocalizedString(
-            "pos.managerOverride.approvalRequired.title",
-            value: "Approval required",
-            comment: "Title shown on the POS manager approval modal."
-        )
-        static let close = NSLocalizedString(
-            "pos.managerOverride.close",
-            value: "Close",
-            comment: "Accessibility label for dismissing the POS manager approval screen."
-        )
     }
 
     enum Constants {
-        static let titleMinimumScaleFactor: CGFloat = 0.75
-        static let compactReasonMinimumScaleFactor: CGFloat = 0.9
-        static let modalTopInset: CGFloat = POSPadding.large
+        static let contentScrollID = "approval-content"
+        static let minimumKeySize: CGFloat = 44
+    }
+}
+
+private struct POSManagerOverrideHeader: View {
+    let reason: String
+
+    var body: some View {
+        Text(reason)
+            .font(.posBodyMediumRegular())
+            .foregroundStyle(Color.posOnSurfaceVariantHighest)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension POSModalStyle {
+    @MainActor
+    static var pinApproval: POSModalStyle { pinApproval(for: UIDevice.current.userInterfaceIdiom) }
+
+    static func pinApproval(for idiom: UIUserInterfaceIdiom) -> POSModalStyle {
+        POSModalStyle(size: .small, height: .hug, header: .untitled, compactStyle: idiom == .phone ? .bottomSheet : .fullScreen())
     }
 }

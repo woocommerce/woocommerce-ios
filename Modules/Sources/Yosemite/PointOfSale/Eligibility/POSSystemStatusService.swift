@@ -33,33 +33,23 @@ public struct POSPluginAndFeatureInfo: Sendable {
 public final class POSSystemStatusService: POSSystemStatusServiceProtocol {
     private let remote: SystemStatusRemote
     private let storageManager: StorageManagerType
-    private let pluginsService: PluginsServiceProtocol
-    /// Keeps the producer of `appPasswordSupportState` alive for this authenticated session.
-    /// Type-erased Combine publishers do not retain their producer.
-    private let appPasswordSupportStateOwner: AnyObject?
+    private lazy var pluginsService = PluginsService(storageManager: storageManager)
 
-    public init(credentials: Credentials?,
-                selectedSite: AnyPublisher<JetpackSite?, Never>,
-                appPasswordSupportState: AnyPublisher<Bool, Never>,
-                storageManager: StorageManagerType,
-                appPasswordSupportStateOwner: AnyObject? = nil) {
+    public convenience init(credentials: Credentials?,
+                            selectedSite: AnyPublisher<JetpackSite?, Never>,
+                            appPasswordSupportState: AnyPublisher<Bool, Never>,
+                            storageManager: StorageManagerType) {
         let network = AlamofireNetwork(credentials: credentials,
                                        selectedSite: selectedSite,
                                        appPasswordSupportState: appPasswordSupportState)
-        self.remote = SystemStatusRemote(network: network)
-        self.storageManager = storageManager
-        self.pluginsService = PluginsService(storageManager: storageManager)
-        self.appPasswordSupportStateOwner = appPasswordSupportStateOwner
+        self.init(network: network, storageManager: storageManager)
     }
 
-    /// Test-friendly initializer that accepts a network implementation.
-    init(network: Network,
-         storageManager: StorageManagerType,
-         appPasswordSupportStateOwner: AnyObject? = nil) {
+    // Session construction is synchronous and can run off the main actor. Only the network
+    // and storage dependencies cross into the main-actor service.
+    nonisolated public init(network: Network, storageManager: StorageManagerType) {
         self.remote = SystemStatusRemote(network: network)
         self.storageManager = storageManager
-        self.pluginsService = PluginsService(storageManager: storageManager)
-        self.appPasswordSupportStateOwner = appPasswordSupportStateOwner
     }
 
     public func loadWooCommercePluginAndPOSFeatureSwitch(siteID: Int64) async throws -> POSPluginAndFeatureInfo {
@@ -75,7 +65,7 @@ public final class POSSystemStatusService: POSSystemStatusServiceProtocol {
             storageManager.performAndSave({ storage in
                 let useCase = SystemPluginsUpsertUseCase(storage: storage)
                 useCase.upsert(siteID: siteID, activePlugins: systemStatus.activePlugins, inactivePlugins: systemStatus.inactivePlugins)
-            }, completion: continuation.resume, on: .main)
+            }, completion: { continuation.resume() }, on: .main)
         }
 
         // Loads WooCommerce plugin from storage.

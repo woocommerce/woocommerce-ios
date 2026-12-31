@@ -76,6 +76,43 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
         XCTAssertFalse(shouldRetry)
     }
 
+    // MARK: - Recovery of self-hosted stores
+
+    func test_handleFailure_when_a_direct_request_succeeds_for_a_self_hosted_session_then_records_a_successful_connection() {
+        let allCredentials: [Credentials] = [.wporg(username: "user", password: "pass", siteAddress: "https://example.com"),
+                                             .applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com")]
+        for credentials in allCredentials {
+            // Given
+            let recorder = MockStoreConnectionErrorRecorder()
+            let sut = AlamofireNetworkErrorHandler(credentials: credentials, userDefaults: userDefaults, connectionErrorRecorder: recorder)
+
+            // When
+            sut.handleFailureForDirectRequestIfNeeded(originalRequest: createJetpackRequest(siteID: -1),
+                                                      convertedRequest: createRESTRequest(),
+                                                      failure: nil,
+                                                      statusCode: 200,
+                                                      onRetry: {},
+                                                      onCompletion: {})
+
+            // Then
+            XCTAssertEqual(recorder.successfulConnectionSiteIDs, [WooConstants.placeholderSiteID])
+        }
+    }
+
+    func test_recordConnectionIfNeeded_when_a_request_fails_or_goes_to_wpcom_then_records_nothing() {
+        // Given
+        let recorder = MockStoreConnectionErrorRecorder()
+        let credentials = Credentials.applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com")
+        let sut = AlamofireNetworkErrorHandler(credentials: credentials, userDefaults: userDefaults, connectionErrorRecorder: recorder)
+
+        // When
+        sut.recordConnectionIfNeeded(convertedRequest: createRESTRequest(), statusCode: 401)
+        sut.recordConnectionIfNeeded(convertedRequest: DotcomRequest(wordpressApiVersion: .mark1_1, method: .get, path: "me"), statusCode: 200)
+
+        // Then
+        XCTAssertTrue(recorder.successfulConnectionSiteIDs.isEmpty)
+    }
+
     func test_shouldRetryJetpackRequest_returns_true_for_expected_errors() {
         // Given
         let jetpackRequest = createJetpackRequest(siteID: 123)
@@ -469,6 +506,7 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
             originalRequest: jetpackRequest,
             convertedRequest: restRequest,
             failure: error,
+            statusCode: 500,
             onRetry: {
                 retryCallbackCalled = true
             },
@@ -496,6 +534,7 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
             originalRequest: jetpackRequest,
             convertedRequest: restRequest,
             failure: unexpectedError,
+            statusCode: nil,
             onRetry: {
                 retryCallbackCalled = true
             },
@@ -533,6 +572,44 @@ final class AlamofireNetworkErrorHandlerTests: XCTestCase {
 
         // Then
         XCTAssertTrue(userDefaults.applicationPasswordUnsupportedList.keys.contains(String(siteID)))
+    }
+
+    func test_flagSiteAsUnsupportedForAppPasswordIfNeeded_when_another_tunneled_mutation_succeeds_then_keeps_the_retried_delete() {
+        // Given
+        let siteID: Int64 = 123
+        let delete = createTunneledRequest(siteID: siteID, method: .delete, path: "orders/1")
+        let update = createTunneledRequest(siteID: siteID, method: .put, path: "products/2")
+        _ = errorHandler.shouldRetryJetpackRequest(
+            originalRequest: delete,
+            convertedRequest: createRESTRequest(),
+            failure: NetworkError.unacceptableStatusCode(statusCode: 403, response: Data())
+        )
+
+        // When
+        errorHandler.flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: update, failure: nil)
+
+        // Then
+        XCTAssertFalse(userDefaults.applicationPasswordUnsupportedList.keys.contains(String(siteID)))
+        XCTAssertTrue(errorHandler.isRequestRetried(delete))
+    }
+
+    func test_isRequestRetried_when_only_another_tunneled_mutation_was_retried_then_returns_false() {
+        // Given
+        let retriedDelete = createTunneledRequest(siteID: 123, method: .delete, path: "orders/1")
+        let otherDelete = createTunneledRequest(siteID: 123, method: .delete, path: "orders/2")
+        let update = createTunneledRequest(siteID: 123, method: .put, path: "orders/1")
+
+        // When
+        _ = errorHandler.shouldRetryJetpackRequest(
+            originalRequest: retriedDelete,
+            convertedRequest: createRESTRequest(),
+            failure: createNetworkError()
+        )
+
+        // Then
+        XCTAssertTrue(errorHandler.isRequestRetried(retriedDelete))
+        XCTAssertFalse(errorHandler.isRequestRetried(otherDelete))
+        XCTAssertFalse(errorHandler.isRequestRetried(update))
     }
 
     func test_flagSiteAsUnsupportedForAppPasswordIfNeeded_handles_disabled_error_codes() {
@@ -733,6 +810,15 @@ private extension AlamofireNetworkErrorHandlerTests {
             path: "test",
             availableAsRESTRequest: true
         )
+    }
+
+    func createTunneledRequest(siteID: Int64, method: HTTPMethod, path: String) -> JetpackRequest {
+        JetpackRequest(wooApiVersion: .mark3,
+                       method: method,
+                       siteID: siteID,
+                       path: path,
+                       parameters: ["force": "true", "status": "any", "_fields": "id,name"],
+                       availableAsRESTRequest: true)
     }
 
     func createRESTRequest() -> RESTRequest {

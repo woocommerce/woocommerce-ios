@@ -215,7 +215,7 @@ final class ProductVariationFormActionsFactoryTests: XCTestCase {
 
         let expectedSettingsSectionActions: [ProductFormEditAction] = [.priceSettings(editable: true, hideSeparator: false),
                                                                        .attributes(editable: true),
-                                                                       .quantityRules,
+                                                                       .quantityRules(editable: true),
                                                                        .status(editable: true),
                                                                        .shippingSettings(editable: true),
                                                                        .inventorySettings(editable: true)]

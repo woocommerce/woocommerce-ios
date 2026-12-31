@@ -1,9 +1,9 @@
 import SwiftUI
 
 struct POSRefundLoadingView: View {
+    @Environment(\.posMetrics) private var metrics
     let onBack: () -> Void
 
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var loadingNamespace
 
@@ -14,7 +14,7 @@ struct POSRefundLoadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
     }
 }
 
@@ -27,11 +27,11 @@ private extension POSRefundLoadingView {
     }
 
     var loadingContent: some View {
-        VStack(spacing: POSSpacing.none) {
+        VStack(spacing: metrics.spacing.none) {
             POSPaymentLoadingView(title: Localization.loadingTitle,
                                   message: Localization.loadingMessage,
                                   animation: .init(namespace: loadingNamespace))
-            .padding(.horizontal, POSPadding.xLarge)
+            .padding(.horizontal, metrics.padding.xLarge)
             .frame(maxWidth: POSRefundModalLayout.fullScreenContentMaxWidth)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

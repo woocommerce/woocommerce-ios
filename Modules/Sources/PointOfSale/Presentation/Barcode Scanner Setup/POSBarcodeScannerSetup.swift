@@ -1,11 +1,14 @@
 import SwiftUI
 
 struct POSBarcodeScannerSetup: View {
+    @Environment(\.posMetrics) private var metrics
     @Binding var isPresented: Bool
     @State private var flowManager: PointOfSaleBarcodeScannerSetupFlowManager
     @Environment(\.posModalParentSize) var parentSize
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posModalDismissAction) private var dismissModal
+    @Environment(\.posModalHasHeader) private var hasHeader
 
     init(isPresented: Binding<Bool>, analytics: POSAnalyticsProviding) {
         self._isPresented = isPresented
@@ -14,18 +17,26 @@ struct POSBarcodeScannerSetup: View {
 
     /// On phone the modal is taken to full screen to avoid the cramped iPad-tuned card.
     private var isCompactWidth: Bool { horizontalSizeClass == .compact }
-    private var widthRatio: CGFloat { isCompactWidth ? 1.0 : Constants.parentWidthRatio }
     private var heightRatio: CGFloat { isCompactWidth ? 1.0 : Constants.maxParentHeightRatio }
 
     var body: some View {
         modalBody
             .onAppear {
                 analytics.track(.pointOfSaleBarcodeScannerSetupFlowShown)
+                flowManager.onDismiss = close
             }
             .onDisappear {
                 flowManager.onDisappear()
             }
             .maximumScreenBrightness()
+    }
+
+    private func close() {
+        if let dismissModal {
+            dismissModal()
+        } else {
+            isPresented = false
+        }
     }
 
     @ViewBuilder
@@ -39,15 +50,12 @@ struct POSBarcodeScannerSetup: View {
 
     private var regularBody: some View {
         AnimatedTransitionContainer(
-            maxWidth: parentSize.width * widthRatio,
             maxHeight: parentSize.height * heightRatio,
             id: flowManager.currentStepKey
         ) {
             modalContent
-                .posModalCloseButton(action: {
-                    isPresented = false
-                })
-                .padding(POSPadding.xLarge)
+                .posModalCloseButton(action: close)
+                .posModalCardPadding()
                 .background(Color.posSurfaceBright)
         }
         // `.posModalFullScreen(isCompactWidth)` is intentionally not called here —
@@ -56,50 +64,40 @@ struct POSBarcodeScannerSetup: View {
         // mechanism for the same outcome. See #17067 review feedback.
     }
 
+    /// The buttons stay at the bottom, so they don't move between steps.
     private var compactBody: some View {
-        VStack(spacing: POSSpacing.none) {
-            closeButton
+        POSModalFlowSteps(step: flowManager.currentPageID) {
+            VStack(spacing: metrics.spacing.xLarge) {
+                centeredCurrentContent
+                    .scrollVerticallyIfNeeded()
 
-            Spacer(minLength: POSSpacing.none)
-
-            compactModalContent
-
-            Spacer(minLength: POSSpacing.none)
+                flowButtons
+            }
+            .posModalCloseButton(action: close, accessibilityLabel: Localization.closeButtonAccessibilityLabel)
+            // Inside the sliding page, so the page and its padding travel the full screen width.
+            .posModalPadding()
         }
-        .padding(POSPadding.xLarge)
         .background(Color.posSurfaceBright)
-        .frame(width: parentSize.width, height: parentSize.height, alignment: .top)
     }
 
     private var modalContent: some View {
-        VStack(spacing: POSSpacing.xLarge) {
+        VStack(spacing: metrics.spacing.none) {
             ScrollView(showsIndicators: false) {
-                HStack {
-                    Spacer()
+                HStack(spacing: metrics.spacing.none) {
+                    Spacer(minLength: metrics.spacing.none)
                     currentContent
-                    Spacer()
+                    Spacer(minLength: metrics.spacing.none)
                 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.vertical])
 
             flowButtons
-        }
-    }
-
-    private var compactModalContent: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: POSSpacing.xLarge) {
-                centeredCurrentContent
-
-                flowButtons
-            }
-
-            modalContent
+                .padding(.top, hasVisibleButtons ? metrics.spacing.xLarge : metrics.spacing.none)
         }
     }
 
     private var centeredCurrentContent: some View {
-        HStack {
+        HStack(spacing: metrics.spacing.none) {
             Spacer()
             currentContent
             Spacer()
@@ -113,19 +111,9 @@ struct POSBarcodeScannerSetup: View {
         }
     }
 
-    private var closeButton: some View {
-        HStack {
-            Spacer()
-            Button {
-                isPresented = false
-            } label: {
-                Text(Image(systemName: "xmark"))
-                    .font(.posButtonSymbolMedium)
-            }
-            .foregroundColor(Color.posOnSurface)
-            .accessibilityLabel(Localization.closeButtonAccessibilityLabel)
-            .accessibilitySortPriority(-1)
-        }
+    private var hasVisibleButtons: Bool {
+        let visible = POSFlowButtonsView.visibleConfiguration(for: flowManager.buttonConfiguration, hasHeader: hasHeader)
+        return visible.primaryButton != nil || visible.secondaryButton != nil
     }
 
     // MARK: - Computed Properties
@@ -165,10 +153,15 @@ struct POSBarcodeScannerSetup: View {
     }
 }
 
+extension POSModalStyle {
+    static var barcodeScannerSetup: POSModalStyle {
+        POSModalStyle(size: .medium, height: .hug, header: .untitled, compactStyle: .fullScreen())
+    }
+}
+
 // MARK: - Constants
 private enum Constants {
     static var maxParentHeightRatio: CGFloat { 0.9 }
-    static var parentWidthRatio: CGFloat { 0.75 }
 }
 
 // MARK: - Private Localization Extension
@@ -219,7 +212,6 @@ private extension POSBarcodeScannerSetup {
 /// - Handles height changes with a spring animation.
 ///
 private struct AnimatedTransitionContainer<Content: View, ID: Equatable>: View {
-    let maxWidth: CGFloat
     let maxHeight: CGFloat
     let contentID: ID
     let contentBuilder: () -> Content
@@ -233,12 +225,10 @@ private struct AnimatedTransitionContainer<Content: View, ID: Equatable>: View {
     private let animationDuration: CGFloat = 0.3
 
     init(
-        maxWidth: CGFloat,
         maxHeight: CGFloat,
         id: ID,
         @ViewBuilder content: @escaping () -> Content
     ) {
-        self.maxWidth = maxWidth
         self.maxHeight = maxHeight
         self.contentID = id
         self.contentBuilder = content
@@ -250,7 +240,7 @@ private struct AnimatedTransitionContainer<Content: View, ID: Equatable>: View {
         visibleContent
             .opacity(isVisible ? 1 : 0)
             // First layout pass: constrain content to let scrollView in content to configure itself
-            .frame(width: maxWidth)
+            .frame(maxWidth: .infinity)
             .frame(maxHeight: maxHeight)
             .fixedSize(horizontal: false, vertical: true)
             // Measure the actual height after ScrollView has decided if it needs to scroll
@@ -266,7 +256,7 @@ private struct AnimatedTransitionContainer<Content: View, ID: Equatable>: View {
                 }
             )
             // Second layout pass: create animated viewport using measured height
-            .frame(width: maxWidth)
+            .frame(maxWidth: .infinity)
             .frame(height: animatedHeight)
             .clipped()
             .onAppear {

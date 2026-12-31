@@ -10,52 +10,6 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case updateOrderOptimistically
 
-    /// Enables Tap to Pay on iPhone flow in In-Person Payments, on eligible devices.
-    /// This flag needs to be retained, as we cannot enable TTPoI on the Enterprise certificate,
-    /// so `.alpha` builds must be excluded.
-    ///
-    case tapToPayOnIPhone
-
-    // MARK: - Performance Monitoring
-    //
-    // These flags are not transient. That is, they are not here to help us rollout a feature,
-    // but to serve a safety switches to granularly turn off performance monitoring if it looks
-    // like we are consuming too many events.
-
-    /// Whether to enable performance monitoring.
-    ///
-    case performanceMonitoring
-
-    /// Whether to enable performance monitoring for Core Data operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringCoreData
-
-    /// Whether to enable performance monitoring for file IO operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringFileIO
-
-    /// Whether to enable performance monitoring for networking operations.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringNetworking
-
-    /// Whether to enable performance monitoring for user interaction events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`
-    case performanceMonitoringUserInteraction
-
-    /// Whether to enable performance monitoring for `UIViewController` life-cycle events.
-    ///
-    /// - Note: The app will ignore this if `performanceMonitoring` is `false`.
-    case performanceMonitoringViewController
-
-
-    /// Enables the custom login UI when user enters an existing email address during account creation.
-    ///
-    case customLoginUIForAccountCreation
-
     /// Enables the Point Of Sale when remote feature flag is disabled.
     ///
     case pointOfSale
@@ -63,10 +17,6 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Supports uploading product images in background
     ///
     case backgroundProductImageUpload
-
-    /// Legacy Bookings tab flag.
-    ///
-    case ciabBookings
 
     /// Enables POS staff roles and permissions (PIN access, lock screen, capability-based gating)
     ///
@@ -76,17 +26,9 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case pointOfSaleCustomAmounts
 
-    /// Enables Scan to Pay as a secondary payment method in Point of Sale.
-    /// When enabled, the merchant can have the customer pay by scanning a QR code that
-    /// opens the order's gateway-hosted payment page on their phone.
+    /// Enables Scan to Pay and Mark as paid in POS checkout.
     ///
-    case pointOfSaleScanToPay
-
-    /// Enables "Mark order as paid" as a secondary payment method in Point of Sale.
-    /// Used when the merchant has collected payment out-of-band (external reader, gift card,
-    /// account credit, etc.) and just needs the order marked as completed.
-    ///
-    case pointOfSaleMarkOrderAsPaid
+    case pointOfSaleOtherPaymentMethods
 
     /// Enables self driven push token registration
     ///
@@ -96,33 +38,15 @@ public enum FeatureFlag: Int, CaseIterable {
     ///
     case clientSideDashboardBanner
 
-    /// Enables age range verification features
-    /// https://developer.apple.com/news/?id=2ezb6jhj
-    ///
-    case ageRangeRequirementsCompliance
-
-    /// Legacy booking reschedule entry point flag.
-    ///
-    case ciabBookingReschedule
-
     /// Enables the feature flag override panel in the Help screen during the login flow
     ///
     case loggedOutFFPanel
 
-    /// Enables the WooAI Assistant.
-    ///
-    case wooAIAssistant
-
-    /// Enables AR parcel fitting for shipping
-    ///
-    case arParcelFitting
-
-    /// Enables smarter (AI-powered) push notifications.
-    ///
-    case smarterNotifications
-
     /// Enables Store Design System implementations of migrated app screens.
     case storeDesignSystem
+
+    /// Enables the Store Design System renderer for the Order Details screen.
+    case storeDesignSystemOrderDetails
 
     /// Enables Star Micronics receipt printer support in Point of Sale.
     /// Gates the feature's runtime behavior (printer setup and printing from the
@@ -131,4 +55,16 @@ public enum FeatureFlag: Int, CaseIterable {
     /// Off by default until the stack is ready to enable for internal builds.
     ///
     case starReceiptPrinterSupport
+
+    /// Shows the first-visit onboarding guide in Point of Sale on iPhone until the merchant taps Start selling.
+    ///
+    case pointOfSaleOnboardingGuide
+
+    /// Enables editing product images from the image viewer, starting with on-device background removal.
+    ///
+    case productImageEditor
+
+    /// Lets merchants park the POS cart as a draft order and resume or delete it later. Requires the local catalog.
+    ///
+    case pointOfSaleParkedCarts
 }

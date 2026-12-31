@@ -3,6 +3,7 @@ import enum Yosemite.POSCatalogSyncProgress
 import struct WooFoundationCore.WooAnalyticsEvent
 
 struct PointOfSaleLoadingView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
 
     private let catalogSyncState: POSCatalogSyncViewState?
@@ -14,25 +15,25 @@ struct PointOfSaleLoadingView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
-            VStack(alignment: .center) {
+            VStack(alignment: .center, spacing: metrics.spacing.none) {
                 Spacer()
                 ProgressView()
                     .progressViewStyle(POSProgressViewStyle())
 
                 if isCatalogSyncing {
-                    Spacer().frame(height: POSSpacing.xLarge)
+                    Spacer().frame(height: POSMetrics.regular.spacing.xxLarge)
                     Text(Localization.syncingCatalogTitle)
                         .font(.posHeadingBold)
                     if let progressText {
                         Text(progressText)
                             .font(.posBodyMediumRegular())
                             .foregroundStyle(Color.posOnSurfaceVariantLowest)
-                            .padding(.top, POSSpacing.small)
+                            .padding(.top, metrics.spacing.large)
                     }
                     Spacer()
-                    VStack(spacing: POSSpacing.medium) {
+                    VStack(spacing: metrics.spacing.medium) {
                         Button {
                             analytics.track(event: WooAnalyticsEvent.LocalCatalog.downloadingScreenExitPosTapped())
                             onExit?()
@@ -41,10 +42,11 @@ struct PointOfSaleLoadingView: View {
                                 .font(.posBodySmallRegular(underline: true))
                                 .foregroundStyle(Color.posOnSurface)
                         }
+                        .buttonStyle(.posPlain)
 
                         syncingCatalogHintView
                     }
-                    .padding(.bottom, POSPadding.xLarge)
+                    .padding(.bottom, metrics.padding.xLarge)
                 } else {
                     Spacer()
                 }
@@ -93,13 +95,13 @@ private extension PointOfSaleLoadingView {
     }
 
     var syncingCatalogHintView: some View {
-        VStack(spacing: POSSpacing.xSmall) {
+        VStack(spacing: metrics.spacing.xSmall) {
             Text(Localization.syncingCatalogHint)
             Text(Localization.syncingCatalogSubtitle)
         }
         .font(.posBodyMediumRegular())
         .foregroundStyle(Color.posOnSurfaceVariantLowest)
-        .padding(.horizontal, POSPadding.xLarge)
+        .padding(.horizontal, metrics.padding.xLarge)
     }
 
     struct Localization {

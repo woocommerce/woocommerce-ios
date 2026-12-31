@@ -41,6 +41,8 @@ import struct Yosemite.POSCatalogInfo
 import struct Yosemite.Site
 import struct Yosemite.Order
 import struct Yosemite.POSCart
+import struct Yosemite.POSParkedCart
+import struct Yosemite.POSParkedCartSnapshot
 import struct Yosemite.POSReceiptInformation
 import protocol Yosemite.POSOrderServiceProtocol
 import protocol Yosemite.POSReceiptServiceProtocol
@@ -57,6 +59,7 @@ import struct Yosemite.POSItemIdentifier
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.PrinterConnectionStatus
 import struct Yosemite.PrinterDevice
+import struct Yosemite.PrinterStatus
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
@@ -163,6 +166,8 @@ final class PointOfSalePreviewItemsController: PointOfSaleSearchingItemsControll
 
 final class PointOfSalePreviewItemActionHandler: POSItemActionHandler {
     func handleTap(_ item: Yosemite.POSItem, position: Int) { }
+
+    func handleTapOnAppliedCoupon(_ item: Yosemite.POSItem) { }
 }
 
 final class PointOfSalePreviewHistoryService: POSSearchHistoryProviding {
@@ -239,7 +244,8 @@ struct POSPreviewHelpers {
         siteID: Int64 = 1,
         catalogSyncCoordinator: POSCatalogSyncCoordinatorProtocol? = nil,
         isLocalCatalogEligible: Bool = false,
-        receiptPrinter: ReceiptPrinterServiceProtocol? = nil
+        receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
+        parkedCartsController: POSParkedCartsControllerProtocol? = nil
     ) -> PointOfSaleAggregateModel {
         let cardPresentPaymentService = cardPresentPaymentService ?? CardPresentPaymentPreviewService()
 
@@ -261,7 +267,8 @@ struct POSPreviewHelpers {
             siteID: siteID,
             catalogSyncCoordinator: catalogSyncCoordinator,
             isLocalCatalogEligible: isLocalCatalogEligible,
-            receiptPrinter: receiptPrinter
+            receiptPrinter: receiptPrinter,
+            parkedCartsController: parkedCartsController
         )
     }
 
@@ -622,15 +629,29 @@ final class POSOrderServicePreview: POSOrderServiceProtocol {
 
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {}
 
-    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws {}
+    func markOrderAsCompletedWithCashPayment(order: Yosemite.Order, changeDueAmount: String?) async throws -> Yosemite.Order { order }
 
-    func markOrderAsCompletedManually(order: Yosemite.Order) async throws {}
+    func markOrderAsCompletedManually(order: Yosemite.Order) async throws -> Yosemite.Order { order }
+
+    func completeFreeOrder(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func promoteOrderToPending(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws {}
+    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws -> Yosemite.Order { order }
+
+    func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        POSParkedCart(id: 1, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] { [] }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? { nil }
+
+    func deleteOrder(orderID: Int64) async throws {}
+
+    func trashOrder(orderID: Int64) async throws {}
 }
 
 final class POSRefundsServicePreview: POSRefundsServiceProtocol {
@@ -728,6 +749,7 @@ final class POSPreviewServices: POSDependencyProviding {
     var connectivity: POSConnectivityProviding = EmptyPOSConnectivityProvider()
     var externalNavigation: POSExternalNavigationProviding = EmptyPOSExternalNavigation()
     var externalViews: POSExternalViewProviding = EmptyPOSExternalView()
+    var pinRecovery: POSPINRecoveryProviding = EmptyPOSPINRecovery()
 
     /// Main actor isolated because `externalNavigation` and `externalViews` are main actor requirements.
     @MainActor init() {}
@@ -814,6 +836,10 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
         AsyncStream { $0.yield(.idle) }
     }
 
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { $0.yield(nil) }
+    }
+
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         AsyncThrowingStream { continuation in
             if failsDiscovery {
@@ -844,18 +870,82 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
                       cardDetails: CardPresentTransactionDetails?) async throws {}
 
     func printReceipt(order: Order,
-                      storeInformation: ReceiptStoreInformation) async throws {}
+                      storeInformation: ReceiptStoreInformation,
+                      cardDetails: CardPresentTransactionDetails?) async throws {}
 }
 
 extension POSPreviewHelpers {
     /// iPad landscape space for POS modal content in previews, where no `POSRootModalViewModifier` measures it.
     static let modalParentSize = CGSize(width: 1192, height: 822)
+
+    /// Portrait safe area of the iPhone SE, the smallest phone POS runs on.
+    static let smallestPhoneSize = CGSize(width: 375, height: 647)
 }
 
 extension View {
     /// Gives modal content in a preview the space `POSRootModalViewModifier` measures at runtime.
     func posPreviewModalParentSize() -> some View {
         environment(\.posModalParentSize, POSPreviewHelpers.modalParentSize)
+    }
+
+    /// Lays the preview out as POS does on the smallest phone: compact width, phone type scale,
+    /// and the modal space measured there.
+    func posPreviewSmallestPhone() -> some View {
+        frame(width: POSPreviewHelpers.smallestPhoneSize.width, height: POSPreviewHelpers.smallestPhoneSize.height)
+            .environment(\.posModalParentSize, POSPreviewHelpers.smallestPhoneSize)
+            .environment(\.horizontalSizeClass, .compact)
+            .environment(\.posLayoutScale, .compact)
+    }
+}
+
+@MainActor
+final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
+    static let previewNow = Date(timeIntervalSince1970: 1_800_000_000)
+
+    static let sampleCarts: [POSParkedCart] = [
+        POSParkedCart(id: 1, name: "Sam, blue jacket", parkedAt: previewNow.addingTimeInterval(-25 * 60), total: "84.50", currency: "USD",
+                      itemNames: ["Denim jacket", "Scarf"], itemCount: 3, snapshot: .success(POSParkedCartSnapshot(rows: []))),
+        POSParkedCart(id: 2, name: nil, parkedAt: previewNow.addingTimeInterval(-3 * 60 * 60), total: "23.97", currency: "USD",
+                      itemNames: ["Apples", "Jam", "Bread", "Milk"], itemCount: 4, snapshot: .success(POSParkedCartSnapshot(rows: []))),
+        POSParkedCart(id: 3, name: nil, parkedAt: previewNow.addingTimeInterval(-26 * 60 * 60), total: "9.00", currency: "USD",
+                      itemNames: ["Mug"], itemCount: 1, snapshot: .success(POSParkedCartSnapshot(rows: [])))
+    ]
+
+    var listState: POSParkedCartsListState
+    var isParking = false
+    var deletingCartIDs: Set<Int64>
+    private let resumedCart: Cart
+    private let finishResumeError: POSParkedCartsError?
+
+    init(listState: POSParkedCartsListState = .idle,
+         deletingCartIDs: Set<Int64> = [],
+         resumedCart: Cart = Cart(),
+         finishResumeError: POSParkedCartsError? = nil) {
+        self.listState = listState
+        self.deletingCartIDs = deletingCartIDs
+        self.resumedCart = resumedCart
+        self.finishResumeError = finishResumeError
+    }
+
+    func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {}
+
+    func loadParkedCarts() async {}
+
+    func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool { true }
+
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        POSResumedCart(cart: resumedCart, missingCouponCodes: [])
+    }
+
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        if let finishResumeError {
+            throw finishResumeError
+        }
+    }
+
+    func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {
+        // Placeholders only: previews and snapshots have no network for real images.
+        [1: [nil, nil, nil], 2: [nil, nil, nil, nil], 3: [nil]]
     }
 }
 

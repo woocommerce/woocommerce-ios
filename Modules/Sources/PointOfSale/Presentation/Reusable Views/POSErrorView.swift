@@ -1,67 +1,75 @@
 import SwiftUI
-import class WooFoundation.KeyboardObserver
 
 struct POSErrorView: View {
-    @Environment(\.keyboardObserver) private var keyboard
+    @Environment(\.posMetrics) private var metrics
 
     let viewModel: POSErrorViewModel
-    @Binding var buttonWidth: CGFloat?
-
-    init(viewModel: POSErrorViewModel, buttonWidth: Binding<CGFloat?>? = nil) {
-        self.viewModel = viewModel
-        if let buttonWidth {
-            self._buttonWidth = buttonWidth
-        } else {
-            self._buttonWidth = Binding<CGFloat?>(
-                get: { nil },
-                set: { _ in })
-        }
-    }
 
     var body: some View {
-        VStack(alignment: .center, spacing: POSSpacing.none) {
-            if !keyboard.isFullSizeKeyboardVisible {
-                if let image = viewModel.imageAsset {
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 88, height: 88)
-                        .foregroundColor(.posOnSurfaceVariantHighest)
-                } else {
-                    POSErrorXMark(size: .large)
-                }
-                Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.imageAndTextSpacing)
+        VStack(alignment: .center, spacing: metrics.spacing.none) {
+            POSErrorMessageView(viewModel: viewModel, iconSize: .fullScreen)
+
+            if viewModel.hasButtons {
+                Spacer().frame(height: metrics.spacing.xxLarge)
+                POSErrorButtonsView(viewModel: viewModel)
+                    .posStatusButtonsWidth(addsHorizontalPadding: false)
             }
+        }
+    }
+}
+
+struct POSErrorMessageView: View {
+    @Environment(\.posMetrics) private var metrics
+
+    let viewModel: POSErrorViewModel
+    let iconSize: POSErrorAndAlertIconSize
+
+    var body: some View {
+        VStack(alignment: .center, spacing: metrics.spacing.none) {
+            if let image = viewModel.imageAsset {
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: metrics.statusIllustrationSize, height: metrics.statusIllustrationSize)
+                    .foregroundColor(.posOnSurfaceVariantHighest)
+            } else {
+                POSErrorXMark(size: iconSize)
+            }
+            Spacer().frame(height: metrics.spacing.medium)
 
             Text(viewModel.title)
                 .accessibilityAddTraits(.isHeader)
                 .foregroundStyle(Color.posOnSurface)
                 .font(.posHeadingBold)
 
-            Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.textSpacing)
+            Spacer().frame(height: metrics.spacing.small)
 
             Text(viewModel.subtitle)
                 .foregroundStyle(Color.posOnSurface)
                 .font(.posBodyLargeRegular())
-                .padding([.leading, .trailing])
+                .posPadding(.horizontal, \.medium)
                 .fixedSize(horizontal: false, vertical: true)
-
-            if viewModel.primaryButton != nil || viewModel.secondaryButton != nil {
-                Spacer().frame(height: PointOfSaleEmptyErrorStateViewLayout.textAndButtonSpacing)
-                VStack(spacing: POSSpacing.medium) {
-                    if let primaryButtonViewModel = viewModel.primaryButton {
-                        POSErrorButton(viewModel: primaryButtonViewModel)
-                    }
-
-                    if let secondaryButtonViewModel = viewModel.secondaryButton {
-                        POSErrorButton(viewModel: secondaryButtonViewModel)
-                    }
-                }
-                .frame(width: buttonWidth)
-            }
         }
         .multilineTextAlignment(.center)
         .dynamicTypeSize(..<DynamicTypeSize.accessibility2)
+    }
+}
+
+struct POSErrorButtonsView: View {
+    @Environment(\.posMetrics) private var metrics
+
+    let viewModel: POSErrorViewModel
+
+    var body: some View {
+        VStack(spacing: metrics.spacing.medium) {
+            if let primaryButtonViewModel = viewModel.primaryButton {
+                POSErrorButton(viewModel: primaryButtonViewModel)
+            }
+
+            if let secondaryButtonViewModel = viewModel.secondaryButton {
+                POSErrorButton(viewModel: secondaryButtonViewModel)
+            }
+        }
     }
 }
 
@@ -99,6 +107,12 @@ struct POSErrorViewModel {
         default:
             self.imageAsset = nil
         }
+    }
+}
+
+extension POSErrorViewModel {
+    var hasButtons: Bool {
+        primaryButton != nil || secondaryButton != nil
     }
 }
 

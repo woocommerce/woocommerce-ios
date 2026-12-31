@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Throttler class
 ///
@@ -6,35 +7,35 @@ import Foundation
 /// Throttle function must be called at each change of the state.
 /// (eg: in a search box you may want call it on textDidChange)
 ///
-final class Throttler {
-
-    private let queue = DispatchQueue.global(qos: .background)
-
-    private var job = DispatchWorkItem(block: {})
-    private var previousRun = Date.distantPast
-    private var maxInterval: Double
-
-    init(seconds: Double) {
-        self.maxInterval = seconds
+final class Throttler: Sendable {
+    private struct State {
+        var job: DispatchWorkItem?
+        var previousRun = Date.distantPast
     }
 
-    func throttle(block: @escaping () -> ()) {
-        cancel()
-        job = DispatchWorkItem() { [weak self] in
-            self?.previousRun = Date()
-            block()
+    private let queue: DispatchQueue
+    private let state = Mutex(State())
+    private let maxInterval: Double
+
+    init(seconds: Double, queue: DispatchQueue = .global(qos: .background)) {
+        self.maxInterval = seconds
+        self.queue = queue
+    }
+
+    func throttle(block: @escaping @Sendable () -> Void) {
+        state.withLock { state in
+            state.job?.cancel()
+            let job = DispatchWorkItem { [weak self] in
+                self?.state.withLock { $0.previousRun = Date() }
+                block()
+            }
+            state.job = job
+            let delay = Date().timeIntervalSince(state.previousRun) > maxInterval ? 0 : maxInterval
+            queue.asyncAfter(deadline: .now() + delay, execute: job)
         }
-        let delay = maxInterval.isLess(than: Date.second(from: previousRun)) ? 0 : maxInterval
-        queue.asyncAfter(deadline: .now() + Double(delay), execute: job)
     }
 
     func cancel() {
-        job.cancel()
-    }
-}
-
-private extension Date {
-    static func second(from referenceDate: Date) -> Double {
-        return Date().timeIntervalSince(referenceDate)
+        state.withLock { $0.job?.cancel() }
     }
 }

@@ -203,6 +203,35 @@ struct POSSettingsStoreViewModelTests {
         #expect(storeAddress == "456 Main Road")
     }
 
+    @Test func test_receiptSettingsAdminURL_when_site_supplies_a_page_then_exposes_its_destination() {
+        // Given
+        let sut = makeReceiptEditSUT(receiptSettingsAdminURL: Constants.receiptSettingsAdminURL)
+
+        // Then
+        #expect(sut.receiptSettingsAdminURL?.absoluteString == Constants.receiptSettingsAdminURL)
+    }
+
+    @Test func test_receiptSettingsAdminURL_when_URL_is_empty_then_editor_has_no_destination() {
+        // Given
+        let sut = makeReceiptEditSUT(receiptSettingsAdminURL: "")
+
+        // Then
+        #expect(sut.receiptSettingsAdminURL == nil)
+    }
+
+    private enum Constants {
+        static let receiptSettingsAdminURL = "https://example.com/wp-admin/admin.php?page=wc-settings"
+    }
+
+    private func makeReceiptEditSUT(receiptSettingsAdminURL: String) -> POSSettingsStoreViewModel {
+        POSSettingsStoreViewModel(siteID: sampleSiteID,
+                                  settingsService: mockSettingsService,
+                                  pluginsService: mockPluginService,
+                                  defaultSiteName: "Test Store",
+                                  siteSettings: [],
+                                  receiptSettingsAdminURL: receiptSettingsAdminURL)
+    }
+
     private func makeSampleSiteSettingsWithSingleAddress() -> [Yosemite.SiteSetting] {
         return [
             SiteSetting(siteID: 123,

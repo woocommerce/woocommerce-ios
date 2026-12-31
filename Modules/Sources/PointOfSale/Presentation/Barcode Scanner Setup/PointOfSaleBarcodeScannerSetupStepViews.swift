@@ -2,33 +2,28 @@ import SwiftUI
 import struct WooFoundation.WooAnalyticsEvent
 
 struct PointOfSaleBarcodeScannerBarcodeView: View {
+    @Environment(\.posMetrics) private var metrics
     let title: String
     let instruction: String
     let barcode: PointOfSaleAssets
 
     var body: some View {
-        VStack(spacing: POSSpacing.xLarge) {
-            VStack(alignment: .center, spacing: POSSpacing.small) {
-                Text(title)
-                    .font(.posHeadingBold)
-                    .foregroundColor(.posOnSurface)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text(instruction)
-                    .font(.posBodyLargeRegular())
-                    .foregroundColor(.posOnSurface)
-                    .multilineTextAlignment(.center)
-            }
+        VStack(spacing: metrics.spacing.xLarge) {
+            Text(instruction)
+                .font(.posBodyLargeRegular())
+                .foregroundColor(.posOnSurface)
+                .multilineTextAlignment(.center)
 
             Image(barcode.imageName, bundle: .module)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxHeight: Constants.maxBarcodeSize)
-                .padding(POSPadding.medium)
+                .padding(metrics.padding.medium)
                 .background(Color.white)
                 .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.medium.value))
                 .accessibilityLabel(Localization.barcodeImageAccesibilityLabel)
         }
+        .posModalStepTitle(title)
     }
 }
 
@@ -47,16 +42,17 @@ extension PointOfSaleBarcodeScannerBarcodeView {
 }
 
 struct PointOfSaleBarcodeScannerPairingView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posAnalytics) private var analytics
     let scanner: PointOfSaleBarcodeScannerType
 
     var body: some View {
-        VStack(spacing: POSSpacing.xLarge) {
+        VStack(spacing: metrics.spacing.xLarge) {
             PointOfSaleAssets.gears.decorativeImage
                 .resizable()
-                .frame(width: Constants.gearIconSize, height: Constants.gearIconSize)
+                .frame(width: metrics.setupIconSize, height: metrics.setupIconSize)
 
-            VStack(alignment: .center, spacing: POSSpacing.small) {
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(Localization.title)
                     .font(.posHeadingBold)
                     .foregroundColor(.posOnSurface)
@@ -81,7 +77,8 @@ struct PointOfSaleBarcodeScannerPairingView: View {
                     .foregroundColor(.posPrimaryContainer)
                     .underline()
             }
-            .padding(.top, POSSpacing.large)
+            .buttonStyle(.posPlain)
+            .padding(.top, metrics.spacing.large)
         }
     }
 
@@ -107,10 +104,6 @@ private extension PointOfSaleBarcodeScannerPairingView {
             value: "Enable Bluetooth and select your %1$@ scanner in the iOS Bluetooth settings. The scanner will beep and show a solid LED when paired.",
             comment: "Instruction for pairing scanner via device settings with feedback indicators. %1$@ is the scanner model name."
         )
-    }
-
-    enum Constants {
-        static let gearIconSize: CGFloat = 112
     }
 }
 
@@ -162,13 +155,13 @@ private extension PointOfSaleBarcodeScannerTestBarcodeView {
 }
 
 struct PointOfSaleBarcodeScannerSetupCompleteView: View {
+    @Environment(\.posMetrics) private var metrics
     var body: some View {
-        VStack(spacing: POSSpacing.xLarge) {
-            // Temporary image until finalised assets are available
-            successIcon
+        VStack(spacing: metrics.spacing.xLarge) {
+            POSSuccessIcon()
                 .accessibilityHidden(true)
 
-            VStack(alignment: .center, spacing: POSSpacing.small) {
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(Localization.title)
                     .font(.posHeadingBold)
                     .foregroundColor(.posOnSurface)
@@ -179,19 +172,6 @@ struct PointOfSaleBarcodeScannerSetupCompleteView: View {
                     .foregroundColor(.posOnSurface)
                     .multilineTextAlignment(.center)
             }
-        }
-    }
-
-    @ViewBuilder private var successIcon: some View {
-        ZStack {
-            Circle()
-                .frame(width: 88, height: 88)
-                .foregroundColor(.posSuccess)
-            PointOfSaleAssets.successCheck.image
-                .renderingMode(.template)
-                .resizable()
-                .frame(width: 36, height: 36)
-                .foregroundColor(.posOnSuccess)
         }
     }
 }
@@ -212,11 +192,14 @@ private extension PointOfSaleBarcodeScannerSetupCompleteView {
 }
 
 struct PointOfSaleBarcodeScannerErrorView: View {
+    @Environment(\.posMetrics) private var metrics
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     var body: some View {
-        VStack(spacing: POSSpacing.xLarge) {
+        VStack(spacing: metrics.spacing.xLarge) {
             POSErrorXMark()
 
-            VStack(alignment: .center, spacing: POSSpacing.small) {
+            VStack(alignment: .center, spacing: metrics.spacing.small) {
                 Text(Localization.title)
                     .font(.posHeadingBold)
                     .foregroundColor(.posOnSurface)
@@ -228,7 +211,7 @@ struct PointOfSaleBarcodeScannerErrorView: View {
                     .multilineTextAlignment(.center)
             }
         }
-        .padding(POSSpacing.xLarge)
+        .padding(horizontalSizeClass == .compact ? metrics.padding.xLarge : metrics.padding.none)
     }
 
     private enum Localization {

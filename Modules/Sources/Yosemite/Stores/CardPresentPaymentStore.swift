@@ -148,8 +148,8 @@ public final class CardPresentPaymentStore: Store {
             cancelPayment(onCompletion: completion)
         case .refundPayment(let parameters, let onCardReaderMessage, let completion):
             refundPayment(parameters: parameters, onCardReaderMessage: onCardReaderMessage, onCompletion: completion)
-        case .cancelRefund(let completion):
-            cancelRefund(onCompletion: completion)
+        case .cancelRefund(let preserveResult, let completion):
+            cancelRefund(preserveResult: preserveResult, onCompletion: completion)
         case .observeCardReaderUpdateState(onCompletion: let completion):
             observeCardReaderUpdateState(onCompletion: completion)
         case .observeTapToPayCardReaderAcceptToS(let completion):
@@ -338,6 +338,9 @@ private extension CardPresentPaymentStore {
                 self.captureOrderPaymentOnSite(siteID: siteID, orderID: orderID, paymentIntent: intent)
             )
         }
+        .flatMap { [cardReaderService] result in
+            cardReaderService.waitForInsertedCardToBeRemoved().map { result }
+        }
         .sink { completion in
             readerEventsSubscription.cancel()
             switch completion {
@@ -433,9 +436,12 @@ private extension CardPresentPaymentStore {
             }
     }
 
-    func cancelRefund(onCompletion: ((Result<Void, Error>) -> Void)?) {
-        refundCancellable?.cancel()
-        refundCancellable = nil
+    func cancelRefund(preserveResult: Bool, onCompletion: ((Result<Void, Error>) -> Void)?) {
+        // A lock can arrive while the reader is finishing. Keep the result if cancellation loses that race.
+        if !preserveResult {
+            refundCancellable?.cancel()
+            refundCancellable = nil
+        }
 
         cardReaderService.cancelRefund()
             .sink { error in

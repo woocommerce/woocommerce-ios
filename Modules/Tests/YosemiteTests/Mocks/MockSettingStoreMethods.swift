@@ -50,6 +50,10 @@ final class MockSettingStoreMethods: SettingStoreMethodsProtocol {
         onCompletion(nil)
     }
 
+    func synchronizeSubscriptionSiteSettings(siteID: Int64) async throws {
+        // no-op
+    }
+
     func retrieveSiteAPI(siteID: Int64,
                         detectUnexpectedResponses: Bool,
                         onCompletion: @escaping @Sendable (Result<Yosemite.SiteAPI, Error>) -> Void) {

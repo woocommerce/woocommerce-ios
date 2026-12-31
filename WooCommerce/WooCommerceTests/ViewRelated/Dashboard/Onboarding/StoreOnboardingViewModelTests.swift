@@ -754,6 +754,7 @@ final class StoreOnboardingViewModelTests: XCTestCase {
 }
 
 private extension StoreOnboardingViewModelTests {
+    @MainActor
     func mockLoadOnboardingTasks(result: Result<[StoreOnboardingTask], Error>) {
         stores.whenReceivingAction(ofType: StoreOnboardingTasksAction.self) { action in
             guard case let .loadOnboardingTasks(_, completion) = action else {

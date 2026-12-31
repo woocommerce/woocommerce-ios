@@ -68,6 +68,11 @@ final class ShipmentProvidersViewController: UIViewController {
         startListeningToNotifications()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        table.restoreCollapsedLayoutMarginsIfNeeded(systemMinimumLayoutMargins: systemMinimumLayoutMargins)
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         searchController.dismiss(animated: false, completion: nil)
@@ -116,11 +121,10 @@ private extension ShipmentProvidersViewController {
 
     func configureSearchController() {
         searchController.searchBar.textField?.backgroundColor = .listBackground
-
-        guard table.tableHeaderView == nil else {
-            return
-        }
-        table.tableHeaderView = searchController.searchBar
+        navigationItem.searchController = searchController
+        navigationItem.hidesSearchBarWhenScrolling = false
+        navigationItem.preferredSearchBarPlacement = .stacked
+        definesPresentationContext = true
     }
 
     func configureTable() {

@@ -2,18 +2,10 @@ import Foundation
 import SwiftUI
 
 enum POSRefundModalLayout {
-    static let horizontalPadding: CGFloat = 148
     static let cornerRadius: CGFloat = POSCornerRadiusStyle.extraLarge.value
     static let fullScreenContentMaxWidth: CGFloat = 520
     static let fullScreenSummaryContentMaxWidth: CGFloat = 640
-    static let fullScreenActionMaxWidth: CGFloat = 520
-    static let fullScreenCompletionActionMaxWidth: CGFloat = 420
-
-    /// Phone uses 0 horizontal padding so the modal can fill the narrow screen instead of
-    /// shrinking the content to a thin strip with the iPad-tuned 148pt insets.
-    static func horizontalPadding(for sizeClass: UserInterfaceSizeClass?) -> CGFloat {
-        sizeClass == .compact ? 0 : horizontalPadding
-    }
+    static let fullScreenActionMaxWidth: CGFloat = POSStatusButtonsLayout.maxWidth
 
     /// Phone presents the modal full-screen via `posModalFullScreen`, so the inner card
     /// should not be rounded (otherwise an inner-rounded card sits inside a square
@@ -24,23 +16,29 @@ enum POSRefundModalLayout {
 }
 
 struct POSRefundNavigationHeader: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let title: String?
     let backAction: (() -> Void)?
     let backAccessibilityLabel: String
+    let backAccessibilityIdentifier: String?
 
     init(title: String? = nil,
          backAction: (() -> Void)?,
-         backAccessibilityLabel: String) {
+         backAccessibilityLabel: String,
+         backAccessibilityIdentifier: String? = nil) {
         self.title = title
         self.backAction = backAction
         self.backAccessibilityLabel = backAccessibilityLabel
+        self.backAccessibilityIdentifier = backAccessibilityIdentifier
     }
 
     var body: some View {
-        HStack(alignment: horizontalSizeClass == .compact ? .center : .top, spacing: POSSpacing.medium) {
+        HStack(alignment: horizontalSizeClass == .compact ? .center : .top, spacing: metrics.spacing.medium) {
             if let backAction {
-                POSPageHeaderBackButton(configuration: .init(state: .enabled, action: backAction))
+                POSPageHeaderBackButton(configuration: .init(state: .enabled,
+                                                             action: backAction,
+                                                             accessibilityIdentifier: backAccessibilityIdentifier))
                     .accessibilityLabel(backAccessibilityLabel)
             }
 
@@ -56,13 +54,13 @@ struct POSRefundNavigationHeader: View {
                     .multilineTextAlignment(.leading)
             }
 
-            Spacer(minLength: POSSpacing.none)
+            Spacer(minLength: metrics.spacing.none)
         }
         .foregroundColor(Color.posOnSurface)
         .frame(minHeight: horizontalSizeClass == .compact ? POSHeaderLayoutConstants.minHeight : nil)
-        .padding(.horizontal, horizontalSizeClass == .compact ? POSHeaderLayoutConstants.sectionHorizontalPadding : POSPadding.xLarge)
-        .padding(.top, horizontalSizeClass == .compact ? POSPadding.medium : POSPadding.xLarge)
-        .padding(.bottom, horizontalSizeClass == .compact ? POSHeaderLayoutConstants.sectionVerticalPadding : POSPadding.xLarge)
+        .padding(.horizontal, horizontalSizeClass == .compact ? metrics.padding.medium : metrics.padding.xLarge)
+        .padding(.top, horizontalSizeClass == .compact ? metrics.padding.medium : metrics.padding.xLarge)
+        .padding(.bottom, horizontalSizeClass == .compact ? metrics.padding.large : metrics.padding.xLarge)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -91,11 +89,9 @@ extension EnvironmentValues {
     }
 }
 
-/// Sizes a refund-flow modal: a centered, rounded card on iPad; an edge-to-edge full
-/// screen take-over on phone. Matches the rest of the phone-prototype UI where modal
-/// flows occupy the entire screen rather than appearing as a partial sheet.
+/// Rounds a refund-flow modal on iPad, where `posModal` sets the card size; an edge-to-edge
+/// full screen take-over on phone.
 struct POSRefundModalFrameModifier: ViewModifier {
-    let parentSize: CGSize
     let horizontalSizeClass: UserInterfaceSizeClass?
     @Environment(\.posRefundPresentationStyle) private var presentationStyle
 
@@ -109,21 +105,20 @@ struct POSRefundModalFrameModifier: ViewModifier {
         } else {
             content
                 .clipShape(RoundedRectangle(cornerRadius: POSRefundModalLayout.cornerRadius))
-                .frame(width: parentSize.width - (POSRefundModalLayout.horizontalPadding(for: horizontalSizeClass) * 2))
         }
     }
 }
 
 extension View {
-    func posRefundModalFrame(parentSize: CGSize, horizontalSizeClass: UserInterfaceSizeClass?) -> some View {
-        modifier(POSRefundModalFrameModifier(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass))
+    func posRefundModalFrame(horizontalSizeClass: UserInterfaceSizeClass?) -> some View {
+        modifier(POSRefundModalFrameModifier(horizontalSizeClass: horizontalSizeClass))
     }
 }
 
-/// Refund actions share the horizontal and top padding of other compact POS actions.
-/// They retain bottom padding inside the safe area; the cart measures its bottom inset separately.
+/// Full-screen refund actions share the padding of other POS bottom actions.
 /// Regular-width sheets keep their existing in-card padding.
 struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
+    @Environment(\.posMetrics) private var metrics
     let horizontalSizeClass: UserInterfaceSizeClass?
     let maxWidth: CGFloat
     @Environment(\.posRefundPresentationStyle) private var presentationStyle
@@ -133,22 +128,14 @@ struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
             content
                 .frame(maxWidth: .infinity)
                 .frame(maxWidth: maxWidth)
-                .if(horizontalSizeClass == .compact) {
-                    $0.posPhoneBottomButtonPadding()
-                }
-                .if(horizontalSizeClass != .compact) {
-                    $0
-                        .padding(.horizontal, POSPadding.medium)
-                        .padding(.top, POSPadding.medium)
-                        .padding(.bottom, POSPadding.medium)
-                }
+                .posBottomButtonPadding()
                 .frame(maxWidth: .infinity)
         } else if horizontalSizeClass == .compact {
             content
-                .posPhoneBottomButtonPadding()
+                .posBottomButtonPadding()
         } else {
             content
-                .padding(POSPadding.xLarge)
+                .padding(metrics.padding.xLarge)
         }
     }
 }

@@ -96,6 +96,7 @@ private struct POSReceiptPrintingModifier: ViewModifier {
 
     /// After New order the merchant can be anywhere in POS. A modal can't show over a sheet or cover, and
     /// `POSModalManager` holds one modal, so a failure waits instead of getting lost or replacing another modal.
+    /// It also waits while the merchant types an email address.
     private var canPresentWaitingFailure: Bool {
         !waitingFailures.isEmpty
             && !isHandlingFailureAction
@@ -103,6 +104,7 @@ private struct POSReceiptPrintingModifier: ViewModifier {
             && !sheetManager.isPresented
             && !coverManager.isPresented
             && !session.isLocked
+            && !isEmailReceiptScreenOpen
     }
 
     /// Retry can open printer setup and Email receipt a cover, just after the failure closes.
@@ -149,7 +151,11 @@ private struct POSReceiptPrintingModifier: ViewModifier {
     }
 
     private func isEmailing(_ receipt: POSPrintableReceipt) -> Bool {
-        posModel.isCurrentOrder(receipt) && router.navigationPath.last == .emailReceipt
+        posModel.isCurrentOrder(receipt) && isEmailReceiptScreenOpen
+    }
+
+    private var isEmailReceiptScreenOpen: Bool {
+        router.navigationPath.last == .emailReceipt
     }
 }
 

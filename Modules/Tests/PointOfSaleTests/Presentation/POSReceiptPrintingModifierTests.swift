@@ -68,6 +68,29 @@ struct POSReceiptPrintingModifierTests {
         await waitUntil { presentedDialog?.title == POSPrintReceiptFailure.coverOpen.title }
         await waitUntil { printer.printedOrder?.orderID == 42 }
     }
+
+    @Test func test_print_when_it_fails_while_emailing_another_receipt_then_failure_waits_until_email_screen_closes() async throws {
+        // Given
+        let host = POSReceiptPrintingHost(posModel: posModel, modalManager: modalManager)
+        defer { host.close() }
+        await waitUntil { host.isOnScreen }
+        printer.emitConnectionStatus(.connected(PrinterDevice(id: "1", name: "Star TSP100")))
+        await waitUntil { printerController.isConnected }
+        host.navigation.path = [.emailReceipt]
+
+        // When
+        await failToPrint(orderID: 42, error: .paperEmpty, in: host)
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Then
+        #expect(!modalManager.isPresented)
+
+        // When
+        host.navigation.path = []
+
+        // Then
+        await waitUntil { presentedDialog?.title == POSPrintReceiptFailure.paperEmpty.title }
+    }
 }
 
 private extension POSReceiptPrintingModifierTests {
@@ -112,6 +135,21 @@ private final class POSReceiptPrintingHost {
         var printReceipt: POSPrintReceiptAction?
     }
 
+    @Observable
+    final class Navigation {
+        var path: [POSNavigationDestination] = []
+    }
+
+    private struct Root: View {
+        @Bindable var navigation: Navigation
+        let captured: Captured
+
+        var body: some View {
+            Screen(captured: captured)
+                .posReceiptPrinting(router: POSNavigationRouter(navigationPath: $navigation.path))
+        }
+    }
+
     private struct Screen: View {
         @Environment(\.posPrintReceipt) private var printReceipt
         let captured: Captured
@@ -121,12 +159,12 @@ private final class POSReceiptPrintingHost {
         }
     }
 
+    let navigation = Navigation()
     private let captured = Captured()
     private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1194, height: 834))
 
     init(posModel: PointOfSaleAggregateModel, modalManager: POSModalManager) {
-        let view = Screen(captured: captured)
-            .posReceiptPrinting(router: POSNavigationRouter(navigationPath: .constant([])))
+        let view = Root(navigation: navigation, captured: captured)
             .environment(posModel)
             .environmentObject(modalManager)
             .environmentObject(POSSheetManager())

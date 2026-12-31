@@ -101,7 +101,8 @@ struct ProductBarcodeSetupInformation: View {
     var body: some View {
         VStack(spacing: metrics.spacing.xLarge) {
             PointOfSaleInformationModalParagraphView(spacing: \.medium) {
-                Text(productSetupTextWithLink)
+                Text(POSDocumentationMessage.make(Localization.productBarcodeSetupMessage, url: Constants.detailsLink))
+                    .tint(.posPrimary)
                     .font(.posBodyLargeRegular())
                     .foregroundStyle(Color.posOnSurface)
                     .accessibilityLabel(Localization.productBarcodeSetupMessageAccessible)
@@ -116,10 +117,6 @@ struct ProductBarcodeSetupInformation: View {
         .onAppear(perform: {
             analytics.track(.pointOfSaleBarcodeScanningExplanationDialogShown)
         })
-    }
-
-    private var productSetupTextWithLink: AttributedString {
-        POSDocumentationMessage.make(Localization.productBarcodeSetupMessage, url: Constants.detailsLink)
     }
 }
 

@@ -8,7 +8,7 @@ struct POSSecuritySettingsView: View {
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
     let source: POSSecurityOpenSource
-    let presentSecurityGuide: () -> Void
+    let openSecurityGuide: () -> Void
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
@@ -178,15 +178,15 @@ struct POSSecuritySettingsView: View {
                 pinRow(.cashier)
             }
             POSDivider()
-            Button(Localization.learnMore, action: openSecurityGuide)
-                .buttonStyle(.posPlain)
-                .font(.posBodyMediumRegular(underline: true))
-                .foregroundStyle(Color.posPrimary)
+            Button(action: openSecurityGuide) {
+                Text(Localization.learnMore)
+                    .font(.posBodyMediumRegular(underline: true))
+                    .foregroundStyle(Color.posPrimary)
+                    .frame(minWidth: POSMetrics.minimumTapTargetSize, minHeight: POSMetrics.minimumTapTargetSize)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.posPlain)
         }
-    }
-
-    private func openSecurityGuide() {
-        controller.openSecurityGuide(present: presentSecurityGuide)
     }
 
     private func lockSettingsCard(_ preferences: POSLockPreferences) -> some View {
@@ -516,7 +516,7 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
                                                                      lockSettings: POSLockSettings(siteID: 0)),
-                            source: .settings, presentSecurityGuide: {})
+                            source: .settings, openSecurityGuide: {})
         .disabled(true)
 }
 #endif

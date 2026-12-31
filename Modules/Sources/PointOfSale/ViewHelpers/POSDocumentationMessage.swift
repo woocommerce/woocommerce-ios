@@ -4,13 +4,9 @@ enum POSDocumentationMessage {
     static func make(_ format: String, url: URL) -> AttributedString {
         let linkText = Localization.visitDocumentation
         var message = AttributedString(String.localizedStringWithFormat(format, linkText))
-        if let range = message.range(of: linkText) {
-            var attributes = AttributeContainer()
-                .link(url)
-                .foregroundColor(Color.posPrimary)
-            attributes.underlineStyle = .single
-            message[range].mergeAttributes(attributes)
-        }
+        guard let range = message.range(of: linkText) else { return message }
+        message[range].link = url
+        message[range].underlineStyle = .single
         return message
     }
 

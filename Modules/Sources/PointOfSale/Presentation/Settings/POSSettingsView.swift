@@ -155,7 +155,7 @@ extension POSSettingsView {
         case .security:
             if let controller = settingsController.securityController, controller.isVisible {
                 POSSecuritySettingsView(controller: controller, source: securitySource) {
-                    showSecurityGuide = true
+                    controller.openSecurityGuide { showSecurityGuide = true }
                 }
             }
         case .help:

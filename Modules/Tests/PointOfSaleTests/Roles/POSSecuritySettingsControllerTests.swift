@@ -12,7 +12,7 @@ struct POSSecuritySettingsControllerTests {
     @Test
     func test_setupMessage_when_noPIN_then_only_documentation_text_links_to_security_guide() throws {
         // Given
-        let setup = POSAccessControlSetupView.EmptyViewModel()
+        let setup: any POSListEmptyViewModelProtocol = POSAccessControlSetupView.EmptyViewModel()
 
         // When
         let message = setup.attributedSubtitle
@@ -34,7 +34,6 @@ struct POSSecuritySettingsControllerTests {
         controller.load()
         if hasPIN {
             try #require(await save("1111", for: .admin, using: controller))
-            controller.load()
         }
         analytics.events.removeAll()
         var countsAtPresentation = [Int]()

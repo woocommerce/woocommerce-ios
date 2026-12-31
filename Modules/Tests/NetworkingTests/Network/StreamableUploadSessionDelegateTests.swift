@@ -1,5 +1,6 @@
 import Alamofire
 import Foundation
+import Synchronization
 import Testing
 @testable import NetworkingCore
 
@@ -43,6 +44,24 @@ struct StreamableUploadSessionDelegateTests {
 
         // Then
         #expect(delegate.uploadStreamProvider.uploadable(for: task.taskIdentifier) == nil)
+    }
+
+    @Test func test_dataTask_when_session_is_released_then_late_callbacks_are_ignored() throws {
+        // Given
+        let delegate = StreamableUploadSessionDelegate.makeSession(configuration: .ephemeral, interceptor: nil).delegate
+        let url = try #require(URL(string: "https://example.com"))
+        let task = urlSession.dataTask(with: url)
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        let disposition = Mutex<URLSession.ResponseDisposition?>(nil)
+
+        // When
+        delegate.urlSession(urlSession, dataTask: task, didReceive: response) { value in
+            disposition.withLock { $0 = value }
+        }
+        delegate.urlSession(urlSession, dataTask: task, didReceive: Data("late".utf8))
+
+        // Then
+        #expect(disposition.withLock { $0 } == .allow)
     }
 }
 

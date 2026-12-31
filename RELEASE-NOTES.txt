@@ -65,6 +65,7 @@
 - [*] Product Add-ons: Fixed add-ons missing from product details when one of them is a date or text field, and percentage prices shown as currency. [https://github.com/woocommerce/woocommerce-ios/pull/18784]
 - [*] Product Add-ons: Date add-ons in orders now show the date instead of a number. [https://github.com/woocommerce/woocommerce-ios/pull/18785]
 - [*] Product Add-ons: Orders placed with Product Add-Ons 6.9 or later now show the price of each add-on. [https://github.com/woocommerce/woocommerce-ios/pull/18786]
+- [Internal] Removed the beta banner and survey from the order add-ons screen. [https://github.com/woocommerce/woocommerce-ios/pull/18788]
 
 
 26.3

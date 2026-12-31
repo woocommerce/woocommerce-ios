@@ -4,12 +4,14 @@ import WooFoundation
 protocol POSListEmptyViewModelProtocol {
     var title: String { get }
     var subtitle: String { get }
+    var attributedSubtitle: AttributedString { get }
     var hint: String? { get }
     var buttonTitle: String? { get }
     var icon: Image { get }
 }
 
 extension POSListEmptyViewModelProtocol {
+    var attributedSubtitle: AttributedString { AttributedString(subtitle) }
     var hint: String? { nil }
 }
 
@@ -48,7 +50,7 @@ struct POSListEmptyView: View {
 
                 Spacer().frame(height: metrics.spacing.small)
 
-                Text(viewModel.subtitle)
+                Text(viewModel.attributedSubtitle)
                     .foregroundStyle(Color.posOnSurface)
                     .font(.posBodyLargeRegular())
                     .posPadding(.horizontal, \.medium)

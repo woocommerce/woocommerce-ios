@@ -1,6 +1,7 @@
 import PointOfSale
 import Codegen
 import Combine
+import enum Hardware.CardBrand
 import Networking
 import TestKit
 import UIKit
@@ -808,6 +809,32 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertTrue(didRetrieveIntent)
         XCTAssertNotNil(success.primaryButtonTitle)
         XCTAssertNotNil(refreshedIntent.receiptParameters())
+    }
+
+    func test_trackPaymentFailure_when_error_carries_payment_method_type_then_sends_type_and_error_properties() throws {
+        // Given
+        let methods: [(PaymentMethodType, CardBrand, String)] = [(.cardPresent, .visa, "card"), (.interacPresent, .interac, "card_interac")]
+        for (paymentMethodType, cardBrand, expectedType) in methods {
+            let provider = MockAnalyticsProvider()
+            let tracker = CollectOrderPaymentAnalytics(siteID: defaultSiteID,
+                                                       analytics: WooAnalytics(analyticsProvider: provider, consent: MockAnalyticsConsent()),
+                                                       configuration: CardPresentPaymentsConfiguration(country: .CA))
+
+            // When
+            tracker.trackPaymentFailure(with: CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: .paymentDeclinedByCardReader,
+                                                                                                     paymentMethodType: paymentMethodType,
+                                                                                                     cardBrand: cardBrand))
+
+            // Then
+            let properties = try XCTUnwrap(provider.properties(for: "card_present_collect_payment_failed") as? [String: Any])
+            XCTAssertEqual(properties["payment_method_type"] as? String, expectedType)
+            XCTAssertEqual(properties.keys.filter { $0.hasPrefix("error") }, ["error_description"])
+            let description = try XCTUnwrap(properties["error_description"] as? String)
+            XCTAssertEqual(Set(description.dropFirst().dropLast().components(separatedBy: ", ")), [
+                "\"underlyingError\": Hardware.UnderlyingError.paymentDeclinedByCardReader",
+                "\"cardBrand\": Hardware.CardBrand.\(cardBrand)"
+            ])
+        }
     }
 
     func test_collectPayment_with_below_minimum_amount_results_in_failure_and_tracks_collectPaymentFailed_event() throws {

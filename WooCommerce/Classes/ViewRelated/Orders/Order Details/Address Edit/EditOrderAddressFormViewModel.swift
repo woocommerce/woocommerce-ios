@@ -4,6 +4,7 @@ import Yosemite
 import protocol Storage.StorageManagerType
 import protocol WooFoundation.Analytics
 
+@Observable
 final class EditOrderAddressFormViewModel: AddressFormViewModel, AddressFormViewModelProtocol {
 
     enum AddressType {
@@ -25,6 +26,8 @@ final class EditOrderAddressFormViewModel: AddressFormViewModel, AddressFormView
     /// Order update callback
     ///
     private let onOrderUpdate: ((Yosemite.Order) -> Void)?
+
+    private(set) var customerAccount: OrderCustomerAccount?
 
     init(order: Yosemite.Order,
          type: AddressType,
@@ -49,9 +52,26 @@ final class EditOrderAddressFormViewModel: AddressFormViewModel, AddressFormView
                    storageManager: storageManager,
                    stores: stores,
                    analytics: analytics)
+
+        loadCustomerAccount()
+    }
+
+    /// Enables the done button when the only change is removing the customer account.
+    ///
+    override var navigationTrailingItem: AddressFormNavigationItem {
+        let item = super.navigationTrailingItem
+        return item == .done(enabled: false) && isCustomerAccountRemoved ? .done(enabled: true) : item
     }
 
     // MARK: - Protocol conformance
+
+    var showCustomerAccount: Bool {
+        order.customerID != 0
+    }
+
+    func removeCustomerAccount() {
+        customerAccount = nil
+    }
 
     var showEmailField: Bool {
         switch type {
@@ -116,9 +136,9 @@ final class EditOrderAddressFormViewModel: AddressFormViewModel, AddressFormView
         }
 
         let updatedAddress = fields.toAddress()
-        let orderFields: [OrderUpdateField]
+        var orderFields: [OrderUpdateField]
 
-        let modifiedOrder: Yosemite.Order
+        var modifiedOrder: Yosemite.Order
         switch type {
         case .shipping where fields.useAsToggle:
             modifiedOrder = order.copy(billingAddress: updatedAddress.removingEmptyEmail(),
@@ -134,6 +154,11 @@ final class EditOrderAddressFormViewModel: AddressFormViewModel, AddressFormView
         case .billing:
             modifiedOrder = order.copy(billingAddress: updatedAddress)
             orderFields = [.billingAddress]
+        }
+
+        if isCustomerAccountRemoved {
+            modifiedOrder = modifiedOrder.copy(customerID: 0)
+            orderFields.append(.customerID)
         }
 
         let action = OrderAction.updateOrder(siteID: order.siteID, order: modifiedOrder, giftCard: nil, fields: orderFields) { [weak self] result in
@@ -184,6 +209,22 @@ extension EditOrderAddressFormViewModel {
 }
 
 private extension EditOrderAddressFormViewModel {
+
+    var isCustomerAccountRemoved: Bool {
+        showCustomerAccount && customerAccount == nil
+    }
+
+    /// Shows the customer ID until the account details are loaded.
+    ///
+    func loadCustomerAccount() {
+        guard showCustomerAccount else { return }
+        customerAccount = OrderCustomerAccount(customerID: order.customerID)
+        OrderCustomerAccount.retrieve(siteID: order.siteID, customerID: order.customerID, stores: stores) { [weak self] account in
+            // The account can be removed while the request is in progress.
+            guard let self, !isCustomerAccountRemoved else { return }
+            customerAccount = account
+        }
+    }
 
     /// Returns the correct analytics subject for the current address form type.
     ///

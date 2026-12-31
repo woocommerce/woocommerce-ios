@@ -803,7 +803,96 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
     }
 }
 
+// MARK: - Customer account
+extension EditOrderAddressFormViewModelTests {
+    func test_customerAccount_when_order_is_guest_then_is_not_shown() {
+        // Given
+        let viewModel = EditOrderAddressFormViewModel(order: order(withShippingAddress: sampleAddress()), type: .shipping, stores: testingStores)
+
+        // Then
+        XCTAssertFalse(viewModel.showCustomerAccount)
+        XCTAssertNil(viewModel.customerAccount)
+    }
+
+    func test_customerAccount_when_order_has_account_then_shows_name_and_email_of_the_account() {
+        // Given
+        testingStores.whenReceivingAction(ofType: CustomerAction.self) { action in
+            guard case let .retrieveCustomer(_, customerID, onCompletion) = action else { return }
+            onCompletion(.success(Customer.fake().copy(customerID: customerID, email: "ana@example.com", firstName: "Ana", lastName: "Diaz")))
+        }
+
+        // When
+        let viewModel = EditOrderAddressFormViewModel(order: orderWithAccount(), type: .billing, stores: testingStores)
+
+        // Then
+        XCTAssertTrue(viewModel.showCustomerAccount)
+        XCTAssertEqual(viewModel.customerAccount?.description, "Ana Diaz\nana@example.com")
+        XCTAssertEqual(viewModel.navigationTrailingItem, .done(enabled: false))
+    }
+
+    func test_removeCustomerAccount_when_details_load_afterwards_then_account_stays_removed() throws {
+        // Given
+        var completion: ((Result<Customer, Error>) -> Void)?
+        testingStores.whenReceivingAction(ofType: CustomerAction.self) { action in
+            guard case let .retrieveCustomer(_, _, onCompletion) = action else { return }
+            completion = onCompletion
+        }
+        let viewModel = EditOrderAddressFormViewModel(order: orderWithAccount(), type: .billing, stores: testingStores)
+
+        // When
+        viewModel.removeCustomerAccount()
+        try XCTUnwrap(completion)(.success(Customer.fake().copy(customerID: 16, email: "ana@example.com")))
+
+        // Then
+        XCTAssertTrue(viewModel.showCustomerAccount)
+        XCTAssertNil(viewModel.customerAccount)
+        XCTAssertTrue(viewModel.hasPendingChanges)
+    }
+
+    func test_saveAddress_when_account_is_kept_then_does_not_update_the_customer() {
+        // Given
+        let viewModel = EditOrderAddressFormViewModel(order: orderWithAccount(), type: .shipping, stores: testingStores)
+
+        // When
+        viewModel.fields.firstName = "Tester"
+        let update = saveAndWaitForUpdate(viewModel)
+
+        // Then
+        XCTAssertEqual(update.order.customerID, 16)
+        XCTAssertEqual(update.fields, [.shippingAddress])
+    }
+
+    func test_saveAddress_when_account_is_removed_then_updates_the_customer_and_the_address() {
+        // Given
+        let viewModel = EditOrderAddressFormViewModel(order: orderWithAccount(), type: .billing, stores: testingStores)
+
+        // When
+        viewModel.fields.firstName = "Tester"
+        viewModel.removeCustomerAccount()
+        let update = saveAndWaitForUpdate(viewModel)
+
+        // Then
+        XCTAssertEqual(update.order.customerID, 0)
+        XCTAssertEqual(update.order.billingAddress?.firstName, "Tester")
+        XCTAssertEqual(update.fields, [.billingAddress, .customerID])
+    }
+}
+
 private extension EditOrderAddressFormViewModelTests {
+    func orderWithAccount() -> Order {
+        Order.fake().copy(siteID: 123, orderID: 1234, customerID: 16, billingAddress: sampleAddress(), shippingAddress: sampleAddress())
+    }
+
+    func saveAndWaitForUpdate(_ viewModel: EditOrderAddressFormViewModel) -> (order: Order, fields: [OrderUpdateField]) {
+        waitFor { promise in
+            self.testingStores.whenReceivingAction(ofType: OrderAction.self) { action in
+                guard case let .updateOrder(_, order, _, fields, _, _) = action else { return }
+                promise((order, fields))
+            }
+            viewModel.saveAddress { _ in }
+        }
+    }
+
     func order(withShippingAddress shippingAddress: Address?) -> Order {
         Order.fake().copy(siteID: 123, orderID: 1234, shippingAddress: shippingAddress)
     }

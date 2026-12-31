@@ -103,6 +103,13 @@ struct EditOrderAddressForm<ViewModel: AddressFormViewModelProtocol>: View {
     private func content(safeAreaInsets: EdgeInsets) -> some View {
         Group {
             ScrollView {
+                if viewModel.showCustomerAccount {
+                    OrderCustomerAccountView(account: viewModel.customerAccount, onRemove: viewModel.removeCustomerAccount)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(.systemBackground), ignoresSafeAreaEdges: [])
+                        .addingTopAndBottomDividers()
+                }
+
                 SingleAddressForm(fields: $viewModel.fields,
                                   countryViewModelClosure: viewModel.createCountryViewModel,
                                   stateViewModelClosure: viewModel.createStateViewModel,

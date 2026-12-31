@@ -288,6 +288,7 @@ private struct POSSettingsPrintersDetailView: View {
 
     @Binding var navigationPath: NavigationPath
     @State private var showPrinterSetupModal: Bool = false
+    @State private var isCompatiblePrintersNoticeDismissed: Bool = POSCompatiblePrintersNoticePreferences().isDismissed
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.printersTitle,
@@ -295,11 +296,21 @@ private struct POSSettingsPrintersDetailView: View {
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
+                    if !controller.isConnected && !isCompatiblePrintersNoticeDismissed {
+                        POSCompatiblePrintersNotice(onDismiss: dismissCompatiblePrintersNotice)
+                    }
                     printerSection
                 }
                 .padding(.horizontal, metrics.padding.medium)
                 .foregroundColor(.posOnSurface)
             }
+        }
+    }
+
+    private func dismissCompatiblePrintersNotice() {
+        POSCompatiblePrintersNoticePreferences().markDismissed()
+        withAnimation {
+            isCompatiblePrintersNoticeDismissed = true
         }
     }
 

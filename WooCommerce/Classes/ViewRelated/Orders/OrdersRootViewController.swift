@@ -188,9 +188,9 @@ final class OrdersRootViewController: UIViewController {
 
         let command = OrderSearchUICommand(siteID: siteID,
                                            onSelectSearchResult: { [weak self] order, viewController in
-                                               guard let self else { return }
-                                               navigateToOrderDetail(order)
-                                               viewController.dismiss(animated: true)
+                                               viewController.dismiss(animated: true) {
+                                                   self?.navigateToOrderDetail(order)
+                                               }
                                            })
         let searchViewController: UIViewController
         if featureFlagService.usesStoreDesignSystem {

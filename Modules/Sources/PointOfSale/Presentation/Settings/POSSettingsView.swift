@@ -1,9 +1,11 @@
 import SwiftUI
+import struct WooFoundation.SafariView
 
 struct POSSettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selection: SidebarNavigation?
     @State private var securitySource: POSSecurityOpenSource
+    @State private var showSecurityGuide = false
 
     let settingsController: POSSettingsControllerProtocol
 
@@ -30,10 +32,15 @@ struct POSSettingsView: View {
                 selection = .store
             }
         }
+        // Lock removes the Security detail. Keep the cover here so it can finish dismissing before the next PIN prompt.
+        .posFullScreenCover(isPresented: $showSecurityGuide) {
+            SafariView(url: POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL())
+        }
         .onChange(of: settingsController.securityController?.isVisible) { _, isVisible in
             if isVisible == true, settingsController.securityController?.prepareGuidedAccessGuideResume(canPresent: true) == true {
                 selection = .security
             } else if isVisible != true && selection == .security {
+                showSecurityGuide = false
                 selection = horizontalSizeClass == .regular ? .store : nil
             }
         }
@@ -147,7 +154,9 @@ extension POSSettingsView {
             }
         case .security:
             if let controller = settingsController.securityController, controller.isVisible {
-                POSSecuritySettingsView(controller: controller, source: securitySource)
+                POSSecuritySettingsView(controller: controller, source: securitySource) {
+                    controller.openSecurityGuide { showSecurityGuide = true }
+                }
             }
         case .help:
             POSSettingsHelpDetailView()

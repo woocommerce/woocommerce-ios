@@ -13,6 +13,7 @@ import enum NetworkingCore.RequestAuthenticationMode
 import enum PointOfSale.POSRolesPersistence
 import enum PointOfSale.POSCustomAmountTaxPersistence
 import enum PointOfSale.POSOnboardingGuidePersistence
+import struct PointOfSale.POSCompatiblePrintersNoticePreferences
 
 // MARK: - DefaultStoresManager
 //
@@ -527,6 +528,7 @@ class DefaultStoresManager: StoresManager {
 
         POSCustomAmountTaxPersistence.clearAll(userDefaults: defaults)
         POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)
+        POSCompatiblePrintersNoticePreferences(userDefaults: defaults).clear()
 
         sessionManager.deleteApplicationPassword(locally: true)
         sessionManager.reset()

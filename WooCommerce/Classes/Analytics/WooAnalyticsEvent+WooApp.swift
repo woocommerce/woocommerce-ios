@@ -1929,36 +1929,26 @@ extension WooAnalyticsEvent {
                                          countryCode: CountryCode,
                                          cardReaderModel: String?,
                                          siteID: Int64) -> WooAnalyticsEvent {
-            let paymentMethod: PaymentMethod? = {
-                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethod) = error else {
+            let paymentMethodType: String? = {
+                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethodType, _) = error else {
                     return nil
                 }
-                return paymentMethod
+                return paymentMethodType == .interacPresent ? "card_interac" : "card"
             }()
             let errorDescription: String? = {
-                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, paymentMethod) = error else {
+                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, _, cardBrand) = error else {
                     return error.localizedDescription
                 }
-                switch paymentMethod {
-                case let .cardPresent(details):
-                    return ([
-                        "underlyingError": underlyingError,
-                        "cardBrand": details.brand
-                    ] as [String: Any]).description
-                case let .interacPresent(details):
-                    return ([
-                        "underlyingError": underlyingError,
-                        "cardBrand": details.brand
-                    ] as [String: Any]).description
-                default:
-                    return underlyingError.localizedDescription
-                }
+                return ([
+                    "underlyingError": underlyingError,
+                    "cardBrand": cardBrand
+                ] as [String: Any]).description
             }()
             let properties: [String: WooAnalyticsEventPropertyType] = [
                 Keys.cardReaderModel: cardReaderModel,
                 Keys.countryCode: countryCode.rawValue,
                 Keys.gatewayID: safeGatewayID(for: forGatewayID),
-                Keys.paymentMethodType: paymentMethod?.analyticsValue,
+                Keys.paymentMethodType: paymentMethodType,
                 Keys.errorDescription: errorDescription,
                 Keys.siteID: String(siteID)
             ].compactMapValues { $0 }

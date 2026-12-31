@@ -37,8 +37,7 @@ private extension POSCompatiblePrintersNotice {
 
         static let messageFormat = NSLocalizedString(
             "pos.settings.receiptPrinters.compatiblePrinters.messageFormat",
-            value: "Printer support is currently available for compatible %1$@ printers that use the %2$@ platform. "
-                + "We're working to expand support to additional printers in the future.",
+            value: "Printer support is currently available for compatible %1$@ printers that use the %2$@ platform.",
             comment: "Message of the notice in Point of Sale settings that explains which receipt printers are supported. "
                 + "%1$@ is the printer brand, Star Micronics. %2$@ is the brand's software platform, StarXpand™.")
     }

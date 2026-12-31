@@ -12,6 +12,7 @@ final class RequestProcessorTests: XCTestCase {
     private var session: Alamofire.Session!
     private var mockNotificationCenter: MockNotificationCenter!
     private var creationGate: ApplicationPasswordCreationGate!
+    private var connectionErrorRecorder: MockStoreConnectionErrorRecorder!
 
     private let url = URL(string: "https://test.com/")!
 
@@ -22,9 +23,11 @@ final class RequestProcessorTests: XCTestCase {
         mockRequestAuthenticator = MockRequestAuthenticator()
         mockNotificationCenter = MockNotificationCenter()
         creationGate = ApplicationPasswordCreationGate()
+        connectionErrorRecorder = MockStoreConnectionErrorRecorder()
         sut = RequestProcessor(requestAuthenticator: mockRequestAuthenticator,
                                notificationCenter: mockNotificationCenter,
-                               creationGate: creationGate)
+                               creationGate: creationGate,
+                               connectionErrorRecorder: connectionErrorRecorder)
     }
 
     override func tearDown() {
@@ -33,6 +36,7 @@ final class RequestProcessorTests: XCTestCase {
         session = nil
         mockNotificationCenter = nil
         creationGate = nil
+        connectionErrorRecorder = nil
 
         super.tearDown()
     }
@@ -336,6 +340,89 @@ final class RequestProcessorTests: XCTestCase {
         XCTAssertEqual(mockRequestAuthenticator.validateApplicationPasswordCallCount, 1)
         XCTAssertEqual(retryResults.count, 3)
         XCTAssertTrue(retryResults.allSatisfy { $0.retryRequired == false })
+    }
+
+    func test_retry_when_the_store_rejects_a_password_that_cannot_be_replaced_then_records_it_without_logging_out() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanGenerateApplicationPassword = false
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .rejected(rejection)
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertFalse(result.retryRequired)
+        XCTAssertEqual(connectionErrorRecorder.rejections, [.init(siteID: -1, reason: .applicationPasswordRejected(rejection))])
+        XCTAssertNil(mockNotificationCenter.notificationName)
+    }
+
+    // MARK: Check the application password before replacing it
+    //
+    func test_retry_when_the_store_rejects_a_replaceable_password_then_keeps_it_and_records_the_rejection() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .rejected(rejection)
+
+        // When
+        let results = try [retryResult(), retryResult()]
+
+        // Then
+        for result in results {
+            guard case .doNotRetry = result else {
+                return XCTFail("Expected the original error to be kept, got \(result)")
+            }
+        }
+        // The second request checks again, so the rejection didn't pause anything.
+        XCTAssertEqual(mockRequestAuthenticator.validateApplicationPasswordCallCount, 2)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertEqual(connectionErrorRecorder.rejections.last, .init(siteID: -1, reason: .applicationPasswordRejected(rejection)))
+        XCTAssertTrue(mockNotificationCenter.notifications.isEmpty)
+    }
+
+    func test_retry_when_the_saved_password_is_valid_then_retries_without_replacing_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .valid
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertTrue(result.retryRequired)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertTrue(connectionErrorRecorder.rejections.isEmpty)
+    }
+
+    func test_retry_when_the_saved_password_is_wrong_or_cannot_be_checked_then_replaces_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .invalid(NetworkError.unacceptableStatusCode(statusCode: 401))
+
+        // When
+        let wrongPasswordResult = try retryResult()
+        mockRequestAuthenticator.mockErrorWhileValidatingPassword = NetworkError.timeout()
+        let failedCheckResult = try retryResult()
+
+        // Then
+        XCTAssertTrue(wrongPasswordResult.retryRequired)
+        XCTAssertTrue(failedCheckResult.retryRequired)
+        XCTAssertEqual(mockRequestAuthenticator.generateApplicationPasswordCallCount, 2)
+    }
+
+    func test_retry_when_application_passwords_are_disabled_for_the_user_then_posts_invalidation_without_replacing_it() throws {
+        // Given
+        mockRequestAuthenticator.mockedCanValidateApplicationPassword = true
+        mockRequestAuthenticator.mockApplicationPasswordValidationResult = .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled)
+
+        // When
+        let result = try retryResult()
+
+        // Then
+        XCTAssertFalse(result.retryRequired)
+        XCTAssertFalse(mockRequestAuthenticator.generateApplicationPasswordCalled)
+        XCTAssertEqual(mockNotificationCenter.notifications.map(\.name), [.ApplicationPasswordInvalidated])
+        XCTAssertEqual(mockNotificationCenter.notificationObject as? ApplicationPasswordUseCaseError, .applicationPasswordsDisabled)
     }
 
     // MARK: Notification center
@@ -1164,6 +1251,18 @@ final class RequestProcessorTests: XCTestCase {
 // MARK: Helpers
 //
 private extension RequestProcessorTests {
+    var rejection: ApplicationPasswordRejection {
+        ApplicationPasswordRejection(code: "invalid_application_credentials", message: "Error: API login for user disabled.")
+    }
+
+    func retryResult() throws -> RetryResult {
+        let request = try mockRequest()
+        let error = AFError.responseValidationFailed(reason: .unacceptableStatusCode(code: 401))
+        return waitFor { promise in
+            self.sut.retry(request, for: self.session, dueTo: error) { promise($0) }
+        }
+    }
+
     func mockRequest(url: URL? = nil) throws -> MockRequest {
         let urlRequest = URLRequest(url: url ?? self.url)
         return MockRequest(

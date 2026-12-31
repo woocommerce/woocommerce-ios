@@ -7,6 +7,7 @@ import YosemiteTestHelpers
 
 /// InboxNotesStore Unit Tests
 ///
+@MainActor
 final class InboxNotesStoreTests: XCTestCase {
     /// Mock Network: Allows us to inject predefined responses!
     ///
@@ -44,8 +45,8 @@ final class InboxNotesStoreTests: XCTestCase {
 
     // MARK: - Overridden Methods
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         network = MockNetwork(useResponseQueue: true)
         storageManager = MockStorageManager()
         store = InboxNotesStore(dispatcher: Dispatcher(),
@@ -53,12 +54,12 @@ final class InboxNotesStoreTests: XCTestCase {
                                      network: network)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         store = nil
         network = nil
         storageManager = nil
 
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func test_loadAllInboxNotes_then_it_returns_inbox_notes_upon_successful_response() throws {

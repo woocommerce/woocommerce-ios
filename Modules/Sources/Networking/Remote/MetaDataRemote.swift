@@ -2,7 +2,7 @@ import Foundation
 
 /// Interface for remote requests to Product and Orders meta data.
 ///
-public protocol MetaDataRemoteProtocol {
+public protocol MetaDataRemoteProtocol: Sendable {
     func updateMetaData(for siteID: Int64, for parentID: Int64, type: MetaDataType, metadata: [RequestParameterDictionary]) async throws -> [MetaData]
 }
 
@@ -50,7 +50,7 @@ private extension MetaDataRemote {
     }
 }
 
-public enum MetaDataType {
+public enum MetaDataType: Sendable {
     case order
     case product
 }

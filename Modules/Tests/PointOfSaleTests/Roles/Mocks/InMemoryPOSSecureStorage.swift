@@ -72,7 +72,12 @@ final class InMemoryPOSSecureStorage: POSSecureStorage, Sendable {
     }
 
     func removeAll() throws {
-        try POSSecureStorageFence.clear(service) {
+        try removeAll(if: { true })
+    }
+
+    func removeAll(if shouldClear: @Sendable () -> Bool, beforeDeleting: @Sendable () -> Void = {}) throws {
+        try POSSecureStorageFence.clear(service, if: shouldClear) {
+            beforeDeleting()
             try shared.state.withLock { state in
                 try Self.failIfNeeded(state)
                 state.values = [:]

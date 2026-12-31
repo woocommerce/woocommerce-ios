@@ -25,6 +25,10 @@ struct MockAppSettingsActionHandler: MockActionHandler {
             onCompletion(.success(false))
         case .getSkippedCashOnDeliveryOnboardingStep(_, let onCompletion):
             onCompletion(false)
+        case .getInPersonPaymentsSetupNoticeDismissed(_, let onCompletion):
+            onCompletion(false)
+        case .setInPersonPaymentsSetupNoticeDismissed(_, let onCompletion):
+            onCompletion(.success(()))
         case .loadSiteHasAtLeastOneIPPTransactionFinished(_, let onCompletion):
             onCompletion(false)
         case .loadLastSelectedPerformanceTimeRange(_, let onCompletion):

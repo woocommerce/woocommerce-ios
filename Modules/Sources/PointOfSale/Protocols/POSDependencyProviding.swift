@@ -66,11 +66,25 @@ public protocol POSExternalViewProviding {
 }
 
 @MainActor
-public struct POSExternalViewContext {
+public final class POSExternalViewContext {
     let session: POSAccessSession
+    var requestExit: ((@escaping () -> Void) -> Void)?
 
-    public var canExitPOS: Bool {
-        !session.isLocked && session.allows(.exitPOS)
+    init(session: POSAccessSession) {
+        self.session = session
+    }
+
+    public func confirmExit(then action: @escaping () -> Void) {
+        guard canRequestExit else { return }
+        requestExit?(action)
+    }
+
+    public var canRequestExit: Bool {
+        !session.isLocked
+    }
+
+    public var canExitWithoutApproval: Bool {
+        canRequestExit && session.allows(.exitPOS)
     }
 
     var canOpenAuthenticatedStorePage: Bool {

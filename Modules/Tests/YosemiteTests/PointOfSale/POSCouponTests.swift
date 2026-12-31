@@ -72,4 +72,14 @@ struct POSCouponTests {
         // Then
         #expect(coupon.appliesToWholeCart == false)
     }
+
+    @Test(arguments: zip([Coupon.DiscountType.percent, .fixedCart, .fixedProduct, .other], [false, false, false, true]))
+    func test_mayDiscountCustomAmounts_when_discount_type_varies_then_only_plugin_types_return_true(discountType: Coupon.DiscountType,
+                                                                                                   expected: Bool) {
+        // Given
+        let coupon = Coupon.fake().copy(discountType: discountType)
+
+        // Then
+        #expect(coupon.mayDiscountCustomAmounts == expected)
+    }
 }

@@ -81,9 +81,6 @@ extension UserDefaults {
         /// Pending flow for magic link: notification setup or Jetpack setup
         case pendingMagicLinkFlow
 
-        /// Debug override for the minimum WooCommerce plugin version required for WPCom connection setup
-        case debugMinWooVersionForSelfDrivenPushNotifications
-
         /// Debug override: id of a simulated manual significant change for the age-gate consent flow
         case debugManualSignificantChangeID
 
@@ -92,6 +89,9 @@ extension UserDefaults {
 
         /// Per-site currency settings fetched lazily by the Store Stats widget extension
         case widgetSiteCurrencySettingsCache
+
+        /// Last fetched value of the analytics cards redesign remote feature flag
+        case analyticsCardsRedesignEnabled
     }
 }
 

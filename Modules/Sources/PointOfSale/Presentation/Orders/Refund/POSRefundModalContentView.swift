@@ -119,13 +119,13 @@ struct POSRefundModalContentView: View {
                 .environment(\.posRefundPresentationStyle, .fullScreen)
                 .environment(\.floatingControlAreaSize, .zero)
         }
-            .posModal(item: $cardPresentAlertItem, compactStyle: .cardReaderConnection, onDismiss: {
+            .posModal(item: $cardPresentAlertItem, style: .cardReaderConnection, onDismiss: {
                 cardPresentAlertItem?.alertType.onDismiss?()
             }) { item in
                 PointOfSaleCardPresentPaymentAlert(alertType: item.alertType)
                     .posInteractiveDismissDisabled(item.alertType.isDismissDisabled)
             }
-            .posModal(item: $cardPresentOnboardingItem, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+            .posModal(item: $cardPresentOnboardingItem, style: .cardPaymentsOnboarding, onDismiss: {
                 cardPresentOnboardingItem?.onCancel()
             }) { item in
                 PointOfSaleCardPresentPaymentOnboardingView(viewModel: .init(

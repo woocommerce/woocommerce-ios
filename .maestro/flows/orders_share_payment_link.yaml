@@ -57,5 +57,6 @@ tags:
 - extendedWaitUntil:
     visible: Copy
     timeout: 15000
-- assertVisible: "Pay for order.*"
+# The preview title depends on the store's theme, so check the store's host.
+- assertVisible: ${MAESTRO_WOO_JETPACK_STORE_HOST}
 - takeScreenshot: order_payment_link_share_sheet

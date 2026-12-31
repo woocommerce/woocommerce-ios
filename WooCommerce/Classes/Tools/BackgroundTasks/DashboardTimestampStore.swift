@@ -22,6 +22,12 @@ struct DashboardTimestampStore {
         case month
         case year
         case custom
+        case yesterday
+        case lastWeek
+        case lastMonth
+        case quarterToDate
+        case lastQuarter
+        case lastYear
     }
 
     /// Creates a conjoint key for the timestamp.
@@ -48,6 +54,15 @@ struct DashboardTimestampStore {
         store.object(forKey: createKey(for: card, at: range)) as? Date
     }
 
+    /// Clears the timestamps that no longer describe the data shown after `timeRange` is selected.
+    static func timeRangeSelected(_ timeRange: StatsTimeRangeV4, store: UserDefaults = UserDefaults.standard) {
+        // All custom ranges share one slot, so a newly selected one has no fresh data yet.
+        guard timeRange.timestampRange == .custom else { return }
+        for card in Card.allCases {
+            removeTimestamp(for: card, at: .custom, store: store)
+        }
+    }
+
     /// Removes all saved timestamps.
     ///
     static func resetStore(store: UserDefaults = UserDefaults.standard) {
@@ -69,6 +84,12 @@ extension StatsTimeRangeV4 {
         case .thisMonth: return .month
         case .thisYear: return .year
         case .custom: return .custom
+        case .yesterday: return .yesterday
+        case .lastWeek: return .lastWeek
+        case .lastMonth: return .lastMonth
+        case .quarterToDate: return .quarterToDate
+        case .lastQuarter: return .lastQuarter
+        case .lastYear: return .lastYear
         }
     }
 }

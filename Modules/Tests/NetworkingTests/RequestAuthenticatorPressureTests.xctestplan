@@ -22,9 +22,6 @@
             "name" : "BackgroundDownloadStateTests"
           },
           {
-            "name" : "BookingsRemoteTests"
-          },
-          {
             "name" : "ListMapperTests"
           },
           {
@@ -364,9 +361,6 @@
           },
           {
             "name" : "ProductEncoderTests"
-          },
-          {
-            "name" : "ProductIDMapperTests"
           },
           {
             "name" : "ProductImageAssetTypeCodableTests"

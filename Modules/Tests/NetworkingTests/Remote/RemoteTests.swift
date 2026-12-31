@@ -2024,26 +2024,6 @@ private struct IsolationCapturingNetwork: Network {
     }
 }
 
-private final class MockStoreConnectionErrorRecorder: StoreConnectionErrorRecording {
-    private struct Recorded {
-        var invalidSignatureSiteIDs: [Int64] = []
-        var successfulConnectionSiteIDs: [Int64] = []
-    }
-
-    private let recorded = Mutex(Recorded())
-
-    var invalidSignatureSiteIDs: [Int64] { recorded.withLock { $0.invalidSignatureSiteIDs } }
-    var successfulConnectionSiteIDs: [Int64] { recorded.withLock { $0.successfulConnectionSiteIDs } }
-
-    func recordInvalidSignature(siteID: Int64) {
-        recorded.withLock { $0.invalidSignatureSiteIDs.append(siteID) }
-    }
-
-    func recordSuccessfulConnection(siteID: Int64) {
-        recorded.withLock { $0.successfulConnectionSiteIDs.append(siteID) }
-    }
-}
-
 private final class SpyJetpackTunnelRawBodyErrorLogger: JetpackTunnelRawBodyErrorLogging {
     struct Call {
         let responseData: Data?

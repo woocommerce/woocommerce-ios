@@ -28,6 +28,23 @@ final class CouponRestrictionsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.excludeSaleItems, false)
     }
 
+    func test_spend_formatters_keep_saved_amounts_and_limit_decimals_of_new_ones() {
+        // Given
+        let coupon = Coupon.fake().copy(minimumAmount: "10.50", maximumAmount: "1000.50")
+        let currencySettings = CurrencySettings(currencyCode: .USD,
+                                                currencyPosition: .left,
+                                                thousandSeparator: "",
+                                                decimalSeparator: ".",
+                                                numberOfDecimals: 0)
+        let viewModel = CouponRestrictionsViewModel(coupon: coupon, currencySettings: currencySettings)
+
+        // Then
+        XCTAssertEqual(viewModel.minimumSpendInputFormatter.format(input: viewModel.minimumSpend), "10.50")
+        XCTAssertEqual(viewModel.maximumSpendInputFormatter.format(input: viewModel.maximumSpend), "1000.50")
+        XCTAssertEqual(viewModel.minimumSpendInputFormatter.format(input: "20.50"), "20.")
+        XCTAssertEqual(viewModel.maximumSpendInputFormatter.format(input: "2000.50"), "2000.")
+    }
+
     func test_exclude_products_button_icon_and_title_when_no_product_is_selected() {
         // Given
         let coupon = Coupon.fake()

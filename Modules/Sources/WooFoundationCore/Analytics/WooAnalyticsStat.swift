@@ -47,6 +47,10 @@ public enum WooAnalyticsStat: String {
     case loginMagicLinkExited = "login_magic_link_exited"
     case loginMagicLinkFailed = "login_magic_link_failed"
     case loginMagicLinkOpened = "login_magic_link_opened"
+    case loginMagicLinkInterceptScreenViewed = "login_magic_link_intercept_screen_viewed"
+    case loginMagicLinkAccountConfirmationShown = "login_magic_link_account_confirmation_shown"
+    case loginMagicLinkInterceptRetryTapped = "login_magic_link_intercept_retry_tapped"
+    case loginMagicLinkFetchAccountFailed = "login_magic_link_fetch_account_failed"
     case loginMagicLinkRequested = "login_magic_link_requested"
     case loginMagicLinkSucceeded = "login_magic_link_succeeded"
     case loginOnboardingShown = "login_onboarding_shown"
@@ -132,6 +136,7 @@ public enum WooAnalyticsStat: String {
     case dashboardNewOrdersButtonTapped = "dashboard_unfulfilled_orders_button_tapped"
     case dashboardShareStoreButtonTapped = "dashboard_share_your_store_button_tapped"
     case dashboardSeeMoreAnalyticsTapped = "dashboard_see_more_analytics_tapped"
+    case dashboardAnalyticsHubButtonTapped = "dashboard_analytics_hub_button_tapped"
 
     // MARK: Dashboard Data/Action Events
     //
@@ -849,6 +854,8 @@ public enum WooAnalyticsStat: String {
     case productImageSettingsAddImagesSourceTapped = "product_image_settings_add_images_source_tapped"
     case productImageSettingsDeleteImageButtonTapped = "product_image_settings_delete_image_button_tapped"
     case productImageRemoveBackgroundButtonTapped = "product_image_remove_background_button_tapped"
+    case productImageRemoveBackgroundCompleted = "product_image_remove_background_completed"
+    case productImageEditorToolSelected = "product_image_editor_tool_selected"
     case productImageRemoveBackgroundSaveButtonTapped = "product_image_remove_background_save_button_tapped"
     case productImageRemoveBackgroundDiscarded = "product_image_remove_background_discarded"
     case productImageRemoveBackgroundError = "product_image_remove_background_error"
@@ -1123,10 +1130,6 @@ public enum WooAnalyticsStat: String {
     case jetpackInstallInWPAdminButtonTapped = "jetpack_install_in_wpadmin_button_tapped"
     case jetpackInstallContactSupportButtonTapped = "jetpack_install_contact_support_button_tapped"
 
-    // MARK: - Bookings (error events only — other booking events use EventHorizon codegen)
-    case bookingListFailedToFetchBookings = "booking_list_failed_to_fetch_bookings"
-    case bookingListFailedToUpdateBookingDetails = "booking_list_failed_to_update_booking_details"
-
     // MARK: Hub Menu
     //
     case hubMenuTabSelected = "main_tab_hub_menu_selected"
@@ -1347,6 +1350,8 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleCashPaymentTapped = "cash_payment_tapped"
     case pointOfSaleCashPaymentFailed = "cash_payment_failed"
     case pointOfSaleBackToCheckoutFromCashTapped = "back_to_checkout_from_cash"
+    case pointOfSaleCheckoutPaymentMethodsShown = "checkout_payment_methods_shown"
+    case pointOfSaleFreeOrderCompleted = "free_order_completed"
     case pointOfSaleOtherPaymentMethodsTapped = "other_payment_methods_tapped"
     case pointOfSaleCheckoutScanToPayPaymentTapped = "checkout_scan_to_pay_payment_tapped"
     case pointOfSaleScanToPayPaymentTapped = "scan_to_pay_payment_tapped"
@@ -1408,6 +1413,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleSettingsHelpTapped = "settings_help_tapped"
     case pointOfSaleSettingsPaymentsTapped = "settings_payments_tapped"
     case pointOfSalePaymentSuccessSoundToggled = "payment_success_sound_toggled"
+    case pointOfSalePaymentMethodsChanged = "payment_methods_changed"
     case pointOfSaleEmptyCartSetupScannerTapped = "empty_cart_set_up_scanner_tapped"
     case pointOfSaleOrdersMenuItemTapped = "orders_menu_item_tapped"
     case pointOfSaleOrdersListLoaded = "pos_orders_list_loaded"
@@ -1446,6 +1452,13 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleOnboardingStartSellingTapped = "pos_onboarding_start_selling_tapped"
     case pointOfSaleOnboardingExitTapped = "pos_onboarding_exit_tapped"
     case pointOfSaleOnboardingVideoTapped = "pos_onboarding_video_tapped"
+
+    // MARK: POS parked carts
+    case pointOfSaleParkCartTapped = "pos_park_cart_tapped"
+    case pointOfSaleCartParked = "pos_cart_parked"
+    case pointOfSaleParkedCartResumed = "pos_parked_cart_resumed"
+    case pointOfSaleParkedCartDeleted = "pos_parked_cart_deleted"
+    case pointOfSaleParkedCartsMenuItemTapped = "pos_parked_carts_menu_item_tapped"
 
     // MARK: Custom Fields events
     case productDetailCustomFieldsTapped = "product_detail_custom_fields_tapped"
@@ -1514,6 +1527,8 @@ extension WooAnalyticsStat {
         case .signedIn, .logout, .involuntaryLogout, .openedLogin, .loginFailed,
              .loginAutoFillCredentialsFilled, .loginAutoFillCredentialsUpdated, .loginEmailFormViewed, .loginMagicLinkOpenEmailClientViewed,
              .loginMagicLinkRequestFormViewed, .loginMagicLinkExited, .loginMagicLinkFailed, .loginMagicLinkOpened,
+             .loginMagicLinkInterceptScreenViewed, .loginMagicLinkAccountConfirmationShown, .loginMagicLinkInterceptRetryTapped,
+             .loginMagicLinkFetchAccountFailed,
              .loginMagicLinkRequested, .loginMagicLinkSucceeded, .loginPasswordFormViewed, .loginURLFormViewed,
              .loginURLHelpScreenViewed, .loginUsernamePasswordFormViewed, .loginTwoFactorFormViewed, .loginEpilogueViewed,
              .loginProloguePaged, .loginPrologueViewed,

@@ -231,7 +231,7 @@ private extension ReviewsViewModel {
     ///
     func markAsRead(notes: [Note], onCompletion: @escaping (Error?) -> Void) {
         let identifiers = notes.compactMap { $0.noteID }
-        let action = NotificationAction.updateMultipleReadStatus(noteIDs: identifiers, read: true, onCompletion: onCompletion)
+        let action = NotificationAction.updateMultipleReadStatus(noteIDs: identifiers, read: true) { error in onCompletion(error) }
 
         stores.dispatch(action)
     }

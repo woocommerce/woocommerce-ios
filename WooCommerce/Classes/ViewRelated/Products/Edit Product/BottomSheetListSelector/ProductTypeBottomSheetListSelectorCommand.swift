@@ -14,21 +14,11 @@ final class ProductTypeBottomSheetListSelectorCommand: BottomSheetListSelectorCo
     }
 
     var data: [BottomSheetProductType] {
-        let defaultOptions: [BottomSheetProductType] = [
-            .simple(isVirtual: false),
-            .simple(isVirtual: true),
-            isEligibleForSubscriptionProducts ? .subscription : nil,
-            .variable,
-            isEligibleForSubscriptionProducts ? .variableSubscription : nil,
-            .grouped,
-            .affiliate
-        ].compactMap { $0 }
-
         switch source {
         case .creationForm:
-            return defaultOptions
+            return selectableTypes
         case .editForm(let selected):
-            return defaultOptions.filter { $0 != selected }
+            return selectableTypes.filter { $0 != selected }
         }
     }
 
@@ -36,7 +26,7 @@ final class ProductTypeBottomSheetListSelectorCommand: BottomSheetListSelectorCo
 
     private let source: Source
     private let onSelection: (BottomSheetProductType) -> Void
-    private let isEligibleForSubscriptionProducts: Bool
+    private let selectableTypes: [BottomSheetProductType]
     private let backgroundColor: UIColor
 
     init(source: Source,
@@ -45,7 +35,7 @@ final class ProductTypeBottomSheetListSelectorCommand: BottomSheetListSelectorCo
          onSelection: @escaping (BottomSheetProductType) -> Void) {
         self.source = source
         self.onSelection = onSelection
-        self.isEligibleForSubscriptionProducts = subscriptionProductsEligibilityChecker.isSiteEligible()
+        self.selectableTypes = BottomSheetProductType.selectableTypes(subscriptionProductsEligibilityChecker: subscriptionProductsEligibilityChecker)
         self.backgroundColor = backgroundColor
         if case let .editForm(selected) = source {
             self.selected = selected

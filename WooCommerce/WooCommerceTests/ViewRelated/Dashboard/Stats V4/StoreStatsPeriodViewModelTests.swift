@@ -91,6 +91,31 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
         XCTAssertEqual(conversionStatsTextValues, ["-"])
     }
 
+    func test_visitorStatsText_when_a_quarter_and_its_last_month_are_stored_then_each_range_shows_its_own_visitors() {
+        // Given
+        // Both summaries end on 31 Dec 2022, the end of `defaultDate`'s month and quarter.
+        let monthStats = Yosemite.SiteSummaryStats.fake().copy(siteID: siteID, date: "2022-12-31", period: .month, visitors: 12)
+        // 31 Dec 2022, 23:59:59 GMT
+        let quarterDate = StatsStoreV4.summaryStatsDate(latestDate: Date(timeIntervalSince1970: 1_672_531_199),
+                                                        siteTimezone: defaultSiteTimezone,
+                                                        quantity: 3)
+        let quarterStats = monthStats.copy(date: quarterDate, visitors: 243)
+        insertSiteSummaryStats(monthStats, timeRange: .thisMonth)
+        insertSiteSummaryStats(quarterStats, timeRange: .quarterToDate)
+
+        for (timeRange, expectedVisitors) in [(StatsTimeRangeV4.thisMonth, "12"), (.quarterToDate, "243")] {
+            resetStatsEmittedValues()
+
+            // When
+            let viewModel = createViewModel(timeRange: timeRange)
+            observeStatsEmittedValues(viewModel: viewModel)
+            viewModel.loadCachedContent()
+
+            // Then
+            XCTAssertEqual(visitorStatsTextValues.last, expectedVisitors, timeRange.rawValue)
+        }
+    }
+
     func test_visitorStatsText_when_device_timezone_is_ahead_of_site_timezone_then_summary_stats_for_site_day_are_emitted() {
         // Given
         // Before any stats request, the shared day formatter uses the device time zone, here one hour ahead of the store.
@@ -302,6 +327,46 @@ final class StoreStatsPeriodViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(timeRangeBarViewModels.map { $0.timeRangeText }, ["Jan 3 – Jan 5", "Jan 5"])
+    }
+
+    func test_timeRangeBarViewModel_when_range_is_a_quarter_then_ends_on_the_last_day_of_the_last_week() {
+        // Given
+        let timeRange: StatsTimeRangeV4 = .quarterToDate
+        let viewModel = createViewModel(timeRange: timeRange)
+        var timeRangeTexts: [String] = []
+        viewModel.timeRangeBarViewModel.sink { timeRangeTexts.append($0.timeRangeText) }.store(in: &cancellables)
+
+        // When
+        let orderStats = OrderStatsV4(siteID: siteID,
+                                      granularity: timeRange.intervalGranularity,
+                                      totals: .fake(),
+                                      intervals: [.fake().copy(dateStart: "2022-10-01 00:00:00", dateEnd: "2022-10-02 23:59:59"),
+                                                  .fake().copy(dateStart: "2022-12-26 00:00:00", dateEnd: "2022-12-31 23:59:59")])
+        insertOrderStats(orderStats, timeRange: timeRange)
+
+        // Then
+        // Weekly points start on their week's first day, so the last start would cut the quarter short.
+        XCTAssertEqual(timeRangeTexts, ["Oct 1 – Dec 31"])
+    }
+
+    func test_timeRangeBarViewModel_when_last_end_date_is_unparseable_then_still_shows_the_range() {
+        // Given
+        let timeRange: StatsTimeRangeV4 = .thisWeek
+        let viewModel = createViewModel(timeRange: timeRange)
+        var timeRangeTexts: [String] = []
+        viewModel.timeRangeBarViewModel.sink { timeRangeTexts.append($0.timeRangeText) }.store(in: &cancellables)
+
+        // When
+        let orderStats = OrderStatsV4(siteID: siteID,
+                                      granularity: timeRange.intervalGranularity,
+                                      totals: .fake(),
+                                      intervals: [.fake().copy(dateStart: "2022-01-03 00:00:00", dateEnd: "2022-01-03 23:59:59"),
+                                                  .fake().copy(dateStart: "2022-01-05 00:00:00", dateEnd: "not a date")])
+        insertOrderStats(orderStats, timeRange: timeRange)
+
+        // Then
+        // Intervals are only checked for a valid start date, so a bad end date must not hide the range.
+        XCTAssertEqual(timeRangeTexts, ["Jan 3 – Jan 5"])
     }
 
     func test_timeRangeBarViewModel_for_thisMonth_is_emitted_twice_after_order_and_visitor_stats_updated_and_selecting_interval() {

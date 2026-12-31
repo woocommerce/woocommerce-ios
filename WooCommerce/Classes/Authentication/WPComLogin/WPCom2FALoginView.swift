@@ -91,7 +91,7 @@ struct WPCom2FALoginView: View {
                     viewModel.requestOneTimeCode()
                 }, label: {
                     if viewModel.isRequestingOTP {
-                        ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                        ProgressView()
                     } else {
                         Label(viewModel.textCodeButtonTitle(defaultTitle: Localization.textMeACode), systemImage: "platter.filled.top.iphone")
                             .linkStyle()

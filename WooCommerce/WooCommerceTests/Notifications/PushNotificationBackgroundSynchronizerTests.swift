@@ -5,6 +5,7 @@ import Storage
 import YosemiteTestHelpers
 @testable import WooCommerce
 
+@MainActor
 final class PushNotificationBackgroundSynchronizerTests: XCTestCase {
 
     var stores: MockStoresManager!
@@ -18,7 +19,6 @@ final class PushNotificationBackgroundSynchronizerTests: XCTestCase {
         storage = MockStorageManager()
     }
 
-    @MainActor
     func test_synchronizer_stores_order_notification_when_exists_in_order_list() async {
         // Given
         mockOrderInOrderListResponses(order: Self.sampleOrder)
@@ -33,7 +33,6 @@ final class PushNotificationBackgroundSynchronizerTests: XCTestCase {
         XCTAssertEqual(syncResult, .newData)
     }
 
-    @MainActor
     func test_synchronizer_stores_order_notification_when_does_not_exists_in_order_list() async {
         // Given
         mockOrderNotInOrdersList(order: Self.sampleOrder)
@@ -48,7 +47,6 @@ final class PushNotificationBackgroundSynchronizerTests: XCTestCase {
         XCTAssertEqual(syncResult, .newData)
     }
 
-    @MainActor
     func test_synchronizer_stores_order_notification_when_order_comes_inside_notification() async {
         // Given
         sessionManager.defaultStoreID = Self.sampleSiteIDFromNotificationWithNoteFullData
@@ -67,7 +65,6 @@ final class PushNotificationBackgroundSynchronizerTests: XCTestCase {
         XCTAssertEqual(storedOrder?.siteID, Self.sampleSiteIDFromNotificationWithNoteFullData)
     }
 
-    @MainActor
     func test_synchronizer_stores_order_under_placeholder_site_when_using_site_credentials() async {
         // Given
         sessionManager.defaultStoreID = WooConstants.placeholderStoreID

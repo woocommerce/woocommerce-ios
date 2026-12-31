@@ -206,6 +206,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                         originalRequest: sentRequest.originalResponseRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
+                        statusCode: response.response?.statusCode,
                         onRetry: {
                             self?.responseData(for: request, completion: completion)
                         },
@@ -239,6 +240,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                         originalRequest: sentRequest.originalResponseRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
+                        statusCode: response.response?.statusCode,
                         onRetry: {
                             self?.responseData(for: request, completion: completion)
                         },
@@ -275,6 +277,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
         }
 
         errorHandler.flagSiteAsUnsupportedForAppPasswordIfNeeded(originalRequest: sentRequest.originalResponseRequest, failure: failure)
+        errorHandler.recordConnectionIfNeeded(convertedRequest: convertedRequest, statusCode: response.response?.statusCode)
         routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
         let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
 
@@ -326,6 +329,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                             originalRequest: sentRequest,
                             convertedRequest: convertedRequest,
                             failure: response.networkingError,
+                            statusCode: response.response?.statusCode,
                             onRetry: {
                                 self?.responseData(for: request) { result in
                                     promise(.success(result))
@@ -358,6 +362,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                         originalRequest: sentRequest,
                         convertedRequest: convertedRequest,
                         failure: response.networkingError,
+                        statusCode: response.response?.statusCode,
                         onRetry: {
                             self?.uploadMultipartFormData(multipartFormData: multipartFormData, to: request, completion: completion)
                         },

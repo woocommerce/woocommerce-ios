@@ -54,6 +54,7 @@ struct PointOfSaleCardPresentPaymentRequiredReaderUpdateInProgressView: View {
                 }
             })
             .buttonStyle(POSOutlinedButtonStyle(size: .normal))
+            .posModalDismissButton()
             .matchedGeometryEffect(id: animation.buttonsTransitionId, in: animation.namespace, properties: .position)
         }
         .multilineTextAlignment(.center)
@@ -71,7 +72,7 @@ struct CardPresentPaymentRequiredReaderUpdateInProgressPreviewView: View {
     @Namespace var namespace
 
     var body: some View {
-        VStack {
+        VStack(spacing: POSMetrics.regular.spacing.none) {
             Button("Open view") {
                 showsSheet = true
             }

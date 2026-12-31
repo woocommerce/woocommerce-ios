@@ -142,7 +142,7 @@ private extension StoreTopPerformersDashboardCard {
 
 #Preview {
     StoreTopPerformersDashboardCard(
-        viewModel: .init(siteID: 123, usageTracksEventEmitter: .init()),
+        viewModel: .init(siteID: 123, usageTracksEventEmitter: .init(), itemLimit: TopPerformersCardDataSyncUseCase.topEarnerStatsLimit),
         onViewAllAnalytics: { _, _, _ in },
         onAnalyticsImportUpdateModeInfoTapped: {}
     )

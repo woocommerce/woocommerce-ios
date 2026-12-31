@@ -39,7 +39,8 @@ final class AnalyticsHubViewModel: ObservableObject {
                      usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
                      stores: StoresManager = ServiceLocator.stores,
                      storage: StorageManagerType = ServiceLocator.storageManager,
-                     analytics: Analytics = ServiceLocator.analytics) {
+                     analytics: Analytics = ServiceLocator.analytics,
+                     currentDate: Date = Date()) {
         self.init(siteID: siteID,
                   timeZone: timeZone,
                   selectionType: AnalyticsHubTimeRangeSelection.SelectionType(statsTimeRange),
@@ -47,7 +48,8 @@ final class AnalyticsHubViewModel: ObservableObject {
                   usageTracksEventEmitter: usageTracksEventEmitter,
                   stores: stores,
                   storage: storage,
-                  analytics: analytics)
+                  analytics: analytics,
+                  currentDate: currentDate)
     }
 
     init(siteID: Int64,
@@ -57,8 +59,9 @@ final class AnalyticsHubViewModel: ObservableObject {
          usageTracksEventEmitter: StoreStatsUsageTracksEventEmitter,
          stores: StoresManager = ServiceLocator.stores,
          storage: StorageManagerType = ServiceLocator.storageManager,
-         analytics: Analytics = ServiceLocator.analytics) {
-        let timeRangeSelection = AnalyticsHubTimeRangeSelection(selectionType: selectionType, timezone: timeZone)
+         analytics: Analytics = ServiceLocator.analytics,
+         currentDate: Date = Date()) {
+        let timeRangeSelection = AnalyticsHubTimeRangeSelection(selectionType: selectionType, currentDate: currentDate, timezone: timeZone)
 
         self.siteID = siteID
         self.timeZone = timeZone
@@ -527,7 +530,7 @@ private extension AnalyticsHubViewModel {
 
         return try await withCheckedThrowingContinuation { continuation in
             let action = StatsActionV4.retrieveSiteSummaryStats(siteID: siteID,
-                                                                siteTimezone: .current,
+                                                                siteTimezone: timeZone,
                                                                 period: period,
                                                                 quantity: timeRangeSelectionType.quantity,
                                                                 latestDateToInclude: latestDateToInclude,

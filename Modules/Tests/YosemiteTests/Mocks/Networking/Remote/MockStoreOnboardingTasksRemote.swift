@@ -3,6 +3,7 @@ import XCTest
 
 /// Mock for `StoreOnboardingTasksRemote`.
 ///
+@MainActor
 final class MockStoreOnboardingTasksRemote {
     /// The results to return in `loadOnboardingTasks`.
     private var loadOnboardingTasks: Result<[StoreOnboardingTask], Error>?

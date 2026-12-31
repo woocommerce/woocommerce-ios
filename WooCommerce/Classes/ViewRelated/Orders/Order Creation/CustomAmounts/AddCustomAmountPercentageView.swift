@@ -80,13 +80,14 @@ private extension AddCustomAmountPercentageView {
                     }
                     .frame(maxWidth: .infinity)
 
-                Text(BidirectionalText.isolateLeftToRightNumericRuns(in: text + "%",
-                                                                     separators: numericTextSeparators))
+                HiddenInputText(beforeCursor: text,
+                                afterCursor: "%",
+                                numericTextSeparators: numericTextSeparators,
+                                isFocused: isFocused)
                     .font(.system(size: Layout.percentageFontSize(scale: scale), weight: .bold))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .foregroundColor(text.isEmpty ? Color(.textSubtle) : Color(.text))
-                    .minimumScaleFactor(0.1)
-                    .lineLimit(1)
+                    .padding(5)
                     .allowsHitTesting(false)
                     .if(isFocused, transform: { field in
                         field.roundedBorder(cornerRadius: 8, lineColor: Color(.wooCommercePurple(.shade60)), lineWidth: 1)

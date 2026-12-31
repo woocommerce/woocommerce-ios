@@ -77,6 +77,26 @@ public class SiteSettingsRemote: Remote, @unchecked Sendable {
         return try await enqueue(request, mapper: mapper)
     }
 
+    /// Retrieves the Woo Subscriptions `SiteSetting`s for a given site.
+    /// The settings group only exists while the Woo Subscriptions plugin is active.
+    ///
+    /// - Parameter siteID: Site for which we'll fetch the subscriptions settings.
+    /// - Returns: An array of SiteSettings, specific to Woo Subscriptions.
+    /// - Throws: Error if the request fails.
+    ///
+    public func loadSubscriptionSettings(for siteID: Int64) async throws -> [SiteSetting] {
+        let path = Constants.siteSettingsPath + Constants.subscriptionsSettingsGroup
+        let request = JetpackRequest(wooApiVersion: .mark3,
+                                     method: .get,
+                                     siteID: siteID,
+                                     path: path,
+                                     parameters: nil,
+                                     availableAsRESTRequest: true)
+        let mapper = SiteSettingsMapper(siteID: siteID, settingsGroup: SiteSettingGroup.subscriptions)
+
+        return try await enqueue(request, mapper: mapper)
+    }
+
     /// Retrieve detail for a single setting for a given site
     ///
     /// - Parameters:
@@ -299,6 +319,7 @@ private extension SiteSettingsRemote {
         static let productSettingsGroup: String   = "products"
         static let advancedSettingsGroup: String   = "advanced"
         static let pointOfSaleSettingsGroup: String = "point-of-sale"
+        static let subscriptionsSettingsGroup: String = "subscriptions"
         static let analyticsSettingsGroup: String = "wc_admin"
         static let analyticsOrderDateTypeSettingID: String = "woocommerce_date_type"
         static let analyticsScheduledImportSettingID: String = "woocommerce_analytics_scheduled_import"

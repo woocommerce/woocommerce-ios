@@ -527,6 +527,34 @@ final class AlamofireNetworkTests: XCTestCase {
         XCTAssertFalse(network.usesJetpackTunnel(for: jetpackRequest))
     }
 
+    // MARK: - Recovery of self-hosted stores
+
+    @MainActor
+    func test_responseDataAndHeaders_when_a_self_hosted_store_answers_again_then_clears_its_recorded_rejection() async throws {
+        // Given
+        let monitor = recordRejectionOfSelfHostedStore()
+        MockURLProtocol.Mocks.mockResponse(["data": "success"], statusCode: 200, for: try createRESTRequest(path: "orders").asURLRequest())
+
+        // When
+        _ = try await createSelfHostedNetwork().responseDataAndHeaders(for: createJetpackRequest(siteID: WooConstants.placeholderSiteID, path: "orders"))
+
+        // Then
+        XCTAssertNil(monitor.connectionError)
+    }
+
+    @MainActor
+    func test_responseDataAndHeaders_when_a_self_hosted_store_does_not_answer_then_keeps_its_recorded_rejection() async throws {
+        // Given
+        let monitor = recordRejectionOfSelfHostedStore()
+
+        // When
+        // Without a mocked response the request fails before any answer arrives, like it does offline.
+        _ = try? await createSelfHostedNetwork().responseDataAndHeaders(for: createJetpackRequest(siteID: WooConstants.placeholderSiteID, path: "orders"))
+
+        // Then
+        XCTAssertNotNil(monitor.connectionError)
+    }
+
     // MARK: - Retry Logic Tests
 
     func test_responseData_with_completion_retries_direct_request_when_converted_request_fails() throws {
@@ -1231,6 +1259,20 @@ private extension AlamofireNetworkTests {
 
     func createWPComCredentials() -> Credentials {
         return Credentials.wpcom(username: "user", authToken: "token", siteAddress: "https://example.com")
+    }
+
+    func createSelfHostedNetwork() -> AlamofireNetwork {
+        AlamofireNetwork(credentials: .applicationPassword(username: "user", password: "pass", siteAddress: "https://example.com"),
+                         selectedSite: nil,
+                         appPasswordSupportState: nil,
+                         sessionManager: createSessionWithMockURLProtocol())
+    }
+
+    func recordRejectionOfSelfHostedStore() -> StoreConnectionErrorMonitor {
+        let monitor = StoreConnectionErrorMonitor.shared
+        addTeardownBlock { monitor.recordSuccessfulConnection(siteID: WooConstants.placeholderSiteID) }
+        monitor.recordApplicationPasswordRejection(.init(code: "blocked_by_plugin", message: nil), siteID: WooConstants.placeholderSiteID)
+        return monitor
     }
 
     func createSelectedSitePublisher(siteID: Int64) -> AnyPublisher<JetpackSite?, Never> {

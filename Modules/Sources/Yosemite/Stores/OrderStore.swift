@@ -56,6 +56,8 @@ private final class OrderStoreRequestHandler: Sendable {
             retrieveOrderForEditing(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .searchOrders(let siteID, let keyword, let pageNumber, let pageSize, let onCompletion):
             searchOrders(siteID: siteID, keyword: keyword, pageNumber: pageNumber, pageSize: pageSize, onCompletion: onCompletion)
+        case let .findOrders(siteID, keyword, status, pageSize, onCompletion):
+            findOrders(siteID: siteID, keyword: keyword, status: status, pageSize: pageSize, onCompletion: onCompletion)
         case let .fetchFilteredOrders(siteID, statuses, after, before, modifiedAfter, customerID, productID, createdVia, writeStrategy, pageSize, onCompletion):
             fetchFilteredOrders(siteID: siteID,
                                 statuses: statuses,
@@ -150,6 +152,20 @@ private extension OrderStoreRequestHandler {
                 }
             } catch {
                 onCompletion(error)
+            }
+        }
+    }
+
+    func findOrders(siteID: Int64,
+                    keyword: String,
+                    status: OrderStatusEnum?,
+                    pageSize: Int,
+                    onCompletion: @escaping @Sendable (Result<PagedItems<Order>, Error>) -> Void) {
+        Task { @MainActor in
+            do {
+                onCompletion(.success(try await remote.findOrders(siteID: siteID, keyword: keyword, status: status, pageSize: pageSize)))
+            } catch {
+                onCompletion(.failure(error))
             }
         }
     }

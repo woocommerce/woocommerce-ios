@@ -18,6 +18,14 @@ public enum OrderAction: Action {
     ///
     case searchOrders(siteID: Int64, keyword: String, pageNumber: Int, pageSize: Int, onCompletion: @Sendable (Error?) -> Void)
 
+    /// Finds the newest orders that match a search text and status, and how many match in total. Doesn't save them.
+    ///
+    case findOrders(siteID: Int64,
+                    keyword: String,
+                    status: OrderStatusEnum?,
+                    pageSize: Int,
+                    onCompletion: @Sendable (Result<PagedItems<Order>, Error>) -> Void)
+
     /// Performs the fetch for the first pages of order list.
     ///
     /// - Parameters:

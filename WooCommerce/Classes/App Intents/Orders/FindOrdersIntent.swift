@@ -32,6 +32,30 @@ enum OrderStatusFilter: String, AppEnum {
     }
 }
 
+/// Siri takes the length of a plain list as the total, so the result carries the real total too.
+@available(iOS 27.3, *)
+struct OrderSearchResult: TransientAppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Order search result"
+
+    @Property(title: "Total count",
+              description: "How many orders match in the whole store. Can be higher than the number of orders in this result. Empty if unknown.")
+    var totalCount: Int?
+
+    @Property(title: "Orders", description: "The newest matching orders, up to the limit.")
+    var orders: [OrderEntity]
+
+    var displayRepresentation: DisplayRepresentation {
+        guard let totalCount else { return "Orders" }
+        return DisplayRepresentation(title: totalCount == 1 ? "1 order" : "\(totalCount) orders")
+    }
+
+    init() {
+        orders = []
+    }
+}
+
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct FindOrdersIntent: AppIntent {
     static var title: LocalizedStringResource = "Find orders"
 
@@ -49,10 +73,12 @@ struct FindOrdersIntent: AppIntent {
     var limit: Int
 
     @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<[OrderEntity]> & ProvidesDialog {
-        let (orders, storeName) = try await OrderIntentService().findOrders(searchText: searchText, status: status?.orderStatus, limit: limit)
-        let summary = orders.count == 1 ? "Found 1 order" : "Found \(orders.count) orders"
-        return .result(value: orders, dialog: IntentDialog(stringLiteral: "\(summary) in \(storeName)."))
+    func perform() async throws -> some IntentResult & ReturnsValue<OrderSearchResult> {
+        let found = try await OrderIntentService().findOrders(searchText: searchText, status: status?.orderStatus, limit: limit)
+        var result = OrderSearchResult()
+        result.totalCount = found.totalCount
+        result.orders = found.orders
+        return .result(value: result)
     }
 }
 #endif

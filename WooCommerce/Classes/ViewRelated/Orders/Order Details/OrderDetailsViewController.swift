@@ -100,7 +100,7 @@ final class OrderDetailsViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         #if DEBUG
-        if #available(iOS 18.4, *) {
+        if #available(iOS 27.3, *) {
             let storeKey = OrderEntity.storeKey(siteID: viewModel.order.siteID, credentials: ServiceLocator.stores.sessionManager.defaultCredentials)
             view.appEntityIdentifier = EntityIdentifier(for: OrderEntity(order: viewModel.order, storeKey: storeKey))
         }

@@ -3,42 +3,37 @@ import Combine
 import Foundation
 import enum NetworkingCore.DotcomError
 import enum NetworkingCore.NetworkError
-import protocol Storage.StorageManagerType
-import WooFoundation
 import Yosemite
 
 /// Holds the logic behind the order App Intents, so the intents stay thin and tests can run without the system.
 @MainActor
+@available(iOS 27.3, *)
 final class OrderIntentService {
     private static let maximumLimit = 50
 
     private let stores: StoresManager
-    private let storageManager: StorageManagerType
     private let isBlockedByPOS: @MainActor () -> Bool
 
     init(stores: StoresManager = ServiceLocator.stores,
-         storageManager: StorageManagerType = ServiceLocator.storageManager,
          isBlockedByPOS: @escaping @MainActor () -> Bool = { POSContainment.blocksUnconfirmedRoutes }) {
         self.stores = stores
-        self.storageManager = storageManager
         self.isBlockedByPOS = isBlockedByPOS
     }
 
-    func findOrders(searchText: String?, status: OrderStatusEnum?, limit: Int) async throws -> (orders: [OrderEntity], storeName: String) {
+    /// `totalCount` is every match in the store, or nil if the store didn't report it. `orders` holds only the newest ones.
+    func findOrders(searchText: String?, status: OrderStatusEnum?, limit: Int) async throws -> (orders: [OrderEntity], totalCount: Int?) {
         let store = try currentStore()
-        let limit = min(max(limit, 1), Self.maximumLimit)
+        let pageSize = min(max(limit, 1), Self.maximumLimit)
         // The API doesn't match "#123" to order 123.
         let keyword = String((searchText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).trimmingPrefix("#"))
-        let orders: [Order]
-        if keyword.isEmpty {
-            orders = try await fetchLatest(siteID: store.siteID, status: status, limit: limit)
-        } else {
-            // The search has no status filter, so look through a full page before filtering.
-            orders = try await search(siteID: store.siteID, keyword: keyword, limit: status == nil ? limit : Self.maximumLimit)
-                .filter { status == nil || $0.status == status }
+        let page: PagedItems<Order>
+        do {
+            page = try await run { .findOrders(siteID: store.siteID, keyword: keyword, status: status, pageSize: pageSize, onCompletion: $0) }
+        } catch {
+            throw logged(error, as: .loadFailed)
         }
-        let name = try await storeName(for: store.key)
-        return (orders.prefix(limit).map { OrderEntity(order: $0, storeKey: store.key) }, name)
+        try ensureStillOn(store.key)
+        return (page.items.map { OrderEntity(order: $0, storeKey: store.key) }, page.totalItems)
     }
 
     /// Drops IDs from another store and orders that no longer exist.
@@ -117,36 +112,6 @@ final class OrderIntentService {
     }
 
     // MARK: - Yosemite
-
-    private func fetchLatest(siteID: Int64, status: OrderStatusEnum?, limit: Int) async throws -> [Order] {
-        do {
-            return try await run { completion in
-                .fetchFilteredOrders(siteID: siteID, statuses: status.map { [$0.rawValue] }, writeStrategy: .doNotSave, pageSize: limit) { _, result in
-                    completion(result)
-                }
-            }
-        } catch {
-            throw logged(error, as: .loadFailed)
-        }
-    }
-
-    /// Like the in-app order search, this can also return an order that only an earlier search for the same text matched,
-    /// because Yosemite keeps old search results.
-    private func search(siteID: Int64, keyword: String, limit: Int) async throws -> [Order] {
-        let results = ResultsController<StorageOrder>(storageManager: storageManager,
-                                                      matching: NSPredicate(format: "siteID == %lld AND ANY searchResults.keyword = %@", siteID, keyword),
-                                                      fetchLimit: limit,
-                                                      sortedBy: [NSSortDescriptor(keyPath: \StorageOrder.dateCreated, ascending: false)])
-        do {
-            try await run { completion in
-                .searchOrders(siteID: siteID, keyword: keyword, pageNumber: 1, pageSize: limit) { completion($0.map { .failure($0) } ?? .success(())) }
-            }
-            try results.performFetch()
-            return results.fetchedObjects
-        } catch {
-            throw logged(error, as: .loadFailed)
-        }
-    }
 
     private func retrieveOrder(siteID: Int64, orderID: Int64) async throws -> Order {
         do {

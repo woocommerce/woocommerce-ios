@@ -3,7 +3,6 @@ import Fakes
 import Foundation
 import enum NetworkingCore.DotcomError
 import enum NetworkingCore.NetworkError
-import class Storage.OrderSearchResults
 import Testing
 import Yosemite
 import YosemiteTestHelpers
@@ -24,6 +23,7 @@ struct OrderIntentServiceTests {
         session.defaultSite = .fake().copy(siteID: 1, name: "Store")
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_logged_out_then_throws_unavailable() async {
         // Given
         session.defaultCredentials = nil
@@ -36,6 +36,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test func test_findOrders_when_POS_blocks_then_throws_unavailable() async {
         // Given
         let stores = makeStores()
@@ -47,6 +48,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_order_is_from_another_store_then_throws_different_store() async {
         // Given
         let stores = makeStores()
@@ -58,6 +60,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test func test_storeKey_when_two_stores_share_placeholder_ID_then_keys_differ() {
         // Given
         let first = Credentials.wporg(username: "user", password: "pass", siteAddress: "https://first.example.com")
@@ -71,6 +74,7 @@ struct OrderIntentServiceTests {
         #expect(firstKey != secondKey)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_parse_when_store_key_has_port_then_splits_on_last_colon() {
         // When
         let parsed = OrderEntity.parse("https://example.com:8443:42")
@@ -80,6 +84,7 @@ struct OrderIntentServiceTests {
         #expect(parsed?.orderID == 42)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_already_completed_then_writes_nothing() async throws {
         // Given
         let stores = makeStores(order: order(status: .completed))
@@ -93,6 +98,7 @@ struct OrderIntentServiceTests {
         #expect(updateCount(stores) == 0)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_confirmation_declined_then_writes_nothing() async {
         // Given
         let stores = makeStores()
@@ -105,6 +111,7 @@ struct OrderIntentServiceTests {
         #expect(updateCount(stores) == 0)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_store_changes_during_confirmation_then_writes_nothing() async {
         // Given
         let stores = makeStores()
@@ -117,6 +124,7 @@ struct OrderIntentServiceTests {
         #expect(updateCount(stores) == 0)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_POS_locks_during_confirmation_then_writes_nothing() async {
         // Given
         var isLocked = false
@@ -130,6 +138,7 @@ struct OrderIntentServiceTests {
         #expect(updateCount(stores) == 0)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_confirmed_then_updates_to_completed() async throws {
         // Given
         let stores = makeStores()
@@ -154,6 +163,7 @@ struct OrderIntentServiceTests {
         #expect(status == .completed)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_update_fails_then_throws_update_not_confirmed() async {
         // Given
         let stores = makeStores(updateError: UpdateFailure())
@@ -165,6 +175,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test(arguments: [
         NetworkError.notFound(),
         DotcomError.unknown(code: "woocommerce_rest_shop_order_invalid_id", message: nil, data: nil)
@@ -181,6 +192,7 @@ struct OrderIntentServiceTests {
         #expect(entities.isEmpty)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_entities_when_order_fails_to_load_then_throws_load_failed() async {
         // Given
         let stores = makeStores(retrieveError: NetworkError.timeout())
@@ -192,6 +204,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test func test_entities_when_ID_is_from_another_store_then_does_not_load_it() async throws {
         // Given
         let stores = makeStores()
@@ -205,6 +218,7 @@ struct OrderIntentServiceTests {
         #expect(orderActions(stores).count == 1)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_entities_when_access_ends_while_loading_then_stops() async {
         // Given
         var isLocked = false
@@ -218,6 +232,7 @@ struct OrderIntentServiceTests {
         #expect(orderActions(stores).count == 1)
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_store_changes_while_order_loads_then_throws_different_store() async {
         // Given
         let stores = makeStores(onRetrieve: {
@@ -233,6 +248,7 @@ struct OrderIntentServiceTests {
         }
     }
 
+    @available(iOS 27.3, *)
     @Test func test_completeOrder_when_POS_locks_while_store_loads_then_does_not_ask() async {
         // Given
         session.defaultSite = nil
@@ -251,45 +267,50 @@ struct OrderIntentServiceTests {
         }
     }
 
-    @Test func test_findOrders_when_no_search_text_then_requests_latest_without_storing() async throws {
+    @available(iOS 27.3, *)
+    @Test func test_findOrders_when_more_orders_match_than_requested_then_returns_the_page_and_the_total() async throws {
         // Given
-        let stores = makeStores()
+        let stores = makeStores(totalItems: 101)
         let sut = OrderIntentService(stores: stores, isBlockedByPOS: { false })
 
         // When
-        let result = try await sut.findOrders(searchText: " ", status: .processing, limit: -1)
+        let result = try await sut.findOrders(searchText: " #42", status: .processing, limit: -1)
 
         // Then
         #expect(result.orders.map(\.id) == ["1:42"])
-        #expect(result.storeName == "Store")
-        guard case let .fetchFilteredOrders(siteID, statuses, _, _, _, _, _, _, writeStrategy, pageSize, _) = orderActions(stores).last else {
-            Issue.record("The last action should be the request for the latest orders")
-            return
-        }
-        #expect(siteID == 1)
-        #expect(statuses == ["processing"])
-        #expect(writeStrategy == .doNotSave)
-        #expect(pageSize == 1)
-    }
-
-    @Test func test_findOrders_when_search_text_and_status_given_then_filters_a_full_page_of_matches() async throws {
-        // Given
-        let storageManager = MockStorageManager()
-        await insertSearchResults([order(id: 1), order(id: 2, status: .completed)], keyword: "42", into: storageManager)
-        let stores = makeStores()
-        let sut = OrderIntentService(stores: stores, storageManager: storageManager, isBlockedByPOS: { false })
-
-        // When
-        let result = try await sut.findOrders(searchText: " #42", status: .completed, limit: 10)
-
-        // Then
-        #expect(result.orders.map(\.id) == ["1:2"])
-        guard case let .searchOrders(_, keyword, _, pageSize, _) = orderActions(stores).last else {
+        #expect(result.totalCount == 101)
+        guard case let .findOrders(siteID, keyword, status, pageSize, _) = orderActions(stores).last else {
             Issue.record("The last action should be the search")
             return
         }
+        #expect(siteID == 1)
         #expect(keyword == "42")
-        #expect(pageSize == 50)
+        #expect(status == .processing)
+        #expect(pageSize == 1)
+    }
+
+    @available(iOS 27.3, *)
+    @Test func test_findOrders_when_store_changes_while_loading_then_throws_different_store() async {
+        // Given
+        let stores = makeStores(onFind: { session.defaultStoreID = 2 })
+        let sut = OrderIntentService(stores: stores, isBlockedByPOS: { false })
+
+        // Then
+        await #expect(throws: OrderIntentError.differentStore) {
+            try await sut.findOrders(searchText: nil, status: nil, limit: 10)
+        }
+    }
+
+    @available(iOS 27.3, *)
+    @Test func test_findOrders_when_search_fails_then_throws_load_failed() async {
+        // Given
+        let stores = makeStores(findError: NetworkError.timeout())
+        let sut = OrderIntentService(stores: stores, isBlockedByPOS: { false })
+
+        // Then
+        await #expect(throws: OrderIntentError.loadFailed) {
+            try await sut.findOrders(searchText: nil, status: nil, limit: 10)
+        }
     }
 }
 
@@ -304,6 +325,7 @@ private extension OrderIntentServiceTests {
                           billingAddress: .fake().copy(firstName: "Ana ", lastName: "Lima"))
     }
 
+    @available(iOS 27.3, *)
     func entity(storeKey: String = "1") -> OrderEntity {
         OrderEntity(order: order(), storeKey: storeKey)
     }
@@ -312,7 +334,10 @@ private extension OrderIntentServiceTests {
     func makeStores(order: Order? = nil,
                     retrieveError: Error? = nil,
                     updateError: Error? = nil,
-                    onRetrieve: @escaping () -> Void = {}) -> MockStoresManager {
+                    findError: Error? = nil,
+                    totalItems: Int? = nil,
+                    onRetrieve: @escaping () -> Void = {},
+                    onFind: @escaping () -> Void = {}) -> MockStoresManager {
         let stores = MockStoresManager(sessionManager: session)
         let fetchedOrder = order ?? self.order()
         stores.whenReceivingAction(ofType: OrderAction.self) { action in
@@ -322,10 +347,9 @@ private extension OrderIntentServiceTests {
                 onCompletion(retrieveError.map { .failure($0) } ?? .success(fetchedOrder))
             case let .updateOrderStatus(_, _, _, onCompletion):
                 onCompletion(updateError)
-            case let .fetchFilteredOrders(_, _, _, _, _, _, _, _, _, _, onCompletion):
-                onCompletion(0, .success([fetchedOrder]))
-            case let .searchOrders(_, _, _, _, onCompletion):
-                onCompletion(nil)
+            case let .findOrders(_, _, _, _, onCompletion):
+                onFind()
+                onCompletion(findError.map { .failure($0) } ?? .success(PagedItems(items: [fetchedOrder], hasMorePages: false, totalItems: totalItems)))
             default:
                 break
             }
@@ -340,18 +364,6 @@ private extension OrderIntentServiceTests {
     func updateCount(_ stores: MockStoresManager) -> Int {
         orderActions(stores).count {
             if case .updateOrderStatus = $0 { true } else { false }
-        }
-    }
-
-    func insertSearchResults(_ orders: [Order], keyword: String, into storageManager: MockStorageManager) async {
-        await storageManager.performAndSaveAsync { storage in
-            let results = storage.insertNewObject(ofType: OrderSearchResults.self)
-            results.keyword = keyword
-            for order in orders {
-                let storedOrder = storage.insertNewObject(ofType: StorageOrder.self)
-                storedOrder.update(with: order)
-                storedOrder.addToSearchResults(results)
-            }
         }
     }
 }

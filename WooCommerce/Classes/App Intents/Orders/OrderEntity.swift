@@ -7,6 +7,7 @@ import Yosemite
 /// Debug-only proof of concept: an order that Shortcuts can pass from one action to the next.
 ///
 /// Deliberately holds only what a Shortcut needs to show. Contact details, addresses, payment and notes stay out.
+@available(iOS 27.3, *)
 struct OrderEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Order"
     static var defaultQuery: OrderEntityQuery { OrderEntityQuery() }
@@ -14,12 +15,12 @@ struct OrderEntity: AppEntity {
     /// `<storeKey>:<orderID>`
     let id: String
 
-    @Property(title: "Order number") var number: String
-    @Property(title: "Status") var status: String
-    @Property(title: "Total") var total: String
-    @Property(title: "Currency") var currency: String
-    @Property(title: "Date created") var dateCreated: Date
-    @Property(title: "Customer name") var customerName: String?
+    @Property(title: "Order number", description: "The number people use to refer to the order, without the # sign.") var number: String
+    @Property(title: "Status", description: "The order's current status, for example Processing or Completed.") var status: String
+    @Property(title: "Total", description: "The order's total amount, without the currency.") var total: String
+    @Property(title: "Currency", description: "The currency code of the total, for example USD.") var currency: String
+    @Property(title: "Date created", description: "When the order was placed.") var dateCreated: Date
+    @Property(title: "Customer name", description: "The name of the person who placed the order.") var customerName: String?
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "Order #\(number)", subtitle: "\([customerName, status].compactMap { $0 }.joined(separator: " · "))")
@@ -64,6 +65,7 @@ struct OrderEntity: AppEntity {
     }
 }
 
+@available(iOS 27.3, *)
 struct OrderEntityQuery: EntityStringQuery {
     @MainActor
     func entities(for identifiers: [String]) async throws -> [OrderEntity] {

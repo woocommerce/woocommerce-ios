@@ -2,6 +2,8 @@
 import AppIntents
 import Foundation
 
+@available(iOS 27.3, *)
+@AppIntent(.tool)
 struct CompleteOrderIntent: AppIntent {
     static var title: LocalizedStringResource = "Mark order as completed"
 

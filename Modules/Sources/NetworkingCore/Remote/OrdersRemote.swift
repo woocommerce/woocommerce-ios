@@ -165,6 +165,26 @@ public class OrdersRemote: Remote, @unchecked Sendable {
         return try await enqueue(request, mapper: mapper)
     }
 
+    /// Retrieves the newest orders that match a search text and status, and how many match in total.
+    ///
+    public func findOrders(siteID: Int64, keyword: String, status: OrderStatusEnum?, pageSize: Int) async throws -> PagedItems<Order> {
+        let parameters = [
+            ParameterKeys.keyword: keyword,
+            ParameterKeys.page: String(Defaults.pageNumber),
+            ParameterKeys.perPage: String(pageSize),
+            ParameterKeys.statusKey: status?.rawValue ?? Defaults.statusAny,
+            ParameterKeys.fields: ParameterValues.listFieldValues
+        ]
+        let request = JetpackRequest(wooApiVersion: .mark3,
+                                     method: .get,
+                                     siteID: siteID,
+                                     path: Constants.ordersPath,
+                                     parameters: parameters,
+                                     availableAsRESTRequest: true)
+        let (orders, responseHeaders) = try await enqueueWithResponseHeaders(request, mapper: OrderListMapper(siteID: siteID))
+        return createPagedItems(items: orders, responseHeaders: responseHeaders, currentPageNumber: Defaults.pageNumber)
+    }
+
     /// Creates an order using the specified fields of a given order
     ///
     /// - Parameters:

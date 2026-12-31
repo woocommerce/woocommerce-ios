@@ -303,6 +303,27 @@ final class OrdersRemoteTests: XCTestCase {
     }
 
 
+    // MARK: - Find Orders
+
+    @MainActor
+    func test_findOrders_sends_filters_and_returns_total_from_headers() async throws {
+        // Given
+        let remote = OrdersRemote(network: network)
+        network.simulateResponse(requestUrlSuffix: "orders", filename: "orders-load-all")
+        network.responseHeaders = ["X-WP-Total": "101"]
+
+        // When
+        let page = try await remote.findOrders(siteID: sampleSiteID, keyword: "Ana", status: .processing, pageSize: 4)
+
+        // Then
+        XCTAssertEqual(page.items.count, 4)
+        XCTAssertEqual(page.totalItems, 101)
+        let request = try XCTUnwrap(network.requestsForResponseData.last as? JetpackRequest)
+        XCTAssertEqual(request.parameters["search"] as? String, "Ana")
+        XCTAssertEqual(request.parameters["status"] as? String, "processing")
+        XCTAssertEqual(request.parameters["per_page"] as? String, "4")
+    }
+
     // MARK: - Search Orders
 
     /// Verifies that searchOrders properly parses the `orders-load-all` sample response.

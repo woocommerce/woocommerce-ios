@@ -34,7 +34,7 @@ final class POSCatalogPersistenceService: POSCatalogPersistenceServiceProtocol {
     func replaceAllCatalogData(_ catalog: POSCatalog, siteID: Int64) async throws {
         DDLogInfo("💾 Persisting catalog with \(catalog.products.count) products and \(catalog.variations.count) variations")
 
-        let catalog = filterOrphanedVariations(from: catalog)
+        let catalog = removeRepeatedItems(from: filterOrphanedVariations(from: catalog))
 
         try await grdbManager.databaseConnection.write { db in
             DDLogInfo("🗑️ Clearing catalog data for site \(siteID)")
@@ -280,6 +280,14 @@ private extension POSCatalogPersistenceService {
             return parentExists
         }
         return POSCatalog(products: catalog.products, variations: variations, syncDate: catalog.syncDate)
+    }
+
+    func removeRepeatedItems(from catalog: POSCatalog) -> POSCatalog {
+        var productIDs = Set<Int64>()
+        var variationIDs = Set<Int64>()
+        return POSCatalog(products: catalog.products.reversed().filter { productIDs.insert($0.productID).inserted }.reversed(),
+                          variations: catalog.variations.reversed().filter { variationIDs.insert($0.productVariationID).inserted }.reversed(),
+                          syncDate: catalog.syncDate)
     }
 }
 

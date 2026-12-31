@@ -201,6 +201,26 @@ final class UniversalLinkRouterTests: XCTestCase {
         // Then
         XCTAssertFalse(sut.canHandle(url: url))
     }
+
+    func test_canHandle_when_last_segment_or_full_path_matches_a_route_then_returns_true() throws {
+        // Given
+        let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
+        let lastSegmentURL = try XCTUnwrap(makeUrlForTesting(subPath: "/orders", includeMobileSegment: false))
+        let fullPathURL = try XCTUnwrap(makeUrlForTesting(subPath: "orders/details"))
+
+        // Then
+        XCTAssertTrue(sut.canHandle(url: lastSegmentURL))
+        XCTAssertTrue(sut.canHandle(url: fullPathURL))
+    }
+
+    func test_canHandle_when_custom_scheme_url_contains_a_mobile_route_path_then_returns_false() throws {
+        // Given
+        let sut = UniversalLinkRouter(routes: UniversalLinkRouter.defaultRoutes(navigator: MockDeepLinkNavigator()))
+        let url = try XCTUnwrap(URL(string: "wordpress-oauth-v2://callback/mobile/orders/details"))
+
+        // Then
+        XCTAssertFalse(sut.canHandle(url: url))
+    }
 }
 
 private extension UniversalLinkRouterTests {

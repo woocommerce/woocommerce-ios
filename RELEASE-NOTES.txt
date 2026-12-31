@@ -22,6 +22,7 @@
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
 - [*] POS: Searching for a receipt printer now shows the search for at least a second, so Search again no longer looks like it did nothing when Bluetooth is off. [https://github.com/woocommerce/woocommerce-ios/pull/18541]
+- [*] POS: When connecting a receipt printer, Keep Searching now lists the printers already found, so you can connect to any of them while the search continues. [https://github.com/woocommerce/woocommerce-ios/pull/18794]
 - [*] Products: On iPad, a bulk price or status update now shows in the product open next to the list, so saving that product no longer brings back the old price. [https://github.com/woocommerce/woocommerce-ios/pull/18652]
 - [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
 - [*] Products: On iPad, deleting a selected product from the detail column now removes it from the selection, so Bulk update no longer fails with "Cannot update products". [https://github.com/woocommerce/woocommerce-ios/pull/18653]

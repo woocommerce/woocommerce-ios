@@ -1846,24 +1846,20 @@ struct POSPaymentModelTests {
         await sut.startPayment()
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 123)
     }
 
-    @Test("printReceipt throws when no current order")
+    @Test("printableReceipt is nil when no current order")
     @MainActor
-    func test_printReceipt_when_no_order_then_throws() async {
+    func test_printableReceipt_when_no_order_then_is_nil() {
         // Given
-        let printer = MockReceiptPrinterService()
-        let sut = makePaymentController(receiptPrinter: printer)
+        let sut = makePaymentController(receiptPrinter: MockReceiptPrinterService())
 
-        // When / Then
-        await #expect(throws: POSPaymentError.self) {
-            try await sut.printReceipt(storeInformation: .empty)
-        }
-        #expect(printer.printedOrder == nil)
+        // Then
+        #expect(sut.printableReceipt == nil)
     }
 
     @Test("printReceipt is a no-op when no printer is configured")
@@ -1885,7 +1881,7 @@ struct POSPaymentModelTests {
         await sut.startPayment()
 
         // When / Then — printing without a configured printer silently no-ops.
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
     }
 
     @Test("printReceipt includes the card details of a card payment")
@@ -1909,7 +1905,7 @@ struct POSPaymentModelTests {
         await sut.startPayment()
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedCardDetails == cardDetails)
@@ -1929,7 +1925,7 @@ struct POSPaymentModelTests {
         try await sut.collectCashPayment(changeDueAmount: nil)
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 123)
@@ -1954,7 +1950,7 @@ struct POSPaymentModelTests {
         try await sut.collectCashPayment(changeDueAmount: nil)
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 123)
@@ -1979,7 +1975,7 @@ struct POSPaymentModelTests {
         try await sut.confirmMarkAsPaidPayment()
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.paymentMethodTitle == "Other")
@@ -2003,7 +1999,7 @@ struct POSPaymentModelTests {
         try await sut.completeScanToPayPayment()
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
@@ -2025,7 +2021,7 @@ struct POSPaymentModelTests {
         try await sut.completeScanToPayPayment()
 
         // When
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 123)
@@ -2056,7 +2052,8 @@ struct POSPaymentModelTests {
         // When: Print is tapped while the title write is still in flight.
         var printTask: Task<Void, Error>?
         scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
-            printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
+            guard let receipt = sut.printableReceipt else { return }
+            printTask = Task { @MainActor in try await sut.printReceipt(receipt, storeInformation: .empty) }
             await Task.yield()
         }
         await fireOnce { fire in
@@ -2093,7 +2090,8 @@ struct POSPaymentModelTests {
         // When: Print is tapped while the title write is in flight, then the merchant starts a new cash checkout.
         var printTask: Task<Void, Error>?
         scanToPayHandler.onRecordScanToPayPaymentMethodInFlight = {
-            printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
+            guard let receipt = sut.printableReceipt else { return }
+            printTask = Task { @MainActor in try await sut.printReceipt(receipt, storeInformation: .empty) }
             await Task.yield()
             sut.reset()
             orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "20.00", paymentMethodTitle: "")
@@ -2163,7 +2161,7 @@ struct POSPaymentModelTests {
             scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(sut.customerBillingEmail == "new@example.com")
@@ -2207,11 +2205,10 @@ struct POSPaymentModelTests {
         // When: The title write finishes while the receipt email is in flight.
         receiptSender.onSendReceiptInFlight = {
             releaseTitleWrite?.resume()
-            // Printing waits for the title write to finish.
-            try? await sut.printReceipt(storeInformation: .empty)
+            _ = await sut.printableReceipt?.scanToPayTitleWrite?.value
         }
         try await sut.sendReceipt(to: "new@example.com")
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(sut.customerBillingEmail == "new@example.com")
@@ -2236,18 +2233,75 @@ struct POSPaymentModelTests {
             orderProvider: orderProvider,
             receiptPrinter: printer)
         await sut.startPayment()
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
         #expect(printer.printedCardDetails != nil)
 
         // When
         sut.reset()
         orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "5.00")
         try await sut.collectCashPayment(changeDueAmount: nil)
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 456)
         #expect(printer.printedCardDetails == nil)
+    }
+
+    @Test("printReceipt keeps the captured order and card details after a new order is paid")
+    @MainActor
+    func test_printReceipt_when_next_order_is_paid_after_capture_then_prints_captured_order_with_its_card_details() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00")
+        orderProvider.totalDecimalToReturn = 10
+
+        let cardDetails = makeCardDetails()
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Test", batteryLevel: 0.5)
+        service.collectPaymentOverride = { .success(CardPresentPaymentTransaction(cardDetails: cardDetails)) }
+
+        let sut = makePaymentController(
+            cardPresentPaymentService: service,
+            orderProvider: orderProvider,
+            receiptPrinter: printer)
+        await sut.startPayment()
+        let receipt = try #require(sut.printableReceipt)
+
+        // When
+        sut.reset()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "5.00")
+        try await sut.collectCashPayment(changeDueAmount: nil)
+        try await sut.printReceipt(receipt, storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedCardDetails == cardDetails)
+        #expect(sut.isCurrentOrder(receipt) == false)
+        #expect(sut.printableReceipt?.order.orderID == 456)
+        #expect(sut.printableReceipt?.cardDetails == nil)
+    }
+
+    @Test("sendReceipt for a captured receipt emails its order after a new order starts")
+    @MainActor
+    func test_sendReceipt_when_new_order_started_after_capture_then_emails_captured_order() async throws {
+        // Given
+        let receiptSender = MockPOSReceiptSender()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00")
+        let sut = makePaymentController(orderProvider: orderProvider, receiptSender: receiptSender)
+        try await sut.collectCashPayment(changeDueAmount: nil)
+        let receipt = try #require(sut.printableReceipt)
+
+        // When
+        sut.reset()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "5.00")
+        try await sut.collectCashPayment(changeDueAmount: nil)
+        try await sut.sendReceipt(for: receipt, to: "customer@example.com")
+
+        // Then
+        #expect(receiptSender.sendReceiptCalledWithOrderID == 123)
+        #expect(receiptSender.sendReceiptCalledWithEmail == "customer@example.com")
     }
 
     @Test("printReceipt ignores card details from a payment that completes after reset")
@@ -2275,7 +2329,7 @@ struct POSPaymentModelTests {
         await sut.startPayment()
         orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "5.00")
         try await sut.collectCashPayment(changeDueAmount: nil)
-        try await sut.printReceipt(storeInformation: .empty)
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
 
         // Then
         #expect(printer.printedOrder?.orderID == 456)

@@ -27,6 +27,9 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
     /// Error thrown by `printReceipt(...)`, if any.
     var printError: Error?
 
+    /// Runs inside `printReceipt(order:...)`, before it returns, so a test can act while a print is in flight.
+    var onPrintReceipt: (@MainActor () -> Void)?
+
     /// Fired when a `connectionStatusUpdates()` stream subscribes, so tests can deterministically
     /// wait for the controller to start observing before emitting statuses.
     var onConnectionStatusSubscribed: (() -> Void)?
@@ -179,6 +182,7 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
         printedOrder = order
         printedStoreInformation = storeInformation
         printedCardDetails = cardDetails
+        await onPrintReceipt?()
         if let printError {
             throw printError
         }

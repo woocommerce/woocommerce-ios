@@ -159,6 +159,7 @@ struct PointOfSaleDashboardView: View {
         }) { request in
             .exitPOS(exit: { exitFlow.confirm(request) }, cancel: { exitFlow.cancelConfirmation() })
         }
+        .posReceiptPrinting(router: navigationRouter)
         .posRootModal()
         .posManagerOverrideModal(handler: exitFlow.approvalHandler)
         .onDisappear {

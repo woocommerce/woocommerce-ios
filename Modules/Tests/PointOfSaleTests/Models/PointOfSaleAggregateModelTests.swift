@@ -21,6 +21,7 @@ import protocol Yosemite.POSCatalogSyncCoordinatorProtocol
 import enum Yosemite.POSCatalogSyncState
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.PrinterDevice
+import enum Yosemite.PrinterError
 import enum Yosemite.POSItemType
 import enum WooFoundationCore.WooAnalyticsStat
 import Combine
@@ -871,7 +872,7 @@ struct PointOfSaleAggregateModelTests {
             await sut.checkOut()
 
             // When
-            try await sut.printReceipt()
+            try await sut.printReceipt(#require(sut.printableReceipt))
 
             // Then
             #expect(printer.printedOrder?.orderID == 42)
@@ -917,7 +918,7 @@ struct PointOfSaleAggregateModelTests {
 
             // When
             await sut.refreshReceiptStoreInformation()
-            try await sut.printReceipt()
+            try await sut.printReceipt(#require(sut.printableReceipt))
 
             // Then the settings are re-fetched and the fresh values reach the printout
             #expect(settingsService.retrievePointOfSaleSettingsWasCalled == true)
@@ -2129,6 +2130,126 @@ private func makeLoadedOrderState(cartTotal: String = "",
         PointOfSaleOrderTotals(cartTotal: cartTotal, orderTotal: orderTotal, taxTotal: taxTotal, orderTotalDecimal: orderTotalDecimal),
         order
     )
+}
+
+// MARK: - Printing a receipt after New order
+@MainActor
+struct PointOfSaleAggregateModelReceiptAfterNewOrderTests {
+    private let analytics = MockPOSAnalytics()
+    private let printer = MockReceiptPrinterService()
+    private let orderController = MockPointOfSaleOrderController()
+    private let effects = Effects()
+
+    @Test func test_print_when_merchant_stays_on_success_screen_then_prints_completed_order() async throws {
+        // Given
+        let sut = try await makeModelWithPaidOrder()
+        let receipt = try #require(sut.printableReceipt)
+
+        // When
+        await makeCoordinator(for: receipt, model: sut).printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(sut.isCurrentOrder(receipt))
+        #expect(effects.failures.isEmpty)
+        #expect(analytics.events.map(\.eventName) == ["receipt_print_tapped", "receipt_print_success"])
+    }
+
+    @Test func test_print_when_new_order_starts_during_settings_refresh_then_prints_completed_order() async throws {
+        // Given
+        let sut = try await makeModelWithPaidOrder()
+        let receipt = try #require(sut.printableReceipt)
+        let coordinator = makeCoordinator(for: receipt, model: sut, duringRefresh: { sut.startNewCart() })
+
+        // When
+        await coordinator.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(sut.printableReceipt == nil)
+        #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(effects.failures.isEmpty)
+    }
+
+    @Test func test_print_when_new_order_starts_during_failing_print_then_failure_is_presented_and_retry_prints_completed_order() async throws {
+        // Given
+        let sut = try await makeModelWithPaidOrder()
+        let receipt = try #require(sut.printableReceipt)
+        let coordinator = makeCoordinator(for: receipt, model: sut)
+        printer.printError = PrinterError.paperEmpty
+        printer.onPrintReceipt = { sut.startNewCart() }
+
+        // When
+        await coordinator.printButtonTapped(isPrinterConnected: true)
+
+        // Then
+        #expect(effects.failures == [.paperEmpty])
+        #expect(sut.isCurrentOrder(receipt) == false)
+
+        // Given the next order is already paid when the merchant retries
+        printer.printError = nil
+        printer.onPrintReceipt = nil
+        try await payForOrder(id: Constants.nextOrderID, in: sut)
+
+        // When
+        await coordinator.failureActionSelected(.retry, isPrinterConnected: true)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(sut.printableReceipt?.order.orderID == Constants.nextOrderID)
+    }
+
+    @Test func test_print_when_new_order_starts_during_printer_setup_then_prints_completed_order() async throws {
+        // Given
+        let sut = try await makeModelWithPaidOrder()
+        let coordinator = makeCoordinator(for: try #require(sut.printableReceipt), model: sut)
+        await coordinator.printButtonTapped(isPrinterConnected: false)
+        #expect(printer.printedOrder == nil)
+
+        // When
+        sut.startNewCart()
+        await coordinator.setupModalVisibilityChanged(isPresented: false, isPrinterConnected: true)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+    }
+}
+
+private extension PointOfSaleAggregateModelReceiptAfterNewOrderTests {
+    enum Constants {
+        static let completedOrderID: Int64 = 42
+        static let nextOrderID: Int64 = 43
+    }
+
+    final class Effects {
+        var failures: [POSPrintReceiptFailure] = []
+    }
+
+    func makeModelWithPaidOrder() async throws -> PointOfSaleAggregateModel {
+        let model = makePointOfSaleAggregateModel(orderController: orderController, receiptPrinter: printer)
+        try await payForOrder(id: Constants.completedOrderID, in: model)
+        return model
+    }
+
+    func payForOrder(id: Int64, in model: PointOfSaleAggregateModel) async throws {
+        orderController.orderStateToReturn = makeLoadedOrderState(orderTotal: "$10.00",
+                                                                  orderTotalDecimal: 10,
+                                                                  order: Order.fake().copy(orderID: id))
+        await model.checkOut()
+        try await model.collectCashPayment(changeDueAmount: nil)
+    }
+
+    func makeCoordinator(for receipt: POSPrintableReceipt,
+                         model: PointOfSaleAggregateModel,
+                         duringRefresh: @escaping () -> Void = {}) -> POSPrintReceiptCoordinator {
+        POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: duringRefresh,
+                                   printReceipt: { try await model.printReceipt(receipt) },
+                                   presentPrinterSetup: {},
+                                   presentEmailReceipt: {},
+                                   canPresentFailure: { true },
+                                   presentFailure: { [effects] in effects.failures.append($0) },
+                                   updateButtonState: { _ in })
+    }
 }
 
 // MARK: - Parked carts

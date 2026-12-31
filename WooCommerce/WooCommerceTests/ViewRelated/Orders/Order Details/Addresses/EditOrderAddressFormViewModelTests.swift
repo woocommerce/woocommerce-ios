@@ -20,7 +20,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
         try await super.setUp()
         testingStorage = MockStorageManager()
         testingStores = MockStoresManager(sessionManager: .testingInstance)
-        setUpFixtures()
+        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
     }
 
     override func tearDown() async throws {
@@ -28,16 +28,6 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
         testingStores = nil
         testingStorage = nil
         try await super.tearDown()
-    }
-
-    @MainActor
-    private func setUpFixtures() {
-
-        testingStorage.reset()
-        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
-
-        testingStores.reset()
-        subscriptions.removeAll()
     }
 
     func test_creating_with_address_prefills_fields_with_correct_data() {

@@ -19,7 +19,6 @@ final class ProductVariationSelectorViewModelTests: XCTestCase {
         try await super.setUp()
         stores = MockStoresManager(sessionManager: .testingInstance)
         storageManager = MockStorageManager()
-        stores.reset()
     }
 
     override func tearDown() async throws {

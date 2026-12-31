@@ -11,6 +11,46 @@ import WooFoundation
 ///
 struct ReceiptContentAssemblerTests {
 
+    // MARK: - Cart totals: cash
+
+    @Test func test_makeContent_when_cash_exceeds_total_then_cash_received_and_change_due_follow_amount_paid() throws {
+        // Given
+        let parameters = try makeReceiptParameters()
+        let cashDetails = ReceiptCashDetails(received: 20, changeDue: Decimal(string: "7.25")!)
+
+        // When
+        let content = ReceiptContentAssembler().makeContent(order: makeOrder(), parameters: parameters, cashDetails: cashDetails)
+
+        // Then
+        #expect(content.cartTotals.suffix(3).map(\.description) == [ReceiptContent.Localization.amountPaidLineDescription,
+                                                                    ReceiptContent.Localization.cashReceivedLineDescription,
+                                                                    ReceiptContent.Localization.changeDueLineDescription])
+        #expect(content.cartTotals.suffix(2).map(\.amount) == ["$20.00", "$7.25"])
+    }
+
+    @Test func test_makeContent_when_cash_is_exact_then_change_due_is_zero() throws {
+        // Given
+        let parameters = try makeReceiptParameters()
+        let cashDetails = ReceiptCashDetails(received: 20, changeDue: 0)
+
+        // When
+        let content = ReceiptContentAssembler().makeContent(order: makeOrder(), parameters: parameters, cashDetails: cashDetails)
+
+        // Then
+        #expect(content.cartTotals.suffix(2).map(\.amount) == ["$20.00", "$0.00"])
+    }
+
+    @Test func test_makeContent_when_no_cash_details_then_amount_paid_is_last_line() throws {
+        // Given
+        let parameters = try makeReceiptParameters()
+
+        // When
+        let content = ReceiptContentAssembler().makeContent(order: makeOrder(), parameters: parameters)
+
+        // Then
+        #expect(content.cartTotals.last?.description == ReceiptContent.Localization.amountPaidLineDescription)
+    }
+
     // MARK: - Cart totals: taxes
 
     @Test func test_makeContent_when_order_has_taxes_then_includes_total_tax_line() throws {

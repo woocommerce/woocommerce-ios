@@ -42,10 +42,12 @@ public protocol ReceiptPrinterServiceProtocol: AnyObject {
     /// Assembles the receipt content from the order (line items, totals, note) so callers that
     /// only hold an `Order` — like POS — don't have to build Hardware receipt parameters.
     /// `cardDetails` follow the same rules as in `printReceipt(content:storeInformation:cardDetails:)`.
+    /// `cashDetails` are printed below the amount paid when present; pass `nil` for payments other than cash.
     /// A connection failure disconnects the printer before the error is thrown.
     func printReceipt(order: Order,
                       storeInformation: ReceiptStoreInformation,
-                      cardDetails: CardPresentTransactionDetails?) async throws
+                      cardDetails: CardPresentTransactionDetails?,
+                      cashDetails: ReceiptCashDetails?) async throws
 }
 
 /// Default `ReceiptPrinterServiceProtocol`, backed by an injected Hardware discovery service.
@@ -106,9 +108,10 @@ public final class ReceiptPrinterService: ReceiptPrinterServiceProtocol {
 
     public func printReceipt(order: Order,
                              storeInformation: ReceiptStoreInformation,
-                             cardDetails: CardPresentTransactionDetails?) async throws {
+                             cardDetails: CardPresentTransactionDetails?,
+                             cashDetails: ReceiptCashDetails?) async throws {
         let parameters = receiptParameters(for: order)
-        let content = contentAssembler.makeContent(order: order, parameters: parameters, removingHtml: true)
+        let content = contentAssembler.makeContent(order: order, parameters: parameters, cashDetails: cashDetails, removingHtml: true)
         try await printReceipt(content: content, storeInformation: storeInformation, cardDetails: cardDetails)
     }
 

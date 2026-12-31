@@ -63,6 +63,19 @@ public extension ReceiptContent {
             "Amount Paid",
             comment: "Line description for 'Amount Paid' cart total on the receipt"
         )
+
+        public static let cashReceivedLineDescription = NSLocalizedString(
+            "receipt.cashReceivedLineDescription",
+            value: "Cash received",
+            comment: "Line description on the printed receipt of a cash sale, next to the amount of cash the customer gave."
+        )
+
+        public static let changeDueLineDescription = NSLocalizedString(
+            "receipt.changeDueLineDescription",
+            value: "Change due",
+            comment: "Line description on the printed receipt of a cash sale, next to the amount given back to the customer. " +
+            "'Due' means owed, not a deadline and not an expiry date."
+        )
     }
 }
 

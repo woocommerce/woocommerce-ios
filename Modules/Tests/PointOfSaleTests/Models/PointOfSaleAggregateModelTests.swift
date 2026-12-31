@@ -14,6 +14,7 @@ import struct Yosemite.POSParkedCart
 import struct Yosemite.POSParkedCartSnapshot
 import struct Yosemite.OrderItem
 import struct Yosemite.POSReceiptInformation
+import struct Yosemite.ReceiptCashDetails
 import protocol Yosemite.PointOfSaleSettingsServiceProtocol
 import protocol Yosemite.POSSearchHistoryProviding
 import enum Hardware.HIDBarcodeParserError
@@ -2150,6 +2151,7 @@ struct PointOfSaleAggregateModelReceiptAfterNewOrderTests {
 
         // Then
         #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(printer.printedCashDetails == Constants.completedOrderCash)
         #expect(sut.isCurrentOrder(receipt))
         #expect(effects.failures.isEmpty)
         #expect(analytics.events.map(\.eventName) == ["receipt_print_tapped", "receipt_print_success"])
@@ -2167,6 +2169,7 @@ struct PointOfSaleAggregateModelReceiptAfterNewOrderTests {
         // Then
         #expect(sut.printableReceipt == nil)
         #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(printer.printedCashDetails == Constants.completedOrderCash)
         #expect(effects.failures.isEmpty)
     }
 
@@ -2188,14 +2191,16 @@ struct PointOfSaleAggregateModelReceiptAfterNewOrderTests {
         // Given the next order is already paid when the merchant retries
         printer.printError = nil
         printer.onPrintReceipt = nil
-        try await payForOrder(id: Constants.nextOrderID, in: sut)
+        try await payForOrder(id: Constants.nextOrderID, cashDetails: Constants.nextOrderCash, in: sut)
 
         // When
         await coordinator.failureActionSelected(.retry, isPrinterConnected: true)
 
         // Then
         #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(printer.printedCashDetails == Constants.completedOrderCash)
         #expect(sut.printableReceipt?.order.orderID == Constants.nextOrderID)
+        #expect(sut.printableReceipt?.cashDetails == Constants.nextOrderCash)
     }
 
     @Test func test_print_when_new_order_starts_during_printer_setup_then_prints_completed_order() async throws {
@@ -2211,6 +2216,7 @@ struct PointOfSaleAggregateModelReceiptAfterNewOrderTests {
 
         // Then
         #expect(printer.printedOrder?.orderID == Constants.completedOrderID)
+        #expect(printer.printedCashDetails == Constants.completedOrderCash)
     }
 }
 
@@ -2218,6 +2224,8 @@ private extension PointOfSaleAggregateModelReceiptAfterNewOrderTests {
     enum Constants {
         static let completedOrderID: Int64 = 42
         static let nextOrderID: Int64 = 43
+        static let completedOrderCash = ReceiptCashDetails(received: 20, changeDue: 10)
+        static let nextOrderCash = ReceiptCashDetails(received: 10, changeDue: 0)
     }
 
     final class Effects {
@@ -2226,16 +2234,16 @@ private extension PointOfSaleAggregateModelReceiptAfterNewOrderTests {
 
     func makeModelWithPaidOrder() async throws -> PointOfSaleAggregateModel {
         let model = makePointOfSaleAggregateModel(orderController: orderController, receiptPrinter: printer)
-        try await payForOrder(id: Constants.completedOrderID, in: model)
+        try await payForOrder(id: Constants.completedOrderID, cashDetails: Constants.completedOrderCash, in: model)
         return model
     }
 
-    func payForOrder(id: Int64, in model: PointOfSaleAggregateModel) async throws {
+    func payForOrder(id: Int64, cashDetails: ReceiptCashDetails, in model: PointOfSaleAggregateModel) async throws {
         orderController.orderStateToReturn = makeLoadedOrderState(orderTotal: "$10.00",
                                                                   orderTotalDecimal: 10,
                                                                   order: Order.fake().copy(orderID: id))
         await model.checkOut()
-        try await model.collectCashPayment(changeDueAmount: nil)
+        try await model.collectCashPayment(changeDueAmount: nil, cashDetails: cashDetails)
     }
 
     func makeCoordinator(for receipt: POSPrintableReceipt,

@@ -2,6 +2,7 @@ import CocoaLumberjackSwift
 import Foundation
 import SwiftUI
 import WooFoundation
+import struct Yosemite.ReceiptCashDetails
 
 final class CollectCashViewHelper {
     private let currencyFormatter: CurrencyFormatter
@@ -43,21 +44,25 @@ final class CollectCashViewHelper {
         return formattedAmount
     }
 
+    /// Returns the cash received and the change due, or `nil` when the amount entered doesn't cover the total.
+    func cashDetails(orderTotal: String,
+                     textFieldAmountInput: String) -> ReceiptCashDetails? {
+        guard let orderDecimal = parseCurrency(orderTotal),
+              let inputDecimal = parseCurrency(textFieldAmountInput),
+              inputDecimal >= orderDecimal else {
+            return nil
+        }
+        return ReceiptCashDetails(received: inputDecimal, changeDue: inputDecimal - orderDecimal)
+    }
+
     private func changeDueAmount(orderTotal: String,
                                  textFieldAmountInput: String,
                                  includesZeroChange: Bool) -> Decimal? {
-        guard let orderDecimal = parseCurrency(orderTotal),
-              let inputDecimal = parseCurrency(textFieldAmountInput) else {
+        guard let changeDue = cashDetails(orderTotal: orderTotal, textFieldAmountInput: textFieldAmountInput)?.changeDue,
+              includesZeroChange || changeDue > 0 else {
             return nil
         }
-        if inputDecimal > orderDecimal {
-            let changeDue = inputDecimal - orderDecimal
-            return changeDue
-        } else if includesZeroChange && inputDecimal == orderDecimal {
-            return Decimal(0)
-        } else {
-            return nil
-        }
+        return changeDue
     }
 
     func isPaymentButtonEnabled(orderTotal: String,

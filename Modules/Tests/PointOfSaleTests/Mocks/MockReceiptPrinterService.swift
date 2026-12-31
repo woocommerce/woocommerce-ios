@@ -5,6 +5,7 @@ import struct Yosemite.PrinterStatus
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
+import struct Yosemite.ReceiptCashDetails
 import struct Yosemite.CardPresentTransactionDetails
 import struct Yosemite.Order
 @testable import PointOfSale
@@ -68,6 +69,7 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
     private(set) var printedContent: ReceiptContent?
     private(set) var printedStoreInformation: ReceiptStoreInformation?
     private(set) var printedCardDetails: CardPresentTransactionDetails?
+    private(set) var printedCashDetails: ReceiptCashDetails?
     private(set) var printedOrder: Order?
 
     // MARK: - ReceiptPrinterServiceProtocol
@@ -178,10 +180,12 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
 
     func printReceipt(order: Order,
                       storeInformation: ReceiptStoreInformation,
-                      cardDetails: CardPresentTransactionDetails?) async throws {
+                      cardDetails: CardPresentTransactionDetails?,
+                      cashDetails: ReceiptCashDetails?) async throws {
         printedOrder = order
         printedStoreInformation = storeInformation
         printedCardDetails = cardDetails
+        printedCashDetails = cashDetails
         await onPrintReceipt?()
         if let printError {
             throw printError

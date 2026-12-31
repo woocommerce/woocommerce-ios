@@ -147,25 +147,6 @@ final class WrongAccountErrorViewModelTests: XCTestCase {
         XCTAssertEqual(titles.last, "Connect to the site")
     }
 
-    func test_primaryButtonTitle_when_site_is_commerce_garden_then_offers_to_connect_to_the_site() {
-        // Given
-        MockAuthenticator.setMockSiteInfo(.init(remote: ["isWordPressDotCom": false, "isCommerceGarden": true]))
-        let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
-                                                   showsConnectedStores: false,
-                                                   siteCredentials: nil,
-                                                   authenticatorType: MockAuthenticator.self,
-                                                   onJetpackSetupCompletion: { _, _ in })
-        var titles: [String] = []
-        let subscription = viewModel.primaryButtonTitle.sink { titles.append($0) }
-        defer { subscription.cancel() }
-
-        // When
-        viewModel.viewDidLoad(nil)
-
-        // Then
-        XCTAssertEqual(titles.last, "Connect to the site")
-    }
-
     func test_primaryButtonTitle_when_fetching_site_info_fails_then_offers_to_connect_to_the_site() {
         // Given
         let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,

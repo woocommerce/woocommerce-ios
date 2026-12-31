@@ -7,9 +7,8 @@ struct POSCompatiblePrintersNotice: View {
     var body: some View {
         POSNoticeView(title: Localization.title,
                       icon: Image(systemName: "info.circle"),
-                      onDismiss: onDismiss) {
-            Text(Self.message)
-        }
+                      onDismiss: onDismiss,
+                      content: { Text(Self.message) })
     }
 
     static var message: AttributedString {

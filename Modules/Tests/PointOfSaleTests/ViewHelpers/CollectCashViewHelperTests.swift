@@ -2,9 +2,28 @@ import Foundation
 import Testing
 @testable import PointOfSale
 import class WooFoundation.CurrencySettings
+import struct Yosemite.ReceiptCashDetails
 
 struct CollectCashViewHelperTests {
     let sut = CollectCashViewHelper(currencySettings: CurrencySettings())
+
+    @Test(arguments: [
+        ("$10.00", "20.00", ReceiptCashDetails(received: 20, changeDue: 10)),
+        ("$1,000.50", "1,100.75", ReceiptCashDetails(received: Decimal(string: "1100.75")!, changeDue: Decimal(string: "100.25")!)),
+        ("$10.00", "10.00", ReceiptCashDetails(received: 10, changeDue: 0)),
+        ("$10.00", "9.99", nil),
+        ("$10.00", "", nil),
+        ("not a value", "10.00", nil)
+    ])
+    func test_cashDetails_when_amount_entered_then_returns_received_and_change_only_if_total_is_covered(orderTotal: String,
+                                                                                                       amountInput: String,
+                                                                                                       expected: ReceiptCashDetails?) {
+        // When
+        let result = sut.cashDetails(orderTotal: orderTotal, textFieldAmountInput: amountInput)
+
+        // Then
+        #expect(result == expected)
+    }
 
     @Test func updatechangeDueMessage_when_invalid_orderDecimal_then_returns_nil() {
         // Given

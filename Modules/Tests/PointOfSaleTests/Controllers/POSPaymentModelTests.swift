@@ -7,6 +7,7 @@ import struct Yosemite.Order
 import struct Yosemite.Address
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
+import struct Yosemite.ReceiptCashDetails
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import protocol Yosemite.PaymentCaptureCelebrationProtocol
 import enum WooFoundationCore.WooAnalyticsStat
@@ -1930,6 +1931,74 @@ struct POSPaymentModelTests {
         // Then
         #expect(printer.printedOrder?.orderID == 123)
         #expect(printer.printedCardDetails == nil)
+    }
+
+    @Test("printReceipt includes the cash details of a cash payment")
+    @MainActor
+    func test_printReceipt_when_cash_payment_succeeded_then_prints_cash_details() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00")
+        let cashDetails = ReceiptCashDetails(received: 20, changeDue: 10)
+        let sut = makePaymentController(orderProvider: orderProvider, receiptPrinter: printer)
+        try await sut.collectCashPayment(changeDueAmount: "10.00", cashDetails: cashDetails)
+
+        // When
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedCashDetails == cashDetails)
+    }
+
+    @Test("printReceipt has no cash details when the order is marked as paid after a failed cash payment")
+    @MainActor
+    func test_printReceipt_when_marked_as_paid_after_failed_cash_payment_then_prints_without_cash_details() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00")
+        let cashPaymentHandler = MockPOSCashPaymentHandler()
+        cashPaymentHandler.errorToThrow = POSPaymentError.noOrder
+        let sut = makePaymentController(orderProvider: orderProvider, cashPaymentHandler: cashPaymentHandler, receiptPrinter: printer)
+        await #expect(throws: POSPaymentError.self) {
+            try await sut.collectCashPayment(changeDueAmount: "10.00", cashDetails: ReceiptCashDetails(received: 20, changeDue: 10))
+        }
+
+        // When
+        try await sut.confirmMarkAsPaidPayment()
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedCashDetails == nil)
+    }
+
+    @Test("printReceipt does not reuse cash details from a previous payment")
+    @MainActor
+    func test_printReceipt_when_card_payment_follows_cash_payment_then_prints_without_cash_details() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 123, total: "10.00")
+        orderProvider.totalDecimalToReturn = 10
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Test", batteryLevel: 0.5)
+        let cardDetails = makeCardDetails()
+        service.collectPaymentOverride = { .success(CardPresentPaymentTransaction(cardDetails: cardDetails)) }
+        let sut = makePaymentController(cardPresentPaymentService: service, orderProvider: orderProvider, receiptPrinter: printer)
+        try await sut.collectCashPayment(changeDueAmount: "10.00", cashDetails: ReceiptCashDetails(received: 20, changeDue: 10))
+
+        // When
+        sut.reset()
+        orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "5.00")
+        await sut.startPayment()
+        try await sut.printReceipt(#require(sut.printableReceipt), storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 456)
+        #expect(printer.printedCardDetails == cardDetails)
+        #expect(printer.printedCashDetails == nil)
     }
 
     @Test("printReceipt prints the paid order returned by the cash payment")

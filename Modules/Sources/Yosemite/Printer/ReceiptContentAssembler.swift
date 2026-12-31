@@ -15,9 +15,12 @@ struct ReceiptContentAssembler {
         self.currencyFormatter = currencyFormatter
     }
 
-    func makeContent(order: Order, parameters: CardPresentReceiptParameters, removingHtml: Bool = false) -> ReceiptContent {
+    func makeContent(order: Order,
+                     parameters: CardPresentReceiptParameters,
+                     cashDetails: ReceiptCashDetails? = nil,
+                     removingHtml: Bool = false) -> ReceiptContent {
         let lineItems = generateLineItems(order: order, currency: parameters.currency)
-        let cartTotals = generateCartTotals(order: order, parameters: parameters)
+        let cartTotals = generateCartTotals(order: order, parameters: parameters) + cashLines(cashDetails, currency: parameters.currency)
         let note = receiptOrderNote(order: order, removingHtml: removingHtml)
 
         return ReceiptContent(parameters: parameters,
@@ -63,6 +66,19 @@ private extension ReceiptContentAssembler {
                                          amount: parameters.formattedAmount)]
 
         return subtotalLines.compactMap { $0 } + totalLine
+    }
+
+    /// Change is printed even when it is zero, like in the email receipt for the same order.
+    func cashLines(_ cashDetails: ReceiptCashDetails?, currency: String) -> [ReceiptTotalLine] {
+        guard let cashDetails else {
+            return []
+        }
+        return [
+            ReceiptTotalLine(description: ReceiptContent.Localization.cashReceivedLineDescription,
+                             amount: currencyFormatter.formatAmount(cashDetails.received, with: currency) ?? ""),
+            ReceiptTotalLine(description: ReceiptContent.Localization.changeDueLineDescription,
+                             amount: currencyFormatter.formatAmount(cashDetails.changeDue, with: currency) ?? "")
+        ]
     }
 
     func productTotalLine(order: Order, currency: String) -> ReceiptTotalLine {

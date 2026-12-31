@@ -165,7 +165,7 @@ struct ReceiptPrinterServiceTests {
                                                        refundReturnsPolicy: nil)
 
         // When — the order-based path assembles the receipt content from the order internally.
-        try await sut.printReceipt(order: order, storeInformation: storeInformation, cardDetails: nil)
+        try await sut.printReceipt(order: order, storeInformation: storeInformation, cardDetails: nil, cashDetails: nil)
 
         // Then — finished text (store header, order number, amount paid) reaches the backend.
         let printedText = try #require(printerDiscoveryService.printedText)
@@ -187,7 +187,7 @@ struct ReceiptPrinterServiceTests {
         let order = Order.fake().copy(orderID: 42, currency: "EUR", total: "1244.50", items: items)
 
         // When
-        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil)
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil, cashDetails: nil)
 
         // Then
         let printedText = try #require(printerDiscoveryService.printedText)
@@ -204,7 +204,8 @@ struct ReceiptPrinterServiceTests {
         let items = [OrderItem.fake().copy(name: "Coffee", quantity: 1, subtotal: "1234")]
         try await sut.printReceipt(order: Order.fake().copy(orderID: 42, currency: "USD", total: "1234", items: items),
                                    storeInformation: .empty,
-                                   cardDetails: nil)
+                                   cardDetails: nil,
+                                   cashDetails: nil)
         let textBeforeSwitch = try #require(printerDiscoveryService.printedText)
 
         // When
@@ -216,7 +217,8 @@ struct ReceiptPrinterServiceTests {
         currencySettings.fractionDigits = 0
         try await sut.printReceipt(order: Order.fake().copy(orderID: 43, currency: "EUR", total: "1234", items: items),
                                    storeInformation: .empty,
-                                   cardDetails: nil)
+                                   cardDetails: nil,
+                                   cashDetails: nil)
 
         // Then
         #expect(textBeforeSwitch.contains("$1,234.00"))
@@ -242,7 +244,7 @@ struct ReceiptPrinterServiceTests {
                                                         network: nil)
 
         // When
-        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: cardDetails)
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: cardDetails, cashDetails: nil)
 
         // Then
         let printedText = try #require(printerDiscoveryService.printedText)
@@ -256,11 +258,32 @@ struct ReceiptPrinterServiceTests {
         let order = Order.fake().copy(orderID: 42, currency: "USD", total: "10.00", paymentMethodTitle: "Pay in Person")
 
         // When
-        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil)
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil, cashDetails: nil)
 
         // Then
         let printedText = try #require(printerDiscoveryService.printedText)
         #expect(printedText.contains("Payment Method\nPay in Person\n"))
+    }
+
+    @Test func test_printReceipt_with_order_when_cash_details_present_then_prints_them_below_amount_paid_with_store_settings() async throws {
+        // Given
+        let currencySettings = CurrencySettings(currencyCode: .EUR,
+                                                currencyPosition: .rightSpace,
+                                                thousandSeparator: ".",
+                                                decimalSeparator: ",",
+                                                numberOfDecimals: 2)
+        let sut = makeService(currencySettings: currencySettings)
+        let order = Order.fake().copy(orderID: 42, currency: "EUR", total: "1244.50")
+        let cashDetails = ReceiptCashDetails(received: 1250, changeDue: Decimal(string: "5.5")!)
+
+        // When
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil, cashDetails: cashDetails)
+
+        // Then
+        let lines = try #require(printerDiscoveryService.printedText).components(separatedBy: "\n")
+        let amountPaidIndex = try #require(lines.firstIndex { $0.hasPrefix("Amount Paid") })
+        let cashLines = lines[(amountPaidIndex + 1)...].prefix(2).map { $0.split(separator: " ").joined(separator: " ") }
+        #expect(cashLines == ["Cash received 1.250,00\u{00a0}€", "Change due 5,50\u{00a0}€"])
     }
 
     @Test func test_printReceipt_with_order_when_store_timezone_differs_from_device_then_prints_paid_date_in_store_timezone() async throws {
@@ -273,7 +296,7 @@ struct ReceiptPrinterServiceTests {
         let order = Order.fake().copy(orderID: 42, currency: "USD", datePaid: datePaid, total: "10.00")
 
         // When
-        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil)
+        try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil, cashDetails: nil)
 
         // Then
         let printedText = try #require(printerDiscoveryService.printedText)
@@ -291,7 +314,7 @@ struct ReceiptPrinterServiceTests {
 
         // When / Then
         await #expect(throws: SampleError.connectionFailed) {
-            try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil)
+            try await sut.printReceipt(order: order, storeInformation: .empty, cardDetails: nil, cashDetails: nil)
         }
     }
 }

@@ -62,6 +62,7 @@ import struct Yosemite.PrinterDevice
 import struct Yosemite.PrinterStatus
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
+import struct Yosemite.ReceiptCashDetails
 import struct Yosemite.CardPresentTransactionDetails
 
 // MARK: - PreviewProvider helpers
@@ -871,7 +872,8 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
 
     func printReceipt(order: Order,
                       storeInformation: ReceiptStoreInformation,
-                      cardDetails: CardPresentTransactionDetails?) async throws {}
+                      cardDetails: CardPresentTransactionDetails?,
+                      cashDetails: ReceiptCashDetails?) async throws {}
 }
 
 extension POSPreviewHelpers {

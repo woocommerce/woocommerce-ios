@@ -8,6 +8,7 @@ import protocol WooFoundation.Analytics
 import struct WooFoundation.WooAnalyticsEvent
 import struct Yosemite.Order
 import struct Yosemite.ReceiptStoreInformation
+import struct Yosemite.ReceiptCashDetails
 import struct Yosemite.OrderItem
 import struct Yosemite.POSCoupon
 import enum Hardware.HIDBarcodeParserError
@@ -594,8 +595,8 @@ extension PointOfSaleAggregateModel {
         await paymentModel.cancelCashPayment()
     }
 
-    func collectCashPayment(changeDueAmount: String?) async throws {
-        try await paymentModel.collectCashPayment(changeDueAmount: changeDueAmount)
+    func collectCashPayment(changeDueAmount: String?, cashDetails: ReceiptCashDetails? = nil) async throws {
+        try await paymentModel.collectCashPayment(changeDueAmount: changeDueAmount, cashDetails: cashDetails)
     }
 
     func startScanToPayPayment() async {

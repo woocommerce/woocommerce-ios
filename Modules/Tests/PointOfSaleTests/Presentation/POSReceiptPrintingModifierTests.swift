@@ -111,7 +111,7 @@ private extension POSReceiptPrintingModifierTests {
 
     func failToPrint(orderID: Int64, error: PrinterError, in host: POSReceiptPrintingHost) async {
         printer.printError = error
-        let receipt = POSPrintableReceipt(order: Order.fake().copy(orderID: orderID), cardDetails: nil, scanToPayTitleWrite: nil)
+        let receipt = POSPrintableReceipt(order: Order.fake().copy(orderID: orderID), cardDetails: nil, cashDetails: nil, scanToPayTitleWrite: nil)
         await withCheckedContinuation { continuation in
             host.printReceipt(POSReceiptPrintRequest(receipt: receipt, updateButtonState: { state in
                 if state == .idle { continuation.resume() }

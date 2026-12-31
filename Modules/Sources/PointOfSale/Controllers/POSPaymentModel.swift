@@ -5,6 +5,7 @@ import Combine
 import struct Yosemite.Order
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
+import struct Yosemite.ReceiptCashDetails
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.CardReaderServiceError
 import enum Yosemite.CardReaderSoftwareUpdateState
@@ -197,6 +198,7 @@ final class POSPaymentModel {
     private var paymentSessionCancellables: Set<AnyCancellable> = []
     private var currentOrder: Order?
     private var cardPaymentDetails: (orderID: Int64, cardDetails: CardPresentTransactionDetails)?
+    private var cashPaymentDetails: (orderID: Int64, cashDetails: ReceiptCashDetails)?
     private var formattedOrderTotalPrice: String?
     /// QR-encodeable URL for the active scan-to-pay payment. Populated lazily when the
     /// merchant taps Scan to Pay (after promoting the autoDraft to `.pending`).
@@ -927,7 +929,8 @@ extension POSPaymentModel {
         await startPayment()
     }
 
-    func collectCashPayment(changeDueAmount: String?) async throws {
+    /// `cashDetails` are kept only for the printed receipt.
+    func collectCashPayment(changeDueAmount: String?, cashDetails: ReceiptCashDetails? = nil) async throws {
         let order: Order
         if let currentOrder {
             order = currentOrder
@@ -937,7 +940,9 @@ extension POSPaymentModel {
             currentOrder = order
         }
         if try await finishEarlierScanToPayPayment(for: order) { return }
-        currentOrder = try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
+        let paidOrder = try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
+        currentOrder = paidOrder
+        cashPaymentDetails = cashDetails.map { (paidOrder.orderID, $0) }
         try? await postPaymentStep?()
         cashPaymentSuccess(order: order)
     }
@@ -1293,8 +1298,10 @@ extension POSPaymentModel {
     var printableReceipt: POSPrintableReceipt? {
         guard let currentOrder else { return nil }
         let cardDetails = cardPaymentDetails?.orderID == currentOrder.orderID ? cardPaymentDetails?.cardDetails : nil
+        let cashDetails = cashPaymentDetails?.orderID == currentOrder.orderID ? cashPaymentDetails?.cashDetails : nil
         return POSPrintableReceipt(order: currentOrder,
                                    cardDetails: cardDetails,
+                                   cashDetails: cashDetails,
                                    scanToPayTitleWrite: scanToPayDetectedPaymentTask)
     }
 
@@ -1312,7 +1319,10 @@ extension POSPaymentModel {
         if let recordedOrder = await receipt.scanToPayTitleWrite?.value, recordedOrder.orderID == order.orderID {
             order = order.copy(paymentMethodTitle: recordedOrder.paymentMethodTitle)
         }
-        try await receiptPrinter.printReceipt(order: order, storeInformation: storeInformation, cardDetails: receipt.cardDetails)
+        try await receiptPrinter.printReceipt(order: order,
+                                              storeInformation: storeInformation,
+                                              cardDetails: receipt.cardDetails,
+                                              cashDetails: receipt.cashDetails)
     }
 }
 
@@ -1373,6 +1383,7 @@ extension POSPaymentModel {
         orderCreatedAt = nil
         scanToPayDetectedPaymentTask = nil
         cardPaymentDetails = nil
+        cashPaymentDetails = nil
         formattedOrderTotalPrice = nil
         scanToPayURL = nil
         isPreparingScanToPay = false

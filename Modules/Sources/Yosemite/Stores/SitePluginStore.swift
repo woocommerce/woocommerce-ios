@@ -135,21 +135,14 @@ private extension SitePluginStore {
     ///
     func upsertSitePlugins(siteID: Int64, readonlyPlugins: [SitePlugin], in storage: StorageType) {
         let storedPlugins = storage.loadPlugins(siteID: siteID)
-        readonlyPlugins.forEach { readonlyPlugin in
-            // load or create new StorageSitePlugin matching the readonly one
-            let storagePlugin: StorageSitePlugin = {
-                if let plugin = storedPlugins.first(where: { $0.name == readonlyPlugin.name }) {
-                    return plugin
-                }
-                return storage.insertNewObject(ofType: StorageSitePlugin.self)
-            }()
-
+        let updatedPlugins = readonlyPlugins.map { readonlyPlugin in
+            let storagePlugin = storedPlugins.first(where: { $0.plugin == readonlyPlugin.plugin })
+                ?? storage.insertNewObject(ofType: StorageSitePlugin.self)
             storagePlugin.update(with: readonlyPlugin)
+            return storagePlugin
         }
 
-        // remove stale plugins
-        let installedPluginNames = readonlyPlugins.map(\.name)
-        storage.deleteStalePlugins(siteID: siteID, installedPluginNames: installedPluginNames)
+        storedPlugins.filter { !updatedPlugins.contains($0) }.forEach { storage.deleteObject($0) }
     }
 }
 

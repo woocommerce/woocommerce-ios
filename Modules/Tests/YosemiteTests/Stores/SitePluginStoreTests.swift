@@ -93,6 +93,46 @@ final class SitePluginStoreTests: XCTestCase {
     }
 
     @MainActor
+    func test_synchronizeSitePlugins_when_two_copies_have_same_name_then_updates_each_copy() async {
+        // Given
+        let activeCopy = Yosemite.SitePlugin.fake().copy(siteID: sampleSiteID,
+                                                         plugin: "woocommerce-payments/woocommerce-payments",
+                                                         status: .active,
+                                                         name: "WooPayments",
+                                                         version: "9.0.0")
+        let inactiveCopy = activeCopy.copy(plugin: "woocommerce-payments-old/woocommerce-payments", status: .inactive, version: "8.0.0")
+        let store = SitePluginStore(remote: remote, dispatcher: dispatcher, storageManager: storageManager, network: network)
+
+        // When
+        await synchronizeSitePlugins([activeCopy, inactiveCopy], in: store)
+        await synchronizeSitePlugins([activeCopy.copy(version: "9.1.0"), inactiveCopy.copy(version: "8.1.0")], in: store)
+
+        // Then
+        let plugins = viewStorage.loadPlugins(siteID: sampleSiteID).map { [$0.plugin, $0.status, $0.version] }
+        XCTAssertEqual(plugins.count, 2)
+        XCTAssertTrue(plugins.contains(["woocommerce-payments/woocommerce-payments", "active", "9.1.0"]))
+        XCTAssertTrue(plugins.contains(["woocommerce-payments-old/woocommerce-payments", "inactive", "8.1.0"]))
+    }
+
+    @MainActor
+    func test_synchronizeSitePlugins_when_stored_plugins_have_same_path_then_keeps_one_updated_plugin() async {
+        // Given
+        let plugin = Yosemite.SitePlugin.fake().copy(siteID: sampleSiteID,
+                                                     plugin: "woocommerce-payments/woocommerce-payments",
+                                                     name: "WooPayments",
+                                                     version: "9.0.0")
+        storageManager.insertSampleSitePlugin(readOnlySitePlugin: plugin)
+        storageManager.insertSampleSitePlugin(readOnlySitePlugin: plugin)
+        let store = SitePluginStore(remote: remote, dispatcher: dispatcher, storageManager: storageManager, network: network)
+
+        // When
+        await synchronizeSitePlugins([plugin.copy(version: "9.1.0")], in: store)
+
+        // Then
+        XCTAssertEqual(viewStorage.loadPlugins(siteID: sampleSiteID).map(\.version), ["9.1.0"])
+    }
+
+    @MainActor
     func test_installSitePlugin_stores_plugin_correctly() async {
         // Given
         network.simulateResponse(requestUrlSuffix: "plugins", filename: "plugin")
@@ -178,5 +218,17 @@ final class SitePluginStoreTests: XCTestCase {
         let plugins = viewStorage.loadPlugins(siteID: sampleSiteID)
         XCTAssertEqual(plugins.count, 1) // the installed plugin
         XCTAssertEqual(plugins.first?.plugin, "jetpack/jetpack")
+    }
+}
+
+private extension SitePluginStoreTests {
+    @MainActor
+    func synchronizeSitePlugins(_ plugins: [Yosemite.SitePlugin], in store: SitePluginStore) async {
+        remote.pluginsToLoad = plugins
+        await withCheckedContinuation { continuation in
+            store.onAction(SitePluginAction.synchronizeSitePlugins(siteID: sampleSiteID) { _ in
+                continuation.resume()
+            })
+        }
     }
 }

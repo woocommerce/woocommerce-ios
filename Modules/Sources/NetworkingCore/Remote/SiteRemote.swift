@@ -196,13 +196,13 @@ public class SiteRemote: Remote, SiteRemoteProtocol, @unchecked Sendable {
             try await enqueue(request)
         } catch let error as WordPressApiError {
             switch error {
-            case let .unknown(code, message):
+            case let .unknown(code, _):
                 if code == Constants.success {
                     return
                 } else if code == Constants.alreadyConnected {
                     throw JetpackConnectionError.alreadyConnected
                 }
-                throw JetpackConnectionError.connectionRequestFailed(message: message)
+                throw JetpackConnectionError.connectionRequestFailed(error: error)
             default:
                 throw error
             }
@@ -438,5 +438,5 @@ public enum JetpackConnectionError: Error, Equatable {
     case accountConnectionURLNotFound
     case invalidAuthorizationURL
     case alreadyConnected
-    case connectionRequestFailed(message: String)
+    case connectionRequestFailed(error: WordPressApiError)
 }

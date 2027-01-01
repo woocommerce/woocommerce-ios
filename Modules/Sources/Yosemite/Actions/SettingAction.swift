@@ -48,11 +48,11 @@ public enum SettingAction: Action {
 
     /// Retrieves the setting for whether WC Analytics are enabled for the specified store
     ///
-    case retrieveAnalyticsSetting(siteID: Int64, onCompletion: @Sendable (Result<Bool, Error>) -> Void)
+    case retrieveAnalyticsSetting(siteID: Int64, onCompletion: @MainActor @Sendable (Result<Bool, Error>) -> Void)
 
     /// Enables WC Analytics for the specified store
     ///
-    case enableAnalyticsSetting(siteID: Int64, onCompletion: @Sendable (Result<Void, Error>) -> Void)
+    case enableAnalyticsSetting(siteID: Int64, onCompletion: @MainActor @Sendable (Result<Void, Error>) -> Void)
 
     /// Retrieves the information on what are the taxes based on (shop, billing, or shipping address)
     ///

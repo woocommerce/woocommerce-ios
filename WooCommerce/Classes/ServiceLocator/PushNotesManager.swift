@@ -48,6 +48,10 @@ protocol PushNotesManager {
     ///
     var wooPushNotificationToken: String? { get }
 
+    /// Self-driven push notification token ID of the given site.
+    ///
+    func wooPushTokenID(for siteID: Int64) -> Int64?
+
     /// Site IDs registered for Woo Push Notifications.
     ///
     var siteIDsRegisteredForWooPNs: [Int64] { get }

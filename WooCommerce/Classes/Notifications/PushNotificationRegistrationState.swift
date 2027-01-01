@@ -89,6 +89,7 @@ final class PushNotificationRegistrationState {
             siteCredentialsBlogID = nil
         }
         setWooPushNextCheck(nil, for: siteID)
+        wooPushTokenIDs[siteID] = nil
         let updatedIDs = siteIDsRegisteredForWooPNs.filter { $0 != siteID }
         guard updatedIDs.count != siteIDsRegisteredForWooPNs.count else {
             instantiateRegisteredSiteIDsCollectionIfAbsent()
@@ -97,8 +98,33 @@ final class PushNotificationRegistrationState {
         siteIDsRegisteredForWooPNs = updatedIDs
     }
 
-    func setWooPushNotificationTokenID(_ tokenID: Int64) {
+    func setWooPushNotificationTokenID(_ tokenID: Int64, for siteID: Int64) {
         wooPushNotificationToken = "\(tokenID)"
+        wooPushTokenIDs[siteID] = tokenID
+    }
+
+    /// Push token ID of each registered site. Every store assigns its own ID.
+    private(set) var wooPushTokenIDs: [Int64: Int64] {
+        get {
+            let stored = defaults.dictionary(forKey: PushNotificationSharedConstants.UserDefaultsKeys.wooPushTokenIDs) as? [String: Int64] ?? [:]
+            return stored.reduce(into: [:]) { result, entry in
+                guard let siteID = Int64(entry.key) else { return }
+                result[siteID] = entry.value
+            }
+        }
+        set {
+            let stored = Dictionary(uniqueKeysWithValues: newValue.map { (String($0.key), $0.value) })
+            defaults.set(stored, forKey: PushNotificationSharedConstants.UserDefaultsKeys.wooPushTokenIDs)
+        }
+    }
+
+    /// Registrations made by older app versions only have the last token ID.
+    func wooPushTokenID(for siteID: Int64) -> Int64? {
+        wooPushTokenIDs[siteID] ?? wooPushNotificationToken.flatMap { Int64($0) }
+    }
+
+    func clearWooPushTokenIDs() {
+        defaults.removeObject(forKey: PushNotificationSharedConstants.UserDefaultsKeys.wooPushTokenIDs)
     }
 
     func applyNewDeviceToken(_ newToken: String) {

@@ -1614,7 +1614,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         let completionExpectation = expectation(description: "Unregistration completed")
-        manager.unregisterFromWooPushNotificationsIfPossible { _ in
+        manager.unregisterFromWooPushNotificationsIfPossible(siteID: 100) { _ in
             completionExpectation.fulfill()
         }
         await fulfillment(of: [completionExpectation], timeout: 1.0)
@@ -1651,7 +1651,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         let completionExpectation = expectation(description: "Unregistration completed")
-        manager.unregisterFromWooPushNotificationsIfPossible { _ in
+        manager.unregisterFromWooPushNotificationsIfPossible(siteID: 100) { _ in
             completionExpectation.fulfill()
         }
         await fulfillment(of: [completionExpectation], timeout: 1.0)
@@ -1678,7 +1678,7 @@ final class PushNotificationsManagerTests: XCTestCase {
 
         // When
         let completionExpectation = expectation(description: "Unregistration completed")
-        manager.unregisterFromWooPushNotificationsIfPossible { result in
+        manager.unregisterFromWooPushNotificationsIfPossible(siteID: 100) { result in
             if case .failure = result {
                 XCTFail("Expected success when there is no token to delete")
             }
@@ -3438,12 +3438,31 @@ final class PushNotificationsManagerTests: XCTestCase {
         XCTAssertEqual(currentState.siteCredentialsBlogID, 42)
     }
 
+    func test_unregister_deletes_the_push_token_of_every_registered_store() async {
+        // Given
+        manager = await makeSelfDrivenManager(siteIDs: [100, 200, 300])
+        stubWooPushActions()
+        await manager.refreshWooPushRegistrationsIfNeeded()
+        XCTAssertEqual(Set(manager.siteIDsRegisteredForWooPNs), [100, 200, 300])
+
+        // When
+        manager.unregisterForRemoteNotifications {}
+
+        // Then
+        let deletedTokenIDs = storesManager.receivedActions.reduce(into: [Int64: Int64]()) { result, action in
+            if case let .unregisterFromSelfDrivenPushNotifications(siteID, tokenID, _, _) = action as? NotificationAction {
+                result[siteID] = tokenID
+            }
+        }
+        XCTAssertEqual(deletedTokenIDs, [100: 1100, 200: 1200, 300: 1300])
+    }
+
     func test_site_credentials_logout_clears_woo_registration_when_feature_flag_is_off() async {
         // Given
         configureSiteCredentialsSession()
         manager = await makeFallbackManagerWithFFOff()
         let state = PushNotificationRegistrationState(defaults: defaults)
-        state.setWooPushNotificationTokenID(555)
+        state.setWooPushNotificationTokenID(555, for: -1)
         state.markSiteAsRegisteredForWooPNs(-1)
         state.siteCredentialsBlogID = 42
 
@@ -3462,7 +3481,7 @@ final class PushNotificationsManagerTests: XCTestCase {
         configureSiteCredentialsSession()
         manager = await makeFallbackManagerWithFFOff()
         let state = PushNotificationRegistrationState(defaults: defaults)
-        state.setWooPushNotificationTokenID(555)
+        state.setWooPushNotificationTokenID(555, for: -1)
         state.markSiteAsRegisteredForWooPNs(-1)
         state.siteCredentialsBlogID = 42
 

@@ -698,6 +698,7 @@ final class WooShippingRemoteTests: XCTestCase {
         XCTAssertEqual(error.addressError, "House number is missing")
         XCTAssertEqual(error.generalError, "Address not found")
         XCTAssertEqual(error.nameError, "Either Name or Company is required")
+        XCTAssertEqual(String(describing: error), "Address validation error: [address, general, name]")
     }
 
     func test_addressValidation_returns_error_on_network_failure() {

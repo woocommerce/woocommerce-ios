@@ -112,7 +112,12 @@ final class WrongAccountErrorViewModel: ULAccountMismatchViewModel {
 
     let auxiliaryButtonTitle = Localization.findYourConnectedEmail
 
-    let primaryButtonTitle = Localization.primaryButtonTitle
+    /// Matches the action in `didTapPrimaryButton`: only self-hosted sites start a Jetpack connection.
+    var primaryButtonTitle: AnyPublisher<String, Never> {
+        $isSelfHostedSite
+            .map { $0 ? Localization.connectJetpackButtonTitle : Localization.connectToSiteButtonTitle }
+            .eraseToAnyPublisher()
+    }
 
     let secondaryButtonTitle = Localization.secondaryButtonTitle
 
@@ -253,7 +258,7 @@ private extension WrongAccountErrorViewModel {
 
             switch result {
             case .success(let siteInfo):
-                self.isSelfHostedSite = !siteInfo.isWPCom && !siteInfo.isCommerceGarden
+                self.isSelfHostedSite = !siteInfo.isWPCom
             case .failure(let error):
                 DDLogWarn("⚠️ Error fetching site info: \(error)")
             }
@@ -304,9 +309,16 @@ private extension WrongAccountErrorViewModel {
                                                           comment: "Action button linking to a list of connected stores."
                                                           + "Presented when logging in with a store address that does not match the account entered")
 
-        static let primaryButtonTitle = NSLocalizedString("Connect Jetpack",
+        static let connectJetpackButtonTitle = NSLocalizedString("Connect Jetpack",
                                                           comment: "Action button to handle connecting the logged-in account to a given site."
                                                           + "Presented when logging in with a store address that does not match the account entered")
+
+        static let connectToSiteButtonTitle = NSLocalizedString(
+            "wrongAccountError.connectToSiteButton.title",
+            value: "Connect to the site",
+            comment: "Button on the account mismatch screen when the store is hosted on WordPress.com. "
+                + "Tapping it explains how to get access to the store with the logged-in account."
+        )
 
         static let yourSite = NSLocalizedString("your site",
                                                 comment: "Placeholder for site url, if the url is unknown."

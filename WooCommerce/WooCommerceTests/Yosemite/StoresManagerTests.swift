@@ -509,6 +509,23 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertTrue(preferences.hasCompletedGuide(for: 123))
     }
 
+    @MainActor
+    func test_deauthenticate_when_compatible_printers_notice_is_dismissed_then_shows_it_again() throws {
+        // Given
+        let suiteName = "StoresManagerTests.compatiblePrintersNotice.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let manager = DefaultStoresManager(sessionManager: MockSessionManager(), defaults: defaults)
+        let preferences = POSCompatiblePrintersNoticePreferences(userDefaults: defaults)
+        preferences.markDismissed()
+
+        // When
+        manager.deauthenticate()
+
+        // Then
+        XCTAssertFalse(preferences.isDismissed)
+    }
+
     /// Verifies that `deauthenticate` invalidates card present payment onboarding state cache.
     ///
     func testDeauthenticate_invalidates_card_present_payment_onboarding_state_cache() {
@@ -915,6 +932,25 @@ final class StoresManagerTests: XCTestCase {
 
         // When
         sut.completeSiteAPI(with: SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true))
+
+        // Then
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+    }
+
+    func test_updateDefaultStore_with_site_when_site_API_completes_after_switching_store_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let currentSite = Site.fake().copy(siteID: 256)
+        let sessionManager = MockSessionManager()
+        let sut = DeferredSiteAPIStoresManager(sessionManager: sessionManager)
+        sessionManager.defaultCredentials = SessionSettings.wpcomCredentials
+        sessionManager.defaultStoreID = previousSite.siteID
+        sut.updateDefaultStore(previousSite)
+        sessionManager.defaultStoreID = currentSite.siteID
+        sessionManager.defaultSite = currentSite
+
+        // When
+        sut.completeSiteAPI(with: .success(SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true)))
 
         // Then
         XCTAssertEqual(sessionManager.defaultSite, currentSite)
@@ -1866,6 +1902,7 @@ private final class DeferredSiteAPIStoresManager: DefaultStoresManager {
     }
 
     func completeSiteAPI(with result: Result<SiteAPI, Error>) {
+        XCTAssertNotNil(siteAPICompletion)
         siteAPICompletion?(result)
     }
 }

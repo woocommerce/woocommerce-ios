@@ -3,14 +3,18 @@
 
 26.4
 -----
+- [*] Products: On iPad, resizing the app window while choosing a product type no longer crashes the app. [https://github.com/woocommerce/woocommerce-ios/pull/18777]
+- [*] Orders: You can now add shipping without typing an amount, for example for Local pickup. It is added at 0. [https://github.com/woocommerce/woocommerce-ios/pull/18771]
 - [*] Orders: You can now search for coupons when adding a coupon to a new or existing order. [https://github.com/woocommerce/woocommerce-ios/pull/18711]
 - [**] Products: You can not edit background for product images. [https://github.com/woocommerce/woocommerce-ios/pull/18734]
 - [*] Analytics: Comparisons for custom date ranges now include the last day of the previous period, so the percentage changes are correct. [https://github.com/woocommerce/woocommerce-ios/pull/18703]
+- [*] Switching stores while the previous store is slow to respond no longer makes the app load data from the previous store. [https://github.com/woocommerce/woocommerce-ios/pull/18798]
 - [Internal] Removed the unused Bookings feature, including its stored data (Core Data model 141). Bookable products in the product list and order creation are unchanged. [https://github.com/woocommerce/woocommerce-ios/pull/18675]
 - [*] Point of Sale: Modals on iPad now have the same padding on all sides. [https://github.com/woocommerce/woocommerce-ios/pull/18680]
 - [*] Order details: VoiceOver now reads each order note in one step, with its time, author, type and text. [https://github.com/woocommerce/woocommerce-ios/pull/18672]
 - [*] Payments: Stores with neither WooPayments nor Stripe installed can now dismiss the "In-Person Payments setup is incomplete" notice. [https://github.com/woocommerce/woocommerce-ios/pull/18687]
 - [*] Point of Sale: Modals on iPad now use the same sizes (small, medium and large), so dialogs and setup flows no longer stretch across most of the screen. [https://github.com/woocommerce/woocommerce-ios/pull/18609]
+- [*] Payments: After you cancel a card payment and start another, you can now cancel or retry the new payment. [https://github.com/woocommerce/woocommerce-ios/pull/18749]
 - [*] Payments: The first card reader or Tap to Pay payment on a new order now starts sooner, in Point of Sale and the order form. [https://github.com/woocommerce/woocommerce-ios/pull/18658]
 - [*] Point of Sale: Modals on iPad and iPhone now show their title in a header with Back on the left from the second step and Close on the right, and no longer show Close when a button already closes them. [https://github.com/woocommerce/woocommerce-ios/pull/18611]
 - [*] Point of Sale: The refund review screen now shows Back in the header and a centered title, like other Point of Sale modals. [https://github.com/woocommerce/woocommerce-ios/pull/18679]
@@ -19,6 +23,7 @@
 - [*] Point of Sale: On iPad in portrait, the Orders title no longer breaks across two lines or moves while orders load. [https://github.com/woocommerce/woocommerce-ios/pull/18685]
 - [*] Orders: Tapping a product on the Refunded Products screen now opens its details. [https://github.com/woocommerce/woocommerce-ios/pull/18663]
 - [*] Login: Entering a wrong password when signing in with a WordPress.com username now shows a message about your username and password instead of a generic error. [https://github.com/woocommerce/woocommerce-ios/pull/18645]
+- [*] POS: Searching for a receipt printer now shows the search for at least a second, so Search again no longer looks like it did nothing when Bluetooth is off. [https://github.com/woocommerce/woocommerce-ios/pull/18541]
 - [*] Products: On iPad, a bulk price or status update now shows in the product open next to the list, so saving that product no longer brings back the old price. [https://github.com/woocommerce/woocommerce-ios/pull/18652]
 - [*] Amounts of 1,000 or more no longer show their digits out of order when the thousand separator is a space and the currency symbol is right-to-left, like the Algerian dinar. [https://github.com/woocommerce/woocommerce-ios/pull/18631]
 - [*] Products: On iPad, deleting a selected product from the detail column now removes it from the selection, so Bulk update no longer fails with "Cannot update products". [https://github.com/woocommerce/woocommerce-ios/pull/18653]
@@ -26,8 +31,12 @@
 - [*] Products: When the store rejects a product's details, such as a SKU already in use, the "Product was not saved" alert no longer offers Retry, which only showed the same error again. [https://github.com/woocommerce/woocommerce-ios/pull/18644]
 - [**] Orders: the shipping method picker now lists your shipping zone methods, like "2-Day", and fills in their name and cost. [https://github.com/woocommerce/woocommerce-ios/pull/18621]
 - [*] Analytics: Visitors follow the store's time zone, and Quarter to Date and Last Quarter no longer miss a week, or show the wrong quarter on phones using a non-Gregorian calendar. [https://github.com/woocommerce/woocommerce-ios/pull/18614]
+- [*] POS: The receipt printer setup keeps one size through every step on iPad, and its printer list now looks like the card reader list and shows when there are more printers to scroll to. [https://github.com/woocommerce/woocommerce-ios/pull/18540]
+- [*] POS: Settings › Hardware › Receipt printers now shows whether the connected printer is ready, low on paper, out of paper or has its cover open, and its firmware version when the printer reports it. [https://github.com/woocommerce/woocommerce-ios/pull/18537]
+- [*] POS: Settings › Hardware › Receipt printers now says which printers are compatible before you connect one. [https://github.com/woocommerce/woocommerce-ios/pull/18793]
 - [*] POS: Checkout now shows "Connect card reader" above "Cash payment" when Tap to Pay is unavailable and no reader is connected. [https://github.com/woocommerce/woocommerce-ios/pull/18608]
 - [*] Point of Sale shows the card prompt again when you reconnect a reader during checkout. [https://github.com/woocommerce/woocommerce-ios/pull/18656]
+- [*] Point of Sale: Product search no longer shows a blank gap or repeats variation attributes when the catalog lists an item more than once. [https://github.com/woocommerce/woocommerce-ios/pull/18746]
 - [*] Point of Sale keeps the reader’s instructions visible when it asks you to try another card or read method. [https://github.com/woocommerce/woocommerce-ios/pull/18708]
 - [*] Card payments can finish sooner after you remove a chip card from the reader. [https://github.com/woocommerce/woocommerce-ios/pull/18684]
 - [*] Shipping Labels: The first shipping rate is now selected when rates load, so you can purchase a label right away. [https://github.com/woocommerce/woocommerce-ios/pull/18605]
@@ -53,6 +62,10 @@
 - [Internal] Login: during Jetpack setup, magic login links must now match the requested WordPress.com account. [https://github.com/woocommerce/woocommerce-ios/pull/18727]
 - [*] Login: Opening a WordPress.com login link that you didn't request in the app now shows the account and asks you to confirm before logging in. [https://github.com/woocommerce/woocommerce-ios/pull/18732]
 - [*] Point of Sale: Product thumbnails in orders and refunds, and the printer and scanner setup icons, are now slightly smaller on iPhone. [https://github.com/woocommerce/woocommerce-ios/pull/18739]
+- [*] Login: When a WordPress.com store belongs to a different account, the button on the error screen now says "Connect to the site" instead of "Connect Jetpack". [https://github.com/woocommerce/woocommerce-ios/pull/18774]
+- [*] Products: A category deleted from your store no longer stays selected in the product filters when you sign in with your site credentials or your store isn't in English. [https://github.com/woocommerce/woocommerce-ios/pull/18775]
+- [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
+- [*] Store picker: On iPad in landscape, the keyboard no longer hides the site address field when you connect an existing store. [https://github.com/woocommerce/woocommerce-ios/pull/18778]
 
 
 26.3

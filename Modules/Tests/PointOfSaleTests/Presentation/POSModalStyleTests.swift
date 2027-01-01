@@ -76,7 +76,7 @@ struct POSModalStyleTests {
         #expect(POSModalStyle.barcodeScannerSetup.size == .medium)
         #expect(POSModalStyle.receiptPrinterSetup.size == .medium)
         #expect(POSModalStyle.barcodeScannerSetup.height == .hug)
-        #expect(POSModalStyle.receiptPrinterSetup.height == .hug)
+        #expect(POSModalStyle.receiptPrinterSetup.height == .fixed)
     }
 
     @Test(arguments: [(UIUserInterfaceIdiom.phone, POSModalCompactStyle.bottomSheet), (.pad, .fullScreen())])

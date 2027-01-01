@@ -21,12 +21,11 @@ struct OrderDetailsShipmentDetailsView: View {
                     .foregroundStyle(Layout.checkColor)
                     .renderedIf(!canCreateLabel)
                 Spacer()
-                if let label = shipment.shippingLabel, label.refund == nil {
+                if let label = shipment.shippingLabel, label.refund == nil, label.isRefundable {
                     Menu {
                         Button(Localization.requestRefund) {
                             onRefund(label)
                         }
-                        .renderedIf(label.isRefundable)
                     } label: {
                         Image(systemName: "ellipsis")
                             .foregroundStyle(Color.accentColor)

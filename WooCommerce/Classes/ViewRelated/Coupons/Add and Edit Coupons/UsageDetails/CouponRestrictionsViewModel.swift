@@ -11,6 +11,10 @@ final class CouponRestrictionsViewModel: ObservableObject {
 
     let currencySymbol: String
 
+    let minimumSpendInputFormatter: CouponAmountInputFormatter
+
+    let maximumSpendInputFormatter: CouponAmountInputFormatter
+
     private(set) var shouldDisplayLimitUsageToXItemsRow: Bool
 
     var excludeProductsButtonIcon: UIImage {
@@ -95,6 +99,8 @@ final class CouponRestrictionsViewModel: ObservableObject {
          stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager) {
         currencySymbol = currencySettings.symbol(from: currencySettings.currencyCode)
+        minimumSpendInputFormatter = CouponAmountInputFormatter(currencySettings: currencySettings, savedAmount: coupon.minimumAmount)
+        maximumSpendInputFormatter = CouponAmountInputFormatter(currencySettings: currencySettings, savedAmount: coupon.maximumAmount)
         siteID = coupon.siteID
         self.stores = stores
         self.storageManager = storageManager
@@ -138,6 +144,8 @@ final class CouponRestrictionsViewModel: ObservableObject {
          stores: StoresManager = ServiceLocator.stores,
          storageManager: StorageManagerType = ServiceLocator.storageManager) {
         currencySymbol = currencySettings.symbol(from: currencySettings.currencyCode)
+        minimumSpendInputFormatter = CouponAmountInputFormatter(currencySettings: currencySettings)
+        maximumSpendInputFormatter = CouponAmountInputFormatter(currencySettings: currencySettings)
         shouldDisplayLimitUsageToXItemsRow = false
         minimumSpend = ""
         maximumSpend = ""

@@ -3,6 +3,7 @@ import Observation
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 import protocol WooFoundation.BluetoothAuthorizationProviding
 import struct WooFoundation.CoreBluetoothAuthorizationProvider
@@ -37,6 +38,17 @@ final class POSPrinterConnectionController {
         connectedPrinter?.name
     }
 
+    /// The connected printer's paper, cover and firmware details, `nil` until the printer reports them.
+    private(set) var connectedPrinterStatus: PrinterStatus?
+
+    var printerStatus: POSPrinterStatus? {
+        connectedPrinterStatus.map(POSPrinterStatus.init)
+    }
+
+    var printerFirmwareVersion: String? {
+        connectedPrinterStatus?.firmwareVersion
+    }
+
     /// Whether a printer is currently connected, derived from `connectedPrinter`.
     var isConnected: Bool {
         connectedPrinter != nil
@@ -52,9 +64,11 @@ final class POSPrinterConnectionController {
     private let service: ReceiptPrinterServiceProtocol
     private let analytics: POSAnalyticsProviding
     private let bluetoothAuthorizationProvider: BluetoothAuthorizationProviding
+    private let sleep: @MainActor (Duration) async throws -> Void
     private var discoveryTask: Task<Void, Never>?
     private var connectTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
+    private var printerStatusTask: Task<Void, Never>?
 
     /// Printers found in the current scan, excluding duplicates and skipped devices.
     private var discoveredDevices: [PrinterDevice] = []
@@ -70,17 +84,21 @@ final class POSPrinterConnectionController {
 
     init(service: ReceiptPrinterServiceProtocol,
          analytics: POSAnalyticsProviding,
-         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider()) {
+         bluetoothAuthorizationProvider: BluetoothAuthorizationProviding = CoreBluetoothAuthorizationProvider(),
+         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.service = service
         self.analytics = analytics
         self.bluetoothAuthorizationProvider = bluetoothAuthorizationProvider
+        self.sleep = sleep
         observeConnectionStatus()
+        observePrinterStatus()
     }
 
     isolated deinit {
         discoveryTask?.cancel()
         connectTask?.cancel()
         statusTask?.cancel()
+        printerStatusTask?.cancel()
     }
 
     /// Opens setup with a search, so BLE and already-paired printers connect without the pair-in-Settings
@@ -120,11 +138,14 @@ final class POSPrinterConnectionController {
         hasShownMultiple = false
         isDiscovering = true
         discoveryState = .searching
-        discoveryTask = Task { [weak self] in
+        discoveryTask = Task { [weak self, sleep] in
             // Reach the stream through a transient `self` so the in-flight `for await` holds only a
             // weak reference; binding `self` strongly here would retain the controller (which owns
             // this task) and stop its deinit — and this task's cancellation — from running.
             guard let stream = self?.service.discover() else { return }
+            // A search that can't run (Bluetooth off) fails at once, so Search again would show the same
+            // result with no sign it searched. Runs from the start, so a slower search waits no longer.
+            async let minimumSearch: Void? = try? await sleep(Constants.minimumSearchDuration)
             do {
                 for try await device in stream {
                     // A cancelled discovery (a restart, or the merchant moving on to connecting)
@@ -132,9 +153,13 @@ final class POSPrinterConnectionController {
                     guard !Task.isCancelled, let self else { return }
                     handleDiscovered(device)
                 }
+                if self?.discoveredDevices.isEmpty == true {
+                    _ = await minimumSearch
+                }
                 guard !Task.isCancelled, let self else { return }
                 finishDiscovery()
             } catch {
+                _ = await minimumSearch
                 guard !Task.isCancelled, let self else { return }
                 isDiscovering = false
                 discoveryState = bluetoothAuthorization == .denied ? .idle : .discoveryFailed
@@ -244,5 +269,64 @@ final class POSPrinterConnectionController {
                 }
             }
         }
+    }
+
+    private func observePrinterStatus() {
+        // Weak for the same reason as `observeConnectionStatus()`.
+        printerStatusTask = Task { [weak self] in
+            guard let updates = self?.service.printerStatusUpdates() else { return }
+            for await status in updates {
+                guard let self else { return }
+                connectedPrinterStatus = status
+            }
+        }
+    }
+}
+
+/// The receipt printer status shown in Settings. Which statuses to show is still being designed, so the mapping from
+/// the printer's paper and cover state lives only here.
+enum POSPrinterStatus: Equatable {
+    case ready
+    case paperLow
+    case paperOut
+    case coverOpen
+
+    enum Severity: Equatable {
+        case none
+        case warning
+        case error
+    }
+
+    /// Paper low still prints, so it warns; paper out and cover open stop printing.
+    var severity: Severity {
+        switch self {
+        case .ready:
+            .none
+        case .paperLow:
+            .warning
+        case .paperOut, .coverOpen:
+            .error
+        }
+    }
+
+    init(_ status: PrinterStatus) {
+        if status.isCoverOpen {
+            self = .coverOpen
+            return
+        }
+        switch status.paper {
+        case .ready:
+            self = .ready
+        case .nearEmpty:
+            self = .paperLow
+        case .empty:
+            self = .paperOut
+        }
+    }
+}
+
+private extension POSPrinterConnectionController {
+    enum Constants {
+        static let minimumSearchDuration: Duration = .seconds(1)
     }
 }

@@ -59,6 +59,7 @@ import struct Yosemite.POSItemIdentifier
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.PrinterConnectionStatus
 import struct Yosemite.PrinterDevice
+import struct Yosemite.PrinterStatus
 import struct Yosemite.ReceiptContent
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
@@ -632,11 +633,13 @@ final class POSOrderServicePreview: POSOrderServiceProtocol {
 
     func markOrderAsCompletedManually(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
+    func completeFreeOrder(order: Yosemite.Order) async throws -> Yosemite.Order { order }
+
     func promoteOrderToPending(order: Yosemite.Order) async throws -> Yosemite.Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Yosemite.Order) async throws -> Yosemite.Order { order }
+    func completeScanToPayOrder(order: Yosemite.Order, setsPaymentMethodTitle: Bool) async throws -> Yosemite.Order { order }
 
     func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
         POSParkedCart(id: 1, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
@@ -833,6 +836,10 @@ final class POSReceiptPrinterPreviewService: ReceiptPrinterServiceProtocol {
         AsyncStream { $0.yield(.idle) }
     }
 
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        AsyncStream { $0.yield(nil) }
+    }
+
     func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         AsyncThrowingStream { continuation in
             if failsDiscovery {
@@ -905,17 +912,19 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
     ]
 
     var listState: POSParkedCartsListState
-    var parkedCount: Int?
     var isParking = false
-    var isResuming = false
     var deletingCartIDs: Set<Int64>
+    private let resumedCart: Cart
+    private let finishResumeError: POSParkedCartsError?
 
-    init(listState: POSParkedCartsListState = .idle, deletingCartIDs: Set<Int64> = []) {
+    init(listState: POSParkedCartsListState = .idle,
+         deletingCartIDs: Set<Int64> = [],
+         resumedCart: Cart = Cart(),
+         finishResumeError: POSParkedCartsError? = nil) {
         self.listState = listState
         self.deletingCartIDs = deletingCartIDs
-        if case .loaded(let carts) = listState {
-            parkedCount = carts.count
-        }
+        self.resumedCart = resumedCart
+        self.finishResumeError = finishResumeError
     }
 
     func park(cart: Cart, name: String?, heldOrder: Order?) async throws(POSParkedCartsError) {}
@@ -924,8 +933,14 @@ final class POSParkedCartsPreviewController: POSParkedCartsControllerProtocol {
 
     func delete(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> Bool { true }
 
-    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
-        POSResumedCart(cart: Cart(), missingCouponCodes: [])
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        POSResumedCart(cart: resumedCart, missingCouponCodes: [])
+    }
+
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        if let finishResumeError {
+            throw finishResumeError
+        }
     }
 
     func thumbnailImageSources(for parkedCarts: [POSParkedCart]) async -> [Int64: [String?]] {

@@ -69,11 +69,13 @@ nonisolated final class POSOrderServiceUITestMock: POSOrderServiceProtocol {
 
     func markOrderAsCompletedManually(order: Order) async throws -> Order { order }
 
+    func completeFreeOrder(order: Order) async throws -> Order { order }
+
     func promoteOrderToPending(order: Order) async throws -> Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Order) async throws -> Order { order }
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order { order }
 
     func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
         POSParkedCart(id: 1, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
@@ -89,7 +91,8 @@ nonisolated final class POSOrderServiceUITestMock: POSOrderServiceProtocol {
 
     private func makeOrderItem(from cartItem: POSCartItem, itemID: Int64) -> OrderItem {
         let productIdentifiers = productIdentifiers(for: cartItem.item)
-        let price = NSDecimalNumber(string: productIdentifiers.price)
+        // Products without a price have an empty string, which is not a number.
+        let price = NSDecimalNumber(string: productIdentifiers.price.isEmpty ? "0" : productIdentifiers.price)
         let quantity = cartItem.quantity
         let subtotal = price.multiplying(by: NSDecimalNumber(decimal: quantity)).stringValue
 

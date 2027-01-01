@@ -23,6 +23,9 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// distinguish it from cash and card-present payments. Returns the updated order from the server.
     @discardableResult
     func markOrderAsCompletedManually(order: Order) async throws -> Order
+    /// Completes an order with a zero total. Sends only the status, so the order gets no payment method.
+    /// Returns the updated order from the server.
+    func completeFreeOrder(order: Order) async throws -> Order
     /// Promotes an `autoDraft` order to `.pending` so the WC backend will populate `paymentURL`
     /// (the order becomes payable via the gateway's customer-facing checkout page). Used by the
     /// Scan to Pay flow to obtain a QR-encodeable URL for the order. Idempotent: if the order
@@ -31,11 +34,12 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// Adds a note to the order. Used to record an audit trail when the merchant confirms a
     /// scan-to-pay payment was received.
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws
-    /// Records the Scan to Pay flow as the order's visible payment method title.
-    /// This does not change status or gateway identity; the gateway/webhook remains
-    /// responsible for the actual paid state. Returns the updated order from the server.
+    /// Completes an order that the customer already paid through Scan to Pay. The caller must check that it is paid.
+    /// Sends the status only when the order is not completed yet, and the "Scan to Pay" title only when
+    /// `setsPaymentMethodTitle` is true. Never sends the payment method ID, because the gateway owns it and refunds need it.
+    /// Returns the updated order from the server.
     @discardableResult
-    func recordScanToPayPaymentMethod(order: Order) async throws -> Order
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order
 
     /// Saves the cart as a new `checkout-draft` order with `pos_parked*` meta, in a single request.
     func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart
@@ -44,6 +48,7 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// Returns nil when the order no longer exists (HTTP 404) or is not a parked cart.
     func loadParkedCart(orderID: Int64) async throws -> POSParkedCart?
     /// Permanently deletes the order (`force: true`).
+    /// Throws `POSParkedCartServiceError.orderNotFound` when the order is already gone.
     func deleteOrder(orderID: Int64) async throws
     /// Moves the order to the trash (`force: false`). Used only for a held Scan to Pay order.
     func trashOrder(orderID: Int64) async throws
@@ -51,6 +56,7 @@ public protocol POSOrderServiceProtocol: Sendable {
 
 public enum POSParkedCartServiceError: Error, Equatable {
     case unexpectedResponse
+    case orderNotFound
 }
 
 public final class POSOrderService: POSOrderServiceProtocol {
@@ -153,14 +159,23 @@ public final class POSOrderService: POSOrderServiceProtocol {
     }
 
     @discardableResult
-    public func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
-        let updatedOrder = order.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
+    public func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order {
+        var updatedOrder = order
+        var fieldsToUpdate: [OrderUpdateField] = []
+        if order.status != .completed {
+            updatedOrder = updatedOrder.copy(status: .completed)
+            fieldsToUpdate.append(.status)
+        }
+        if setsPaymentMethodTitle {
+            updatedOrder = updatedOrder.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
+            fieldsToUpdate.append(.paymentMethodTitle)
+        }
         do {
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
-                fields: [.paymentMethodTitle]
+                fields: fieldsToUpdate
             )
         } catch {
             throw POSOrderServiceError.updateOrderFailed
@@ -225,13 +240,17 @@ public final class POSOrderService: POSOrderServiceProtocol {
         do {
             let order = try await ordersRemote.loadPOSOrder(siteID: siteID, orderID: orderID)
             return parkedCart(from: order)
-        } catch NetworkError.notFound {
+        } catch where Self.isOrderNotFound(error) {
             return nil
         }
     }
 
     public func deleteOrder(orderID: Int64) async throws {
-        try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
+        do {
+            try await ordersRemote.deletePOSOrder(siteID: siteID, orderID: orderID, force: true)
+        } catch where Self.isOrderNotFound(error) {
+            throw POSParkedCartServiceError.orderNotFound
+        }
     }
 
     public func trashOrder(orderID: Int64) async throws {
@@ -254,6 +273,19 @@ public final class POSOrderService: POSOrderServiceProtocol {
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
                 fields: fieldsToUpdate
+            )
+        } catch {
+            throw POSOrderServiceError.updateOrderFailed
+        }
+    }
+
+    public func completeFreeOrder(order: Order) async throws -> Order {
+        do {
+            return try await ordersRemote.updatePOSOrder(
+                siteID: siteID,
+                order: order.copy(status: .completed),
+                cashPaymentChangeDueAmount: nil,
+                fields: [.status]
             )
         } catch {
             throw POSOrderServiceError.updateOrderFailed
@@ -287,6 +319,7 @@ private extension POSOrderService {
     enum Constants {
         static let parkedCartsPageSize = 100
         static let posCreatedVia = "pos-rest-api"
+        static let orderInvalidIDCode = "woocommerce_rest_shop_order_invalid_id"
         static let newOrderFields: [OrdersRemote.CreateOrderField] = [.items, .status, .currency, .couponLines, .feeLines]
     }
 
@@ -329,6 +362,18 @@ private extension POSOrderService {
     }
 
     /// Nil unless the order is a POS-created parked cart.
+    /// Direct REST reports a missing order as a 404; the Jetpack tunnel reports it as WooCommerce's error code.
+    static func isOrderNotFound(_ error: Error) -> Bool {
+        switch error {
+        case NetworkError.notFound:
+            return true
+        case let DotcomError.unknown(code, _, _):
+            return code == Constants.orderInvalidIDCode
+        default:
+            return false
+        }
+    }
+
     func parkedCart(from order: Order) -> POSParkedCart? {
         guard order.createdVia == Constants.posCreatedVia else {
             return nil

@@ -6,6 +6,7 @@ import struct Yosemite.Order
 import struct Yosemite.ReceiptStoreInformation
 import struct Yosemite.CardPresentTransactionDetails
 import protocol Yosemite.ReceiptPrinterServiceProtocol
+import enum Yosemite.CardReaderServiceError
 import enum Yosemite.CardReaderSoftwareUpdateState
 import protocol Yosemite.PaymentCaptureCelebrationProtocol
 
@@ -137,6 +138,8 @@ final class POSPaymentModel {
     /// the model still works for the merchant-confirmed-via-Done path.
     private let scanToPayVerifier: POSScanToPayVerifying?
     private let markAsPaidHandler: POSMarkAsPaidHandling
+    /// Nil for flows that cannot have a zero total.
+    private let freeOrderHandler: (@MainActor () async throws -> Order)?
     private let receiptSender: POSReceiptSending
     /// Optional: nil when receipt printing is disabled (`.starReceiptPrinterSupport` off), matching
     /// the aggregate model's `receiptPrinter`. The Print receipt button is hidden in that case.
@@ -147,6 +150,8 @@ final class POSPaymentModel {
     private let collectOrderPaymentAnalyticsTracker: POSCollectOrderPaymentAnalyticsTracking
     private let celebration: PaymentCaptureCelebrationProtocol
     private let isPOSLocked: @MainActor () -> Bool
+    /// The merchant's card switch. Read on every start, because it can change during checkout.
+    private let isCardPaymentEnabled: @MainActor () -> Bool
     /// Cadence for scan-to-pay polling. Defaults to 3 seconds; tests override to fire instantly.
     private let scanToPayPollInterval: TimeInterval
 
@@ -200,10 +205,15 @@ final class POSPaymentModel {
     /// "still loading the URL" from "no URL available".
     private(set) var isPreparingScanToPay: Bool = false
     private var scanToPayPollingTask: Task<Void, Never>?
-    /// Finishes a payment detected by polling, ending with the payment method title write.
+    /// Finishes a payment detected by polling, ending with the order update that also writes the payment method title.
     /// Printing waits for it so the receipt shows the recorded title.
     private var scanToPayDetectedPaymentTask: Task<Order?, Never>?
     private var scanToPayGeneration = UUID()
+    /// Cleared by `reset()`, so a late reply cannot complete the next checkout.
+    private var freeOrderAttempt: UUID?
+    /// The last order that got a payment link. The link keeps working after the merchant leaves Scan to Pay,
+    /// so this survives `reset()`, which also runs when the merchant goes back to edit the cart.
+    private var scanToPayOrderID: Int64?
 
     /// Coalesces concurrent silent-TTP pre-connect attempts. Without this,
     /// every call to `connectTapToPayReader` (which can come from
@@ -220,6 +230,7 @@ final class POSPaymentModel {
          scanToPayHandler: POSScanToPayHandling,
          scanToPayVerifier: POSScanToPayVerifying? = nil,
          markAsPaidHandler: POSMarkAsPaidHandling,
+         freeOrderHandler: (@MainActor () async throws -> Order)? = nil,
          receiptSender: POSReceiptSending,
          receiptPrinter: ReceiptPrinterServiceProtocol? = nil,
          postPaymentStep: (() async throws -> Void)? = nil,
@@ -231,7 +242,8 @@ final class POSPaymentModel {
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
          paymentState: PointOfSalePaymentState = .idle,
-         isPOSLocked: @escaping @MainActor () -> Bool = { false }) {
+         isPOSLocked: @escaping @MainActor () -> Bool = { false },
+         isCardPaymentEnabled: @escaping @MainActor () -> Bool = { true }) {
         let paymentStateChangesSubject = PassthroughSubject<(oldState: PointOfSalePaymentState, newState: PointOfSalePaymentState), Never>()
         self.paymentStateChangesSubject = paymentStateChangesSubject
         self.paymentStateChanges = paymentStateChangesSubject.eraseToAnyPublisher()
@@ -241,6 +253,7 @@ final class POSPaymentModel {
         self.scanToPayHandler = scanToPayHandler
         self.scanToPayVerifier = scanToPayVerifier
         self.markAsPaidHandler = markAsPaidHandler
+        self.freeOrderHandler = freeOrderHandler
         self.receiptSender = receiptSender
         self.receiptPrinter = receiptPrinter
         self.postPaymentStep = postPaymentStep
@@ -249,6 +262,7 @@ final class POSPaymentModel {
         self.collectOrderPaymentAnalyticsTracker = collectOrderPaymentAnalyticsTracker
         self.celebration = celebration
         self.isPOSLocked = isPOSLocked
+        self.isCardPaymentEnabled = isCardPaymentEnabled
         self.scanToPayPollInterval = scanToPayPollInterval
         self.preferredConnectionMethod = preferredConnectionMethod
         self.cardPaymentSelectionMode = cardPaymentSelectionMode
@@ -285,6 +299,11 @@ extension POSPaymentModel {
 
         self.orderCreatedAt = orderCreatedAt
         subscribeToPaymentSessionEvents()
+
+        guard isCardPaymentEnabled() else {
+            stopCardPaymentStart()
+            return
+        }
 
         if isCompactCardPaymentSelectionEnabled {
             switch selectedCardPaymentRail {
@@ -344,9 +363,11 @@ extension POSPaymentModel {
     /// disconnected, then runs the same auto-collect-on-connect flow Bluetooth uses
     /// — but threaded through with the explicit method so the eventual collect
     /// targets the reader that's actually coming up.
-    func startPaymentWithMethod(_ method: CardReaderConnectionMethod) async {
+    func startPaymentWithMethod(_ method: CardReaderConnectionMethod, source: POSPaymentSelectionSource? = nil) async {
         logInfo("🃏 [CardPayment] startPaymentWithMethod \(method) — status: \(cardReaderConnectionStatus), " +
                 "currentPaymentMethod: \(String(describing: currentPaymentMethod))")
+
+        guard isCardPaymentEnabled() else { return }
 
         // Same-method re-entry guard. `currentPaymentMethod` is the canonical
         // "in flight" check, including the early Tap to Pay window before the
@@ -401,7 +422,7 @@ extension POSPaymentModel {
         }
 
         if method == .tapToPay {
-            analytics.track(.pointOfSaleCheckoutTapToPayTapped)
+            analytics.track(event: .PointOfSale.checkoutTapToPayTapped(source: source))
         }
 
         subscribeToPaymentSessionEvents()
@@ -478,8 +499,8 @@ extension POSPaymentModel {
         }
     }
 
-    func startCardPayment(with rail: POSCardPaymentRail) async {
-        await startPaymentWithMethod(rail.connectionMethod)
+    func startCardPayment(with rail: POSCardPaymentRail, source: POSPaymentSelectionSource? = nil) async {
+        await startPaymentWithMethod(rail.connectionMethod, source: source)
     }
 
     /// Pre-connects the built-in Tap to Pay reader without starting collection.
@@ -565,6 +586,56 @@ extension POSPaymentModel {
         }
     }
 
+    /// Applies a change of the merchant's card switch to the current checkout.
+    func cardPaymentAvailabilityChanged() async {
+        guard isActive, paymentState.activePaymentMethod == .card else { return }
+
+        if isCardPaymentEnabled() {
+            guard paymentState.card == .idle, currentPaymentMethod == nil else { return }
+            await startPayment()
+            return
+        }
+
+        // A card that was already read can still be charged, so its result must stay on screen.
+        guard paymentState.card.canStopWithoutPayment else { return }
+        // Stops queued starts only. Card events must still arrive until the cancel succeeds.
+        startPaymentGeneration += 1
+        var isPaymentStillPreparing = false
+        do {
+            try await cardPresentPaymentService.cancelPayment()
+        } catch CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent) {
+            // Nothing reached the reader yet, but a running payment task can still reach it.
+            isPaymentStillPreparing = true
+        } catch {
+            DDLogError("🃏 [CardPayment] cancelPayment after turning cards off failed: \(error)")
+            return
+        }
+        guard !isCardPaymentEnabled(), paymentState.activePaymentMethod == .card, paymentState.card.canStopWithoutPayment else { return }
+        if isPaymentStillPreparing {
+            cancelCardPaymentTask()
+        }
+        stopCardPaymentStart()
+        showCheckoutWithoutCardPayment()
+    }
+
+    /// Not async, so that this calls the `cancelPayment()` that ends the payment task. The async one only cancels on the reader.
+    private func cancelCardPaymentTask() {
+        cardPresentPaymentService.cancelPayment()
+    }
+
+    private func stopCardPaymentStart() {
+        startPaymentOnCardReaderConnection?.cancel()
+        startPaymentOnCardReaderConnection = nil
+        startPaymentGeneration += 1
+        isAwaitingExplicitPaymentStart = true
+        currentPaymentMethod = nil
+    }
+
+    private func showCheckoutWithoutCardPayment() {
+        paymentState.card = .idle
+        cardPresentPaymentInlineMessage = nil
+    }
+
     /// Ends a Tap to Pay session that will not reach a payment. Without this `currentPaymentMethod` stays
     /// `.tapToPay`, the same-method guard ignores every later tap and checkout shows the tap as still starting.
     private func endIdleTapToPaySession() {
@@ -635,6 +706,11 @@ extension POSPaymentModel {
             return
         }
 
+        guard isCardPaymentEnabled() else {
+            stopCardPaymentStart()
+            return
+        }
+
         // The reader can disconnect while cancellation is suspended. Collecting now would
         // start reader discovery through preflight without an explicit connection request.
         guard case .connected = cardReaderConnectionStatus else {
@@ -676,6 +752,13 @@ extension POSPaymentModel {
             currentOrder = paymentOrder.order
             formattedOrderTotalPrice = paymentOrder.formattedTotal
             guard paymentOrder.totalDecimal > 0 else { return }
+            do {
+                if try await finishEarlierScanToPayPayment(for: paymentOrder.order) { return }
+            } catch {
+                // Collection continues: the card flow reloads the order and stops if it cannot.
+                DDLogError("🃏 [CardPayment] check for an earlier Scan to Pay payment failed: \(error)")
+            }
+            guard startPaymentGeneration == generation, isCardPaymentEnabled() else { return }
             cardPaymentAttempts += 1
             let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt, isFirstAttempt: { [weak self] in
                 self?.startPaymentGeneration == generation && self?.cardPaymentAttempts == 1
@@ -710,6 +793,12 @@ extension POSPaymentModel {
             try await cardPresentPaymentService.cancelPayment()
         } catch {
             DDLogError("🃏 [CardPayment] cancelPayment before retry-collect failed: \(error)")
+        }
+
+        guard isCardPaymentEnabled() else {
+            stopCardPaymentStart()
+            showCheckoutWithoutCardPayment()
+            return
         }
 
         guard case .connected = cardReaderConnectionStatus else {
@@ -804,12 +893,12 @@ extension POSPaymentModel {
 
 // MARK: - Cash Payment Methods
 extension POSPaymentModel {
-    func startCashPayment() {
+    func startCashPayment(source: POSPaymentSelectionSource? = nil) {
         guard paymentState.cash == .idle else { return }
         guard paymentState.allowsCashPayment else { return }
 
         DDLogInfo("💵 [CashPayment] startCashPayment called - card state: \(paymentState.card), cash state: \(paymentState.cash)")
-        analytics.track(.pointOfSaleCheckoutCashPaymentTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.cash, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
@@ -847,6 +936,7 @@ extension POSPaymentModel {
             order = paymentOrder.order
             currentOrder = order
         }
+        if try await finishEarlierScanToPayPayment(for: order) { return }
         currentOrder = try await cashPaymentHandler.completeCashPayment(for: order, changeDueAmount: changeDueAmount)
         try? await postPaymentStep?()
         cashPaymentSuccess(order: order)
@@ -865,12 +955,12 @@ extension POSPaymentModel {
     /// destination pushes the QR screen now (the view shows a loading spinner while the
     /// promote network call is in flight). When the call returns, `scanToPayURL` is
     /// populated and polling begins.
-    func startScanToPayPayment() async {
+    func startScanToPayPayment(source: POSPaymentSelectionSource? = nil) async {
         guard paymentState.scanToPay == .idle else { return }
         guard paymentState.allowsScanToPayPayment else { return }
 
         DDLogInfo("📲 [ScanToPay] startScanToPayPayment called - card state: \(paymentState.card)")
-        analytics.track(.pointOfSaleCheckoutScanToPayPaymentTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.scanToPay, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
@@ -896,6 +986,7 @@ extension POSPaymentModel {
             // Promotes the autoDraft to `.pending` so the WC backend populates `payment_url`.
             // Mirrors what the order-creation flow already does at the equivalent step.
             let paymentOrder = try await orderProvider.provideOrderForScanToPay()
+            scanToPayOrderID = paymentOrder.order.orderID
 
             // Bail if the merchant cancelled while we were waiting for the network.
             guard generation == scanToPayGeneration, paymentState.scanToPay.isShowingQRCode else { return }
@@ -934,20 +1025,6 @@ extension POSPaymentModel {
         await startPayment()
     }
 
-    /// Stage 2 (manual confirm): merchant tapped "I've received the payment". Adds an order
-    /// note and transitions to success. Used when the gateway webhook hasn't fired yet but
-    /// the merchant verified the payment out-of-band.
-    func completeScanToPayPayment() async throws {
-        if currentOrder == nil {
-            currentOrder = try await orderProvider.provideOrder().order
-        }
-        guard let order = currentOrder else { return }
-        let recordedOrder = try await scanToPayHandler.completeScanToPayPayment()
-        applyPaymentMethodTitle(of: recordedOrder)
-        try? await postPaymentStep?()
-        scanToPayPaymentSuccess(order: order)
-    }
-
     private func scanToPayPaymentSuccess(order: Order) {
         guard paymentState.scanToPay != .paymentSuccess else { return }
         stopScanToPayPolling()
@@ -956,8 +1033,8 @@ extension POSPaymentModel {
         celebration.celebrate()
     }
 
-    /// Polls the backend for the current order. When the gateway webhook flips it to a paid
-    /// status, the success path runs automatically — no merchant tap required. Polling stops
+    /// Polls the backend for the current order. When the order gets a paid
+    /// date, the success path runs automatically — no merchant tap required. Polling stops
     /// when the merchant cancels, the view goes away, or success fires.
     private func startScanToPayPolling() {
         guard scanToPayPollingTask == nil else { return }
@@ -989,11 +1066,11 @@ extension POSPaymentModel {
                     case .paid(let order):
                         await MainActor.run { self.handleScanToPayDetectedPayment(order: order) }
                         return
-                    case .pending:
+                    case .onHold, .pending:
                         await MainActor.run {
                             // Re-check on the main actor to avoid a TOCTOU race against `stop`.
                             guard self.paymentState.scanToPay.isShowingQRCode else { return }
-                            self.paymentState.scanToPay = .showingQRCode(verification: .waiting)
+                            self.paymentState.scanToPay = .showingQRCode(verification: result == .onHold ? .onHold : .waiting)
                         }
                     }
                 } catch {
@@ -1019,21 +1096,43 @@ extension POSPaymentModel {
         scanToPayPollingTask = nil
     }
 
-    /// Backend confirmed the customer paid via the gateway. Skip the manual handler (no need
-    /// to add a "merchant marked it paid" note) and transition straight to success.
+    /// Backend confirmed the customer paid via the gateway. Transitions to success.
     private func handleScanToPayDetectedPayment(order: Order) {
         guard paymentState.scanToPay.isShowingQRCode else { return }
         currentOrder = order
         analytics.track(.pointOfSaleScanToPayPaymentDetectedViaPolling)
         paymentState.scanToPay = .showingQRCode(verification: .confirming)
+        finishDetectedScanToPayPayment(order: order)
+    }
+
+    private func finishDetectedScanToPayPayment(order: Order) {
         scanToPayDetectedPaymentTask = Task { @MainActor [weak self] in
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
-            let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            let recordedOrder = await self?.scanToPayHandler.completeScanToPayOrder(order)
             self?.applyPaymentMethodTitle(of: recordedOrder)
             return recordedOrder
         }
+    }
+
+    /// Checks whether the customer paid through a link that they opened before the merchant left Scan to Pay.
+    /// If so, finishes the sale as Scan to Pay and returns true, so that the caller does not collect again.
+    private func finishEarlierScanToPayPayment(for order: Order) async throws -> Bool {
+        guard order.orderID == scanToPayOrderID, let scanToPayVerifier else { return false }
+        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus() else {
+            return false
+        }
+        // Checkout moved to another order during the request.
+        guard currentOrder?.orderID == paidOrder.orderID else { throw CancellationError() }
+
+        DDLogInfo("📲 [ScanToPay] order was already paid through an earlier payment link")
+        currentOrder = paidOrder
+        scanToPayPaymentSuccess(order: paidOrder)
+        paymentState.cash = .idle
+        paymentState.markAsPaid = .idle
+        finishDetectedScanToPayPayment(order: paidOrder)
+        return true
     }
 
     /// Takes only the title, because the merchant may have sent a receipt email or started a new order
@@ -1051,12 +1150,12 @@ extension POSPaymentModel {
     /// Stage 1: merchant tapped "Mark order as paid" — show the confirmation alert.
     /// The actual order update happens in `confirmMarkAsPaidPayment()`; this just transitions
     /// state so the dashboard can present the alert and we can cancel any in-flight card payment.
-    func startMarkAsPaidPayment() {
+    func startMarkAsPaidPayment(source: POSPaymentSelectionSource? = nil) {
         guard paymentState.markAsPaid == .idle else { return }
         guard paymentState.allowsMarkAsPaidPayment else { return }
 
         DDLogInfo("🪙 [MarkAsPaid] startMarkAsPaidPayment called - card state: \(paymentState.card)")
-        analytics.track(.pointOfSaleCheckoutMarkAsPaidTapped)
+        analytics.track(event: .PointOfSale.checkoutMethodTapped(.markAsPaid, source: source))
 
         startPaymentOnCardReaderConnection?.cancel()
         startPaymentOnCardReaderConnection = nil
@@ -1110,6 +1209,7 @@ extension POSPaymentModel {
             }
             analytics.track(.pointOfSaleMarkAsPaidConfirmed)
             paymentState.markAsPaid = .processing
+            if try await finishEarlierScanToPayPayment(for: order) { return }
             currentOrder = try await markAsPaidHandler.markOrderAsPaid(for: order, note: note)
             try? await postPaymentStep?()
             markAsPaidPaymentSuccess(order: order)
@@ -1125,6 +1225,32 @@ extension POSPaymentModel {
         paymentState.markAsPaid = .paymentSuccess
         collectOrderPaymentAnalyticsTracker.trackSuccessfulMarkAsPaidPayment(order: POSPaymentAnalyticsOrder(order: order))
         celebration.celebrate()
+    }
+}
+
+// MARK: - Free Orders
+extension POSPaymentModel {
+    /// Completes an order with a zero total without a payment. A failure returns to checkout so the merchant can retry.
+    func completeFreeOrder() async throws {
+        guard let freeOrderHandler, paymentState.freeOrder == .idle, !paymentState.isSuccess else { return }
+        let attempt = UUID()
+        freeOrderAttempt = attempt
+        paymentState.freeOrder = .processing
+        do {
+            let paymentOrder = try await orderProvider.provideOrder()
+            guard paymentOrder.totalDecimal == 0 else { throw POSPaymentError.noOrder }
+            guard freeOrderAttempt == attempt else { return }
+            let completedOrder = try await freeOrderHandler()
+            guard freeOrderAttempt == attempt else { return }
+            currentOrder = completedOrder
+            paymentState.freeOrder = .completed
+            analytics.track(event: .PointOfSale.freeOrderCompleted(orderID: completedOrder.orderID))
+            celebration.celebrate()
+        } catch {
+            guard freeOrderAttempt == attempt else { return }
+            paymentState.freeOrder = .idle
+            throw error
+        }
     }
 }
 
@@ -1208,6 +1334,7 @@ extension POSPaymentModel {
 extension POSPaymentModel {
     func reset() {
         scanToPayGeneration = UUID()
+        freeOrderAttempt = nil
         cancelConnectCardReaderTask()
         cancelTapToPayConnectTask()
         stopScanToPayPolling()

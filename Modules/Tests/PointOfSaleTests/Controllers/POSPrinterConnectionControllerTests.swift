@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterError
+import struct Yosemite.PrinterStatus
 import enum WooFoundation.BluetoothAuthorization
 @testable import PointOfSale
 
@@ -101,6 +102,65 @@ struct POSPrinterConnectionControllerTests {
 
         // Then
         #expect(sut.discoveryState == .discoveryFailed)
+    }
+
+    @Test func test_startDiscovery_when_discover_fails_at_once_then_keeps_searching_for_the_minimum_duration() async {
+        // Given
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        var sleeps = sleeper.calls.makeAsyncIterator()
+        let service = MockReceiptPrinterService()
+        service.discoverError = PrinterTestError()
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        let minimum = await sleeps.next(isolation: MainActor.shared)
+        await yieldToDiscovery()
+
+        // Then
+        #expect(minimum == .seconds(1))
+        #expect(sut.discoveryState == .searching)
+        #expect(sut.isDiscovering)
+        sleeper.resumeNext()
+        await wait(on: sut, until: { sut.discoveryState == .discoveryFailed })
+        #expect(!sut.isDiscovering)
+    }
+
+    @Test func test_startDiscovery_when_scan_ends_with_no_devices_at_once_then_keeps_searching_for_the_minimum_duration() async {
+        // Given
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        var sleeps = sleeper.calls.makeAsyncIterator()
+        let service = MockReceiptPrinterService()
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        _ = await sleeps.next(isolation: MainActor.shared)
+        await yieldToDiscovery()
+
+        // Then
+        #expect(sut.discoveryState == .searching)
+        sleeper.resumeNext()
+        await wait(on: sut, until: { sut.discoveryState == .noPrintersFound })
+    }
+
+    @Test func test_startDiscovery_when_printer_found_then_shows_it_without_waiting_for_the_minimum_duration() async {
+        // Given
+        let device = PrinterDevice(id: "1", name: "Star TSP100")
+        let sleeper = MockSleeper()
+        defer { sleeper.finish() }
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device]
+        let sut = await makeSubscribedController(service: service, sleep: sleeper.sleep)
+
+        // When
+        sut.startDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .foundOne(device))
     }
 
     @Test func test_connect_when_succeeds_then_isConnected_and_name_are_set() async {
@@ -528,6 +588,63 @@ struct POSPrinterConnectionControllerTests {
         // Then
         #expect(analytics.events.isEmpty)
     }
+
+    @Test func test_printer_status_when_printer_reports_status_and_firmware_then_exposes_them_until_cleared() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        let sut = await makeSubscribedController(service: service)
+
+        // When
+        service.emitPrinterStatus(PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: "1.2"))
+        await wait(on: sut, until: { sut.connectedPrinterStatus != nil })
+
+        // Then
+        #expect(sut.printerStatus == .paperLow)
+        #expect(sut.printerFirmwareVersion == "1.2")
+
+        // When
+        service.emitPrinterStatus(nil)
+        await wait(on: sut, until: { sut.connectedPrinterStatus == nil })
+
+        // Then
+        #expect(sut.printerStatus == nil)
+        #expect(sut.printerFirmwareVersion == nil)
+    }
+
+    @Test(arguments: [
+        (PrinterStatus(paper: .ready, isCoverOpen: false, firmwareVersion: nil), POSPrinterStatus.ready),
+        (PrinterStatus(paper: .nearEmpty, isCoverOpen: false, firmwareVersion: nil), .paperLow),
+        (PrinterStatus(paper: .empty, isCoverOpen: false, firmwareVersion: nil), .paperOut),
+        (PrinterStatus(paper: .ready, isCoverOpen: true, firmwareVersion: nil), .coverOpen),
+        (PrinterStatus(paper: .empty, isCoverOpen: true, firmwareVersion: nil), .coverOpen)
+    ])
+    func test_POSPrinterStatus_init_when_printer_reports_paper_and_cover_state_then_maps_to_the_shown_status(
+        status: PrinterStatus,
+        expected: POSPrinterStatus
+    ) {
+        // When
+        let shown = POSPrinterStatus(status)
+
+        // Then
+        #expect(shown == expected)
+    }
+
+    @Test(arguments: [
+        (POSPrinterStatus.ready, POSPrinterStatus.Severity.none),
+        (.paperLow, .warning),
+        (.paperOut, .error),
+        (.coverOpen, .error)
+    ])
+    func test_POSPrinterStatus_severity_when_status_is_shown_then_flags_only_the_problem_statuses(
+        status: POSPrinterStatus,
+        expected: POSPrinterStatus.Severity
+    ) {
+        // When
+        let severity = status.severity
+
+        // Then
+        #expect(severity == expected)
+    }
 }
 
 // MARK: - Helpers
@@ -541,11 +658,13 @@ private extension POSPrinterConnectionControllerTests {
     func makeSubscribedController(
         service: MockReceiptPrinterService,
         analytics: MockPOSAnalytics = MockPOSAnalytics(),
-        bluetoothAuthorizationProvider: MockBluetoothAuthorizationProvider = MockBluetoothAuthorizationProvider()
+        bluetoothAuthorizationProvider: MockBluetoothAuthorizationProvider = MockBluetoothAuthorizationProvider(),
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { _ in }
     ) async -> POSPrinterConnectionController {
         let controller = POSPrinterConnectionController(service: service,
                                                         analytics: analytics,
-                                                        bluetoothAuthorizationProvider: bluetoothAuthorizationProvider)
+                                                        bluetoothAuthorizationProvider: bluetoothAuthorizationProvider,
+                                                        sleep: sleep)
         await withCheckedContinuation { continuation in
             service.onConnectionStatusSubscribed = {
                 continuation.resume()
@@ -563,6 +682,13 @@ private extension POSPrinterConnectionControllerTests {
         }
     }
 
+    /// Lets the discovery task read the stream's end and reach the minimum search wait.
+    func yieldToDiscovery() async {
+        for _ in 0..<10 {
+            await Task.yield()
+        }
+    }
+
     /// Suspends until `condition` holds, re-arming observation after each change to the controller's
     /// observable state. Deterministic on `@MainActor`: mutations only run while this is suspended.
     func wait(on controller: POSPrinterConnectionController,
@@ -574,6 +700,7 @@ private extension POSPrinterConnectionControllerTests {
                     _ = controller.isConnected
                     _ = controller.connectedPrinter
                     _ = controller.isDiscovering
+                    _ = controller.connectedPrinterStatus
                 } onChange: {
                     Task { @MainActor in
                         continuation.resume()

@@ -32,6 +32,8 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var markOrderAsCompletedManuallyWasCalled = false
         var spyMarkOrderAsCompletedManuallyOrder: Order?
 
+        var spyCompleteFreeOrder: Order?
+
         var promoteOrderToPendingWasCalled = false
         var spyPromoteOrderToPendingOrder: Order?
         var promoteOrderToPendingOverride: Order?
@@ -43,9 +45,10 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         /// When non-nil, overrides `resultToReturn` for `addOrderNote` calls only.
         var addOrderNoteResult: Result<Void, Error>?
 
-        var recordScanToPayPaymentMethodWasCalled = false
-        var spyRecordScanToPayPaymentMethodOrder: Order?
-        var recordScanToPayPaymentMethodResult: Result<Void, Error>?
+        var completeScanToPayOrderWasCalled = false
+        var spyCompleteScanToPayOrder: Order?
+        var spyCompleteScanToPayOrderSetsPaymentMethodTitle: Bool?
+        var completeScanToPayOrderResult: Result<Void, Error>?
 
         var parkCartCallCount = 0
         var spyParkCartItemCount: Int?
@@ -166,6 +169,15 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         return updatedOrder ?? order
     }
 
+    func completeFreeOrder(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
+            $0.spyCompleteFreeOrder = order
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
+        }
+        try result.get()
+        return updatedOrder ?? order
+    }
+
     func promoteOrderToPending(order: Order) async throws -> Order {
         let (promoted, onPromoteOrderCalled) = state.withLock {
             $0.promoteOrderToPendingWasCalled = true
@@ -188,11 +200,12 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         try result.get()
     }
 
-    func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order {
         let (result, updatedOrder) = state.withLock {
-            $0.recordScanToPayPaymentMethodWasCalled = true
-            $0.spyRecordScanToPayPaymentMethodOrder = order
-            return ($0.recordScanToPayPaymentMethodResult ?? $0.resultToReturn, $0.updatedOrderToReturn)
+            $0.completeScanToPayOrderWasCalled = true
+            $0.spyCompleteScanToPayOrder = order
+            $0.spyCompleteScanToPayOrderSetsPaymentMethodTitle = setsPaymentMethodTitle
+            return ($0.completeScanToPayOrderResult ?? $0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
         return updatedOrder ?? order

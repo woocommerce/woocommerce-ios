@@ -10,7 +10,7 @@ struct ProductUpdateErrorTests {
         .invalidGlobalUniqueIdentifier,
         .invalidOrDuplicatedGlobalUniqueID,
         .variationInvalidImageId,
-        .generic(message: "Maximum quantity must be greater than minimum quantity.")
+        .generic(error: AnyError(DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: nil, data: nil)))
     ])
     func test_isRetryable_when_error_is_rejected_data_then_returns_false(error: ProductUpdateError) {
         // When
@@ -45,5 +45,22 @@ struct ProductUpdateErrorTests {
         // Then
         #expect(error == .invalidSKU)
         #expect(error.isRetryable == false)
+    }
+
+    @Test(arguments: [
+        DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "Max must be above min.", data: nil),
+        NetworkError.unacceptableStatusCode(
+            statusCode: 400,
+            response: Data(#"{"code":"woocommerce_rest_invalid_max_quantity","message":"Max must be above min.","data":{"status":400}}"#.utf8)
+        )
+    ] as [Error])
+    func test_description_when_quantity_is_rejected_then_has_error_code_and_only_errorDescription_has_the_message(remoteError: Error) {
+        // When
+        let error = ProductUpdateError(error: remoteError)
+
+        // Then
+        #expect(error.errorDescription == "Max must be above min.")
+        #expect(String(describing: error).contains("[woocommerce_rest_invalid_max_quantity]"))
+        #expect(String(describing: error).contains("Max must be above min.") == false)
     }
 }

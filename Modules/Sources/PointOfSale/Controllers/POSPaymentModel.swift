@@ -205,7 +205,7 @@ final class POSPaymentModel {
     /// "still loading the URL" from "no URL available".
     private(set) var isPreparingScanToPay: Bool = false
     private var scanToPayPollingTask: Task<Void, Never>?
-    /// Finishes a payment detected by polling, ending with the payment method title write.
+    /// Finishes a payment detected by polling, ending with the order update that also writes the payment method title.
     /// Printing waits for it so the receipt shows the recorded title.
     private var scanToPayDetectedPaymentTask: Task<Order?, Never>?
     private var scanToPayGeneration = UUID()
@@ -1025,20 +1025,6 @@ extension POSPaymentModel {
         await startPayment()
     }
 
-    /// Stage 2 (manual confirm): merchant tapped "I've received the payment". Adds an order
-    /// note and transitions to success. Used when the gateway webhook hasn't fired yet but
-    /// the merchant verified the payment out-of-band.
-    func completeScanToPayPayment() async throws {
-        if currentOrder == nil {
-            currentOrder = try await orderProvider.provideOrder().order
-        }
-        guard let order = currentOrder else { return }
-        let recordedOrder = try await scanToPayHandler.completeScanToPayPayment()
-        applyPaymentMethodTitle(of: recordedOrder)
-        try? await postPaymentStep?()
-        scanToPayPaymentSuccess(order: order)
-    }
-
     private func scanToPayPaymentSuccess(order: Order) {
         guard paymentState.scanToPay != .paymentSuccess else { return }
         stopScanToPayPolling()
@@ -1047,8 +1033,8 @@ extension POSPaymentModel {
         celebration.celebrate()
     }
 
-    /// Polls the backend for the current order. When the gateway webhook flips it to a paid
-    /// status, the success path runs automatically — no merchant tap required. Polling stops
+    /// Polls the backend for the current order. When the order gets a paid
+    /// date, the success path runs automatically — no merchant tap required. Polling stops
     /// when the merchant cancels, the view goes away, or success fires.
     private func startScanToPayPolling() {
         guard scanToPayPollingTask == nil else { return }
@@ -1080,11 +1066,11 @@ extension POSPaymentModel {
                     case .paid(let order):
                         await MainActor.run { self.handleScanToPayDetectedPayment(order: order) }
                         return
-                    case .pending:
+                    case .onHold, .pending:
                         await MainActor.run {
                             // Re-check on the main actor to avoid a TOCTOU race against `stop`.
                             guard self.paymentState.scanToPay.isShowingQRCode else { return }
-                            self.paymentState.scanToPay = .showingQRCode(verification: .waiting)
+                            self.paymentState.scanToPay = .showingQRCode(verification: result == .onHold ? .onHold : .waiting)
                         }
                     }
                 } catch {
@@ -1110,8 +1096,7 @@ extension POSPaymentModel {
         scanToPayPollingTask = nil
     }
 
-    /// Backend confirmed the customer paid via the gateway. Skip the manual handler (no need
-    /// to add a "merchant marked it paid" note) and transition straight to success.
+    /// Backend confirmed the customer paid via the gateway. Transitions to success.
     private func handleScanToPayDetectedPayment(order: Order) {
         guard paymentState.scanToPay.isShowingQRCode else { return }
         currentOrder = order
@@ -1125,7 +1110,7 @@ extension POSPaymentModel {
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
-            let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            let recordedOrder = await self?.scanToPayHandler.completeScanToPayOrder(order)
             self?.applyPaymentMethodTitle(of: recordedOrder)
             return recordedOrder
         }
@@ -1133,11 +1118,9 @@ extension POSPaymentModel {
 
     /// Checks whether the customer paid through a link that they opened before the merchant left Scan to Pay.
     /// If so, finishes the sale as Scan to Pay and returns true, so that the caller does not collect again.
-    ///
-    /// Only a paid date counts. An offline choice such as cash on delivery also changes the order status, without a payment.
     private func finishEarlierScanToPayPayment(for order: Order) async throws -> Bool {
         guard order.orderID == scanToPayOrderID, let scanToPayVerifier else { return false }
-        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus(), paidOrder.datePaid != nil else {
+        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus() else {
             return false
         }
         // Checkout moved to another order during the request.

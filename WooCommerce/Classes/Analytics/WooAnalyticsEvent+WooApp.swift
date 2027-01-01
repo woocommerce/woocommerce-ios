@@ -385,7 +385,7 @@ extension WooAnalyticsEvent {
         static func updateAttributeFail(productID: Int64, time: Double, error: Error) -> WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .updateProductAttributeFail, properties: [Keys.productID: "\(productID)",
                                                                                   Keys.serverTime: "\(time)",
-                                                                                  Keys.errorDescription: error.localizedDescription])
+                                                                                  Keys.errorDescription: error.analyticsDescription])
         }
 
         static func renameAttributeButtonTapped(productID: Int64) -> WooAnalyticsEvent {
@@ -1937,7 +1937,7 @@ extension WooAnalyticsEvent {
             }()
             let errorDescription: String? = {
                 guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, _, cardBrand) = error else {
-                    return error.localizedDescription
+                    return error.analyticsDescription
                 }
                 return ([
                     "underlyingError": underlyingError,

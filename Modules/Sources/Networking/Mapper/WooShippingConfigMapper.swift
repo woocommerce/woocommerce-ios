@@ -17,6 +17,7 @@ struct WooShippingConfigMapper: Mapper {
     ///
     func map(response: Data) throws -> WooShippingConfig {
         let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .millisecondsSince1970
         decoder.userInfo = [
             .siteID: siteID,
             .orderID: orderID

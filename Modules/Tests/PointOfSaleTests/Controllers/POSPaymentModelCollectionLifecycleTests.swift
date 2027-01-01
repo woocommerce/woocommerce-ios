@@ -13,6 +13,7 @@ struct POSPaymentModelCollectionLifecycleTests {
     private let service = MockCardPresentPaymentService()
     private let provider = MockPOSPaymentOrderProvider()
     private let verifier = MockPOSScanToPayVerifier()
+    private let scanToPayHandler = MockPOSScanToPayHandler()
     private let cashHandler = MockPOSCashPaymentHandler()
     private let markAsPaidHandler = MockPOSMarkAsPaidHandler()
     private let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
@@ -370,6 +371,108 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(sut.paymentState == .idle)
     }
 
+    // MARK: - Leaving Scan to Pay
+
+    @Test
+    func test_cancelScanToPayPayment_when_order_is_still_being_prepared_then_does_not_show_QR_or_poll() async {
+        // Given
+        let sut = makeSUT(pollInterval: 0)
+        provider.onProvideScanToPayOrder = { [order] in
+            await sut.cancelScanToPayPayment()
+            return POSPaymentOrder(order: order, formattedTotal: "$10.00", totalDecimal: 10, paymentURL: URL(string: "https://example.com/pay"))
+        }
+
+        // When
+        await sut.startScanToPayPayment()
+        await settle()
+
+        // Then
+        #expect(sut.paymentState.scanToPay == .idle)
+        #expect(sut.scanToPayURL == nil)
+        #expect(verifier.checkPaymentStatusCallCount == 0)
+    }
+
+    @Test
+    func test_cancelScanToPayPayment_when_paid_result_arrives_later_then_ignores_it() async {
+        // Given
+        let sut = makeSUT(pollInterval: 0)
+        verifier.resultQueue = [.success(.paid(paidOrder))]
+
+        // When
+        await fireOnce { fire in
+            verifier.onCheckPaymentStatusInFlight = {
+                await sut.cancelScanToPayPayment()
+                fire()
+            }
+            Task { await sut.startScanToPayPayment() }
+        }
+        await settle()
+
+        // Then
+        #expect(sut.paymentState.scanToPay == .idle)
+        #expect(tracker.scanToPayOrders.isEmpty)
+    }
+
+    @Test
+    func test_completeScanToPayPayment_when_payment_is_detected_during_confirmation_then_records_one_sale() async throws {
+        // Given
+        let sut = makeSUT(pollInterval: 0)
+        await sut.startScanToPayPayment()
+        scanToPayHandler.onCompleteScanToPayPaymentInFlight = { [verifier, scanToPayHandler, paidOrder] in
+            await fireOnce { fire in
+                scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+                verifier.resultQueue = [.success(.paid(paidOrder))]
+            }
+        }
+
+        // When
+        try await sut.completeScanToPayPayment()
+
+        // Then
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(tracker.scanToPayOrders.count == 1)
+    }
+
+    // MARK: - Order on hold
+
+    @Test
+    func test_startScanToPayPayment_when_order_is_on_hold_then_shows_on_hold_until_paid() async {
+        // Given
+        let sut = makeSUT(pollInterval: 0)
+        verifier.resultQueue = [.success(.onHold), .success(.paid(paidOrder))]
+        var statusBeforeSecondCheck: PointOfSaleScanToPayState?
+        verifier.onCheckPaymentStatusCalled = { [verifier] in
+            guard verifier.checkPaymentStatusCallCount == 2 else { return }
+            statusBeforeSecondCheck = sut.paymentState.scanToPay
+        }
+
+        // When
+        await fireOnce { fire in
+            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            Task { await sut.startScanToPayPayment() }
+        }
+
+        // Then
+        #expect(statusBeforeSecondCheck == .showingQRCode(verification: .onHold))
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(tracker.scanToPayOrders.count == 1)
+    }
+
+    @Test
+    func test_collectCashPayment_when_earlier_QR_order_is_on_hold_then_collects_cash() async throws {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        sut.startCashPayment()
+        verifier.resultQueue = [.success(.onHold)]
+
+        // When
+        try await sut.collectCashPayment(changeDueAmount: nil)
+
+        // Then
+        #expect(cashHandler.completeCashPaymentCalled)
+        #expect(sut.paymentState.cash == .paymentSuccess)
+    }
+
     // MARK: - Payment through an earlier link
 
     @Test
@@ -457,20 +560,6 @@ struct POSPaymentModelCollectionLifecycleTests {
     }
 
     @Test
-    func test_collectCashPayment_when_customer_chose_offline_method_then_collects_cash() async throws {
-        // Given
-        let sut = await makeSUTAfterCancelledQR()
-        sut.startCashPayment()
-        verifier.resultQueue = [.success(.paid(order.copy(status: .processing)))]
-
-        // When
-        try await sut.collectCashPayment(changeDueAmount: nil)
-
-        // Then
-        #expect(cashHandler.completeCashPaymentCalled)
-    }
-
-    @Test
     func test_collectCashPayment_when_cart_was_reopened_after_cancelled_QR_then_still_checks_order() async throws {
         // Given
         let sut = await makeSUTAfterCancelledQR()
@@ -514,11 +603,12 @@ private extension POSPaymentModelCollectionLifecycleTests {
                  mode: POSCardPaymentSelectionMode = .large,
                  paymentState: PointOfSalePaymentState = .idle,
                  freeOrderHandler: (@MainActor () async throws -> Order)? = nil,
+                 pollInterval: TimeInterval = 3,
                  isPOSLocked: @escaping @MainActor () -> Bool = { false }) -> POSPaymentModel {
         POSPaymentModel(cardPresentPaymentService: service,
                         orderProvider: provider,
                         cashPaymentHandler: cashHandler,
-                        scanToPayHandler: MockPOSScanToPayHandler(),
+                        scanToPayHandler: scanToPayHandler,
                         scanToPayVerifier: verifier,
                         markAsPaidHandler: markAsPaidHandler,
                         freeOrderHandler: freeOrderHandler,
@@ -527,6 +617,7 @@ private extension POSPaymentModelCollectionLifecycleTests {
                         analytics: analytics,
                         collectOrderPaymentAnalyticsTracker: tracker,
                         celebration: MockPaymentCaptureCelebration(),
+                        scanToPayPollInterval: pollInterval,
                         preferredConnectionMethod: method,
                         cardPaymentSelectionMode: mode,
                         paymentState: paymentState,

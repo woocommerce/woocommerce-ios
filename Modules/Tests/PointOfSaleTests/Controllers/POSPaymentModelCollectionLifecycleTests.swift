@@ -428,7 +428,7 @@ struct POSPaymentModelCollectionLifecycleTests {
 
         // When
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { await sut.startScanToPayPayment() }
         }
 
@@ -456,16 +456,21 @@ struct POSPaymentModelCollectionLifecycleTests {
     // MARK: - Payment through an earlier link
 
     @Test
-    func test_collectCashPayment_when_customer_paid_after_cancelled_QR_then_finishes_as_scan_to_pay() async throws {
+    func test_collectCashPayment_when_customer_paid_after_cancelled_QR_then_finishes_as_scan_to_pay() async {
         // Given
         let sut = await makeSUTAfterCancelledQR()
         sut.startCashPayment()
+        let paidOrder = self.paidOrder
         verifier.resultQueue = [.success(.paid(paidOrder))]
 
         // When
-        try await sut.collectCashPayment(changeDueAmount: nil)
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { try? await sut.collectCashPayment(changeDueAmount: nil) }
+        }
 
         // Then
+        #expect(scanToPayHandler.spyCompleteScanToPayOrder == paidOrder)
         #expect(!cashHandler.completeCashPaymentCalled)
         #expect(sut.paymentState.cash == .idle)
         #expect(sut.paymentState.scanToPay == .paymentSuccess)

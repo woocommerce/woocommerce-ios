@@ -205,7 +205,7 @@ final class POSPaymentModel {
     /// "still loading the URL" from "no URL available".
     private(set) var isPreparingScanToPay: Bool = false
     private var scanToPayPollingTask: Task<Void, Never>?
-    /// Finishes a payment detected by polling, ending with the payment method title write.
+    /// Finishes a payment detected by polling, ending with the order update that also writes the payment method title.
     /// Printing waits for it so the receipt shows the recorded title.
     private var scanToPayDetectedPaymentTask: Task<Order?, Never>?
     private var scanToPayGeneration = UUID()
@@ -1110,7 +1110,7 @@ extension POSPaymentModel {
             try? await self?.postPaymentStep?()
             self?.scanToPayPaymentSuccess(order: order)
 
-            let recordedOrder = await self?.scanToPayHandler.recordScanToPayPaymentMethod()
+            let recordedOrder = await self?.scanToPayHandler.completeScanToPayOrder(order)
             self?.applyPaymentMethodTitle(of: recordedOrder)
             return recordedOrder
         }

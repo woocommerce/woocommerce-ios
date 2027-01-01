@@ -413,34 +413,41 @@ struct POSOrderServiceTests {
         #expect(mockOrdersRemote.spyUpdatePOSOrderFields == [.status])
     }
 
-    @Test
-    func recordScanToPayPaymentMethod_updates_only_payment_method_title() async throws {
+    @Test(arguments: [
+        (OrderStatusEnum.processing, false, [OrderUpdateField.status], "Stripe"),
+        (OrderStatusEnum.processing, true, [OrderUpdateField.status, .paymentMethodTitle], "Scan to Pay"),
+        (OrderStatusEnum.completed, true, [OrderUpdateField.paymentMethodTitle], "Scan to Pay")
+    ])
+    func completeScanToPayOrder_sends_only_the_fields_that_change(status: OrderStatusEnum,
+                                                                  setsPaymentMethodTitle: Bool,
+                                                                  expectedFields: [OrderUpdateField],
+                                                                  expectedTitle: String) async throws {
         // Given
         let order = OrderFactory.newOrder(currency: .USD)
-            .copy(paymentMethodID: "woocommerce_payments",
-                  paymentMethodTitle: "Other")
+            .copy(status: status,
+                  paymentMethodID: "stripe",
+                  paymentMethodTitle: "Stripe")
 
         // When
-        try await sut.recordScanToPayPaymentMethod(order: order)
+        try await sut.completeScanToPayOrder(order: order, setsPaymentMethodTitle: setsPaymentMethodTitle)
 
         // Then
         let updatedOrder = try #require(mockOrdersRemote.spyUpdatePOSOrder)
-        #expect(updatedOrder.paymentMethodID == "woocommerce_payments")
-        #expect(updatedOrder.paymentMethodTitle == "Scan to Pay")
-
-        let fields = try #require(mockOrdersRemote.spyUpdatePOSOrderFields)
-        #expect(fields == [.paymentMethodTitle])
+        #expect(updatedOrder.status == .completed)
+        #expect(updatedOrder.paymentMethodID == "stripe")
+        #expect(updatedOrder.paymentMethodTitle == expectedTitle)
+        #expect(mockOrdersRemote.spyUpdatePOSOrderFields == expectedFields)
     }
 
     @Test
-    func recordScanToPayPaymentMethod_throws_error_when_update_fails() async throws {
+    func completeScanToPayOrder_throws_error_when_update_fails() async throws {
         // Given
         let order = OrderFactory.newOrder(currency: .USD)
         mockOrdersRemote.updatePOSOrderResult = .failure(NSError(domain: "", code: 0))
 
         // When/Then
         await #expect(performing: {
-            try await sut.recordScanToPayPaymentMethod(order: order)
+            try await sut.completeScanToPayOrder(order: order, setsPaymentMethodTitle: true)
         }, throws: { _ in
             // The actual error `POSOrderServiceError.updateOrderFailed` is private, thus we cannot check against the exact error.
             return true

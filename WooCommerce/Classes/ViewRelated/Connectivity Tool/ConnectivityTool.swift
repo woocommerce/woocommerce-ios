@@ -251,17 +251,21 @@ struct ConnectivityToolCard: View {
             let systemImage: String
             let action: () -> ()
             let technicalDetails: String?
+            /// Sent to support in place of `technicalDetails`, which can have store data.
+            let supportDetails: String?
 
             init(id: String? = nil,
                  title: String,
                  systemImage: String,
                  action: @escaping () -> Void = {},
-                 technicalDetails: String? = nil) {
+                 technicalDetails: String? = nil,
+                 supportDetails: String? = nil) {
                 self.id = id
                 self.title = title
                 self.systemImage = systemImage
                 self.action = action
                 self.technicalDetails = technicalDetails
+                self.supportDetails = supportDetails ?? technicalDetails
             }
         }
 

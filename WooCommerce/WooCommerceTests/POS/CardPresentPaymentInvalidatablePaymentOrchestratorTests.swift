@@ -13,7 +13,7 @@ struct CardPresentPaymentInvalidatablePaymentOrchestratorTests {
 
     init() {
         stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-            guard case let .collectPayment(_, _, _, _, _, _, _, onCompletion) = action else { return }
+            guard case let .collectPayment(_, _, _, _, _, _, _, _, onCompletion) = action else { return }
             onCompletion(.success(PaymentIntent.fake().copy(collectedPaymentMethod: .cardPresent(details: .fake()))))
         }
     }

@@ -66,6 +66,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
 
     private let stores: StoresManager
     private var firstAttemptOrder: CardPaymentOrder?
+    private let checkBeforeCharge: (@MainActor () async throws -> Void)?
 
     private let analyticsTracker: CollectOrderPaymentAnalyticsTracking
 
@@ -145,6 +146,7 @@ where TapToPayAlertProvider.AlertDetails == AlertPresenter.AlertDetails,
         self.siteID = siteID
         self.order = order.order
         self.firstAttemptOrder = order
+        self.checkBeforeCharge = order.checkBeforeCharge
         self.formattedAmount = formattedAmount
         self.rootViewController = rootViewController
         self.alertsPresenter = alertsPresenter
@@ -410,6 +412,7 @@ private extension CollectOrderPaymentUseCase {
             stripeSmallestCurrencyUnitMultiplier: configuration.stripeSmallestCurrencyUnitMultiplier,
             countryCode: configuration.countryCode,
             terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
+            checkBeforeCharge: checkBeforeCharge,
             channel: channel,
             onPreparingReader: { [weak self] in
                 guard let self, isPaymentFlowCanceled == false else { return }
@@ -644,6 +647,11 @@ private extension CollectOrderPaymentUseCase {
                                              channel: PaymentChannel,
                                              paymentIntentForRecovery: @escaping () -> PaymentIntent? = { nil },
                                              onCompletion: @escaping (Result<CardPresentCapturedPaymentData, Error>) -> ()) {
+        if checkBeforeCharge != nil, case CollectOrderPaymentUseCaseError.orderAlreadyPaid = error {
+            DDLogInfo("💳 Stopping the card payment because the order is already paid")
+            return cancelPaymentAndComplete(with: error, onCompletion: onCompletion)
+        }
+
         DDLogError("Failed to collect payment: \(error.localizedDescription)")
 
         analyticsTracker.trackPaymentFailure(with: error)
@@ -973,7 +981,8 @@ private extension CollectOrderPaymentUseCase {
 
     private func shouldCancelPaymentAfterDismissing(_ error: Error) -> Bool {
         switch error {
-        case ServerSidePaymentCaptureError.terminalPaymentPreparation:
+        case ServerSidePaymentCaptureError.terminalPaymentPreparation,
+            CollectOrderPaymentUseCaseError.couldNotCheckOrderBeforeCharge:
             return true
         case let cardReaderError as CardReaderServiceError:
             return cardReaderError.shouldCancelPaymentAfterDismissal
@@ -1295,7 +1304,7 @@ extension CollectOrderPaymentUseCaseError: CardPaymentErrorProtocol {
         switch self {
         case .flowCanceledByUser, .orderAlreadyPaid, .orderTotalChanged:
             return .dontRetry
-        case .paymentGatewayNotFound:
+        case .paymentGatewayNotFound, .couldNotCheckOrderBeforeCharge:
             return .restart
         case .couldNotRefreshOrder:
             return .reuseIntent

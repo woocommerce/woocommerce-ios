@@ -8,6 +8,7 @@ import struct Yosemite.CardPresentTransactionDetails
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import enum Yosemite.CardReaderServiceError
 import enum Yosemite.CardReaderSoftwareUpdateState
+import enum Yosemite.CollectOrderPaymentUseCaseError
 import protocol Yosemite.PaymentCaptureCelebrationProtocol
 
 /// Shared payment model that owns all payment state and logic.
@@ -154,6 +155,8 @@ final class POSPaymentModel {
     private let isCardPaymentEnabled: @MainActor () -> Bool
     /// Cadence for scan-to-pay polling. Defaults to 3 seconds; tests override to fire instantly.
     private let scanToPayPollInterval: TimeInterval
+    /// How long a read card waits for the order check before the payment stops without a charge.
+    private let checkBeforeChargeTimeLimit: Duration
 
     /// The reader connection method this POS session should use as its default.
     ///
@@ -214,6 +217,8 @@ final class POSPaymentModel {
     /// The last order that got a payment link. The link keeps working after the merchant leaves Scan to Pay,
     /// so this survives `reset()`, which also runs when the merchant goes back to edit the cart.
     private var scanToPayOrderID: Int64?
+    /// The paid order that stopped a card payment before the charge.
+    private var paidOrderFoundBeforeCharge: Order?
 
     /// Coalesces concurrent silent-TTP pre-connect attempts. Without this,
     /// every call to `connectTapToPayReader` (which can come from
@@ -239,6 +244,7 @@ final class POSPaymentModel {
          collectOrderPaymentAnalyticsTracker: POSCollectOrderPaymentAnalyticsTracking,
          celebration: PaymentCaptureCelebrationProtocol = POSPaymentSuccessCelebration(),
          scanToPayPollInterval: TimeInterval = 3,
+         checkBeforeChargeTimeLimit: Duration = .seconds(10),
          preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
          cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
          paymentState: PointOfSalePaymentState = .idle,
@@ -264,6 +270,7 @@ final class POSPaymentModel {
         self.isPOSLocked = isPOSLocked
         self.isCardPaymentEnabled = isCardPaymentEnabled
         self.scanToPayPollInterval = scanToPayPollInterval
+        self.checkBeforeChargeTimeLimit = checkBeforeChargeTimeLimit
         self.preferredConnectionMethod = preferredConnectionMethod
         self.cardPaymentSelectionMode = cardPaymentSelectionMode
         self.selectedCardPaymentRail = POSCardPaymentRail(connectionMethod: preferredConnectionMethod)
@@ -762,8 +769,13 @@ extension POSPaymentModel {
             cardPaymentAttempts += 1
             let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt, isFirstAttempt: { [weak self] in
                 self?.startPaymentGeneration == generation && self?.cardPaymentAttempts == 1
-            })
-            try await collectPayment(for: order, using: method)
+            }, checkBeforeCharge: makeCheckBeforeCharge(for: paymentOrder.order))
+            paidOrderFoundBeforeCharge = nil
+            do {
+                try await collectPayment(for: order, using: method)
+            } catch CollectOrderPaymentUseCaseError.orderAlreadyPaid where order.checkBeforeCharge != nil {
+                await finishScanToPayPaymentFoundByCardFlow(for: paymentOrder.order)
+            }
         } catch {
             DDLogError("Error taking payment: \(error)")
         }
@@ -1126,13 +1138,87 @@ extension POSPaymentModel {
         // Checkout moved to another order during the request.
         guard currentOrder?.orderID == paidOrder.orderID else { throw CancellationError() }
 
+        finishEarlierScanToPayPayment(paidOrder: paidOrder)
+        return true
+    }
+
+    private func finishEarlierScanToPayPayment(paidOrder: Order) {
         DDLogInfo("📲 [ScanToPay] order was already paid through an earlier payment link")
         currentOrder = paidOrder
         scanToPayPaymentSuccess(order: paidOrder)
         paymentState.cash = .idle
         paymentState.markAsPaid = .idle
         finishDetectedScanToPayPayment(order: paidOrder)
-        return true
+    }
+
+    /// Checks the order again after the card is read, because the customer can pay through the link while the reader waits.
+    /// Nil for orders that never got a payment link, so that their card payments do not wait for a request.
+    private func makeCheckBeforeCharge(for order: Order) -> (@MainActor () async throws -> Void)? {
+        guard order.orderID == scanToPayOrderID, let scanToPayVerifier else { return nil }
+        return { [weak self] in
+            let result: POSScanToPayVerificationResult
+            do {
+                guard let self else { throw CancellationError() }
+                result = try await checkPaymentStatusWithinTimeLimit(using: scanToPayVerifier)
+                // Checkout moved to another order during the request.
+                guard currentOrder?.orderID == order.orderID else { throw CancellationError() }
+            } catch {
+                DDLogError("🃏 [CardPayment] check before the charge failed: \(error)")
+                throw CollectOrderPaymentUseCaseError.couldNotCheckOrderBeforeCharge(error)
+            }
+            guard case .paid(let paidOrder) = result else { return }
+            self?.paidOrderFoundBeforeCharge = paidOrder
+            throw CollectOrderPaymentUseCaseError.orderAlreadyPaid
+        }
+    }
+
+    /// The order request does not stop when it is cancelled, and a task group would wait for it.
+    /// Finishing the stream ends the wait at the limit, and the stream drops a later answer.
+    private func checkPaymentStatusWithinTimeLimit(using verifier: POSScanToPayVerifying) async throws -> POSScanToPayVerificationResult {
+        let (results, continuation) = AsyncThrowingStream.makeStream(of: POSScanToPayVerificationResult.self)
+        let request = Task {
+            do {
+                continuation.yield(try await verifier.checkPaymentStatus())
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        let timeLimit = Task { [checkBeforeChargeTimeLimit] in
+            try await Task.sleep(for: checkBeforeChargeTimeLimit)
+            continuation.finish(throwing: URLError(.timedOut))
+        }
+        defer {
+            request.cancel()
+            timeLimit.cancel()
+        }
+        for try await result in results {
+            return result
+        }
+        throw CancellationError()
+    }
+
+    /// The card flow found that the order is paid and cancelled the card payment. The card flow can also find this
+    /// without the check before the charge, when it validates the order. The paid order is then loaded here.
+    private func finishScanToPayPaymentFoundByCardFlow(for order: Order) async {
+        var paidOrder = paidOrderFoundBeforeCharge
+        paidOrderFoundBeforeCharge = nil
+        if paidOrder == nil, let scanToPayVerifier {
+            do {
+                if case .paid(let reloadedOrder) = try await checkPaymentStatusWithinTimeLimit(using: scanToPayVerifier) {
+                    paidOrder = reloadedOrder
+                }
+            } catch {
+                DDLogError("📲 [ScanToPay] could not reload the paid order: \(error)")
+            }
+        }
+        // Checkout moved to another order, or another flow finished this one.
+        guard currentOrder?.orderID == order.orderID, !paymentState.isSuccess else { return }
+
+        // The store already reported the payment, so a failed reload must not send the merchant back to collect again.
+        finishEarlierScanToPayPayment(paidOrder: paidOrder ?? order)
+        paymentState.card = .idle
+        cardPresentPaymentInlineMessage = nil
     }
 
     /// Takes only the title, because the merchant may have sent a receipt email or started a new order

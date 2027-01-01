@@ -66,11 +66,14 @@ public enum CardPresentPaymentAction: Action {
 
     /// Collected payment for an order.
     ///
+    /// `checkBeforeCharge` runs after the card is read and before the payment is confirmed. If it throws, the card is not charged.
+    ///
     case collectPayment(siteID: Int64,
                         orderID: Int64,
                         parameters: PaymentParameters,
                         countryCode: CountryCode,
                         terminalPaymentPreparationEnabled: Bool,
+                        checkBeforeCharge: (@MainActor () async throws -> Void)? = nil,
                         onCardReaderMessage: (CardReaderEvent) -> Void,
                         onProcessingCompletion: (PaymentIntent) -> Void,
                         onCompletion: (Result<PaymentIntent, Error>) -> Void)
@@ -82,6 +85,7 @@ public enum CardPresentPaymentAction: Action {
                       orderID: Int64,
                       countryCode: CountryCode,
                       terminalPaymentPreparationEnabled: Bool,
+                      checkBeforeCharge: (@MainActor () async throws -> Void)? = nil,
                       onCardReaderMessage: (CardReaderEvent) -> Void,
                       onProcessingCompletion: (PaymentIntent) -> Void,
                       onCompletion: (Result<PaymentIntent, Error>) -> Void)

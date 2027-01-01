@@ -21,6 +21,7 @@ protocol PaymentCaptureOrchestrating {
                         stripeSmallestCurrencyUnitMultiplier: Decimal,
                         countryCode: CountryCode,
                         terminalPaymentPreparationEnabled: Bool,
+                        checkBeforeCharge: (@MainActor () async throws -> Void)?,
                         channel: PaymentChannel,
                         onPreparingReader: @escaping () -> Void,
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
@@ -79,6 +80,7 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                         stripeSmallestCurrencyUnitMultiplier: Decimal,
                         countryCode: CountryCode,
                         terminalPaymentPreparationEnabled: Bool,
+                        checkBeforeCharge: (@MainActor () async throws -> Void)? = nil,
                         channel: PaymentChannel,
                         onPreparingReader: @escaping () -> Void,
                         onWaitingForInput: @escaping (CardReaderInput) -> Void,
@@ -96,7 +98,8 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
                                                    onProcessingCompletion: onProcessingCompletion,
                                                    readerEventFilter: readerEventFilter,
                                                    countryCode: countryCode,
-                                                   terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled)
+                                                   terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
+                                                   checkBeforeCharge: checkBeforeCharge)
         onPreparingReader()
 
         let parameters = paymentParameters(order: order,
@@ -120,6 +123,7 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
             parameters: parameters,
             countryCode: countryCode,
             terminalPaymentPreparationEnabled: terminalPaymentPreparationEnabled,
+            checkBeforeCharge: checkBeforeCharge,
             onCardReaderMessage: { event in
                 guard let event = readerEventFilter.filter(event) else { return }
                 switch event {
@@ -170,6 +174,7 @@ final class PaymentCaptureOrchestrator: PaymentCaptureOrchestrating {
             orderID: order.orderID,
             countryCode: handlers.countryCode,
             terminalPaymentPreparationEnabled: handlers.terminalPaymentPreparationEnabled,
+            checkBeforeCharge: handlers.checkBeforeCharge,
             onCardReaderMessage: { event in
                 guard let event = handlers.readerEventFilter.filter(event) else { return }
                 switch event {
@@ -430,5 +435,6 @@ private extension PaymentCaptureOrchestrator {
         let readerEventFilter: CardReaderEventPresentationFilter
         let countryCode: CountryCode
         let terminalPaymentPreparationEnabled: Bool
+        let checkBeforeCharge: (@MainActor () async throws -> Void)?
     }
 }

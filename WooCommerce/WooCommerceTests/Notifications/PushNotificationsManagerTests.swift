@@ -432,7 +432,7 @@ final class PushNotificationsManagerTests: XCTestCase {
                                                collectedPaymentMethod: .cardPresent(details: .fake()))
         var completeCapture: ((Result<PaymentIntent, Error>) -> Void)?
         storesManager.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
-            if case let .collectPayment(_, _, _, _, _, _, onProcessingCompletion, onCompletion) = action {
+            if case let .collectPayment(_, _, _, _, _, _, _, onProcessingCompletion, onCompletion) = action {
                 onProcessingCompletion(intent)
                 completeCapture = onCompletion
             }

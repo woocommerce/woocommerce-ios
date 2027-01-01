@@ -56,10 +56,14 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
     private func setUpUseCase(order: Order,
                               configuration: CardPresentPaymentsConfiguration = Mocks.configuration,
                               isFirstAttempt: @escaping () -> Bool = { false },
+                              checkBeforeCharge: (@MainActor () async throws -> Void)? = nil,
                               analyticsTracker: CollectOrderPaymentAnalyticsTracking? = nil) {
         mockOrderRefresh(.success(order))
         useCase = CollectOrderPaymentUseCase(siteID: defaultSiteID,
-                                             order: CardPaymentOrder(order: order, receivedAt: .now, isFirstAttempt: isFirstAttempt),
+                                             order: CardPaymentOrder(order: order,
+                                                                     receivedAt: .now,
+                                                                     isFirstAttempt: isFirstAttempt,
+                                                                     checkBeforeCharge: checkBeforeCharge),
                                              formattedAmount: "1.5",
                                              rootViewController: MockViewControllerPresenting(),
                                              configuration: configuration,
@@ -173,6 +177,125 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssertEqual(requests, 1)
         XCTAssertFalse(mockPaymentOrchestrator.spyDidCallRetryPayment)
         XCTAssertEqual(mockAnalyticsTracker.spyTrackPaymentFailureError?.localizedDescription, expected.localizedDescription)
+    }
+
+    func test_collectPayment_when_order_has_check_then_passes_it_to_orchestrator() async throws {
+        // Given
+        var checkCount = 0
+        setUpUseCase(order: createdOrder, checkBeforeCharge: { checkCount += 1 })
+
+        // When
+        startPayment()
+        await waitForPaymentCollection { connectReader() }
+
+        // Then
+        try await XCTUnwrap(mockPaymentOrchestrator.spyCheckBeforeCharge)()
+        XCTAssertEqual(checkCount, 1)
+    }
+
+    func test_collectPayment_when_check_finds_paid_order_then_waits_for_cancellation_and_fails_once_without_alert() async throws {
+        // Given
+        setUpUseCase(order: createdOrder, checkBeforeCharge: {})
+        mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
+            completion(.failure(CollectOrderPaymentUseCaseError.orderAlreadyPaid))
+        }
+        var finishCancellation: ((Result<Void, Error>) -> Void)?
+        mockPaymentOrchestrator.mockCancelPaymentHandler = { finishCancellation = $0 }
+        var failures: [Error] = []
+
+        // When
+        useCase.collectPayment(using: .bluetoothScan, channel: .pos, onFailure: { failures.append($0) },
+                               onCancel: { XCTFail("Unexpected cancellation") }, onPaymentCompletion: { _ in }, onCompleted: {})
+        await waitForPaymentCollection { connectReader() }
+        let failureCountBeforeCancellationFinished = failures.count
+        try XCTUnwrap(finishCancellation)(.success(()))
+
+        // Then
+        XCTAssertEqual(failureCountBeforeCancellationFinished, 0)
+        XCTAssertEqual(failures.count, 1)
+        guard case .orderAlreadyPaid = failures.first as? CollectOrderPaymentUseCaseError else {
+            return XCTFail("Unexpected failures: \(failures)")
+        }
+        // Only the order validation alert, which comes before the card payment.
+        XCTAssertEqual(alertsPresenter.spyPresentedAlertViewModels.count, 1)
+        XCTAssertFalse(mockAnalyticsTracker.didCallTrackPaymentFailure)
+    }
+
+    func test_collectPayment_when_order_without_check_is_paid_then_shows_alert_without_cancelling() async {
+        // Given
+        setUpUseCase(order: createdOrder)
+        mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
+            completion(.failure(CollectOrderPaymentUseCaseError.orderAlreadyPaid))
+        }
+
+        // When
+        startPayment()
+        await waitForPaymentCollection { connectReader() }
+
+        // Then
+        XCTAssertTrue(alertsPresenter.spyPresentedAlertViewModels.last is CardPresentModalNonRetryableErrorWithoutEmail)
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallCancelPayment)
+        XCTAssertTrue(mockAnalyticsTracker.didCallTrackPaymentFailure)
+    }
+
+    func test_collectPayment_when_check_gets_no_answer_then_try_again_cancels_and_starts_new_payment() async throws {
+        // Given
+        let errorAlert = try await failCheckBeforeCharge()
+        mockPaymentOrchestrator.mockCollectPaymentHandler = nil
+
+        // When
+        await waitForPaymentCollection { errorAlert.didTapPrimaryButton(in: nil) }
+
+        // Then
+        XCTAssertTrue(mockPaymentOrchestrator.spyDidCallCancelPayment)
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallRetryPayment)
+    }
+
+    func test_collectPayment_when_check_gets_no_answer_and_try_again_finds_paid_order_then_fails_without_second_payment() async throws {
+        // Given
+        let failed = expectation(description: "Payment flow failed")
+        var failure: Error?
+        let errorAlert = try await failCheckBeforeCharge(onFailure: {
+            failure = $0
+            failed.fulfill()
+        })
+        mockOrderRefresh(.success(createdOrder.copy(datePaid: Date())))
+        mockPaymentOrchestrator.spyDidCallCollectPayment = false
+
+        // When
+        errorAlert.didTapPrimaryButton(in: nil)
+        await fulfillment(of: [failed], timeout: Constants.expectationTimeout)
+
+        // Then
+        guard case .orderAlreadyPaid = failure as? CollectOrderPaymentUseCaseError else {
+            return XCTFail("Unexpected failure: \(String(describing: failure))")
+        }
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallCollectPayment)
+    }
+
+    func test_collectPayment_when_check_gets_no_answer_and_merchant_leaves_then_cancels_payment() async throws {
+        // Given
+        var failure: Error?
+        let errorAlert = try await failCheckBeforeCharge(onFailure: { failure = $0 })
+        XCTAssertFalse(mockPaymentOrchestrator.spyDidCallCancelPayment)
+
+        // When
+        errorAlert.didTapSecondaryButton(in: ImmediateDismissViewController())
+
+        // Then
+        XCTAssertTrue(mockPaymentOrchestrator.spyDidCallCancelPayment)
+        XCTAssertNotNil(failure)
+    }
+
+    private func failCheckBeforeCharge(onFailure: @escaping (Error) -> Void = { _ in }) async throws -> CardPresentModalErrorWithoutEmail {
+        setUpUseCase(order: createdOrder, checkBeforeCharge: {})
+        mockPaymentOrchestrator.mockCollectPaymentHandler = { _, _, _, _, _, _, completion in
+            completion(.failure(CollectOrderPaymentUseCaseError.couldNotCheckOrderBeforeCharge(URLError(.timedOut))))
+        }
+        useCase.collectPayment(using: .bluetoothScan, channel: .pos, onFailure: onFailure,
+                               onCancel: {}, onPaymentCompletion: { _ in }, onCompleted: {})
+        await waitForPaymentCollection { connectReader() }
+        return try XCTUnwrap(alertsPresenter.spyPresentedAlertViewModels.last as? CardPresentModalErrorWithoutEmail)
     }
 
     func test_collectPayment_when_created_order_is_below_minimum_then_blocks_without_fetch() async {

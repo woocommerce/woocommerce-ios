@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import Testing
 import enum Yosemite.CardReaderServiceError
+import enum Yosemite.CollectOrderPaymentUseCaseError
 import struct NetworkingCore.Order
 import enum WooFoundationCore.WooAnalyticsStat
 @testable import PointOfSale
@@ -572,12 +573,203 @@ struct POSPaymentModelCollectionLifecycleTests {
         #expect(verifier.checkPaymentStatusCallCount == 0)
         #expect(cashHandler.completeCashPaymentCalled)
     }
+
+    // MARK: - Check before the card is charged
+
+    @Test
+    func test_startPayment_when_order_had_no_QR_then_card_payment_has_no_check() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        sut.reset()
+        provider.orderToReturn = order.copy(orderID: 43)
+        let cardFlow = simulateCardRead()
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(service.spyCardPaymentOrders.count == 1)
+        #expect(service.spyCardPaymentOrders.first?.checkBeforeCharge == nil)
+        #expect(verifier.checkPaymentStatusCallCount == 0)
+        #expect(cardFlow.chargeCount == 1)
+    }
+
+    @Test(arguments: [POSScanToPayVerificationResult.pending, .onHold])
+    func test_startPayment_when_QR_order_is_unpaid_after_card_read_then_charges_card(result: POSScanToPayVerificationResult) async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        verifier.resultQueue = [.success(.pending), .success(result)]
+        let cardFlow = simulateCardRead()
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(verifier.checkPaymentStatusCallCount == 2)
+        #expect(cardFlow.chargeCount == 1)
+        #expect(sut.paymentState.scanToPay == .idle)
+    }
+
+    @Test
+    func test_startPayment_when_customer_pays_through_link_during_card_read_then_finishes_as_scan_to_pay_without_charge() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        let paidOrder = self.paidOrder
+        verifier.resultQueue = [.success(.pending), .success(.paid(paidOrder))]
+        let cardFlow = simulateCardRead()
+
+        // When
+        await sut.startPayment()
+        await settle()
+
+        // Then
+        #expect(cardFlow.chargeCount == 0)
+        #expect(verifier.checkPaymentStatusCallCount == 2)
+        #expect(scanToPayHandler.spyCompleteScanToPayOrder == paidOrder)
+        #expect(tracker.scanToPayOrders.count == 1)
+        #expect(sut.paymentState == PointOfSalePaymentState(card: .idle, cash: .idle, scanToPay: .paymentSuccess))
+        #expect(sut.cardPresentPaymentInlineMessage == nil)
+    }
+
+    @Test
+    func test_startPayment_when_card_flow_finds_paid_order_itself_then_reloads_it_and_finishes_as_scan_to_pay() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        let paidOrder = self.paidOrder
+        service.connectedReader = .test
+        verifier.resultQueue = [.success(.pending), .success(.paid(paidOrder))]
+        service.collectPaymentOverride = { [service] in
+            service.paymentEvent = .show(eventDetails: .validatingOrder(cancelPayment: {}))
+            throw CollectOrderPaymentUseCaseError.orderAlreadyPaid
+        }
+
+        // When
+        await sut.startPayment()
+        await settle()
+
+        // Then
+        #expect(scanToPayHandler.spyCompleteScanToPayOrder == paidOrder)
+        #expect(tracker.scanToPayOrders.count == 1)
+        #expect(sut.paymentState == PointOfSalePaymentState(card: .idle, cash: .idle, scanToPay: .paymentSuccess))
+    }
+
+    @Test
+    func test_startPayment_when_paid_order_cannot_be_reloaded_then_still_finishes_as_scan_to_pay() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        service.connectedReader = .test
+        verifier.resultQueue = [.success(.pending), .failure(URLError(.notConnectedToInternet))]
+        service.collectPaymentOverride = { throw CollectOrderPaymentUseCaseError.orderAlreadyPaid }
+
+        // When
+        await sut.startPayment()
+        await settle()
+
+        // Then
+        #expect(tracker.scanToPayOrders.count == 1)
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+    }
+
+    @Test
+    func test_startPayment_when_check_fails_after_card_read_then_does_not_charge() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        verifier.resultQueue = [.success(.pending), .failure(URLError(.notConnectedToInternet))]
+        let cardFlow = simulateCardRead()
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(cardFlow.chargeCount == 0)
+        guard case .couldNotCheckOrderBeforeCharge = cardFlow.checkError as? CollectOrderPaymentUseCaseError else {
+            Issue.record("Unexpected error: \(String(describing: cardFlow.checkError))")
+            return
+        }
+        #expect(sut.paymentState.scanToPay == .idle)
+    }
+
+    @Test
+    func test_startPayment_when_check_passes_time_limit_then_does_not_charge_and_ignores_late_answer() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR(checkBeforeChargeTimeLimit: .milliseconds(10))
+        verifier.resultQueue = [.success(.pending), .success(.paid(paidOrder))]
+        let cardFlow = simulateCardRead()
+        var answerLate: CheckedContinuation<Void, Never>?
+        verifier.onCheckPaymentStatusInFlight = { [verifier] in
+            guard verifier.checkPaymentStatusCallCount == 2 else { return }
+            await withCheckedContinuation { answerLate = $0 }
+        }
+
+        // When
+        await sut.startPayment()
+        let errorAtTimeLimit = cardFlow.checkError
+        answerLate?.resume()
+        await settle()
+
+        // Then
+        #expect(answerLate != nil)
+        guard case .couldNotCheckOrderBeforeCharge(let underlyingError) = errorAtTimeLimit as? CollectOrderPaymentUseCaseError else {
+            Issue.record("Unexpected error: \(String(describing: errorAtTimeLimit))")
+            return
+        }
+        #expect((underlyingError as? URLError)?.code == .timedOut)
+        #expect(cardFlow.chargeCount == 0)
+        #expect(tracker.scanToPayOrders.isEmpty)
+        #expect(sut.paymentState.scanToPay == .idle)
+    }
+
+    @Test
+    func test_startPayment_when_checkout_is_reset_during_check_then_does_not_charge_or_finish_sale() async {
+        // Given
+        let sut = await makeSUTAfterCancelledQR()
+        verifier.resultQueue = [.success(.pending), .success(.paid(paidOrder))]
+        let cardFlow = simulateCardRead()
+        verifier.onCheckPaymentStatusInFlight = { [verifier] in
+            guard verifier.checkPaymentStatusCallCount == 2 else { return }
+            sut.reset()
+        }
+
+        // When
+        await sut.startPayment()
+        await settle()
+
+        // Then
+        #expect(cardFlow.checkError != nil)
+        #expect(cardFlow.chargeCount == 0)
+        #expect(tracker.scanToPayOrders.isEmpty)
+        #expect(sut.paymentState == .idle)
+    }
 }
 
 private extension POSPaymentModelCollectionLifecycleTests {
     @MainActor
     final class CardSwitch {
         var isOn = true
+    }
+
+    @MainActor
+    final class CardFlow {
+        var chargeCount = 0
+        var checkError: Error?
+    }
+
+    /// Connects a reader that reads a card, runs the check for the order and charges the card only if the check passes.
+    func simulateCardRead() -> CardFlow {
+        let cardFlow = CardFlow()
+        service.connectedReader = .test
+        service.collectPaymentOverride = { [service] in
+            service.paymentEvent = .show(eventDetails: .processing)
+            do {
+                try await service.spyCardPaymentOrders.last?.checkBeforeCharge?()
+            } catch {
+                cardFlow.checkError = error
+                throw error
+            }
+            cardFlow.chargeCount += 1
+            return .success(CardPresentPaymentTransaction())
+        }
+        return cardFlow
     }
 
     var paidOrder: Order {
@@ -589,6 +781,7 @@ private extension POSPaymentModelCollectionLifecycleTests {
                  paymentState: PointOfSalePaymentState = .idle,
                  freeOrderHandler: (@MainActor () async throws -> Order)? = nil,
                  pollInterval: TimeInterval = 3,
+                 checkBeforeChargeTimeLimit: Duration = .seconds(10),
                  isPOSLocked: @escaping @MainActor () -> Bool = { false }) -> POSPaymentModel {
         POSPaymentModel(cardPresentPaymentService: service,
                         orderProvider: provider,
@@ -603,6 +796,7 @@ private extension POSPaymentModelCollectionLifecycleTests {
                         collectOrderPaymentAnalyticsTracker: tracker,
                         celebration: MockPaymentCaptureCelebration(),
                         scanToPayPollInterval: pollInterval,
+                        checkBeforeChargeTimeLimit: checkBeforeChargeTimeLimit,
                         preferredConnectionMethod: method,
                         cardPaymentSelectionMode: mode,
                         paymentState: paymentState,
@@ -634,8 +828,8 @@ private extension POSPaymentModelCollectionLifecycleTests {
         return sut
     }
 
-    func makeSUTAfterCancelledQR() async -> POSPaymentModel {
-        let sut = makeSUT()
+    func makeSUTAfterCancelledQR(checkBeforeChargeTimeLimit: Duration = .seconds(10)) async -> POSPaymentModel {
+        let sut = makeSUT(checkBeforeChargeTimeLimit: checkBeforeChargeTimeLimit)
         await sut.startScanToPayPayment()
         await sut.cancelScanToPayPayment()
         #expect(sut.paymentState == .idle)

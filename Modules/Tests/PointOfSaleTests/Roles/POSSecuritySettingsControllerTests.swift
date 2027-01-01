@@ -9,6 +9,68 @@ struct POSSecuritySettingsControllerTests {
     private let storage = InMemoryPOSSecureStorage()
     private let defaultsScope = POSSecurityTestDefaults()
 
+    @Test
+    func test_setupMessage_when_noPIN_then_only_documentation_text_links_to_security_guide() throws {
+        // Given
+        let setup: any POSListEmptyViewModelProtocol = POSAccessControlSetupView.EmptyViewModel()
+
+        // When
+        let message = setup.attributedSubtitle
+        let links = message.runs.filter { $0.link != nil }
+
+        // Then
+        #expect(String(message.characters) == "Use PINs to manage what your team can do in the app.\nFor more details visit the documentation.")
+        #expect(links.count == 1)
+        let link = try #require(links.first)
+        #expect(String(message[link.range].characters) == "visit the documentation")
+        #expect(link.link?.absoluteString == "https://woocommerce.com/document/woocommerce-pos-security-pins/")
+    }
+
+    @Test(arguments: [false, true])
+    func test_openSecurityGuide_when_security_is_visible_then_tracks_once_before_each_presentation(hasPIN: Bool) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, _, _) = makeSUT(analytics: analytics)
+        controller.load()
+        if hasPIN {
+            try #require(await save("1111", for: .admin, using: controller))
+        }
+        analytics.events.removeAll()
+        var countsAtPresentation = [Int]()
+
+        // When
+        for _ in 0..<2 {
+            controller.openSecurityGuide { countsAtPresentation.append(analytics.events.count) }
+        }
+
+        // Then
+        #expect(countsAtPresentation == [1, 2])
+        #expect(analytics.events.map(\.eventName) == ["pos_roles_learn_more_tapped", "pos_roles_learn_more_tapped"])
+        #expect(analytics.events.allSatisfy { $0.properties.isEmpty })
+        #expect(controller.roles?.isEmpty == !hasPIN)
+    }
+
+    @Test(arguments: [false, true])
+    func test_openSecurityGuide_when_locked_or_cashier_then_does_not_present_or_track(unlockAsCashier: Bool) async throws {
+        // Given
+        let analytics = MockPOSAnalytics()
+        let (controller, session, _) = makeSUT(analytics: analytics)
+        controller.load()
+        try #require(await save("1111", for: .admin, using: controller))
+        try #require(await save("5678", for: .cashier, using: controller))
+        session.lock()
+        if unlockAsCashier {
+            try await session.signIn(withPIN: "5678")
+        }
+        analytics.events.removeAll()
+
+        // When
+        controller.openSecurityGuide { Issue.record("Presented the guide without access to Security") }
+
+        // Then
+        #expect(analytics.events.isEmpty)
+    }
+
     @Test func test_close_when_guide_has_progress_then_preserves_saved_admin_pin_and_reopens_at_first_step() async throws {
         // Given
         let (controller, _, store) = makeSUT()

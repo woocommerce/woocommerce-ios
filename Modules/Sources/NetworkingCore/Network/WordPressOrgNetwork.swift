@@ -77,6 +77,7 @@ public final class WordPressOrgNetwork: Network {
                     if let responsePolicy, let error = response.unexpectedResponseError(for: responsePolicy, tunneled: request is JetpackRequest) {
                         throw error
                     }
+                    response.logFailureIfNeeded()
                     completion(response.value, response.networkingError)
                 } catch {
                     completion(nil, error)

@@ -167,6 +167,8 @@ enum PointOfSaleScanToPayState: Equatable {
 enum ScanToPayVerificationStatus: Equatable {
     /// Polling in progress, no payment detected yet.
     case waiting
+    /// The order is on hold and the store has not confirmed the payment. Polling continues.
+    case onHold
     /// Last polling cycle errored (e.g. transient network failure). The view keeps the QR
     /// visible while retries continue.
     case error

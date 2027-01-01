@@ -1113,7 +1113,7 @@ private extension CollectOrderPaymentUseCase {
                                                  completion: @escaping (CardReaderTransactionFailureAlertReceiptState) -> Void) {
         let isErrorEligibleForSendingFailureReceiptAfterPayment: Bool = {
             switch error {
-            case CardReaderServiceError.paymentCaptureWithPaymentMethod(.paymentDeclinedByPaymentProcessorAPI, _),
+            case CardReaderServiceError.paymentCaptureWithPaymentMethod(.paymentDeclinedByPaymentProcessorAPI, _, _),
                 CardReaderServiceError.paymentCapture(.paymentDeclinedByPaymentProcessorAPI):
                 return true
             default:
@@ -1240,7 +1240,7 @@ private enum TerminalPaymentPreparation {
 extension CardReaderServiceError: CardPaymentErrorProtocol {
     var shouldCancelPaymentAfterDismissal: Bool {
         switch self {
-        case .paymentMethodCollection(let underlyingError), .paymentCapture(let underlyingError), .paymentCaptureWithPaymentMethod(let underlyingError, _):
+        case .paymentMethodCollection(let underlyingError), .paymentCapture(let underlyingError), .paymentCaptureWithPaymentMethod(let underlyingError, _, _):
             return canRetryPayment(underlyingError: underlyingError)
         default:
             return false
@@ -1249,7 +1249,7 @@ extension CardReaderServiceError: CardPaymentErrorProtocol {
 
     var retryApproach: CardPaymentRetryApproach {
         switch self {
-        case .paymentMethodCollection(let underlyingError), .paymentCapture(let underlyingError), .paymentCaptureWithPaymentMethod(let underlyingError, _):
+        case .paymentMethodCollection(let underlyingError), .paymentCapture(let underlyingError), .paymentCaptureWithPaymentMethod(let underlyingError, _, _):
             guard canRetryPayment(underlyingError: underlyingError) else {
                 return .dontRetry
             }
@@ -1268,7 +1268,7 @@ extension CardReaderServiceError: CardPaymentErrorProtocol {
 
     var requiresFallbackPaymentMethod: Bool {
         switch self {
-        case .paymentCaptureWithPaymentMethod(.paymentDeclinedByPaymentProcessorAPI(declineReason: .pinRequired), _),
+        case .paymentCaptureWithPaymentMethod(.paymentDeclinedByPaymentProcessorAPI(declineReason: .pinRequired), _, _),
                 .paymentCapture(.paymentDeclinedByPaymentProcessorAPI(declineReason: .pinRequired)):
             return true
         default:

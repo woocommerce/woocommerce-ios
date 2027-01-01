@@ -3,6 +3,7 @@ import Yosemite
 
 /// View model for `EnableAnalyticsView`
 ///
+@MainActor
 final class EnableAnalyticsViewModel: ObservableObject {
     private let siteID: Int64
     private let stores: StoresManager
@@ -22,8 +23,8 @@ final class EnableAnalyticsViewModel: ObservableObject {
     /// we allow retrying the request twice to avoid false failure.
     ///
     func enableAnalytics(retries: Int = 0,
-                         onSuccess: @escaping () -> Void,
-                         onFailure: @escaping () -> Void) {
+                         onSuccess: @escaping @MainActor @Sendable () -> Void,
+                         onFailure: @escaping @MainActor @Sendable () -> Void) {
         enablingAnalyticsInProgress = true
         let action = SettingAction.enableAnalyticsSetting(siteID: siteID) { [weak self] result in
             guard let self else { return }

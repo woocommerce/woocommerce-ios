@@ -937,6 +937,25 @@ final class StoresManagerTests: XCTestCase {
         XCTAssertEqual(sessionManager.defaultSite, currentSite)
     }
 
+    func test_updateDefaultStore_with_site_when_site_API_completes_after_switching_store_then_defaultSite_is_not_replaced() {
+        // Given
+        let previousSite = Site.fake().copy(siteID: 134)
+        let currentSite = Site.fake().copy(siteID: 256)
+        let sessionManager = MockSessionManager()
+        let sut = DeferredSiteAPIStoresManager(sessionManager: sessionManager)
+        sessionManager.defaultCredentials = SessionSettings.wpcomCredentials
+        sessionManager.defaultStoreID = previousSite.siteID
+        sut.updateDefaultStore(previousSite)
+        sessionManager.defaultStoreID = currentSite.siteID
+        sessionManager.defaultSite = currentSite
+
+        // When
+        sut.completeSiteAPI(with: .success(SiteAPI(siteID: previousSite.siteID, namespaces: [], applicationPasswordAvailable: true)))
+
+        // Then
+        XCTAssertEqual(sessionManager.defaultSite, currentSite)
+    }
+
     func test_deauthenticating_invokes_ProductImageUploader_reset() {
         // Given
         let mockProductImageUploader = MockProductImageUploader()
@@ -1883,6 +1902,7 @@ private final class DeferredSiteAPIStoresManager: DefaultStoresManager {
     }
 
     func completeSiteAPI(with result: Result<SiteAPI, Error>) {
+        XCTAssertNotNil(siteAPICompletion)
         siteAPICompletion?(result)
     }
 }

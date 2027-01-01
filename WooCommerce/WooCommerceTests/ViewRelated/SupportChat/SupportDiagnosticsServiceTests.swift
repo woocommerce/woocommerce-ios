@@ -243,6 +243,28 @@ struct SupportDiagnosticsServiceTests {
         #expect(results[0].suggestedAction == Action.setupJetpack)
     }
 
+    @Test func test_testNotifications_when_jetpack_directory_is_renamed_then_does_not_suggest_setting_up_jetpack() async {
+        // Given
+        let mockUserNotificationCenter = MockUserNotificationsCenterAdapter()
+        mockUserNotificationCenter.authorizationStatus = .authorized
+        let eligibilityChecker = MockWooPushNotificationEligibilityChecker()
+        eligibilityChecker.isEligible = false
+        let network = MockNetwork()
+        network.simulateResponse(requestUrlSuffix: "system_status", filename: "system-status-with-jetpack-in-renamed-directory")
+        let sut = makeSUT(
+            userNotificationCenter: mockUserNotificationCenter,
+            pushNotesManager: MockPushNotificationsManager(mockedDeviceID: nil),
+            pushNotificationEligibilityChecker: eligibilityChecker,
+            network: network
+        )
+
+        // When
+        let results = await sut.runTests([Test.site, Test.notifications])
+
+        // Then
+        #expect(results.last?.suggestedAction == Action.registerDevice)
+    }
+
     @Test func test_testNotifications_when_permission_denied_then_returns_failure_with_openSettings_action() async {
         // Given
         let mockUserNotificationCenter = MockUserNotificationsCenterAdapter()
@@ -710,7 +732,7 @@ private final class MockPluginVersionCheckerFactory: PluginVersionCheckerFactory
         self.checker = checker ?? MockPluginVersionChecker()
     }
 
-    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {
+    func makeChecker(siteID: Int64, plugin: Plugin, minimumVersion: String) -> PluginVersionCheckerProtocol {
         minimumVersions.append(minimumVersion)
         return checker
     }

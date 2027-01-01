@@ -94,7 +94,7 @@ final class ConnectivityToolViewModel {
     /// Populated after the site connectivity test. Internal for testability.
     ///
     var isJetpackPluginActive: Bool {
-        activeSystemPlugins.contains { $0.plugin.hasPrefix(Constants.jetpackPluginSlug) }
+        activeSystemPlugins.contains { Plugin(systemPlugin: $0) == .jetpack }
     }
 
     private var latestTestResult: [ConnectivityTestResult] = []
@@ -749,7 +749,6 @@ private extension ConnectivityToolViewModel {
 
 private extension ConnectivityToolViewModel {
     enum Constants {
-        static let jetpackPluginSlug = "jetpack/"
         /// Not user facing: recorded in the support attachment when the analytics test is skipped.
         static let analyticsSettingNotExposedReason = "Skipped: the site does not expose the analytics setting in its REST API"
     }

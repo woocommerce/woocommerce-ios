@@ -184,17 +184,6 @@ public extension StorageType {
         }
     }
 
-    /// Deletes all of the stored `SitePlugin` entities with a specified `siteID` whose name is not included in `installedPluginNames` array.
-    ///
-    func deleteStalePlugins(siteID: Int64, installedPluginNames: [String]) {
-        let plugins = loadPlugins(siteID: siteID).filter {
-            !installedPluginNames.contains($0.name)
-        }
-        plugins.forEach {
-            deleteObject($0)
-        }
-    }
-
     /// Deletes stored system plugins for the provided siteID that are not in the currentSystemPluginPaths list.
     ///
     func deleteStaleSystemPlugins(siteID: Int64, currentSystemPluginPaths: [String]) {

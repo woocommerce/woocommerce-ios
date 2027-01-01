@@ -351,6 +351,21 @@ struct ConnectivityToolViewModelTests {
         assertState(result, is: .success)
     }
 
+    @Test func test_isJetpackPluginActive_when_jetpack_directory_is_renamed_then_returns_true() async {
+        // Given
+        let session = SessionManager.makeForTesting(authenticated: true, defaultSite: .fake())
+        let mockNetwork = MockNetwork()
+        mockNetwork.simulateResponse(requestUrlSuffix: "system_status",
+                                     filename: "system-status-with-jetpack-in-renamed-directory")
+        let sut = ConnectivityToolViewModel(session: session, stores: MockStoresManager(sessionManager: session), network: mockNetwork)
+
+        // When
+        _ = await sut.testSiteConnectivity()
+
+        // Then
+        #expect(sut.isJetpackPluginActive)
+    }
+
     @Test func test_testNotifications_when_jetpack_not_active_then_returns_error_with_setup_jetpack_action() async {
         // Given — active plugins do not include Jetpack
         let site = Site.fake()

@@ -66,10 +66,6 @@ final class WooPushNotificationSetupCoordinator {
     }
 }
 
-enum WooPluginRequirements {
-    static let pluginPath = "woocommerce/woocommerce.php"
-}
-
 private extension WooPushNotificationSetupCoordinator {
     enum Constants {
         static let magicLinkUrlHostname = "magic-login"

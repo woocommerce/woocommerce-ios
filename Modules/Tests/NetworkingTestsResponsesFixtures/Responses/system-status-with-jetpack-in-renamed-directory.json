@@ -1,0 +1,17 @@
+{
+  "data": {
+    "inactive_plugins": [],
+    "active_plugins": [
+      {
+        "plugin": "jetpack-renamed/jetpack.php",
+        "name": "Jetpack",
+        "version": "14.0",
+        "version_latest": "14.0",
+        "url": "https://jetpack.com/",
+        "author_name": "Automattic",
+        "author_url": "https://automattic.com",
+        "network_activated": false
+      }
+    ]
+  }
+}

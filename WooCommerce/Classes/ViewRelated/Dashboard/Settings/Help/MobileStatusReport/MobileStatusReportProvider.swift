@@ -366,7 +366,7 @@ private extension MobileStatusReportProvider {
     }
 
     func state(of plugin: CardPresentPaymentsPlugin, in plugins: [SitePlugin]) -> String {
-        guard let installed = plugins.first(where: { $0.plugin == plugin.fileNameWithPathExtension }) else {
+        guard let installed = plugins.installedPlugin(plugin.plugin) else {
             return "not installed"
         }
         let state = installed.status == .inactive ? "installed, not active" : "active"
@@ -383,7 +383,7 @@ private extension MobileStatusReportProvider {
         let gateway = gatewayID
             .flatMap { CardPresentPaymentsPlugin.with(gatewayID: $0) }
             .map { plugin in
-                let version = plugins.first { $0.plugin == plugin.fileNameWithPathExtension }?.version.nonEmptyString()
+                let version = plugins.installedPlugin(plugin.plugin)?.version.nonEmptyString()
                 return "\(reportName(of: plugin)) \(version ?? Constants.unknown)"
             }
 
@@ -440,7 +440,7 @@ private extension MobileStatusReportProvider {
     }
 
     func wooCoreVersion(siteID: Int64) -> String? {
-        sitePlugins(siteID: siteID).first { $0.plugin == "woocommerce/woocommerce" }?.version.nonEmptyString()
+        sitePlugins(siteID: siteID).installedPlugin(.wooCommerce)?.version.nonEmptyString()
     }
 
     func sitePlugins(siteID: Int64) -> [SitePlugin] {

@@ -420,7 +420,7 @@ extension MockStorageManager {
         performAndSave({ storage in
             let wooCommerce = "woocommerce/woocommerce.php"
             storage.deleteStaleSystemPlugins(siteID: siteID, currentSystemPluginPaths: synced ? [wooCommerce] : [])
-            if synced, storage.loadSystemPlugin(siteID: siteID, path: wooCommerce) == nil {
+            if synced, storage.loadSystemPlugin(siteID: siteID, fileNameWithoutExtension: "woocommerce") == nil {
                 storage.insertNewObject(ofType: StorageSystemPlugin.self).update(with: .fake().copy(siteID: siteID, plugin: wooCommerce, active: true))
             }
             if let paymentPlugin {

@@ -26,7 +26,7 @@ final class PluginVersionCheckerTests: XCTestCase {
 
         let checker = PluginVersionChecker(
             siteID: 123,
-            pluginPath: "jetpack/jetpack.php",
+            plugin: .jetpack,
             minimumVersion: "14.4",
             stores: stores
         )
@@ -51,7 +51,7 @@ final class PluginVersionCheckerTests: XCTestCase {
 
         let checker = PluginVersionChecker(
             siteID: 123,
-            pluginPath: "jetpack/jetpack.php",
+            plugin: .jetpack,
             minimumVersion: "14.4",
             stores: stores
         )
@@ -68,13 +68,32 @@ final class PluginVersionCheckerTests: XCTestCase {
     }
 
     @MainActor
+    func test_checkCompatibility_when_plugin_copies_are_in_renamed_directories_then_uses_active_copy() async throws {
+        // Given
+        mockSystemInfo(with: [
+            .fake().copy(plugin: "woocommerce/woocommerce.php", version: "10.9", active: true),
+            .fake().copy(plugin: "jetpack-old/jetpack.php", version: "14.3", active: false),
+            .fake().copy(plugin: "jetpack-renamed/jetpack.php", version: "14.4", active: true)
+        ])
+        let checker = PluginVersionChecker(siteID: 123, plugin: .jetpack, minimumVersion: "14.4", stores: stores)
+
+        // When
+        let result = try await checker.checkCompatibility()
+
+        // Then
+        guard case .compatible = result else {
+            return XCTFail("Expected .compatible, got \(result)")
+        }
+    }
+
+    @MainActor
     func test_throws_pluginNotFound_when_plugin_missing() async {
         // Given
         mockSystemInfo(with: [])
 
         let checker = PluginVersionChecker(
             siteID: 123,
-            pluginPath: "jetpack/jetpack.php",
+            plugin: .jetpack,
             minimumVersion: "14.4",
             stores: stores
         )
@@ -102,7 +121,7 @@ final class PluginVersionCheckerTests: XCTestCase {
 
         let checker = PluginVersionChecker(
             siteID: 123,
-            pluginPath: "jetpack/jetpack.php",
+            plugin: .jetpack,
             minimumVersion: "14.4",
             stores: stores
         )

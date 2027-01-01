@@ -26,6 +26,18 @@ final class CardPresentPluginsDataProviderTests: XCTestCase {
         sut = nil
     }
 
+    func test_getWCPayPlugin_when_store_has_several_copies_then_returns_active_copy() {
+        // Given
+        stores.sessionManager.setStoreId(123)
+        [SystemPlugin.fake().copy(siteID: 123, plugin: "woocommerce-payments-old/woocommerce-payments.php", name: "A", active: false),
+         SystemPlugin.fake().copy(siteID: 123, plugin: "woocommerce-payments/woocommerce-payments.php", name: "B", active: true)].forEach {
+            storageManager.insertSampleSystemPlugin(readOnlySystemPlugin: $0)
+        }
+
+        // Then
+        XCTAssertEqual(sut.getWCPayPlugin()?.plugin, "woocommerce-payments/woocommerce-payments.php")
+    }
+
     func test_paymentPluginsInstalledAndActiveStatus_when_both_are_nil_returns_noneAreInstalledAndActive() {
         let status = sut.paymentPluginsInstalledAndActiveStatus(wcPay: nil, stripe: nil)
         XCTAssertEqual(status, .noneAreInstalledAndActive)

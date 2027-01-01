@@ -49,7 +49,7 @@ final class WPComConnectionSetupHandler: WPComConnectionSetupHandlerProtocol {
         self.jetpackConnectionService = jetpackConnectionService ?? JetpackConnectionService(siteID: siteID)
         self.pluginVersionChecker = pluginVersionChecker ?? PluginVersionChecker(
             siteID: siteID,
-            pluginPath: WooPluginRequirements.pluginPath,
+            plugin: .wooCommerce,
             minimumVersion: remoteConfig.value(for: .pushNotificationsMinWooVersion)
         )
         self.pushNotesManager = pushNotesManager

@@ -57,7 +57,7 @@ final class WPComPushNotificationsBenefitsViewModel {
         self.onDismiss = onDismiss
         self.pluginVersionChecker = pluginVersionChecker ?? PluginVersionChecker(
             siteID: siteID,
-            pluginPath: WooPluginRequirements.pluginPath,
+            plugin: .wooCommerce,
             minimumVersion: remoteConfig.value(for: .pushNotificationsMinWooVersion)
         )
 

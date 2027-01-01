@@ -216,6 +216,33 @@ struct MobileStatusReportProviderTests {
         #expect(!report.contains("WooPayments: not installed"))
     }
 
+    @Test func plugins_in_renamed_directories_are_reported_from_their_active_copy() async throws {
+        // Given
+        let site = Yosemite.Site.fake().copy(siteID: 1, url: "https://example.com")
+        sessionManager.defaultSite = site
+        try await insert(sites: [site],
+                         plugins: [SitePlugin.fake().copy(siteID: 1, plugin: "woocommerce-old/woocommerce", status: .inactive, version: "8.0.0"),
+                                   SitePlugin.fake().copy(siteID: 1, plugin: "woocommerce-renamed/woocommerce", status: .active, version: "9.4.2"),
+                                   SitePlugin.fake().copy(siteID: 1,
+                                                          plugin: "woocommerce-payments-renamed/woocommerce-payments",
+                                                          status: .active,
+                                                          version: "8.1.0")])
+        stores.whenReceivingAction(ofType: AppSettingsAction.self) { action in
+            if case let .getPreferredInPersonPaymentGateway(_, onCompletion) = action {
+                onCompletion(CardPresentPaymentsPlugin.wcPay.gatewayID)
+            }
+        }
+
+        // When
+        let report = await makeProvider().generateReport()
+
+        // Then
+        #expect(report.contains("Woo core version: 9.4.2"))
+        #expect(report.contains("WooPayments: active 8.1.0"))
+        #expect(report.contains("Stripe extension: not installed"))
+        #expect(report.contains("In-person payments plugin: WooPayments 8.1.0"))
+    }
+
     @Test func point_of_sale_points_at_the_log_only_when_something_is_unavailable() async {
         // Given
         sessionManager.defaultSite = Yosemite.Site.fake().copy(siteID: 1, url: "https://example.com")

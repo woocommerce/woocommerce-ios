@@ -75,6 +75,25 @@ public enum Plugin: Equatable, CaseIterable, Sendable {
     }
 }
 
+public extension Array where Element == SystemPlugin {
+    /// A store can have copies of the same plugin in different directories, and only the active one runs.
+    /// Without an active copy, the default directory comes first, because the others are likely backups.
+    func installedPlugin(_ plugin: Plugin) -> SystemPlugin? {
+        let matches = filter { $0.fileNameWithoutExtension == plugin.fileNameWithoutExtension }
+        let defaultPath = "\(plugin.fileNameWithoutExtension)/\(plugin.fileNameWithoutExtension).php"
+        return matches.first(where: \.active) ?? matches.first(where: { $0.plugin == defaultPath }) ?? matches.first
+    }
+}
+
+public extension Array where Element == SitePlugin {
+    /// A store can have copies of the same plugin in different directories, and only the active one runs.
+    /// The path of a SitePlugin has no `.php` extension, like `woocommerce/woocommerce`.
+    func installedPlugin(_ plugin: Plugin) -> SitePlugin? {
+        let matches = filter { ($0.plugin as NSString).lastPathComponent == plugin.fileNameWithoutExtension }
+        return matches.first(where: \.status.isActive) ?? matches.first
+    }
+}
+
 private extension SystemPlugin {
     var fileNameWithoutExtension: String {
         ((plugin as NSString).lastPathComponent as NSString).deletingPathExtension

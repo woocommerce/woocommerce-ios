@@ -3996,7 +3996,7 @@ private final class MockPluginVersionCheckerFactory {
         self.checker = checker ?? MockPluginVersionChecker()
     }
 
-    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol & Sendable {
+    func makeChecker(siteID: Int64, plugin: Plugin, minimumVersion: String) -> PluginVersionCheckerProtocol & Sendable {
         minimumVersions.append(minimumVersion)
         return checker
     }

@@ -15,35 +15,35 @@ protocol PluginVersionCheckerProtocol {
 @MainActor
 final class PluginVersionChecker: PluginVersionCheckerProtocol {
     private let siteID: Int64
-    private let pluginPath: String
+    private let plugin: Plugin
     private let minimumVersion: String
     private let stores: StoresManager
 
     init(siteID: Int64,
-         pluginPath: String,
+         plugin: Plugin,
          minimumVersion: String,
          stores: StoresManager = ServiceLocator.stores) {
         self.siteID = siteID
-        self.pluginPath = pluginPath
+        self.plugin = plugin
         self.minimumVersion = minimumVersion
         self.stores = stores
     }
 
     func checkCompatibility() async throws -> PluginVersionResult {
-        let plugin = try await fetchPlugin()
+        let systemPlugin = try await fetchPlugin()
 
         let isSupported = VersionHelpers.isVersionSupported(
-            version: plugin.version,
+            version: systemPlugin.version,
             minimumRequired: minimumVersion
         )
 
         if isSupported {
-            DDLogDebug("Plugin compatibility: \(pluginPath) \(plugin.version) meets minimum \(minimumVersion)")
+            DDLogDebug("Plugin compatibility: \(systemPlugin.plugin) \(systemPlugin.version) meets minimum \(minimumVersion)")
             return .compatible
         } else {
-            DDLogDebug("Plugin compatibility: \(pluginPath) \(plugin.version) below minimum \(minimumVersion)")
+            DDLogDebug("Plugin compatibility: \(systemPlugin.plugin) \(systemPlugin.version) below minimum \(minimumVersion)")
             return .incompatible(
-                currentVersion: plugin.version,
+                currentVersion: systemPlugin.version,
                 requiredVersion: minimumVersion
             )
         }
@@ -54,11 +54,11 @@ private extension PluginVersionChecker {
     func fetchPlugin() async throws -> SystemPlugin {
         let systemInfo = try await syncSystemInformation()
 
-        guard let plugin = systemInfo.systemPlugins.first(where: { $0.plugin == pluginPath }) else {
+        guard let systemPlugin = systemInfo.systemPlugins.installedPlugin(plugin) else {
             throw PluginVersionError.pluginNotFound
         }
 
-        return plugin
+        return systemPlugin
     }
 
     func syncSystemInformation() async throws -> SystemInformation {
@@ -79,12 +79,12 @@ enum PluginVersionError: Error {
 
 protocol PluginVersionCheckerFactoryProtocol {
     @MainActor
-    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol
+    func makeChecker(siteID: Int64, plugin: Plugin, minimumVersion: String) -> PluginVersionCheckerProtocol
 }
 
 final class PluginVersionCheckerFactory: PluginVersionCheckerFactoryProtocol {
     @MainActor
-    func makeChecker(siteID: Int64, pluginPath: String, minimumVersion: String) -> PluginVersionCheckerProtocol {
-        PluginVersionChecker(siteID: siteID, pluginPath: pluginPath, minimumVersion: minimumVersion)
+    func makeChecker(siteID: Int64, plugin: Plugin, minimumVersion: String) -> PluginVersionCheckerProtocol {
+        PluginVersionChecker(siteID: siteID, plugin: plugin, minimumVersion: minimumVersion)
     }
 }

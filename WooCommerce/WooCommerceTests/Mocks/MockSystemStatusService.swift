@@ -17,15 +17,4 @@ public final class MockSystemStatusService: SystemStatusServiceProtocol {
             return onSynchronizeSystemInformationThenReturn ?? .fake()
         }
     }
-
-    public var didCallFetchSystemPluginWithPath = false
-    public var spyFetchSystemPluginWithPathSiteID: Int64? = nil
-    public var onFetchSystemPluginWithPath: ((String) -> SystemPlugin?) = { _ in
-        return nil
-    }
-    public func fetchSystemPluginWithPath(siteID: Int64, pluginPath: String) async -> SystemPlugin? {
-        didCallFetchSystemPluginWithPath = true
-        spyFetchSystemPluginWithPathSiteID = siteID
-        return onFetchSystemPluginWithPath(pluginPath)
-    }
 }

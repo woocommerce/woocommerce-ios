@@ -29,10 +29,6 @@ public final class SystemStatusStore: Store {
         switch action {
         case .synchronizeSystemInformation(let siteID, let onCompletion):
             synchronizeSystemInformation(siteID: siteID, completionHandler: onCompletion)
-        case .fetchSystemPluginWithPath(let siteID, let pluginPath, let onCompletion):
-            fetchSystemPluginWithPath(siteID: siteID,
-                                      pluginPath: pluginPath,
-                                      onCompletion: onCompletion)
         case .fetchSystemStatusReport(let siteID, let detectUnexpectedResponses, let onCompletion):
             fetchSystemStatusReport(siteID: siteID, detectUnexpectedResponses: detectUnexpectedResponses, completionHandler: onCompletion)
         }
@@ -87,10 +83,5 @@ private extension SystemStatusStore {
     func updateStoreID(siteID: Int64, readonlySystemInformation: SystemStatus) {
         let action = AppSettingsAction.setStoreID(siteID: siteID, id: readonlySystemInformation.environment?.storeID)
         dispatcher.dispatch(action)
-    }
-
-    func fetchSystemPluginWithPath(siteID: Int64, pluginPath: String, onCompletion: @escaping @Sendable (SystemPlugin?) -> Void) {
-        let viewStorage = storageManager.viewStorage
-        onCompletion(viewStorage.loadSystemPlugin(siteID: siteID, path: pluginPath)?.toReadOnly())
     }
 }

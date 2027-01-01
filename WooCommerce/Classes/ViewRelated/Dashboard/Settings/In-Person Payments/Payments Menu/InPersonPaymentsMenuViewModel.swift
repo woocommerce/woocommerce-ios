@@ -47,6 +47,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
         let wooPaymentsPayoutService: WooPaymentsPayoutServiceProtocol?
         let analytics: Analytics
         let systemStatusService: SystemStatusServiceProtocol
+        let pluginsService: PluginsServiceProtocol
         let noticePresenter: NoticePresenter
         let featureFlagService: FeatureFlagService
         let stores: StoresManager
@@ -59,6 +60,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
              tapToPayBadgePromotionChecker: TapToPayBadgePromotionChecker? = nil,
              wooPaymentsPayoutService: WooPaymentsPayoutServiceProtocol?,
              systemStatusService: SystemStatusServiceProtocol = SystemStatusService(stores: ServiceLocator.stores),
+             pluginsService: PluginsServiceProtocol = PluginsService(storageManager: ServiceLocator.storageManager),
              analytics: Analytics = ServiceLocator.analytics,
              noticePresenter: NoticePresenter = ServiceLocator.noticePresenter,
              featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService,
@@ -70,6 +72,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
             self.tapToPayBadgePromotionChecker = tapToPayBadgePromotionChecker ?? TapToPayBadgePromotionChecker()
             self.wooPaymentsPayoutService = wooPaymentsPayoutService
             self.systemStatusService = systemStatusService
+            self.pluginsService = pluginsService
             self.analytics = analytics
             self.noticePresenter = noticePresenter
             self.featureFlagService = featureFlagService
@@ -146,8 +149,7 @@ final class InPersonPaymentsMenuViewModel: ObservableObject {
 
     private func refreshPayoutSummary() async {
         guard let payoutService = dependencies.wooPaymentsPayoutService,
-              await dependencies.systemStatusService.fetchSystemPluginWithPath(siteID: siteID,
-                                                                               pluginPath: WooConstants.wooPaymentsPluginPath) != nil else {
+              dependencies.pluginsService.loadPluginInStorage(siteID: siteID, plugin: .wooPayments, isActive: nil) != nil else {
             shouldShowPayoutSummary = false
             return
         }

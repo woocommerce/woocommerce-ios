@@ -46,6 +46,7 @@ enum PushNotificationSharedConstants {
         static let deviceToken = "deviceToken"
         static let deviceID = "deviceID"
         static let wooPushNotificationToken = "wooPushNotificationToken"
+        static let wooPushTokenIDs = "wooPushTokenIDs"
         static let siteIDsRegisteredForWooPushNotifications = "siteIDsRegisteredForWooPushNotifications"
         static let connectedSiteIDs = "connectedSiteIDs"
         static let wooPushNextCheckDates = "wooPushNextCheckDates"

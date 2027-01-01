@@ -111,6 +111,10 @@ final class PushNotificationsManager: PushNotesManager {
         registrationState.wooPushNotificationToken
     }
 
+    func wooPushTokenID(for siteID: Int64) -> Int64? {
+        registrationState.wooPushTokenID(for: siteID)
+    }
+
     func unmarkSiteAsRegisteredForWooPNs(_ siteID: Int64) {
         registrationState.unmarkSiteAsRegisteredForWooPNs(siteID)
     }
@@ -241,8 +245,8 @@ extension PushNotificationsManager {
         if !isRunningTests {
             DDLogVerbose("👀 Push Notifications tokens are not supported in the Simulator - mocking success result")
             let mockTokenID = Int64.random(in: 99...9999)
-            registrationState.setWooPushNotificationTokenID(mockTokenID)
             if let siteID {
+                registrationState.setWooPushNotificationTokenID(mockTokenID, for: siteID)
                 registrationState.markSiteAsRegisteredForWooPNs(siteID)
             }
             return mockTokenID
@@ -304,11 +308,15 @@ extension PushNotificationsManager {
     /// Unregisters the Application from both Woo and WordPress.com Push Notifications Services.
     ///
     func unregisterForRemoteNotifications(onCompletion: @escaping () -> Void) {
-        unregisterForRemoteNotifications(alwaysClearWooRegistration: stores.isAuthenticatedWithoutWPCom,
+        let registeredSiteIDs = Set(registrationState.wooPushTokenIDs.keys)
+        unregisterForRemoteNotifications(wooSiteIDs: registeredSiteIDs.union([siteID].compactMap { $0 }),
+                                         alwaysClearWooRegistration: stores.isAuthenticatedWithoutWPCom,
                                          onCompletion: onCompletion)
+        registrationState.clearWooPushTokenIDs()
     }
 
-    private func unregisterForRemoteNotifications(alwaysClearWooRegistration: Bool,
+    private func unregisterForRemoteNotifications(wooSiteIDs: Set<Int64>,
+                                                  alwaysClearWooRegistration: Bool,
                                                   onCompletion: @escaping () -> Void) {
         DDLogInfo("📱 Unregistering For Remote Notifications...")
         registrationState.clearWooPushNextChecks()
@@ -317,15 +325,17 @@ extension PushNotificationsManager {
         let group = DispatchGroup()
 
         if selfDrivenPushNotificationEnabled == true {
-            group.enter()
-            unregisterFromWooPushNotificationsIfPossible { result in
-                switch result {
-                case .success:
-                    DDLogInfo("📱 Successfully unregistered from Woo Push Notifications!")
-                case .failure(let error):
-                    DDLogError("⛔️ Unable to unregister from Woo Push Notifications: \(error)")
+            for wooSiteID in wooSiteIDs {
+                group.enter()
+                unregisterFromWooPushNotificationsIfPossible(siteID: wooSiteID) { result in
+                    switch result {
+                    case .success:
+                        DDLogInfo("📱 Successfully unregistered site \(wooSiteID) from Woo Push Notifications!")
+                    case .failure(let error):
+                        DDLogError("⛔️ Unable to unregister site \(wooSiteID) from Woo Push Notifications: \(error)")
+                    }
+                    group.leave()
                 }
-                group.leave()
             }
         }
         if selfDrivenPushNotificationEnabled == true || alwaysClearWooRegistration {
@@ -350,21 +360,18 @@ extension PushNotificationsManager {
         }
     }
 
-    /// Unregisters the currently selected site's self-driven push token, tracking the deletion result.
+    /// Unregisters a site's self-driven push token, tracking the deletion result.
     ///
-    func unregisterFromWooPushNotificationsIfPossible(completion: @escaping (Result<Void, Error>) -> Void) {
-        guard let siteID,
-              let tokenID = registrationState.wooPushNotificationToken,
-              let tokenIDInt = Int64(tokenID) else {
+    func unregisterFromWooPushNotificationsIfPossible(siteID: Int64, completion: @escaping (Result<Void, Error>) -> Void) {
+        guard let tokenID = registrationState.wooPushTokenID(for: siteID) else {
             return completion(.success(()))
         }
         stores.dispatch(NotificationAction.unregisterFromSelfDrivenPushNotifications(
             siteID: siteID,
-            tokenID: tokenIDInt,
-            // The target siteID is the currently selected site, so REST fallback via
-            // `RequestConverter` is safe and preserved for site-credentials users who have no
-            // Jetpack tunnel available.
-            availableAsRESTRequest: true,
+            tokenID: tokenID,
+            // REST fallback routes to the selected site's URL, so it is only safe when the
+            // target is the selected site; cross-site calls go through the Jetpack tunnel.
+            availableAsRESTRequest: siteID == self.siteID,
             onCompletion: { [weak self] result in
                 if let self {
                     switch result {
@@ -575,7 +582,7 @@ extension PushNotificationsManager {
             return
         }
 
-        unregisterForRemoteNotifications(alwaysClearWooRegistration: false, onCompletion: {})
+        unregisterForRemoteNotifications(wooSiteIDs: Set([siteID].compactMap { $0 }), alwaysClearWooRegistration: false, onCompletion: {})
     }
 
     /// Handles a notification while the app is in foreground
@@ -1244,7 +1251,7 @@ private extension PushNotificationsManager {
             onCompletion(.success(registration.tokenID))
             return
         }
-        registrationState.setWooPushNotificationTokenID(registration.tokenID)
+        registrationState.setWooPushNotificationTokenID(registration.tokenID, for: siteID)
         if siteID == PushNotificationSharedConstants.placeholderSiteID, let blogID = registration.blogID {
             registrationState.siteCredentialsBlogID = blogID
         }
@@ -1344,7 +1351,7 @@ private extension PushNotificationsManager {
     /// Deletes the store-side Woo push token records for the given sites, unmarking each site
     /// only after its delete succeeds so a failed site retries on the next launch.
     ///
-    /// Registration returns a per-site record ID but only the last one is kept locally. The
+    /// A site registered by an older app version may not have its record ID saved yet. The
     /// store's create endpoint upserts by device UUID/token and returns the existing record's
     /// ID, so re-registering first recovers the ID to delete.
     func deleteWooPushRegistrations(for siteIDs: [Int64]) {

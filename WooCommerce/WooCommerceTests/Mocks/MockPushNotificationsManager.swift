@@ -50,6 +50,7 @@ final class MockPushNotificationsManager: PushNotesManager {
     private let mockedDeviceID: String?
     let deviceToken: String?
     let wooPushNotificationToken: String?
+    private let wooPushTokenIDs: [Int64: Int64]
     private(set) var siteIDsRegisteredForWooPNs: [Int64]
     let hasStoredSiteIDsRegisteredForWooPNs: Bool
     private(set) var unmarkedSiteIDs: [Int64] = []
@@ -82,14 +83,20 @@ final class MockPushNotificationsManager: PushNotesManager {
     init(mockedDeviceID: String? = nil,
          deviceToken: String? = nil,
          wooPushNotificationToken: String? = nil,
+         wooPushTokenIDs: [Int64: Int64] = [:],
          siteIDsRegisteredForWooPNs: [Int64] = [],
          hasStoredSiteIDsRegisteredForWooPNs: Bool? = nil) {
         self.mockedDeviceID = mockedDeviceID
         self.deviceToken = deviceToken
         self.wooPushNotificationToken = wooPushNotificationToken
+        self.wooPushTokenIDs = wooPushTokenIDs
         self.siteIDsRegisteredForWooPNs = siteIDsRegisteredForWooPNs
         self.hasStoredSiteIDsRegisteredForWooPNs = hasStoredSiteIDsRegisteredForWooPNs ?? !siteIDsRegisteredForWooPNs.isEmpty
         self.siteIDsRegisteredForWooPNsSubject = CurrentValueSubject(siteIDsRegisteredForWooPNs)
+    }
+
+    func wooPushTokenID(for siteID: Int64) -> Int64? {
+        wooPushTokenIDs[siteID] ?? wooPushNotificationToken.flatMap { Int64($0) }
     }
 
     func unmarkSiteAsRegisteredForWooPNs(_ siteID: Int64) {

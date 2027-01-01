@@ -251,6 +251,45 @@ struct EditStoreListViewModelTests {
     }
 
     @MainActor
+    @Test func saveChanges_unregisters_each_hidden_site_with_its_own_token_id() async {
+        // Given
+        let userDefaults = UserDefaults(suiteName: UUID().uuidString)!
+        let notificationManager = MockPushNotificationsManager(
+            wooPushNotificationToken: "99",
+            wooPushTokenIDs: [site1.siteID: 11, site2.siteID: 22],
+            siteIDsRegisteredForWooPNs: [site1.siteID, site2.siteID]
+        )
+
+        var deletedTokenIDs: [Int64: Int64] = [:]
+        let stores = MockStoresManager(sessionManager: .makeForTesting())
+        stores.whenReceivingAction(ofType: NotificationAction.self) { action in
+            switch action {
+            case let .unregisterFromSelfDrivenPushNotifications(siteID, tokenID, _, onCompletion):
+                deletedTokenIDs[siteID] = tokenID
+                onCompletion(.success(()))
+            default:
+                break
+            }
+        }
+
+        let viewModel = EditStoreListViewModel(availableSites: [site1, site2],
+                                               displayedSites: [site1, site2],
+                                               currentlySelectedSite: nil,
+                                               stores: stores,
+                                               pushNotificationManager: notificationManager,
+                                               userDefaults: userDefaults,
+                                               onCompletion: {})
+
+        // When
+        viewModel.toggleSelection(site1)
+        viewModel.toggleSelection(site2)
+        await viewModel.saveChanges()
+
+        // Then
+        #expect(deletedTokenIDs == [site1.siteID: 11, site2.siteID: 22])
+    }
+
+    @MainActor
     @Test func saveChanges_skips_self_driven_unregistration_when_site_is_not_registered() async {
         // Given
         let userDefaults = UserDefaults(suiteName: UUID().uuidString)!

@@ -203,6 +203,28 @@ struct SupportDiagnosticsServiceTests {
         #expect(results[0].technicalDetails != nil)
     }
 
+    @Test func test_testAnalyticsSetting_when_failed_response_has_store_data_then_technical_details_omit_it() async {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        let response = Data(#"{"billing":{"first_name":"private-name"}}"#.utf8)
+        stores.whenReceivingAction(ofType: SettingAction.self) { action in
+            switch action {
+            case let .retrieveAnalyticsSetting(_, onCompletion):
+                onCompletion(.failure(NetworkError.unacceptableStatusCode(statusCode: 500, response: response)))
+            default:
+                break
+            }
+        }
+        let sut = makeSUT(stores: stores)
+
+        // When
+        let results = await sut.runTests([Test.analyticsSetting])
+
+        // Then
+        #expect(results.first?.technicalDetails?.contains("Error Code: 500") == true)
+        #expect(results.first?.technicalDetails?.contains("private-name") == false)
+    }
+
     // MARK: - Notifications Tests
 
     @Test func test_testNotifications_when_jetpack_not_active_then_returns_failure_with_setupJetpack_action() async {

@@ -28,6 +28,14 @@ extension MockURLProtocol {
             responsesByRequestURL.withLock { $0[url] = (response: data, statusCode: statusCode, headers: headers) }
         }
 
+        /// Mocks a response that is not JSON, such as an HTML page.
+        static func mockPage(_ page: String, statusCode: Int, for request: URLRequest) {
+            guard let url = request.url?.absoluteString else {
+                return
+            }
+            responsesByRequestURL.withLock { $0[url] = (response: Data(page.utf8), statusCode: statusCode, headers: ["Content-Type": "text/html"]) }
+        }
+
         /// Removes every mocked response. Call from `tearDown` so mocks do not leak between tests.
         static func reset() {
             responsesByRequestURL.withLock { $0.removeAll() }

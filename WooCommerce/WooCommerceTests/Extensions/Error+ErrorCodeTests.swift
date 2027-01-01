@@ -1,6 +1,10 @@
 import Testing
 import Alamofire
 import Foundation
+import enum NetworkingCore.WordPressApiError
+import enum Yosemite.PaymentsError
+import enum Yosemite.ProductUpdateError
+import enum Yosemite.ServerSidePaymentCaptureError
 @testable import Networking
 @testable import WooCommerce
 
@@ -80,6 +84,94 @@ struct ErrorErrorCodeTests {
         // Then
         #expect(details.contains("Error Code: 404"))
         #expect(details.contains("Domain: TestDomain"))
+    }
+
+    @Test func formattedTechnicalDetails_when_NetworkError_has_response_then_includes_response() {
+        // Given
+        let response = #"{"code":"rest_error","message":"Failed to load"}"#
+        let error: Error = NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(response.utf8))
+
+        // When
+        let details = error.formattedTechnicalDetails
+
+        // Then
+        #expect(details.contains("Error Code: 500"))
+        #expect(details.contains(response))
+    }
+
+    @Test func test_formattedTechnicalDetails_when_DotcomError_has_message_then_includes_message() {
+        // Given
+        let error: Error = DotcomError.unknown(code: "rest_error", message: "Failed for user@example.com", data: nil)
+
+        // When / Then
+        #expect(error.formattedTechnicalDetails.contains("Failed for user@example.com"))
+        #expect(error.supportTechnicalDetails.contains("Failed for [email]"))
+    }
+
+    @Test func test_formattedTechnicalDetails_when_WordPressApiError_has_message_then_includes_message() {
+        // Given
+        let error: Error = WordPressApiError.unknown(code: "rest_error", message: "Failed for user@example.com")
+
+        // When / Then
+        #expect(error.formattedTechnicalDetails.contains("Failed for user@example.com"))
+        #expect(error.supportTechnicalDetails.contains("Failed for [email]"))
+    }
+
+    @Test func test_supportTechnicalDetails_when_response_has_store_data_then_has_only_the_masked_message() {
+        // Given
+        let response = #"{"code":"rest_error","message":"Failed for user@example.com","data":{"name":"private-name"}}"#
+        let error: Error = NetworkError.unacceptableStatusCode(statusCode: 500, response: Data(response.utf8))
+
+        // When
+        let details = error.supportTechnicalDetails
+
+        // Then
+        #expect(details.contains("Error Code: 500"))
+        #expect(details.contains("rest_error | Failed for [email]"))
+        #expect(!details.contains("private-name"))
+    }
+
+    // MARK: - analyticsDescription Tests
+
+    @Test func test_analyticsDescription_when_server_returns_error_then_has_error_code_and_omits_the_message() {
+        // Given
+        let response = Data(#"{"code":"rest_error","message":"Failed for user"}"#.utf8)
+        let networkError = NetworkError.unacceptableStatusCode(statusCode: 500, response: response)
+        let dotcomError = DotcomError.unknown(code: "rest_error", message: "Failed for user", data: nil)
+        let errors: [Error] = [
+            networkError,
+            dotcomError,
+            WordPressApiError.unknown(code: "rest_error", message: "Failed for user"),
+            ProductUpdateError.unknown(error: networkError.toAnyError),
+            ProductUpdateError.generic(error: dotcomError.toAnyError),
+            ServerSidePaymentCaptureError.paymentGateway(error: .otherError(error: networkError.toAnyError)),
+            ServerSidePaymentCaptureError.terminalPaymentPreparation(error: .otherError(error: dotcomError.toAnyError))
+        ]
+
+        for error in errors {
+            // When
+            let description = error.analyticsDescription
+
+            // Then
+            #expect(description.contains("[rest_error]"))
+            #expect(!description.contains("Failed for user"))
+        }
+    }
+
+    @Test func test_analyticsDescription_when_server_does_not_return_error_then_is_localized_description() {
+        // Given
+        let connectionError = AFError.sessionTaskFailed(error: URLError(.cannotConnectToHost)).toAnyError
+        let errors: [Error] = [
+            ProductUpdateError.invalidSKU,
+            ProductUpdateError.unknown(error: connectionError),
+            ServerSidePaymentCaptureError.paymentIntentNotSuccessful,
+            ServerSidePaymentCaptureError.paymentGateway(error: .otherError(error: connectionError))
+        ]
+
+        for error in errors {
+            // Then
+            #expect(error.analyticsDescription == error.localizedDescription)
+        }
     }
 
     // MARK: - SiteCredentialLoginError Tests

@@ -80,6 +80,34 @@ struct ConnectivityToolViewModelTests {
         #expect(actions.contains(where: { $0.title == "View technical details" }))
     }
 
+    @Test func test_testAnalyticsSetting_when_failed_response_has_store_data_then_support_details_omit_it() async throws {
+        // Given
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        let response = Data(#"{"billing":{"first_name":"private-name"}}"#.utf8)
+        stores.whenReceivingAction(ofType: SettingAction.self) { action in
+            switch action {
+            case let .retrieveAnalyticsSetting(_, onCompletion):
+                onCompletion(.failure(NetworkError.unacceptableStatusCode(statusCode: 500, response: response)))
+            default:
+                break
+            }
+        }
+        let sut = ConnectivityToolViewModel(session: SessionManager.makeForTesting(authenticated: true), stores: stores)
+
+        // When
+        let result = await sut.testAnalyticsSetting()
+
+        // Then
+        guard case let .error(_, actions) = result else {
+            Issue.record("Expected .error state but got \(result)")
+            return
+        }
+        let action = try #require(actions.first { $0.technicalDetails != nil })
+        #expect(action.technicalDetails?.contains("private-name") == true)
+        #expect(action.supportDetails?.contains("Error Code: 500") == true)
+        #expect(action.supportDetails?.contains("private-name") == false)
+    }
+
     @Test func test_testAnalyticsSetting_when_setting_is_not_exposed_then_skips_the_test() async {
         // Given
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))

@@ -70,7 +70,7 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         throw MockPOSOrderServiceError.notImplemented
     }
 
-    func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order {
         throw MockPOSOrderServiceError.notImplemented
     }
 

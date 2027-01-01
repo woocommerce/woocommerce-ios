@@ -457,7 +457,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
         assertEqual(analytics.receivedProperties.first?["order_id"] as? Int64, insertOrder.orderID)
     }
 
-    func test_completed_event_is_tracked_after_sharing_a_link() {
+    func test_completed_event_is_tracked_after_sharing_a_link() async {
         // Given
         let analytics = MockAnalyticsProvider()
         let orderID: Int64 = 232
@@ -470,7 +470,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                                                 dependencies: dependencies)
 
         // When
-        viewModel.performLinkSharedTasks()
+        _ = await viewModel.performLinkSharedTasks()
 
         // Then
         assertEqual(analytics.receivedEvents.first, WooAnalyticsStat.paymentsFlowCompleted.rawValue)
@@ -1079,7 +1079,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.showScanToPayRow)
     }
 
-    func test_view_model_attempts_created_notice_after_sharing_link() {
+    func test_view_model_attempts_created_notice_after_sharing_link() async {
         // Given
         let noticeSubject = PassthroughSubject<PaymentMethodsNotice, Never>()
         let dependencies = Dependencies(presentNoticeSubject: noticeSubject)
@@ -1090,7 +1090,7 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                                                 dependencies: dependencies)
 
         // When
-        let receivedCompleted: Bool = waitFor { promise in
+        let receivedCompleted: Bool = await waitForAsync { promise in
             noticeSubject.sink { intent in
                 switch intent {
                 case .error, .completed:
@@ -1100,11 +1100,116 @@ final class PaymentMethodsViewModelTests: XCTestCase {
                 }
             }
             .store(in: &self.subscriptions)
-            viewModel.performLinkSharedTasks()
+            _ = await viewModel.performLinkSharedTasks()
         }
 
         // Then
         XCTAssertTrue(receivedCompleted)
+    }
+
+    func test_performLinkSharedTasks_when_order_is_processing_then_sets_order_to_pending() async {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .processing)
+        var updatedStatuses = [OrderStatusEnum]()
+        mockOrderStatusUpdate(error: nil) { updatedStatuses.append($0) }
+
+        // When
+        let isPayable = await viewModel.performLinkSharedTasks()
+
+        // Then
+        XCTAssertTrue(isPayable)
+        XCTAssertEqual(updatedStatuses, [.pending])
+        XCTAssertNil(viewModel.onlinePaymentErrorNotice)
+        XCTAssertFalse(viewModel.showLoadingIndicator)
+    }
+
+    func test_performLinkSharedTasks_when_status_update_fails_then_shows_error() async {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .processing)
+        mockOrderStatusUpdate(error: NSError(domain: "test", code: 0))
+
+        // When
+        let isPayable = await viewModel.performLinkSharedTasks()
+
+        // Then
+        XCTAssertFalse(isPayable)
+        XCTAssertNotNil(viewModel.onlinePaymentErrorNotice)
+        XCTAssertFalse(viewModel.showLoadingIndicator)
+    }
+
+    func test_prepareOrderForScanToPay_when_order_is_processing_then_sets_order_to_pending() async {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .processing)
+        var updatedStatuses = [OrderStatusEnum]()
+        mockOrderStatusUpdate(error: nil) { updatedStatuses.append($0) }
+
+        // When
+        let isPayable = await viewModel.prepareOrderForScanToPay()
+
+        // Then
+        XCTAssertTrue(isPayable)
+        XCTAssertEqual(updatedStatuses, [.pending])
+    }
+
+    func test_prepareOrderForScanToPay_when_status_update_fails_then_shows_error() async {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .processing)
+        mockOrderStatusUpdate(error: NSError(domain: "test", code: 0))
+
+        // When
+        let isPayable = await viewModel.prepareOrderForScanToPay()
+
+        // Then
+        XCTAssertFalse(isPayable)
+        XCTAssertNotNil(viewModel.onlinePaymentErrorNotice)
+    }
+
+    func test_prepareOrderForScanToPay_when_order_is_pending_then_does_not_update_status() async {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .pending)
+        var updatedStatuses = [OrderStatusEnum]()
+        mockOrderStatusUpdate(error: nil) { updatedStatuses.append($0) }
+
+        // When
+        let isPayable = await viewModel.prepareOrderForScanToPay()
+
+        // Then
+        XCTAssertTrue(isPayable)
+        XCTAssertEqual(updatedStatuses, [])
+    }
+
+    func test_collectPayment_when_order_is_processing_then_does_not_update_status() {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .processing)
+        var updatedStatuses = [OrderStatusEnum]()
+        mockOrderStatusUpdate(error: nil) { updatedStatuses.append($0) }
+
+        // When
+        viewModel.collectPayment(using: .bluetoothScan,
+                                 on: UIViewController(),
+                                 useCase: MockCollectOrderPaymentUseCase(onCollectResult: .success(())),
+                                 onSuccess: {},
+                                 onFailure: {})
+
+        // Then
+        XCTAssertEqual(updatedStatuses, [])
+    }
+
+    func test_collectPayment_when_order_is_failed_then_sets_order_to_pending() {
+        // Given
+        let viewModel = makeViewModel(orderStatus: .failed)
+        var updatedStatuses = [OrderStatusEnum]()
+        mockOrderStatusUpdate(error: nil) { updatedStatuses.append($0) }
+
+        // When
+        viewModel.collectPayment(using: .bluetoothScan,
+                                 on: UIViewController(),
+                                 useCase: MockCollectOrderPaymentUseCase(onCollectResult: .success(())),
+                                 onSuccess: {},
+                                 onFailure: {})
+
+        // Then
+        XCTAssertEqual(updatedStatuses, [.pending])
     }
 
     func test_view_model_attempts_created_notice_after_scan_to_pay() async {
@@ -1519,6 +1624,20 @@ private extension PaymentMethodsViewModelTests {
                                        channel: .storeManagement,
                                        orderReceivedAt: orderReceivedAt,
                                        dependencies: dependencies)
+    }
+
+    private func makeViewModel(orderStatus: OrderStatusEnum) -> PaymentMethodsViewModel {
+        storage.insertSampleOrder(readOnlyOrder: .fake().copy(siteID: 1212, orderID: 111, status: orderStatus, total: "5"))
+        return makeViewModel()
+    }
+
+    private func mockOrderStatusUpdate(error: Error?, onUpdate: @escaping (OrderStatusEnum) -> Void = { _ in }) {
+        stores.whenReceivingAction(ofType: OrderAction.self) { action in
+            if case let .updateOrderStatus(_, _, status, onCompletion) = action {
+                onUpdate(status)
+                onCompletion(error)
+            }
+        }
     }
 
     private func simulate(tapToPayDeviceAvailability: Bool, on stores: MockStoresManager) {

@@ -1126,6 +1126,11 @@ private extension CollectOrderPaymentUseCase {
             return completion(.noEmailReceipt)
         }
 
+        // The payment gateways leave a processing order unchanged when a payment is declined, so the store doesn't send the failed order email.
+        guard order.status != .processing else {
+            return completion(.noEmailReceipt)
+        }
+
         receiptEligibilityUseCase.isEligibleForFailedPaymentEmailReceipts(paymentGatewayID: paymentGatewayID) { [weak self] isEligible in
             guard let self else { return }
 

@@ -32,9 +32,13 @@ final class PaymentMethodsViewModel: ObservableObject {
     private let cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting
 
     /// Defines if the view should show a loading indicator.
-    /// Currently set while marking the order as complete
+    /// Currently set while updating the order status
     ///
     @Published private(set) var showLoadingIndicator = false
+
+    /// Shown when the order can't be made payable through its payment link.
+    ///
+    @Published var onlinePaymentErrorNotice: Notice?
 
     private var paymentOrderRefresh: Task<Order?, Never>?
 
@@ -258,6 +262,8 @@ final class PaymentMethodsViewModel: ObservableObject {
             DDLogError("⛔️ Order not found, can't collect payment.")
             return presentNoticeSubject.send(.error(Localization.genericCollectError))
         }
+        resetFailedOrderToPending(order)
+
         let alertsPresenter = CardPresentPaymentAlertsPresenter(rootViewController: rootViewController)
         let merchantEducationPresenter = TapToPayCardReaderMerchantEducationPresenter(rootViewController: rootViewController)
         let analyticsTracker = CardReaderConnectionAnalyticsTracker(
@@ -362,10 +368,23 @@ final class PaymentMethodsViewModel: ObservableObject {
     }
 
     /// Perform the necessary tasks after a link is shared.
+    /// - Returns: Whether the customer can pay with the link.
     ///
-    func performLinkSharedTasks() {
+    @MainActor
+    func performLinkSharedTasks() async -> Bool {
+        guard await makeOrderPayableOnline() else {
+            return false
+        }
         presentNoticeSubject.send(.created)
         trackFlowCompleted(method: .paymentLink, cardReaderType: .none)
+        return true
+    }
+
+    /// - Returns: Whether the customer can pay after scanning the QR code.
+    ///
+    @MainActor
+    func prepareOrderForScanToPay() async -> Bool {
+        await makeOrderPayableOnline()
     }
 
     @MainActor
@@ -396,6 +415,51 @@ final class PaymentMethodsViewModel: ObservableObject {
     ///
     var shouldEnableSwipeToDismiss: Bool {
         true
+    }
+}
+
+// MARK: - Order Status
+
+private extension PaymentMethodsViewModel {
+    /// The store's payment page rejects orders in statuses such as processing, so the order has to be pending before the customer opens it.
+    ///
+    @MainActor
+    func makeOrderPayableOnline() async -> Bool {
+        guard let order = ordersResultController.fetchedObjects.first, order.status != .pending else {
+            return true
+        }
+
+        showLoadingIndicator = true
+        defer { showLoadingIndicator = false }
+
+        let error: Error? = await withCheckedContinuation { continuation in
+            stores.dispatch(OrderAction.updateOrderStatus(siteID: siteID, orderID: orderID, status: .pending) { error in
+                continuation.resume(returning: error)
+            })
+        }
+
+        if let error {
+            DDLogError("⛔️ Error setting order \(orderID) to pending for an online payment: \(error)")
+            onlinePaymentErrorNotice = Notice(title: Localization.onlinePaymentError, feedbackType: .error)
+            trackFlowFailed()
+            return false
+        }
+        return true
+    }
+
+    /// The store emails the customer about a declined payment only when the order changes to failed, so an already failed order is reset first.
+    /// Other statuses are kept, because the merchant can still cancel the card payment.
+    ///
+    func resetFailedOrderToPending(_ order: Order) {
+        guard order.status == .failed else {
+            return
+        }
+
+        stores.dispatch(OrderAction.updateOrderStatus(siteID: siteID, orderID: orderID, status: .pending) { error in
+            if let error {
+                DDLogError("⛔️ Error resetting failed order to pending before a card payment: \(error)")
+            }
+        })
     }
 }
 
@@ -690,6 +754,11 @@ private extension PaymentMethodsViewModel {
 
         static let markAsPaidError = NSLocalizedString("There was an error while marking the order as paid.",
                                                        comment: "Text when there is an error while marking the order as paid for during payment.")
+
+        static let onlinePaymentError = NSLocalizedString(
+            "paymentMethods.onlinePaymentError",
+            value: "The customer can’t pay online yet because the order status couldn’t be updated. Please try again.",
+            comment: "Error shown when the order could not be set to pending payment, which the payment link and Scan to Pay need.")
 
         static let genericCollectError = NSLocalizedString("There was an error while trying to collect the payment.",
                                                        comment: "Text when there is an unknown error while trying to collect payments")

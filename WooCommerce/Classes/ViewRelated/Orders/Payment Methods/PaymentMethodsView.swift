@@ -95,8 +95,11 @@ struct PaymentMethodsView: View {
                                 // CompactMap is required due to Swift URL APIs.
                                 ShareSheet(activityItems: [viewModel.paymentLink].compactMap { $0 } ) { _, completed, _, _ in
                                     if completed {
-                                        dismiss()
-                                        viewModel.performLinkSharedTasks()
+                                        Task { @MainActor in
+                                            if await viewModel.performLinkSharedTasks() {
+                                                dismiss()
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -111,8 +114,10 @@ struct PaymentMethodsView: View {
                                 accessibilityID: Accessibility.scanToPayMethod,
                                 safeAreaInsets: safeAreaInsets
                             ) {
-                                showingScanToPayView = true
                                 viewModel.trackCollectByScanToPay()
+                                Task { @MainActor in
+                                    showingScanToPayView = await viewModel.prepareOrderForScanToPay()
+                                }
                             }
                         }
                     }
@@ -145,6 +150,7 @@ struct PaymentMethodsView: View {
         }
         .disabled(viewModel.disableViewActions)
         .background(Color(.listBackground).ignoresSafeArea())
+        .notice($viewModel.onlinePaymentErrorNotice)
         .navigationTitle(viewModel.title)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

@@ -1084,6 +1084,41 @@ final class CollectOrderPaymentUseCaseTests: XCTestCase {
         XCTAssert(lastAlert?.bottomAttributedSubtitle?.string.contains(email) == true)
     }
 
+    func test_collectPayment_when_payment_is_declined_for_processing_order_then_modal_does_not_mention_email() throws {
+        // Given
+        let order = Order.fake().copy(siteID: defaultSiteID, orderID: defaultOrderID, status: .processing, total: "1.5",
+                                      billingAddress: Address.fake().copy(email: "test@test.com"))
+
+        setUpUseCase(order: order)
+        let interacPaymentMethod = PaymentMethod.interacPresent(details: .fake())
+        let intent = PaymentIntent.fake().copy(charges: [.fake().copy(paymentMethod: interacPaymentMethod)])
+        let error = CardReaderServiceError.paymentCapture(
+            underlyingError: .paymentDeclinedByPaymentProcessorAPI(declineReason: .insufficientFunds)
+        )
+        mockFailedCardPresentPaymentActions(intent: intent,
+                                            error: error)
+        receiptEligibilityUseCase.isEligibleForFailedPaymentEmailReceipts = true
+
+        // When
+        waitFor { promise in
+            self.alertsPresenter.onPresentCalled = { viewModel in
+                if viewModel is CardPresentModalErrorWithoutEmail {
+                    promise(())
+                }
+            }
+            self.useCase.collectPayment(using: .bluetoothScan,
+                                        channel: .storeManagement,
+                                        onFailure: { _ in },
+                                        onCancel: {},
+                                        onPaymentCompletion: { _ in },
+                                        onCompleted: {})
+            self.mockPreflightController.completeConnection(reader: MockCardReader.wisePad3(), gatewayID: Mocks.paymentGatewayAccount)
+        }
+
+        // Then
+        XCTAssertFalse(alertsPresenter.spyPresentedAlertViewModels.contains { $0 is CardPresentModalErrorEmailSent })
+    }
+
     func test_collectPayment_card_reader_error_with_customer_then_modal_presented_without_email() throws {
         // Given we have an order with a customer
         let email = "test@test.com"

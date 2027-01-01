@@ -7,7 +7,11 @@ import os
 @testable import WooCommerce
 @testable import Yosemite
 @testable import WordPressAuthenticator
+import enum Alamofire.AFError
 import enum Networking.DotcomError
+import enum Networking.NetworkError
+import enum NetworkingCore.JetpackConnectionError
+import enum NetworkingCore.WordPressApiError
 
 /// WooAnalytics Unit Tests
 ///
@@ -218,6 +222,118 @@ class WooAnalyticsTests: XCTestCase {
         // Then
         let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
         XCTAssertNil(properties[MockAnalyticsProvider.WooAnalyticsKeys.errorKeyRawCode])
+    }
+
+    func test_track_with_error_when_error_is_NetworkError_then_description_has_only_status_and_error_code() throws {
+        // Given
+        let response = Data(#"{"code":"rest_error","message":"Failed for user@example.com","data":{"name":"private-name"}}"#.utf8)
+        let error = NetworkError.unacceptableStatusCode(statusCode: 400, response: response)
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        let description = try XCTUnwrap(properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("400"))
+        XCTAssertTrue(description.contains("[rest_error]"))
+        XCTAssertFalse("\(properties)".contains("Failed for"))
+        XCTAssertFalse("\(properties)".contains("private-name"))
+    }
+
+    func test_track_with_error_when_DotcomError_has_message_then_properties_omit_the_message() throws {
+        // Given
+        let error = DotcomError.unknown(code: "registration_error", message: "Already registered with user@example.com", data: nil)
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        XCTAssertEqual(properties[Constants.testErrorDescriptionKey] as? String, "Dotcom Error: [registration_error]")
+        XCTAssertFalse("\(properties)".contains("Already registered"))
+    }
+
+    func test_track_with_error_when_store_error_has_message_then_properties_omit_the_message() throws {
+        // Given
+        let errors: [Error] = [
+            ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message")),
+            OrderStore.GiftCardError.invalid(reason: "private-message"),
+            ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil)),
+            WordPressApiError.unknown(code: "rest_upload_unknown_error", message: "private-message"),
+            JetpackConnectionError.connectionRequestFailed(error: .unknown(code: "invalid_request", message: "private-message")),
+            WooShippingAddressValidationError(addressError: "private-message", generalError: "private-message", nameError: "private-message")
+        ]
+
+        for error in errors {
+            // When
+            analytics.track(.applicationOpened, withError: error)
+
+            // Then
+            let properties = try XCTUnwrap(testingProvider?.receivedProperties.last)
+            XCTAssertNotNil(properties[Constants.testErrorDescriptionKey])
+            XCTAssertFalse("\(properties)".contains("private-message"), "\(properties)")
+        }
+    }
+
+    func test_collectPaymentFailed_when_capture_error_has_message_then_description_has_only_error_code() throws {
+        // Given
+        let error = ServerSidePaymentCaptureError.paymentGateway(error: .orderPaymentCaptureError(message: "private-message"))
+
+        // When
+        let event = WooAnalyticsEvent.InPersonPayments.collectPaymentFailed(forGatewayID: nil,
+                                                                            error: error,
+                                                                            countryCode: .US,
+                                                                            cardReaderModel: nil,
+                                                                            siteID: 1)
+
+        // Then
+        let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("[wcpay_capture_error]"), description)
+        XCTAssertFalse(description.contains("private-message"), description)
+    }
+
+    func test_collectPaymentFailed_when_capture_request_cannot_connect_then_description_omits_the_request() throws {
+        // Given
+        let connectionError = URLError(.cannotConnectToHost, userInfo: [NSURLErrorFailingURLStringErrorKey: "https://example.com/orders/1"])
+        let requestError = AFError.sessionTaskFailed(error: connectionError)
+        let error = ServerSidePaymentCaptureError.paymentGateway(error: .otherError(error: requestError.toAnyError))
+
+        // When
+        let event = WooAnalyticsEvent.InPersonPayments.collectPaymentFailed(forGatewayID: nil,
+                                                                            error: error,
+                                                                            countryCode: .US,
+                                                                            cardReaderModel: nil,
+                                                                            siteID: 1)
+
+        // Then
+        XCTAssertEqual(event.properties[Constants.testErrorDescriptionKey] as? String, requestError.localizedDescription)
+        XCTAssertFalse("\(event.properties)".contains("example.com"), "\(event.properties)")
+    }
+
+    func test_updateAttributeFail_when_store_rejects_quantity_then_description_has_only_error_code() throws {
+        // Given
+        let error = ProductUpdateError(error: DotcomError.unknown(code: "woocommerce_rest_invalid_max_quantity", message: "private-message", data: nil))
+
+        // When
+        let event = WooAnalyticsEvent.Variations.updateAttributeFail(productID: 1, time: 1, error: error)
+
+        // Then
+        let description = try XCTUnwrap(event.properties[Constants.testErrorDescriptionKey] as? String)
+        XCTAssertTrue(description.contains("[woocommerce_rest_invalid_max_quantity]"), description)
+        XCTAssertFalse(description.contains("private-message"), description)
+    }
+
+    func test_track_with_error_when_NetworkError_response_is_page_then_properties_omit_the_page() throws {
+        // Given
+        let error = NetworkError.unacceptableStatusCode(statusCode: 403, response: Data("<html><body>Just a moment...</body></html>".utf8))
+
+        // When
+        analytics.track(.applicationOpened, withError: error)
+
+        // Then
+        let properties = try XCTUnwrap(testingProvider?.receivedProperties.first)
+        XCTAssertFalse("\(properties)".contains("Just a moment"))
     }
 
     /// Test user opted out

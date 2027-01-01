@@ -606,10 +606,6 @@ extension PointOfSaleAggregateModel {
         await paymentModel.cancelScanToPayPayment()
     }
 
-    func completeScanToPayPayment() async throws {
-        try await paymentModel.completeScanToPayPayment()
-    }
-
     func startMarkAsPaidPayment() {
         paymentModel.startMarkAsPaidPayment()
     }

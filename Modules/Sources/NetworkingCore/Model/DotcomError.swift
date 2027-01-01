@@ -170,6 +170,17 @@ public enum DotcomError: Error, Decodable, Equatable, GeneratedFakeable {
         }
     }
 
+    public var message: String? {
+        guard case let .unknown(_, message, _) = self else {
+            return nil
+        }
+        return message
+    }
+
+    public var messageExcerpt: String? {
+        message.flatMap(UnexpectedResponseExcerpt.maskAndShorten)
+    }
+
     /// Coding Keys
     ///
     private enum CodingKeys: String, CodingKey {
@@ -194,6 +205,7 @@ public enum DotcomError: Error, Decodable, Equatable, GeneratedFakeable {
 //
 extension DotcomError: CustomStringConvertible {
 
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
         case .empty:
@@ -220,13 +232,13 @@ extension DotcomError: CustomStringConvertible {
             return NSLocalizedString("dotcomError.invalidSignature.description",
                                      value: "Dotcom Invalid Signature",
                                      comment: "WordPress.com error thrown when the store rejects the signature of a Jetpack request.")
-        case .unknown(let code, let message, _):
-            let theMessage = message ?? String()
+        case .unknown(let code, _, _):
             let messageFormat = NSLocalizedString(
-                "Dotcom Error: [%1$@] %2$@",
-                comment: "WordPress.com (unmapped!) error. Parameters: %1$@ - code, %2$@ - message"
+                "dotcomError.unknown.description",
+                value: "Dotcom Error: [%1$@]",
+                comment: "WordPress.com (unmapped!) error. %1$@ is the error code."
             )
-            return String.localizedStringWithFormat(messageFormat, code, theMessage)
+            return String.localizedStringWithFormat(messageFormat, code)
         }
     }
 }

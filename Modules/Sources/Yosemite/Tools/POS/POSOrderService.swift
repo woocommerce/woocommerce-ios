@@ -34,11 +34,12 @@ public protocol POSOrderServiceProtocol: Sendable {
     /// Adds a note to the order. Used to record an audit trail when the merchant confirms a
     /// scan-to-pay payment was received.
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws
-    /// Records the Scan to Pay flow as the order's visible payment method title.
-    /// This does not change status or gateway identity; the gateway/webhook remains
-    /// responsible for the actual paid state. Returns the updated order from the server.
+    /// Completes an order that the customer already paid through Scan to Pay. The caller must check that it is paid.
+    /// Sends the status only when the order is not completed yet, and the "Scan to Pay" title only when
+    /// `setsPaymentMethodTitle` is true. Never sends the payment method ID, because the gateway owns it and refunds need it.
+    /// Returns the updated order from the server.
     @discardableResult
-    func recordScanToPayPaymentMethod(order: Order) async throws -> Order
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order
 
     /// Saves the cart as a new `checkout-draft` order with `pos_parked*` meta, in a single request.
     func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart
@@ -158,14 +159,23 @@ public final class POSOrderService: POSOrderServiceProtocol {
     }
 
     @discardableResult
-    public func recordScanToPayPaymentMethod(order: Order) async throws -> Order {
-        let updatedOrder = order.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
+    public func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order {
+        var updatedOrder = order
+        var fieldsToUpdate: [OrderUpdateField] = []
+        if order.status != .completed {
+            updatedOrder = updatedOrder.copy(status: .completed)
+            fieldsToUpdate.append(.status)
+        }
+        if setsPaymentMethodTitle {
+            updatedOrder = updatedOrder.copy(paymentMethodTitle: Localization.scanToPayPaymentMethodTitle)
+            fieldsToUpdate.append(.paymentMethodTitle)
+        }
         do {
             return try await ordersRemote.updatePOSOrder(
                 siteID: siteID,
                 order: updatedOrder,
                 cashPaymentChangeDueAmount: nil,
-                fields: [.paymentMethodTitle]
+                fields: fieldsToUpdate
             )
         } catch {
             throw POSOrderServiceError.updateOrderFailed

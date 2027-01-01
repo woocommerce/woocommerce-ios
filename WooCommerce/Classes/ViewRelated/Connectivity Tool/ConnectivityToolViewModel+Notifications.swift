@@ -60,8 +60,9 @@ extension ConnectivityToolViewModel {
                 return .error(Localization.ErrorMessage.orderNotificationsDisabled,
                               [enableAction, retryAction(for: .notifications)])
             case .requestFailed(let error):
-                let technicalDetails = String(describing: error)
-                let viewDetailsAction = makeNotificationAction(.viewDetails, technicalDetails: technicalDetails)
+                let viewDetailsAction = makeNotificationAction(.viewDetails,
+                                                               technicalDetails: error.formattedTechnicalDetails,
+                                                               supportDetails: error.supportTechnicalDetails)
                 return .error(Localization.ErrorMessage.notificationConfigCheckFailed,
                               [viewDetailsAction, retryAction(for: .notifications)])
             }
@@ -238,13 +239,15 @@ extension ConnectivityToolViewModel {
     ///
     func makeNotificationAction(_ type: NotificationFailedAction,
                                 action: @escaping () -> Void = {},
-                                technicalDetails: String? = nil) -> ConnectivityToolCard.ConnectivityState.Action {
+                                technicalDetails: String? = nil,
+                                supportDetails: String? = nil) -> ConnectivityToolCard.ConnectivityState.Action {
         ConnectivityToolCard.ConnectivityState.Action(
             id: type.id,
             title: type.title,
             systemImage: type.systemImage,
             action: action,
-            technicalDetails: technicalDetails
+            technicalDetails: technicalDetails,
+            supportDetails: supportDetails
         )
     }
 

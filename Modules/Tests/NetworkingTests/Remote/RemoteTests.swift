@@ -1814,9 +1814,9 @@ final class RemoteTests: XCTestCase {
         XCTAssertTrue(message.contains("connection=wpcom"))
     }
 
-    func test_dotcomErrorLogMessage_when_error_is_unknown_then_names_case_and_code_without_message() {
+    func test_dotcomErrorLogMessage_when_error_is_unknown_then_names_case_and_code_with_masked_message() {
         // Given
-        let error = DotcomError.unknown(code: "invalid_device_token", message: "Invalid device token.", data: nil)
+        let error = DotcomError.unknown(code: "invalid_device_token", message: "Invalid device token of user@example.com.", data: nil)
 
         // When
         let message = Remote.dotcomErrorLogMessage(error, request: request, tunneled: true)
@@ -1824,7 +1824,8 @@ final class RemoteTests: XCTestCase {
         // Then
         XCTAssertTrue(message.contains("case=unknown"))
         XCTAssertTrue(message.contains("code=invalid_device_token"))
-        XCTAssertFalse(message.contains("Invalid device token."))
+        XCTAssertTrue(message.contains("message=Invalid device token of [email]"))
+        XCTAssertFalse(message.contains("user@example.com"))
     }
 
     func test_dotcomErrorLogMessage_when_error_has_no_raw_code_then_logs_code_none() {

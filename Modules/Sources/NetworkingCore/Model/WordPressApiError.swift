@@ -33,6 +33,18 @@ public enum WordPressApiError: Error, Decodable, Equatable {
         }
     }
 
+    public var message: String? {
+        switch self {
+        case .unknown(_, let message), .transactionReasonInvalid(let message):
+            return message
+        case .productPurchased:
+            return nil
+        }
+    }
+
+    public var messageExcerpt: String? {
+        message.flatMap(UnexpectedResponseExcerpt.maskAndShorten)
+    }
 
     /// Constants for Possible Error Identifiers
     ///
@@ -62,12 +74,37 @@ public enum WordPressApiError: Error, Decodable, Equatable {
 //
 extension WordPressApiError: CustomStringConvertible {
 
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
         case .productPurchased:
             return NSLocalizedString(
                 "An order already exists for this receipt",
                 comment: "Error message when an order already exists in the backend for a given receipt")
+        case .transactionReasonInvalid:
+            return description(code: Constants.transactionReasonInvalid)
+        case .unknown(let code, _):
+            return description(code: code)
+        }
+    }
+
+    private func description(code: String) -> String {
+        let messageFormat = NSLocalizedString(
+            "wordPressApiError.unknown.description",
+            value: "WordPress API Error: [%1$@]",
+            comment: "WordPress API (unmapped!) error. %1$@ is the error code."
+        )
+        return String.localizedStringWithFormat(messageFormat, code)
+    }
+}
+
+// MARK: - LocalizedError Conformance
+//
+extension WordPressApiError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .productPurchased:
+            return description
 
         case .transactionReasonInvalid(let message):
             let messageFormat = NSLocalizedString(
@@ -82,13 +119,5 @@ extension WordPressApiError: CustomStringConvertible {
             )
             return String.localizedStringWithFormat(messageFormat, code, message)
         }
-    }
-}
-
-// MARK: - LocalizedError Conformance
-//
-extension WordPressApiError: LocalizedError {
-    public var errorDescription: String? {
-        description
     }
 }

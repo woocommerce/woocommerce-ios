@@ -275,10 +275,7 @@ private extension CouponDetailsViewModel {
     }
 
     func retrieveAnalyticsSetting(completion: @escaping @MainActor @Sendable (Result<Bool, Error>) -> Void) {
-        let action = SettingAction.retrieveAnalyticsSetting(siteID: coupon.siteID) { result in
-            // SettingStore completes on the main storage or network queue.
-            MainActor.assumeIsolated { completion(result) }
-        }
+        let action = SettingAction.retrieveAnalyticsSetting(siteID: coupon.siteID, onCompletion: completion)
         stores.dispatch(action)
     }
 

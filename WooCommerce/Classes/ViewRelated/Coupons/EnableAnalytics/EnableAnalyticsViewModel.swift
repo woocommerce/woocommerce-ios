@@ -27,20 +27,17 @@ final class EnableAnalyticsViewModel: ObservableObject {
                          onFailure: @escaping @MainActor @Sendable () -> Void) {
         enablingAnalyticsInProgress = true
         let action = SettingAction.enableAnalyticsSetting(siteID: siteID) { [weak self] result in
-            // SettingStore delivers success on the main storage completion queue and failures from the main network queue.
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.enablingAnalyticsInProgress = false
-                switch result {
-                case .success:
-                    onSuccess()
-                case .failure(let error):
-                    if retries == Self.maximumRetries {
-                        DDLogError("⛔️ Error enabling analytics: \(error)")
-                        onFailure()
-                    } else {
-                        self.enableAnalytics(retries: retries + 1, onSuccess: onSuccess, onFailure: onFailure)
-                    }
+            guard let self else { return }
+            self.enablingAnalyticsInProgress = false
+            switch result {
+            case .success:
+                onSuccess()
+            case .failure(let error):
+                if retries == Self.maximumRetries {
+                    DDLogError("⛔️ Error enabling analytics: \(error)")
+                    onFailure()
+                } else {
+                    self.enableAnalytics(retries: retries + 1, onSuccess: onSuccess, onFailure: onFailure)
                 }
             }
         }

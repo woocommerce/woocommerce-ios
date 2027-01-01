@@ -1025,20 +1025,6 @@ extension POSPaymentModel {
         await startPayment()
     }
 
-    /// Stage 2 (manual confirm): merchant tapped "I've received the payment". Adds an order
-    /// note and transitions to success. Used when the gateway webhook hasn't fired yet but
-    /// the merchant verified the payment out-of-band.
-    func completeScanToPayPayment() async throws {
-        if currentOrder == nil {
-            currentOrder = try await orderProvider.provideOrder().order
-        }
-        guard let order = currentOrder else { return }
-        let recordedOrder = try await scanToPayHandler.completeScanToPayPayment()
-        applyPaymentMethodTitle(of: recordedOrder)
-        try? await postPaymentStep?()
-        scanToPayPaymentSuccess(order: order)
-    }
-
     private func scanToPayPaymentSuccess(order: Order) {
         guard paymentState.scanToPay != .paymentSuccess else { return }
         stopScanToPayPolling()
@@ -1110,8 +1096,7 @@ extension POSPaymentModel {
         scanToPayPollingTask = nil
     }
 
-    /// Backend confirmed the customer paid via the gateway. Skip the manual handler (no need
-    /// to add a "merchant marked it paid" note) and transition straight to success.
+    /// Backend confirmed the customer paid via the gateway. Transitions to success.
     private func handleScanToPayDetectedPayment(order: Order) {
         guard paymentState.scanToPay.isShowingQRCode else { return }
         currentOrder = order

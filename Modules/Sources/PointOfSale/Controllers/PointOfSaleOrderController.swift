@@ -54,12 +54,6 @@ protocol PointOfSaleOrderControllerProtocol {
     func markOrderAsPaidManually(note: String?) async throws -> Order
     /// Completes the cached order without a payment method. Throws when the order total is not zero.
     func completeFreeOrder() async throws -> Order
-    /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
-    /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
-    /// flipped the status yet. The note is best-effort: only a missing order throws.
-    /// Returns the cached order with its payment method title, as `recordScanToPayPaymentMethod()` does.
-    @discardableResult
-    func confirmScanToPayPayment() async throws -> Order?
     /// Records Scan to Pay as the cached order's visible payment method title, but only when the
     /// order does not already carry a gateway-supplied title. This is best-effort display
     /// metadata: neither its failures nor its latency should block payment success, so callers
@@ -248,24 +242,6 @@ protocol PointOfSaleOrderControllerProtocol {
     }
 
     @discardableResult
-    func confirmScanToPayPayment() async throws -> Order? {
-        guard let order = orderState.order else {
-            throw PointOfSaleOrderControllerError.noOrder
-        }
-
-        let recordedOrder = await recordScanToPayPaymentMethod()
-
-        do {
-            try await orderService.addOrderNote(orderID: order.orderID,
-                                                isCustomerNote: false,
-                                                note: Localization.scanToPayNote)
-        } catch {
-            DDLogWarn("⚠️ [ScanToPay] Payment confirmed but failed to attach the audit-trail note: \(error)")
-        }
-        return recordedOrder
-    }
-
-    @discardableResult
     func recordScanToPayPaymentMethod() async -> Order? {
         guard let order = orderState.order else {
             DDLogWarn("⚠️ [ScanToPay] Could not record payment method title because there is no current order")
@@ -317,16 +293,6 @@ private extension Order {
 
     enum Constants {
         static let genericPaymentMethodTitle = "other"
-    }
-}
-
-private extension PointOfSaleOrderController {
-    enum Localization {
-        static let scanToPayNote = NSLocalizedString(
-            "pointOfSale.scanToPay.orderNote.1",
-            value: "Paid via Scan to Pay",
-            comment: "Order note added when the merchant confirms a scan-to-pay payment was received in Point of Sale."
-        )
     }
 }
 

@@ -1414,18 +1414,12 @@ platform :ios do
   #
   # @option [Boolean] readonly (default: true) Whether to only fetch existing certificates and profiles, without generating new ones.
   lane :update_certs_and_profiles_enterprise do |readonly: true|
-    unless readonly
-      # The Enterprise account APIs do not support authentication via API key.
-      # If we want to modify data (readonly = false) we need to authenticate manually.
-      prompt_user_for_app_store_connect_credentials
-    end
-
     sync_code_signing(
       type: 'enterprise',
       team_id: ENTERPRISE_TEAM_ID,
       app_identifier: ALPHA_BUNDLE_IDENTIFIERS,
       readonly: readonly,
-      api_key: nil,
+      api_key: readonly ? nil : enterprise_app_store_connect_api_key,
       **CODE_SIGNING_STORAGE_OPTIONS
     )
   end
@@ -1712,15 +1706,15 @@ def commit_version_bump
   )
 end
 
-def prompt_user_for_app_store_connect_credentials
-  require 'credentials_manager'
-
-  # If Fastlane cannot instantiate a user, it will ask the caller for the email.
-  # Once we have it, we can set it as `FASTLANE_USER` in the environment (which has lifecycle limited to this call) so that the next commands will
-  # already have access to it.
-  # Note that if the user is already available to `AccountManager`, setting it in the environment is redundant, but Fastlane doesn't provide a way
-  # to check it so we have to do it anyway.
-  ENV['FASTLANE_USER'] = CredentialsManager::AccountManager.new.user
+def enterprise_app_store_connect_api_key
+  # Note that we currently do not expect these env vars to be available in CI.
+  # Code signing regeneration is a task Apps Infrastructure members run manually.
+  app_store_connect_api_key(
+    key_id: get_required_env('APP_STORE_CONNECT_API_KEY_KEY_ID_ENTERPRISE'),
+    issuer_id: get_required_env('APP_STORE_CONNECT_API_KEY_ISSUER_ID_ENTERPRISE'),
+    key_content: get_required_env('APP_STORE_CONNECT_API_KEY_KEY_ENTERPRISE'),
+    in_house: true
+  )
 end
 
 # -----------------------------------------------------------------------------------

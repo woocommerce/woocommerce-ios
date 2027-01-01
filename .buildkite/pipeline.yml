@@ -81,13 +81,8 @@ steps:
   - group: ":rocket: Prototype Build"
     if: build.pull_request.id != null || build.branch == "trunk"
     steps:
-      - input: Create Prototype Build?
-        prompt: Share a Prototype Build via Firebase App Distribution?
-        key: prototype_build_triggered
       - label: ":firebase: Prototype Build"
-        depends_on: prototype_build_triggered
         command: .buildkite/commands/prototype-build.sh
-        skip: "$SKIP_PROTOTYPE_BUILD"
         plugins: [$CI_TOOLKIT]
 
   #################

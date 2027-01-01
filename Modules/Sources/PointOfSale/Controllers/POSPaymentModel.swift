@@ -89,6 +89,13 @@ final class POSPaymentModel {
         currentPaymentMethod != nil
     }
 
+    /// True while the current order is on hold after Scan to Pay. The customer may already have paid,
+    /// so the reader starts only when the cashier chooses card.
+    var isOrderOnHold: Bool {
+        guard let currentOrder else { return false }
+        return currentOrder.orderID == onHoldOrderID
+    }
+
     func restartCardPaymentAfterUnlock() async {
         guard let lockCancellation else { return }
         let isPaymentCancelled = await lockCancellation.value
@@ -217,6 +224,9 @@ final class POSPaymentModel {
     /// The last order that got a payment link. The link keeps working after the merchant leaves Scan to Pay,
     /// so this survives `reset()`, which also runs when the merchant goes back to edit the cart.
     private var scanToPayOrderID: Int64?
+    private var onHoldOrderID: Int64?
+    /// Connecting a reader does not count as choosing card.
+    private var didChooseCard = false
     /// The paid order that stopped a card payment before the charge.
     private var paidOrderFoundBeforeCharge: Order?
 
@@ -302,6 +312,12 @@ extension POSPaymentModel {
     /// behind an explicit `startCardPayment(with: .tapToPay)` from the hero CTA so
     /// the merchant's selection drives the actual flow — no auto-collect to race.
     func startPayment(orderCreatedAt: ContinuousClock.Instant? = nil) async {
+        didChooseCard = false
+        await startDefaultPayment(orderCreatedAt: orderCreatedAt)
+    }
+
+    /// Keeps the cashier's choice of card, so that it stays valid when the reader connects after it.
+    private func startDefaultPayment(orderCreatedAt: ContinuousClock.Instant? = nil) async {
         DDLogInfo("🃏 [CardPayment] startPayment called — card state: \(paymentState.card), cash state: \(paymentState.cash)")
 
         self.orderCreatedAt = orderCreatedAt
@@ -375,6 +391,7 @@ extension POSPaymentModel {
                 "currentPaymentMethod: \(String(describing: currentPaymentMethod))")
 
         guard isCardPaymentEnabled() else { return }
+        didChooseCard = true
 
         // Same-method re-entry guard. `currentPaymentMethod` is the canonical
         // "in flight" check, including the early Tap to Pay window before the
@@ -480,6 +497,17 @@ extension POSPaymentModel {
         }
 
         await startPaymentFlow(using: method)
+    }
+
+    /// Starts the Bluetooth reader that is already connected, when the cashier chooses card for an order on hold.
+    /// `startPaymentWithMethod` would first disconnect a reader that this model did not connect itself.
+    func startPaymentWithConnectedReader() async {
+        guard isCardPaymentEnabled() else { return }
+        didChooseCard = true
+        subscribeToPaymentSessionEvents()
+        currentPaymentMethod = .bluetooth
+        isAwaitingExplicitPaymentStart = false
+        await startPaymentFlow(using: .bluetooth)
     }
 
     func selectCardPaymentRail(_ rail: POSCardPaymentRail) async {
@@ -622,7 +650,7 @@ extension POSPaymentModel {
             cancelCardPaymentTask()
         }
         stopCardPaymentStart()
-        showCheckoutWithoutCardPayment()
+        clearCardPaymentStatus()
     }
 
     /// Not async, so that this calls the `cancelPayment()` that ends the payment task. The async one only cancels on the reader.
@@ -638,7 +666,7 @@ extension POSPaymentModel {
         currentPaymentMethod = nil
     }
 
-    private func showCheckoutWithoutCardPayment() {
+    private func clearCardPaymentStatus() {
         paymentState.card = .idle
         cardPresentPaymentInlineMessage = nil
     }
@@ -766,6 +794,12 @@ extension POSPaymentModel {
                 DDLogError("🃏 [CardPayment] check for an earlier Scan to Pay payment failed: \(error)")
             }
             guard startPaymentGeneration == generation, isCardPaymentEnabled() else { return }
+            guard didChooseCard || !isOrderOnHold else {
+                DDLogInfo("🃏 [CardPayment] order is on hold after Scan to Pay, waiting for the cashier to choose card")
+                stopCardPaymentStart()
+                clearCardPaymentStatus()
+                return
+            }
             cardPaymentAttempts += 1
             let order = CardPaymentOrder(order: paymentOrder.order, receivedAt: orderCreatedAt, isFirstAttempt: { [weak self] in
                 self?.startPaymentGeneration == generation && self?.cardPaymentAttempts == 1
@@ -809,7 +843,7 @@ extension POSPaymentModel {
 
         guard isCardPaymentEnabled() else {
             stopCardPaymentStart()
-            showCheckoutWithoutCardPayment()
+            clearCardPaymentStatus()
             return
         }
 
@@ -1074,6 +1108,7 @@ extension POSPaymentModel {
                     let stillShowingAfterCall = await MainActor.run { self.paymentState.scanToPay.isShowingQRCode }
                     guard stillShowingAfterCall else { return }
 
+                    self.updateOnHoldOrder(orderID: self.scanToPayOrderID, result: result)
                     switch result {
                     case .paid(let order):
                         await MainActor.run { self.handleScanToPayDetectedPayment(order: order) }
@@ -1132,7 +1167,9 @@ extension POSPaymentModel {
     /// If so, finishes the sale as Scan to Pay and returns true, so that the caller does not collect again.
     private func finishEarlierScanToPayPayment(for order: Order) async throws -> Bool {
         guard order.orderID == scanToPayOrderID, let scanToPayVerifier else { return false }
-        guard case .paid(let paidOrder) = try await scanToPayVerifier.checkPaymentStatus() else {
+        let result = try await scanToPayVerifier.checkPaymentStatus()
+        updateOnHoldOrder(orderID: order.orderID, result: result)
+        guard case .paid(let paidOrder) = result else {
             return false
         }
         // Checkout moved to another order during the request.
@@ -1140,6 +1177,14 @@ extension POSPaymentModel {
 
         finishEarlierScanToPayPayment(paidOrder: paidOrder)
         return true
+    }
+
+    private func updateOnHoldOrder(orderID: Int64?, result: POSScanToPayVerificationResult) {
+        if result == .onHold {
+            onHoldOrderID = orderID
+        } else if onHoldOrderID == orderID {
+            onHoldOrderID = nil
+        }
     }
 
     private func finishEarlierScanToPayPayment(paidOrder: Order) {
@@ -1428,6 +1473,7 @@ extension POSPaymentModel {
         paymentState = .idle
         cardPresentPaymentInlineMessage = nil
         currentOrder = nil
+        didChooseCard = false
         cardPaymentAttempts = 0
         orderCreatedAt = nil
         scanToPayDetectedPaymentTask = nil
@@ -1498,7 +1544,7 @@ extension POSPaymentModel {
                         // "Reader fell off the device" — re-enter the
                         // checkout default (silent TTP pre-connect on phone
                         // POS, BT auto-collect on iPad).
-                        await self.startPayment()
+                        await self.startDefaultPayment()
                     case .connected:
                         // The reader came back up after a transient drop
                         // (`.reconnecting -> .connected` or
@@ -1521,7 +1567,7 @@ extension POSPaymentModel {
                             // bug is one Bartleby search away from the cause.
                             logDebug("🃏 [CardPayment] BT auto-resume re-kick — " +
                                      "paymentSessionCancellables.count: \(self.paymentSessionCancellables.count)")
-                            await self.startPayment()
+                            await self.startDefaultPayment()
                         }
                     case .cancellingConnection, .disconnecting, .reconnecting:
                         break

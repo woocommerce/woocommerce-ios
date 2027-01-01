@@ -226,8 +226,8 @@ struct PointOfSaleScanToPayView: View {
     }
 }
 
-private extension PointOfSaleScanToPayView {
-    enum Layout {
+extension PointOfSaleScanToPayView {
+    private enum Layout {
         static let qrCodeSize: CGFloat = 280
         static let maxContentWidth: CGFloat = 520
         static let cornerRadius: CGFloat = 8

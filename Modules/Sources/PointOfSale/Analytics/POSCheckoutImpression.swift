@@ -36,7 +36,7 @@ struct POSCheckoutImpression: Equatable {
         self.enabledMethods = (options?.cardPrompt == nil ? [] : [Constants.card]) + nonCardMethods.map(\.analyticsValue)
         self.cardState = switch options?.cardPrompt {
         case .tapToPay: "tap_to_pay"
-        case .readerConnected: "reader_connected"
+        case .readerConnected, .orderOnHold: "reader_connected"
         case .readerDisconnected: "reader_disconnected"
         case nil: "off"
         }

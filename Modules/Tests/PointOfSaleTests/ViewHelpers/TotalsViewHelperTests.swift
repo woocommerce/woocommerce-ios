@@ -90,6 +90,53 @@ struct TotalsViewHelperTests {
         #expect(cardSwitchRail(withSheet, paymentState: .idle, isTapToPayHeroVisible: true) == nil)
     }
 
+    @Test(arguments: [[], [POSNonCardPaymentMethod.cash], [.cash, .scanToPay, .markAsPaid]])
+    func test_bottomControlState_when_order_is_on_hold_then_shows_buttons(methods: [POSNonCardPaymentMethod]) {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .orderOnHold, alternateCardRail: nil, nonCardMethods: methods))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, status: connectedReader) == .choices(choices))
+    }
+
+    @Test func test_bottomControlState_when_connected_reader_is_idle_and_order_is_not_on_hold_then_shows_no_buttons() {
+        // Given
+        let choices = POSPaymentChoices.methods(.init(cardPrompt: .readerConnected, alternateCardRail: nil, nonCardMethods: [.cash]))
+
+        // When / Then
+        #expect(choicesState(choices, paymentState: .idle, status: connectedReader) == .hidden)
+    }
+
+    @Test func test_cardSwitchRail_when_order_is_on_hold_then_offers_tap_to_pay() {
+        // Given
+        let options = POSPaymentOptions(cardPrompt: .orderOnHold, alternateCardRail: .tapToPay, nonCardMethods: [.cash])
+
+        // When / Then
+        #expect(cardSwitchRail(options, paymentState: .idle, isTapToPayHeroVisible: false) == .tapToPay)
+    }
+
+    @Test(arguments: [
+        (true, PointOfSaleCardPaymentState.idle, CardPresentPaymentReaderConnectionStatus.connected(.init(name: "", batteryLevel: nil)), true),
+        (false, .idle, .connected(.init(name: "", batteryLevel: nil)), false),
+        (true, .acceptingCard, .connected(.init(name: "", batteryLevel: nil)), false),
+        (true, .idle, .disconnected, false),
+        (true, .idle, .disconnecting, false)
+    ])
+    func test_isWaitingForCardChoice_then_needs_order_on_hold_and_idle_connected_reader(isOrderOnHold: Bool,
+                                                                                       card: PointOfSaleCardPaymentState,
+                                                                                       status: CardPresentPaymentReaderConnectionStatus,
+                                                                                       expected: Bool) {
+        // When
+        let isWaiting = TotalsViewHelper().isWaitingForCardChoice(isOrderOnHold: isOrderOnHold,
+                                                                  paymentState: .init(card: card, cash: .idle),
+                                                                  cardReaderConnectionStatus: status,
+                                                                  inlineMessage: nil)
+
+        // Then
+        #expect(isWaiting == expected)
+    }
+
+    private let connectedReader = CardPresentPaymentReaderConnectionStatus.connected(.init(name: "", batteryLevel: nil))
     private let loadedOrder = PointOfSaleOrderState.loaded(.init(cartTotal: "10", orderTotal: "10", taxTotal: "0", orderTotalDecimal: 10))
 
     private func cardSwitchRail(_ options: POSPaymentOptions,

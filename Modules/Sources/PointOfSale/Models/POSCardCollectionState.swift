@@ -5,13 +5,15 @@ struct POSCardCollectionState: Equatable {
     let supportedRails: Set<POSCardPaymentRail>
     let selectedRail: POSCardPaymentRail
     let isReaderConnected: Bool
+    var isOrderOnHold = false
 
     var prompt: POSPaymentOptions.CardPrompt? {
         switch activeRail {
         case .tapToPay:
             return .tapToPay
         case .bluetoothReader:
-            return isReaderConnected ? .readerConnected : .readerDisconnected
+            guard isReaderConnected else { return .readerDisconnected }
+            return isOrderOnHold ? .orderOnHold : .readerConnected
         case nil:
             return nil
         }

@@ -46,6 +46,7 @@ struct POSPaymentOptions: Equatable {
         case tapToPay
         case readerConnected
         case readerDisconnected
+        case orderOnHold
     }
 
     let cardPrompt: CardPrompt?

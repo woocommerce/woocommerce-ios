@@ -59,6 +59,16 @@ struct POSCheckoutImpressionTests {
         #expect(event.properties["selection_source"] as? String == expected)
     }
 
+    @Test func test_init_when_order_is_on_hold_then_reports_the_same_as_a_connected_reader() {
+        // Given
+        let onHold = POSPaymentOptions(cardPrompt: .orderOnHold, alternateCardRail: nil, nonCardMethods: [.cash])
+        let connected = POSPaymentOptions(cardPrompt: .readerConnected, alternateCardRail: nil, nonCardMethods: [.cash])
+
+        // When / Then
+        #expect(POSCheckoutImpression(orderID: 7, choices: .methods(onHold), preferences: .init())
+                == POSCheckoutImpression(orderID: 7, choices: .methods(connected), preferences: .init()))
+    }
+
     @Test func test_init_when_every_method_is_off_then_reports_no_enabled_methods() throws {
         // Given
         let preferences = POSPaymentMethodPreferences(isCardEnabled: false, disabledNonCardMethods: Set(POSNonCardPaymentMethod.allCases))

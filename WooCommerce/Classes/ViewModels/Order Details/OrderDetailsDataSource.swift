@@ -1178,7 +1178,8 @@ extension OrderDetailsDataSource {
                 items: order.items
                     .filter { item in
                         let matchingProduct = products.first(where: { $0.productID == item.productOrVariationID })
-                        return matchingProduct?.virtual == false
+                        // Orders can have lines with a negative quantity, which have no units to ship.
+                        return matchingProduct?.virtual == false && item.quantity >= 0
                     }
                     .map { item in
                         var subItems: [String] = []

@@ -51,6 +51,11 @@ extension ShippingLabelPackageItem {
     }
 
     init?(orderItem: OrderItem, products: [ShippingLabelProduct], productVariations: [ProductVariation]) {
+        // Orders can have lines with a negative quantity, which have no units to ship.
+        guard orderItem.quantity >= 0 else {
+            return nil
+        }
+
         self.name = orderItem.name
         self.orderItemID = orderItem.itemID
         self.quantity = orderItem.quantity

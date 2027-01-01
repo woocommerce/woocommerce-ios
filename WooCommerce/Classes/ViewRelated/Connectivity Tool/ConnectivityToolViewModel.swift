@@ -388,11 +388,11 @@ final class ConnectivityToolViewModel {
                 return .skipped(Constants.analyticsSettingNotExposedReason)
             }
             DDLogError("Connectivity Tool: ❌ Analytics setting check failed\n\(error)")
-            let technicalDetails = error.formattedTechnicalDetails
             let viewDetailsAction = ConnectivityToolCard.ConnectivityState.Action(
                 title: Localization.Action.viewDetails,
                 systemImage: SystemImages.viewDetails.rawValue,
-                technicalDetails: technicalDetails
+                technicalDetails: error.formattedTechnicalDetails,
+                supportDetails: error.supportTechnicalDetails
             )
             return .error(Localization.ErrorMessage.analyticsCheckFailed, [viewDetailsAction, retryAction(for: .analyticsSetting)])
         }
@@ -501,12 +501,12 @@ final class ConnectivityToolViewModel {
 
         case (let error, _):
             message = Localization.ErrorMessage.generic
-            let technicalDetails = error.formattedTechnicalDetails
             let viewDetailsTitle = Localization.Action.viewDetails
             let viewDetailsAction = ConnectivityToolCard.ConnectivityState.Action(
                 title: viewDetailsTitle,
                 systemImage: SystemImages.viewDetails.rawValue,
-                technicalDetails: technicalDetails
+                technicalDetails: error.formattedTechnicalDetails,
+                supportDetails: error.supportTechnicalDetails
             )
             readMoreAction = .init(title: readMore, systemImage: SystemImages.readMore.rawValue, action: generalTroubleshootAction)
             return .error(message, [viewDetailsAction, readMoreAction, retryAction(for: operation)])
@@ -650,7 +650,7 @@ fileprivate struct ConnectivityTestResult {
         case .empty(let message): return message
         case .skipped(let reason): return reason
         case .error(_, let actions):
-            let lines = actions.compactMap { $0.technicalDetails }
+            let lines = actions.compactMap { $0.supportDetails }
             return lines.joined(separator: "\n")
         }
     }

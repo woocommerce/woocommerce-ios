@@ -15,6 +15,21 @@ public struct WooShippingAddressValidationError: Error, Equatable {
     }
 }
 
+// MARK: - CustomStringConvertible Conformance
+//
+extension WooShippingAddressValidationError: CustomStringConvertible {
+
+    /// Sent to analytics, so it omits the server message.
+    public var description: String {
+        let fields = [
+            addressError.map { _ in "address" },
+            generalError.map { _ in "general" },
+            nameError.map { _ in "name" }
+        ].compactMap { $0 }
+        return "Address validation error: [\(fields.joined(separator: ", "))]"
+    }
+}
+
 extension WooShippingAddressValidationError: Decodable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)

@@ -1,5 +1,7 @@
 import Alamofire
+import CocoaLumberjackSwift
 import Combine
+import Synchronization
 import XCTest
 @testable import Networking
 @testable import NetworkingCore
@@ -97,6 +99,35 @@ final class AlamofireNetworkTests: XCTestCase {
         }
         // Then
         XCTAssertEqual(error as? ApplicationPasswordUseCaseError, .applicationPasswordsDisabled)
+    }
+
+    func test_requests_when_response_is_page_then_log_one_excerpt_each() throws {
+        // Given
+        let paths = ["log/callback", "log/result", "log/async", "log/publisher"]
+        let requests = paths.map { RESTRequest(siteURL: "https://example.com", method: .get, path: $0) }
+        for request in requests {
+            MockURLProtocol.Mocks.mockPage("<html><body>Just a moment...</body></html>", statusCode: 403, for: try request.asURLRequest())
+        }
+        let network = AlamofireNetwork(credentials: nil, selectedSite: nil, appPasswordSupportState: nil,
+                                       sessionManager: createSessionWithMockURLProtocol())
+        let logger = MessageLogger()
+        DDLog.add(logger)
+        defer { DDLog.remove(logger) }
+
+        // When
+        network.responseData(for: requests[0]) { (_: Data?, _: Error?) in }
+        network.responseData(for: requests[1]) { (_: Result<Data, Error>) in }
+        let asyncRequest = requests[2]
+        Task { _ = try? await network.responseDataAndHeaders(for: asyncRequest) }
+        responseDataSubscription = network.responseDataPublisher(for: requests[3]).sink { _ in }
+
+        // Then
+        for path in paths {
+            waitUntil { logger.messages.contains { $0.contains(path) } }
+            let messages = logger.messages.filter { $0.contains(path) }
+            XCTAssertEqual(messages.count, 1, path)
+            XCTAssertTrue(messages.first?.contains("excerpt=Just a moment...") == true, path)
+        }
     }
 
     // MARK: - `responseData` with data and error in the callback
@@ -1323,5 +1354,18 @@ private extension AlamofireNetworkTests {
         // Mock Jetpack request to succeed with custom response
         let jetpackUrlRequest = try XCTUnwrap(try? jetpackRequest.asURLRequest())
         MockURLProtocol.Mocks.mockResponse(successResponse, statusCode: 200, for: jetpackUrlRequest)
+    }
+}
+
+/// Keeps the logged messages in memory.
+private final class MessageLogger: DDAbstractLogger {
+    private let storage = Mutex<[String]>([])
+
+    var messages: [String] {
+        storage.withLock { $0 }
+    }
+
+    override func log(message logMessage: DDLogMessage) {
+        storage.withLock { $0.append(logMessage.message) }
     }
 }

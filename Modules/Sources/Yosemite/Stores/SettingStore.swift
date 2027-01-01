@@ -64,9 +64,13 @@ public class SettingStore: Store {
         case let .enableCouponSetting(siteID, onCompletion):
             methods.enableCouponSetting(siteID: siteID, onCompletion: onCompletion)
         case let .retrieveAnalyticsSetting(siteID, onCompletion):
-            methods.retrieveAnalyticsSetting(siteID: siteID, onCompletion: onCompletion)
+            methods.retrieveAnalyticsSetting(siteID: siteID) { result in
+                Task { @MainActor in onCompletion(result) }
+            }
         case let .enableAnalyticsSetting(siteID, onCompletion):
-            methods.enableAnalyticsSetting(siteID: siteID, onCompletion: onCompletion)
+            methods.enableAnalyticsSetting(siteID: siteID) { result in
+                Task { @MainActor in onCompletion(result) }
+            }
         case let .retrieveTaxBasedOnSetting(siteID: siteID, onCompletion: onCompletion):
             methods.retrieveTaxBasedOnSetting(siteID: siteID, onCompletion: onCompletion)
         case let .isFeatureEnabled(siteID: siteID, feature: feature, onCompletion: onCompletion):

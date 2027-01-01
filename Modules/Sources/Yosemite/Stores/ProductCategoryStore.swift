@@ -156,10 +156,14 @@ private extension ProductCategoryStore {
                     onCompletion(.success(productCategory))
                 }
             case .failure(let error):
-                if let error = error as? DotcomError,
-                   case .resourceDoesNotExist = error {
+                switch error {
+                case DotcomError.resourceDoesNotExist,
+                    // `resourceDoesNotExist` needs the English message, which stores in other languages translate.
+                    DotcomError.unknown(code: Constants.termInvalidErrorCode, message: _, data: _):
                     onCompletion(.failure(ProductCategoryActionError.categoryDoesNotExistRemotely))
-                } else {
+                case let networkError as NetworkError where networkError.errorCode == Constants.termInvalidErrorCode:
+                    onCompletion(.failure(ProductCategoryActionError.categoryDoesNotExistRemotely))
+                default:
                     onCompletion(.failure(error))
                 }
             }
@@ -258,6 +262,7 @@ private extension ProductCategoryStore {
 private extension ProductCategoryStore {
     enum Constants {
         static let termExistsErrorCode = "term_exists"
+        static let termInvalidErrorCode = "woocommerce_rest_term_invalid"
 
         /// Max number allowed by the API to maximize our chances on getting all item in one request.
         ///

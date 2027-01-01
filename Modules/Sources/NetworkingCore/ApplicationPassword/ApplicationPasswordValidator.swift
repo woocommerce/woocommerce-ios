@@ -24,6 +24,9 @@ struct ApplicationPasswordValidator {
         guard let error = NetworkError(responseData: data, statusCode: httpResponse.statusCode) else {
             return .valid
         }
+        FailedResponseLogger().logIfNeeded(error: error,
+                                           contentType: httpResponse.value(forHTTPHeaderField: "Content-Type"),
+                                           request: httpResponse.url.map { URLRequest(url: $0) })
         if let errorCode = error.errorCode, Constants.disabledErrorCodes.contains(errorCode) {
             return .invalid(ApplicationPasswordUseCaseError.applicationPasswordsDisabled)
         }

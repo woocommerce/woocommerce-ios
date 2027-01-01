@@ -37,6 +37,9 @@ class AuthenticationManager: Authentication {
     ///
     private var storePickerCoordinator: StorePickerCoordinator?
 
+    /// Weak, so a root replacement that drops the check screen doesn't leave a dead controller behind.
+    private weak var magicLinkLoginController: UIHostingController<MagicLinkLoginView>?
+
     /// Keychain access for SIWA auth token
     ///
     private lazy var keychain = Keychain(service: WooConstants.keychainServiceName)
@@ -210,9 +213,7 @@ class AuthenticationManager: Authentication {
     @MainActor
     func handleAuthenticationUrl(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any], rootViewController: UIViewController) async -> Bool {
         if WordPressAuthenticator.shared.isWordPressAuthUrl(url) {
-            return WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
-                                                                        rootViewController: rootViewController,
-                                                                        restoresSiteAddress: true)
+            return showMagicLinkLogin(url, rootViewController: rootViewController)
         }
 
         if isQRLoginUrl(url),
@@ -245,6 +246,57 @@ class AuthenticationManager: Authentication {
         showLoginURLFailure(rootViewController: rootViewController)
         analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url))
         return false
+    }
+
+    /// A newer link replaces the check on screen.
+    @MainActor
+    private func showMagicLinkLogin(_ url: URL, rootViewController: UIViewController) -> Bool {
+        guard let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url) else {
+            return false
+        }
+
+        let viewModel = MagicLinkLoginViewModel(token: token,
+                                                request: MagicLinkRequestStorage.shared.current,
+                                                stores: stores,
+                                                analytics: analytics) { [weak self] outcome in
+            self?.finishMagicLinkLogin(outcome, url: url, rootViewController: rootViewController)
+        }
+        let view = MagicLinkLoginView(viewModel: viewModel)
+
+        // Clearing the reference first makes the old check's cancel dismiss nothing.
+        let previous = magicLinkLoginController
+        magicLinkLoginController = nil
+        previous?.rootView.viewModel.cancel()
+
+        if let previous, previous === rootViewController.topmostPresentedViewController {
+            previous.rootView = view
+            magicLinkLoginController = previous
+            return true
+        }
+
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .fullScreen
+        rootViewController.topmostVisiblePresenter.present(controller, animated: false)
+        magicLinkLoginController = controller
+        return true
+    }
+
+    @MainActor
+    private func finishMagicLinkLogin(_ outcome: MagicLinkLoginViewModel.Outcome, url: URL, rootViewController: UIViewController) {
+        let controller = magicLinkLoginController
+        magicLinkLoginController = nil
+        let signIn = {
+            guard case let .logIn(isRequestedAccount) = outcome else {
+                return
+            }
+            _ = WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
+                                                                     rootViewController: rootViewController,
+                                                                     restoresSiteAddress: isRequestedAccount)
+        }
+        guard let controller else {
+            return signIn()
+        }
+        controller.dismiss(animated: outcome == .cancelled, completion: signIn)
     }
 
     @MainActor
@@ -507,7 +559,6 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
                 exists: site.exists,
                 hasWordPress: site.isWP,
                 isWPCom: site.isWPCom,
-                isCommerceGarden: site.isCommerceGarden,
                 isJetpackInstalled: site.hasJetpack,
                 isJetpackActive: site.isJetpackActive,
                 isJetpackConnected: site.isJetpackConnected,
@@ -527,7 +578,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
         /// save the site to memory to check for jetpack requirement in epilogue
         currentSelfHostedSite = site
 
-        if site.isWPCom || site.isCommerceGarden || site.isJetpackConnected {
+        if site.isWPCom || site.isJetpackConnected {
             let authenticationResult: WordPressAuthenticatorResult = .presentEmailController
             onCompletion(authenticationResult)
         } else {
@@ -543,7 +594,6 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
     func troubleshootSite(_ siteInfo: WordPressComSiteInfo?, in navigationController: UINavigationController?) {
         analytics.track(event: .SitePicker.siteDiscovery(hasWordPress: siteInfo?.isWP ?? false,
                                                          isWPCom: siteInfo?.isWPCom ?? false,
-                                                         isCommerceGarden: siteInfo?.isCommerceGarden ?? false,
                                                          isJetpackInstalled: siteInfo?.hasJetpack ?? false,
                                                          isJetpackActive: siteInfo?.isJetpackActive ?? false,
                                                          isJetpackConnected: siteInfo?.isJetpackConnected ?? false))
@@ -1134,7 +1184,7 @@ private extension AuthenticationManager {
             nil
         }
         analytics.track(event: .Login.siteCredentialFailed(step: .authentication,
-                                                           error: error.underlyingError,
+                                                           error: error.analyticsError,
                                                            challengeType: challengeType))
     }
 
@@ -1338,7 +1388,7 @@ private extension AuthenticationManager {
         let matcher = ULAccountMatcher(storageManager: storageManager)
         matcher.refreshStoredSites()
 
-        guard !site.isWPCom && !site.isCommerceGarden else {
+        guard !site.isWPCom else {
             // The site doesn't belong to the current account since it was not included in the site picker.
             return accountMismatchUI(for: site.url,
                                      siteCredentials: nil,

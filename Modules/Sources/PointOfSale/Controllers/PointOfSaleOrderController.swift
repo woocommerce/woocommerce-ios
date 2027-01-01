@@ -52,21 +52,18 @@ protocol PointOfSaleOrderControllerProtocol {
     /// - Returns: The paid order from the server, so the printed receipt shows its payment method.
     @discardableResult
     func markOrderAsPaidManually(note: String?) async throws -> Order
-    /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
-    /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
-    /// flipped the status yet. The note is best-effort: only a missing order throws.
-    /// Returns the cached order with its payment method title, as `recordScanToPayPaymentMethod()` does.
-    @discardableResult
-    func confirmScanToPayPayment() async throws -> Order?
-    /// Records Scan to Pay as the cached order's visible payment method title, but only when the
-    /// order does not already carry a gateway-supplied title. This is best-effort display
-    /// metadata: neither its failures nor its latency should block payment success, so callers
+    /// Completes the cached order without a payment method. Throws when the order total is not zero.
+    func completeFreeOrder() async throws -> Order
+    /// Sets a paid Scan to Pay order to completed, because gateways usually leave it in processing.
+    /// Also records Scan to Pay as the payment method title when the gateway did not supply one.
+    /// Takes the order that was found paid, not the cached one, so that it cannot complete a newer order.
+    /// This is best effort: neither its failures nor its latency should block payment success, so callers
     /// run it after the success transition rather than before it.
-    /// Returns the cached order, with the recorded title when one was recorded, or `nil` when there is no order.
+    /// Returns the updated order, or the given order when nothing was updated.
     @discardableResult
-    func recordScanToPayPaymentMethod() async -> Order?
+    func completeScanToPayOrder(_ order: Order) async -> Order
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
-    /// when the gateway webhook has flipped the order to `.processing`/`.completed`.
+    /// when the customer has paid.
     func reloadCurrentOrder() async throws -> Order
     /// Promotes the cached `autoDraft` order to `.pending`. The returned order has
     /// `paymentURL` populated by the WC backend. Idempotent.
@@ -211,6 +208,13 @@ protocol PointOfSaleOrderControllerProtocol {
         }
     }
 
+    func completeFreeOrder() async throws -> Order {
+        guard let order = orderState.order, let total = Decimal(string: order.total), total == 0 else {
+            throw PointOfSaleOrderControllerError.noOrder
+        }
+        return try await orderService.completeFreeOrder(order: order)
+    }
+
     @discardableResult
     func markOrderAsPaidManually(note: String?) async throws -> Order {
         guard let order = orderState.order else {
@@ -239,38 +243,21 @@ protocol PointOfSaleOrderControllerProtocol {
     }
 
     @discardableResult
-    func confirmScanToPayPayment() async throws -> Order? {
-        guard let order = orderState.order else {
-            throw PointOfSaleOrderControllerError.noOrder
+    func completeScanToPayOrder(_ order: Order) async -> Order {
+        guard order.datePaid != nil else {
+            DDLogWarn("⚠️ [ScanToPay] Did not complete order \(order.orderID) because it has no paid date")
+            return order
         }
 
-        let recordedOrder = await recordScanToPayPaymentMethod()
-
-        do {
-            try await orderService.addOrderNote(orderID: order.orderID,
-                                                isCustomerNote: false,
-                                                note: Localization.scanToPayNote)
-        } catch {
-            DDLogWarn("⚠️ [ScanToPay] Payment confirmed but failed to attach the audit-trail note: \(error)")
-        }
-        return recordedOrder
-    }
-
-    @discardableResult
-    func recordScanToPayPaymentMethod() async -> Order? {
-        guard let order = orderState.order else {
-            DDLogWarn("⚠️ [ScanToPay] Could not record payment method title because there is no current order")
-            return nil
-        }
-
-        guard order.hasReplaceablePaymentMethodTitle else {
+        let setsPaymentMethodTitle = order.hasReplaceablePaymentMethodTitle
+        guard order.status != .completed || setsPaymentMethodTitle else {
             return order
         }
 
         do {
-            return try await orderService.recordScanToPayPaymentMethod(order: order)
+            return try await orderService.completeScanToPayOrder(order: order, setsPaymentMethodTitle: setsPaymentMethodTitle)
         } catch {
-            DDLogWarn("⚠️ [ScanToPay] Failed to record payment method title: \(error)")
+            DDLogWarn("⚠️ [ScanToPay] Failed to complete order \(order.orderID): \(error)")
             return order
         }
     }
@@ -312,16 +299,6 @@ private extension Order {
 }
 
 private extension PointOfSaleOrderController {
-    enum Localization {
-        static let scanToPayNote = NSLocalizedString(
-            "pointOfSale.scanToPay.orderNote.1",
-            value: "Paid via Scan to Pay",
-            comment: "Order note added when the merchant confirms a scan-to-pay payment was received in Point of Sale."
-        )
-    }
-}
-
-private extension PointOfSaleOrderController {
     func totals(for order: Order, cart: Cart) -> PointOfSaleOrderTotals {
         let totalsCalculator = OrderTotalsCalculator(for: order,
                                                      using: currencyFormatter)
@@ -330,7 +307,7 @@ private extension PointOfSaleOrderController {
                                       currency: order.currency) ?? "",
             orderTotal: formattedPrice(order.total, currency: order.currency) ?? "",
             taxTotal: formattedPrice(order.totalTax, currency: order.currency) ?? "",
-            orderTotalDecimal: totalsCalculator.orderTotal.decimalValue,
+            orderTotalDecimal: Decimal(string: order.total) ?? totalsCalculator.orderTotal.decimalValue,
             discountTotal: formattedDiscount(totalsCalculator.discountTotal,
                                              currency: order.currency),
             customAmountsTotal: formattedCustomAmounts(totalsCalculator.feesTotal,

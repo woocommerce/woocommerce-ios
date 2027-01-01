@@ -48,8 +48,8 @@ private final class OrderStoreRequestHandler: Sendable {
         switch action {
         case .resetStoredOrders(let onCompletion):
             resetStoredOrders(onCompletion: onCompletion)
-        case .retrieveOrder(let siteID, let orderID, let onCompletion):
-            retrieveOrder(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
+        case .refreshOrderIfModified(let siteID, let orderID, let onCompletion):
+            refreshOrderIfModified(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .retrieveOrderRemotely(let siteID, let orderID, let onCompletion):
             retrieveOrderRemotely(siteID: siteID, orderID: orderID, onCompletion: onCompletion)
         case .retrieveOrderForEditing(let siteID, let orderID, let onCompletion):
@@ -273,7 +273,7 @@ private extension OrderStoreRequestHandler {
 
     /// Retrieves a specific order associated with a given Site ID (if any!).
     ///
-    func retrieveOrder(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Order?, Error?) -> Void) {
+    func refreshOrderIfModified(siteID: Int64, orderID: Int64, onCompletion: @escaping @Sendable (Order?, Error?) -> Void) {
         // Check first if the order exists in storage. If it doesn't, fetch it from remote.
         // The date-modified shortcut below is only valid when the stored order is complete: order list and
         // search fetches omit detail-only fields (see `OrdersRemote.ParameterValues.listFieldValues`) and mark
@@ -833,12 +833,13 @@ extension OrderStore.GiftCardError {
 }
 
 extension OrderStore.GiftCardError: CustomStringConvertible {
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
-            case let .cannotApply(reason):
-                return String.localizedStringWithFormat(Localization.Description.cannotApplyFormat, reason ?? "")
-            case let .invalid(reason):
-                return String.localizedStringWithFormat(Localization.Description.invalidFormat, reason ?? "")
+            case .cannotApply:
+                return Localization.Description.cannotApply
+            case .invalid:
+                return Localization.Description.invalid
             case .notApplied:
                 return Localization.Description.notApplied
         }
@@ -848,13 +849,15 @@ extension OrderStore.GiftCardError: CustomStringConvertible {
 private extension OrderStore.GiftCardError {
     enum Localization {
         enum Description {
-            static let cannotApplyFormat = NSLocalizedString(
-                "Cannot apply gift card to order error: %1$@",
-                comment: "Order gift card error thrown when the gift card cannot be applied. %1$@ is the detailed reason."
+            static let cannotApply = NSLocalizedString(
+                "orderStore.giftCardError.cannotApply.description",
+                value: "The gift card cannot be applied to the order.",
+                comment: "Order gift card error thrown when the gift card cannot be applied."
             )
-            static let invalidFormat = NSLocalizedString(
-                "Invalid gift card error: %1$@",
-                comment: "Order gift card error thrown when the gift card is invalid. %1$@ is the detailed reason."
+            static let invalid = NSLocalizedString(
+                "orderStore.giftCardError.invalid.description",
+                value: "The gift card is invalid.",
+                comment: "Order gift card error thrown when the gift card is invalid."
             )
             static let notApplied = NSLocalizedString(
                 "The gift card is not applied.",

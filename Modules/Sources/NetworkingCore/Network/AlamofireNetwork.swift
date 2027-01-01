@@ -130,12 +130,9 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
         if let sessionManager {
             self.alamofireSession = sessionManager
         } else {
-            let delegate = StreamableUploadSessionDelegate()
-            self.alamofireSession = Alamofire.Session(
+            self.alamofireSession = StreamableUploadSessionDelegate.makeSession(
                 configuration: .default,
-                delegate: delegate,
-                interceptor: requestAuthenticator,
-                eventMonitors: [delegate.uploadStreamProvider]
+                interceptor: requestAuthenticator
             )
         }
 
@@ -213,6 +210,9 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                         onCompletion: {
                             routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
                             let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
+                            if unexpectedError == nil {
+                                response.logFailureIfNeeded()
+                            }
                             completion(unexpectedError == nil ? response.value : nil, unexpectedError ?? response.networkingError)
                         }
                     )
@@ -247,6 +247,9 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                         onCompletion: {
                             routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
                             let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
+                            if unexpectedError == nil {
+                                response.logFailureIfNeeded()
+                            }
                             if let error = unexpectedError ?? response.networkingError {
                                 completion(.failure(error))
                             } else {
@@ -280,6 +283,9 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
         errorHandler.recordConnectionIfNeeded(convertedRequest: convertedRequest, statusCode: response.response?.statusCode)
         routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
         let unexpectedError = response.unexpectedResponseError(for: sentRequest, tunneled: convertedRequest is JetpackRequest)
+        if unexpectedError == nil {
+            response.logFailureIfNeeded()
+        }
 
         if let error = unexpectedError ?? response.networkingError {
             throw error
@@ -337,6 +343,7 @@ public final class AlamofireNetwork: Network, RouteReportingNetwork, @unchecked 
                             },
                             onCompletion: {
                                 routeReport?.recordRoute(tunneled: convertedRequest is JetpackRequest)
+                                response.logFailureIfNeeded()
                                 if let error = response.networkingError {
                                     promise(.success(.failure(error)))
                                 } else {

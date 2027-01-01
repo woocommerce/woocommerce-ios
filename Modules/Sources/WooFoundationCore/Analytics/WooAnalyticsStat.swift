@@ -47,6 +47,10 @@ public enum WooAnalyticsStat: String {
     case loginMagicLinkExited = "login_magic_link_exited"
     case loginMagicLinkFailed = "login_magic_link_failed"
     case loginMagicLinkOpened = "login_magic_link_opened"
+    case loginMagicLinkInterceptScreenViewed = "login_magic_link_intercept_screen_viewed"
+    case loginMagicLinkAccountConfirmationShown = "login_magic_link_account_confirmation_shown"
+    case loginMagicLinkInterceptRetryTapped = "login_magic_link_intercept_retry_tapped"
+    case loginMagicLinkFetchAccountFailed = "login_magic_link_fetch_account_failed"
     case loginMagicLinkRequested = "login_magic_link_requested"
     case loginMagicLinkSucceeded = "login_magic_link_succeeded"
     case loginOnboardingShown = "login_onboarding_shown"
@@ -1346,6 +1350,8 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleCashPaymentTapped = "cash_payment_tapped"
     case pointOfSaleCashPaymentFailed = "cash_payment_failed"
     case pointOfSaleBackToCheckoutFromCashTapped = "back_to_checkout_from_cash"
+    case pointOfSaleCheckoutPaymentMethodsShown = "checkout_payment_methods_shown"
+    case pointOfSaleFreeOrderCompleted = "free_order_completed"
     case pointOfSaleOtherPaymentMethodsTapped = "other_payment_methods_tapped"
     case pointOfSaleCheckoutScanToPayPaymentTapped = "checkout_scan_to_pay_payment_tapped"
     case pointOfSaleScanToPayPaymentTapped = "scan_to_pay_payment_tapped"
@@ -1407,6 +1413,7 @@ public enum WooAnalyticsStat: String {
     case pointOfSaleSettingsHelpTapped = "settings_help_tapped"
     case pointOfSaleSettingsPaymentsTapped = "settings_payments_tapped"
     case pointOfSalePaymentSuccessSoundToggled = "payment_success_sound_toggled"
+    case pointOfSalePaymentMethodsChanged = "payment_methods_changed"
     case pointOfSaleEmptyCartSetupScannerTapped = "empty_cart_set_up_scanner_tapped"
     case pointOfSaleOrdersMenuItemTapped = "orders_menu_item_tapped"
     case pointOfSaleOrdersListLoaded = "pos_orders_list_loaded"
@@ -1520,6 +1527,8 @@ extension WooAnalyticsStat {
         case .signedIn, .logout, .involuntaryLogout, .openedLogin, .loginFailed,
              .loginAutoFillCredentialsFilled, .loginAutoFillCredentialsUpdated, .loginEmailFormViewed, .loginMagicLinkOpenEmailClientViewed,
              .loginMagicLinkRequestFormViewed, .loginMagicLinkExited, .loginMagicLinkFailed, .loginMagicLinkOpened,
+             .loginMagicLinkInterceptScreenViewed, .loginMagicLinkAccountConfirmationShown, .loginMagicLinkInterceptRetryTapped,
+             .loginMagicLinkFetchAccountFailed,
              .loginMagicLinkRequested, .loginMagicLinkSucceeded, .loginPasswordFormViewed, .loginURLFormViewed,
              .loginURLHelpScreenViewed, .loginUsernamePasswordFormViewed, .loginTwoFactorFormViewed, .loginEpilogueViewed,
              .loginProloguePaged, .loginPrologueViewed,

@@ -167,7 +167,7 @@ private extension IssueRefundViewModelServerRefundTests {
         }
         // The confirmation reloads the order after a successful refund.
         stores.whenReceivingAction(ofType: OrderAction.self) { action in
-            if case let .retrieveOrder(_, _, completion) = action {
+            if case let .refreshOrderIfModified(_, _, completion) = action {
                 completion(nil, nil)
             }
         }

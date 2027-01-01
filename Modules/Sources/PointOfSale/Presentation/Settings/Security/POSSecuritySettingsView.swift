@@ -1,10 +1,6 @@
 import SwiftUI
-import struct WooFoundation.SafariView
 
 struct POSSecuritySettingsView: View {
-    // TODO: Supply the public guide URL in https://linear.app/a8c/issue/WOOMOB-4591.
-    private static let rolesDocumentationURL: URL? = nil
-
     @Environment(\.posMetrics) private var metrics
     @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @Environment(\.posAnalytics) private var analytics
@@ -12,18 +8,18 @@ struct POSSecuritySettingsView: View {
     @EnvironmentObject private var modalManager: POSModalManager
     let controller: POSSecuritySettingsController
     let source: POSSecurityOpenSource
+    let openSecurityGuide: () -> Void
     @State private var presentation = POSSecurityPINPresentation()
     @State private var approval = POSManagerOverrideHandler()
     @State private var approvalTask: Task<Void, Never>?
     @State private var isGuidedAccessActive = UIAccessibility.isGuidedAccessEnabled
     @State private var didTrackVisit = false
-    @State private var showRolesDocumentation = false
 
     var body: some View {
         VStack(spacing: metrics.spacing.none) {
             POSPageHeaderView(title: Localization.title)
             if controller.roles?.isEmpty == true {
-                POSAccessControlSetupView {
+                POSAccessControlSetupView(onLearnMore: openSecurityGuide) {
                     controller.load()
                     presentation.present(.editor(controller.makePINSetupFlow(for: .admin)))
                 }
@@ -181,18 +177,15 @@ struct POSSecuritySettingsView: View {
                 POSDivider()
                 pinRow(.cashier)
             }
-            if let url = Self.rolesDocumentationURL {
-                Button(Localization.learnMore) {
-                    analytics.track(.pointOfSaleRolesLearnMoreTapped)
-                    showRolesDocumentation = true
-                }
-                .buttonStyle(.posPlain)
-                .font(.posBodyMediumRegular(underline: true))
-                .foregroundStyle(Color.posPrimary)
-                .posFullScreenCover(isPresented: $showRolesDocumentation) {
-                    SafariView(url: url)
-                }
+            POSDivider()
+            Button(action: openSecurityGuide) {
+                Text(Localization.learnMore)
+                    .font(.posBodyMediumRegular(underline: true))
+                    .foregroundStyle(Color.posPrimary)
+                    .frame(minWidth: POSMetrics.minimumTapTargetSize, minHeight: POSMetrics.minimumTapTargetSize)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.posPlain)
         }
     }
 
@@ -406,8 +399,8 @@ struct POSSecuritySettingsView: View {
                                                    comment: "Explains what the Admin PIN allows.")
         static let cashierDetail = NSLocalizedString("pos.security.cashierPIN.detail", value: "Unlock POS without access to protected settings.",
                                                      comment: "Explains what the Cashier PIN allows.")
-        static let learnMore = NSLocalizedString("pos.security.learnMoreAboutRoles", value: "Learn more about roles",
-                                                 comment: "Link to more information about POS roles.")
+        static let learnMore = NSLocalizedString("pos.security.learnMore", value: "Learn more",
+                                                 comment: "Opens the Security and PINs guide in POS settings.")
         static let setPIN = NSLocalizedString("pos.security.setUpPIN", value: "Set up", comment: "Button to create a PIN.")
         static let setRolePIN = NSLocalizedString("pos.security.setRolePIN", value: "Set %1$@ PIN",
                                                   comment: "Set PIN accessibility label. %1$@ is the Admin or Cashier role.")
@@ -453,11 +446,11 @@ struct POSSecuritySettingsView: View {
         static let storageError = NSLocalizedString("pos.security.updatePINsError", value: "Couldn't update PINs. Try again.",
                                                    comment: "Error shown when PIN settings cannot be read or saved.")
         static let retry = NSLocalizedString("pos.security.retry", value: "Try again", comment: "Button to retry loading PIN settings.")
-        static let changeAdminPINReason = NSLocalizedString("pos.security.changeAdminPINReason",
-                                                             value: "Enter your current Admin PIN to change it.",
+        static let changeAdminPINReason = NSLocalizedString("pos.security.changeAdminPIN.approvalDescription",
+                                                             value: "Enter your current Admin PIN.",
                                                              comment: "Explains the fresh approval required before changing the Admin PIN.")
-        static let disableProtectionReason = NSLocalizedString("pos.security.disableProtectionReason",
-                                                                value: "Turning off PIN protection removes both PINs. POS will no longer ask for a PIN.",
+        static let disableProtectionReason = NSLocalizedString("pos.security.disableProtection.approvalDescription",
+                                                                value: "Turning off PIN protection removes the PINs for this store on this device.",
                                                                 comment: "Explains the action requiring Admin approval before PIN protection is turned off.")
     }
 }
@@ -523,7 +516,7 @@ private struct POSTrailingIconLabelStyle: LabelStyle {
     POSSecuritySettingsView(controller: POSSecuritySettingsController(store: POSLocalPINStore(siteID: 0),
                                                                      session: UnrestrictedPOSAccessSession(),
                                                                      lockSettings: POSLockSettings(siteID: 0)),
-                            source: .settings)
+                            source: .settings, openSecurityGuide: {})
         .disabled(true)
 }
 #endif

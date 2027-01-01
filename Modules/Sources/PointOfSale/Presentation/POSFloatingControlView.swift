@@ -82,7 +82,11 @@ struct POSFloatingControlView: View {
 
 private extension POSFloatingControlView {
     var shouldShowReaderStatus: Bool {
-        switch posModel.tapToPayAvailabilityController?.state {
+        if featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods),
+           !posModel.settingsController.paymentMethodPreferences.preferences.isCardEnabled {
+            return false
+        }
+        return switch posModel.tapToPayAvailabilityController?.state {
         case .unavailable, nil: true
         case .available, .unknown: false
         }
@@ -106,7 +110,7 @@ private extension POSFloatingControlView {
                     onParkedCartsSelected()
                 } label: {
                     Label(
-                        title: { Text(Self.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount)) },
+                        title: { Text(Self.parkedCartsTitle) },
                         icon: { Image(systemName: "tray.full") }
                     )
                 }
@@ -231,12 +235,6 @@ private extension POSFloatingControlView {
             comment: "The title of the Point of Sale menu button that opens the list of saved carts."
         )
 
-        static let parkedCartsWithCount = NSLocalizedString(
-            "pos.savedCarts.menuItem.titleWithCount",
-            value: "Saved carts (%1$d)",
-            comment: "The title of the Point of Sale menu button that opens the list of saved carts. %1$d is the number of saved carts."
-        )
-
         static let settings = NSLocalizedString(
             "pointOfSale.floatingButtons.settings.button.title",
             value: "Settings",
@@ -250,11 +248,8 @@ extension POSFloatingControlView {
         Localization.lockPOS
     }
 
-    static func parkedCartsTitle(count: Int?) -> String {
-        guard let count else {
-            return Localization.parkedCarts
-        }
-        return String.localizedStringWithFormat(Localization.parkedCartsWithCount, count)
+    static var parkedCartsTitle: String {
+        Localization.parkedCarts
     }
 }
 

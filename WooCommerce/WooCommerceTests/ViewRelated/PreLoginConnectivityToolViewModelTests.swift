@@ -14,7 +14,7 @@ struct PreLoginConnectivityToolViewModelTests {
         let json = """
         {"name":"My Store","description":"A store","urlAfterRedirects":"https://example.com",\
         "hasJetpack":true,"isJetpackActive":true,"isJetpackConnected":true,\
-        "isWordPressDotCom":false,"isCommerceGarden":false,"isWordPress":true,"exists":true}
+        "isWordPressDotCom":false,"isWordPress":true,"exists":true}
         """
         mockSession.simulateResponse(
             for: "https://public-api.wordpress.com/rest/v1.1/connect/site-info/?url=https://example.com",
@@ -34,38 +34,13 @@ struct PreLoginConnectivityToolViewModelTests {
         #expect(summary.contains("Jetpack is installed and connected"))
     }
 
-    @Test func test_testSiteInfo_when_commerce_garden_then_summary_includes_it() async {
-        // Given
-        let mockSession = MockURLSession()
-        let json = """
-        {"name":"Garden Store","urlAfterRedirects":"https://example.com",\
-        "hasJetpack":true,"isJetpackActive":true,"isJetpackConnected":true,\
-        "isWordPressDotCom":true,"isCommerceGarden":true,"isWordPress":true,"exists":true}
-        """
-        mockSession.simulateResponse(
-            for: "https://public-api.wordpress.com/rest/v1.1/connect/site-info/?url=https://example.com",
-            data: json.data(using: .utf8)!
-        )
-        let sut = makeSUT(session: mockSession)
-
-        // When
-        let result = await sut.testSiteInfo()
-
-        // Then
-        guard case .success(let summary) = result.state else {
-            Issue.record("Expected .success but got \(result)")
-            return
-        }
-        #expect(summary.contains("eCommerce Garden"))
-    }
-
     @Test func test_testSiteInfo_when_no_jetpack_then_summary_shows_not_installed() async {
         // Given
         let mockSession = MockURLSession()
         let json = """
         {"name":"Simple Site","urlAfterRedirects":"https://example.com",\
         "hasJetpack":false,"isJetpackActive":false,"isJetpackConnected":false,\
-        "isWordPressDotCom":false,"isCommerceGarden":false,"isWordPress":true,"exists":true}
+        "isWordPressDotCom":false,"isWordPress":true,"exists":true}
         """
         mockSession.simulateResponse(
             for: "https://public-api.wordpress.com/rest/v1.1/connect/site-info/?url=https://example.com",
@@ -282,7 +257,7 @@ struct PreLoginConnectivityToolViewModelTests {
         let siteInfoJSON = """
         {"name":"Store","urlAfterRedirects":"https://example.com",\
         "hasJetpack":false,"isJetpackActive":false,"isJetpackConnected":false,\
-        "isWordPressDotCom":false,"isCommerceGarden":false,"isWordPress":true,"exists":true}
+        "isWordPressDotCom":false,"isWordPress":true,"exists":true}
         """
         mockSession.simulateResponse(
             for: "https://public-api.wordpress.com/rest/v1.1/connect/site-info/?url=https://example.com",
@@ -393,7 +368,7 @@ private extension PreLoginConnectivityToolViewModelTests {
         let siteInfoJSON = """
         {"name":"Store","urlAfterRedirects":"https://example.com",\
         "hasJetpack":false,"isJetpackActive":false,"isJetpackConnected":false,\
-        "isWordPressDotCom":false,"isCommerceGarden":false,"isWordPress":true,"exists":true}
+        "isWordPressDotCom":false,"isWordPress":true,"exists":true}
         """
         mockSession.simulateResponse(
             for: "https://public-api.wordpress.com/rest/v1.1/connect/site-info/?url=https://example.com",

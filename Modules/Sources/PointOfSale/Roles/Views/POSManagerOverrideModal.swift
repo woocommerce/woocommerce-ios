@@ -83,7 +83,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(),
         capability: .issueRefunds,
-        reason: "Issue a refund for Order #1043"
+        reason: "Enter the Admin PIN to issue a refund for order #1043."
     )
 }
 
@@ -91,7 +91,7 @@ private extension POSManagerOverrideModalSizing {
     POSManagerOverridePreview(
         session: MockPOSAccessSession(managerApprovalResult: .failure(.invalidPIN)),
         capability: .createCoupons,
-        reason: "Creating coupons requires manager approval",
+        reason: "Enter the Admin PIN to create a coupon.",
         pinEntryState: .error(kind: .invalidPIN)
     )
 }

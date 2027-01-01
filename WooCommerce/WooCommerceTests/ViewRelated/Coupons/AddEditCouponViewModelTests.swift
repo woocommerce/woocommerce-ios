@@ -1,8 +1,10 @@
 import XCTest
 import Combine
+import WooFoundation
 @testable import Yosemite
 @testable import WooCommerce
 
+@MainActor
 final class AddEditCouponViewModelTests: XCTestCase {
 
     func test_titleView_property_return_expected_values_on_creation() {
@@ -385,7 +387,7 @@ final class AddEditCouponViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.hasChangesMade)
     }
 
-    func test_validatePercentageAmountInput_correctly_control_warning_visibility() {
+    func test_validatePercentageAmountInput_correctly_control_warning_visibility() async throws {
         // Given
         let coupon = Coupon.sampleCoupon.copy(amount: "20000", discountType: .percent)
         let viewModel = AddEditCouponViewModel(
@@ -401,9 +403,9 @@ final class AddEditCouponViewModelTests: XCTestCase {
         // Then
         XCTAssertTrue(viewModel.isDisplayingAmountWarning)
 
-        waitFor { promise in
+        try await waitForCompletion { completion in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                promise(())
+                completion(())
             }
         }
 
@@ -510,7 +512,7 @@ final class AddEditCouponViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.amountField, "100")
     }
 
-    func test_discount_type_changed_to_percent_triggers_amount_adjustment() {
+    func test_discount_type_changed_to_percent_triggers_amount_adjustment() async throws {
         // Given
         let coupon = Coupon.sampleCoupon.copy(amount: "20000")
         let viewModel = AddEditCouponViewModel(
@@ -522,9 +524,9 @@ final class AddEditCouponViewModelTests: XCTestCase {
         // When
         viewModel.discountType = .percent
 
-        waitFor { promise in
+        try await waitForCompletion { completion in
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                promise(())
+                completion(())
             }
         }
 
@@ -554,5 +556,47 @@ final class AddEditCouponViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(viewModel.amountField, "0")
+    }
+
+    func test_amountInputFormatter_limits_decimals_for_fixed_discounts_only() {
+        // Given
+        let viewModel = AddEditCouponViewModel(discountType: .fixedCart, currencySettings: CurrencySettings(), onSuccess: { _ in })
+        XCTAssertEqual(viewModel.amountInputFormatter.format(input: "1.2345"), "1.23")
+
+        // When
+        viewModel.discountType = .percent
+
+        // Then
+        XCTAssertEqual(viewModel.amountInputFormatter.format(input: "1.2345"), "1.2345")
+    }
+
+    func test_discount_type_changed_from_percent_to_fixed_trims_amount_decimals() {
+        // Given
+        let viewModel = AddEditCouponViewModel(discountType: .percent, currencySettings: CurrencySettings(), onSuccess: { _ in })
+        viewModel.amountField = "12.345"
+
+        // When
+        viewModel.discountType = .fixedProduct
+
+        // Then
+        XCTAssertEqual(viewModel.amountField, "12.34")
+    }
+
+    func test_opening_existing_coupon_with_more_decimals_than_the_store_keeps_its_amount() {
+        // Given
+        let coupon = Coupon.sampleCoupon.copy(amount: "10.50", discountType: .fixedCart)
+        let currencySettings = CurrencySettings(currencyCode: .USD,
+                                                currencyPosition: .left,
+                                                thousandSeparator: "",
+                                                decimalSeparator: ".",
+                                                numberOfDecimals: 0)
+        let viewModel = AddEditCouponViewModel(existingCoupon: coupon, currencySettings: currencySettings, onSuccess: { _ in })
+
+        // When
+        viewModel.amountField = viewModel.amountInputFormatter.format(input: viewModel.amountField)
+
+        // Then
+        XCTAssertEqual(viewModel.amountField, "10.50")
+        XCTAssertFalse(viewModel.hasChangesMade)
     }
 }

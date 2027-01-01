@@ -288,6 +288,7 @@ private struct POSSettingsPrintersDetailView: View {
 
     @Binding var navigationPath: NavigationPath
     @State private var showPrinterSetupModal: Bool = false
+    @State private var isCompatiblePrintersNoticeDismissed: Bool = POSCompatiblePrintersNoticePreferences().isDismissed
 
     var body: some View {
         POSSettingsDetailPage(title: Localization.printersTitle,
@@ -295,6 +296,9 @@ private struct POSSettingsPrintersDetailView: View {
                               onBack: { navigationPath.removeLast() }) {
             ScrollView {
                 VStack(spacing: metrics.spacing.small) {
+                    if !controller.isConnected && !isCompatiblePrintersNoticeDismissed {
+                        POSCompatiblePrintersNotice(onDismiss: dismissCompatiblePrintersNotice)
+                    }
                     printerSection
                 }
                 .padding(.horizontal, metrics.padding.medium)
@@ -303,12 +307,21 @@ private struct POSSettingsPrintersDetailView: View {
         }
     }
 
+    private func dismissCompatiblePrintersNotice() {
+        POSCompatiblePrintersNoticePreferences().markDismissed()
+        withAnimation {
+            isCompatiblePrintersNoticeDismissed = true
+        }
+    }
+
     @ViewBuilder
     private var printerSection: some View {
         Group {
             if controller.isConnected {
                 POSInformationCard {
-                    printerNameRow
+                    VStack(spacing: metrics.spacing.small) {
+                        printerDetailRows
+                    }
                 }
             } else {
                 POSSettingsCard(title: Localization.printerConnectTitle,
@@ -321,27 +334,55 @@ private struct POSSettingsPrintersDetailView: View {
         }
     }
 
-    private var printerNameRow: some View {
-        HStack(alignment: .center, spacing: metrics.spacing.medium) {
-            VStack(alignment: .leading, spacing: metrics.padding.small) {
-                Text(Localization.printerDeviceNameTitle)
-                    .font(.posBodyMediumRegular())
-                Text(controller.connectedPrinterName ?? Localization.printerNotConnected)
-                    .font(.posBodyMediumRegular())
-                    .foregroundStyle(.secondary)
+    @ViewBuilder
+    private var printerDetailRows: some View {
+        let status = controller.printerStatus
+        let firmwareVersion = controller.printerFirmwareVersion
+        POSInformationCardFieldRow(label: Localization.printerDeviceNameTitle,
+                                   value: controller.connectedPrinterName ?? Localization.printerNotConnected,
+                                   showSeparator: status != nil || firmwareVersion != nil,
+                                   buttonTitle: Localization.printerDisconnectTitle,
+                                   buttonAction: {
+            analytics.track(.pointOfSaleReceiptPrinterDisconnectTapped)
+            Task {
+                await controller.disconnect()
             }
-
-            Spacer()
-
-            Button(Localization.printerDisconnectTitle) {
-                analytics.track(.pointOfSaleReceiptPrinterDisconnectTapped)
-                Task {
-                    await controller.disconnect()
-                }
-            }
-            .buttonStyle(POSInfoCardButtonStyle(size: .compact, variant: .default, isLoading: false))
+        })
+        if let status {
+            POSInformationCardFieldRow(label: Localization.printerStatusTitle,
+                                       value: Localization.title(for: status),
+                                       valueIcon: status.severity.iconName,
+                                       valueColor: status.severity.color,
+                                       showSeparator: firmwareVersion != nil)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        if let firmwareVersion {
+            POSInformationCardFieldRow(label: Localization.printerFirmwareTitle,
+                                       value: firmwareVersion,
+                                       showSeparator: false)
+        }
+    }
+}
+
+private extension POSPrinterStatus.Severity {
+    var iconName: String? {
+        switch self {
+        case .none:
+            nil
+        case .warning, .error:
+            "exclamationmark.triangle.fill"
+        }
+    }
+
+    var color: Color? {
+        switch self {
+        case .none:
+            nil
+        case .warning:
+            .posAlert
+        case .error:
+            .posError
+        }
     }
 }
 
@@ -733,6 +774,39 @@ private extension POSSettingsPrintersDetailView {
             value: "Disconnect printer",
             comment: "Title for the receipt printer disconnect button when a printer is connected."
         )
+
+        static let printerStatusTitle = NSLocalizedString(
+            "pointOfSaleSettingsHardwareDetailView.printerStatusTitle",
+            value: "Status",
+            comment: "Label for the connected receipt printer's status in Point of Sale settings."
+        )
+
+        static let printerFirmwareTitle = NSLocalizedString(
+            "pointOfSaleSettingsHardwareDetailView.printerFirmwareTitle",
+            value: "Firmware",
+            comment: "Label for the connected receipt printer's firmware version in Point of Sale settings."
+        )
+
+        static func title(for status: POSPrinterStatus) -> String {
+            switch status {
+            case .ready:
+                NSLocalizedString("pointOfSaleSettingsHardwareDetailView.printerStatusReady",
+                                  value: "Ready",
+                                  comment: "Receipt printer status in Point of Sale settings when it can print.")
+            case .paperLow:
+                NSLocalizedString("pointOfSaleSettingsHardwareDetailView.printerStatusPaperLow",
+                                  value: "Paper low",
+                                  comment: "Receipt printer status in Point of Sale settings when its paper roll is nearly empty.")
+            case .paperOut:
+                NSLocalizedString("pointOfSaleSettingsHardwareDetailView.printerStatusPaperOut",
+                                  value: "Paper out",
+                                  comment: "Receipt printer status in Point of Sale settings when it has no paper.")
+            case .coverOpen:
+                NSLocalizedString("pointOfSaleSettingsHardwareDetailView.printerStatusCoverOpen",
+                                  value: "Cover open",
+                                  comment: "Receipt printer status in Point of Sale settings when its cover is open.")
+            }
+        }
     }
 }
 

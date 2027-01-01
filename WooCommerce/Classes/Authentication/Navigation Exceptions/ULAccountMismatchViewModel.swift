@@ -31,7 +31,7 @@ protocol ULAccountMismatchViewModel {
     var auxiliaryButtonTitle: String { get }
 
     /// Provides a title for a primary action button
-    var primaryButtonTitle: String { get }
+    var primaryButtonTitle: AnyPublisher<String, Never> { get }
 
     /// Provides the loading state of the primary button
     var isPrimaryButtonLoading: AnyPublisher<Bool, Never> { get }

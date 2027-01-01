@@ -166,10 +166,15 @@ private extension ULAccountMismatchViewController {
 
     func configurePrimaryButton() {
         primaryButton.isPrimary = true
-        primaryButton.setTitle(viewModel.primaryButtonTitle, for: .normal)
         primaryButton.on(.touchUpInside) { [weak self] _ in
             self?.didTapPrimaryButton()
         }
+
+        viewModel.primaryButtonTitle
+            .sink { [weak self] title in
+                self?.primaryButton.setTitle(title, for: .normal)
+            }
+            .store(in: &subscriptions)
 
         viewModel.isPrimaryButtonLoading
             .sink { [weak self] isLoading in

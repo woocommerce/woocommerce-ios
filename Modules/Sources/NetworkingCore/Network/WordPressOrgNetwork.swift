@@ -77,6 +77,7 @@ public final class WordPressOrgNetwork: Network {
                     if let responsePolicy, let error = response.unexpectedResponseError(for: responsePolicy, tunneled: request is JetpackRequest) {
                         throw error
                     }
+                    response.logFailureIfNeeded()
                     completion(response.value, response.networkingError)
                 } catch {
                     completion(nil, error)
@@ -185,13 +186,7 @@ private extension WordPressOrgNetwork {
 
         sessionConfiguration.httpAdditionalHeaders = additionalHeaders
 
-        let delegate = StreamableUploadSessionDelegate()
-        return Alamofire.Session(
-            configuration: sessionConfiguration,
-            delegate: delegate,
-            interceptor: authenticator,
-            eventMonitors: [delegate.uploadStreamProvider]
-        )
+        return StreamableUploadSessionDelegate.makeSession(configuration: sessionConfiguration, interceptor: authenticator)
     }
 
     /// Validates whether the REST API request failed with an invalid cookie nonce.

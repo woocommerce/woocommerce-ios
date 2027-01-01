@@ -1351,7 +1351,7 @@ private extension PushNotificationsManager {
     /// Deletes the store-side Woo push token records for the given sites, unmarking each site
     /// only after its delete succeeds so a failed site retries on the next launch.
     ///
-    /// Registration returns a per-site record ID but only the last one is kept locally. The
+    /// A site registered by an older app version may not have its record ID saved yet. The
     /// store's create endpoint upserts by device UUID/token and returns the existing record's
     /// ID, so re-registering first recovers the ID to delete.
     func deleteWooPushRegistrations(for siteIDs: [Int64]) {

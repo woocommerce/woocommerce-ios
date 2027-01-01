@@ -25,7 +25,7 @@ private extension CardReaderServiceError {
                 .intentCreation(underlyingError: let underlyingError),
                 .paymentMethodCollection(underlyingError: let underlyingError),
                 .paymentCapture(underlyingError: let underlyingError),
-                .paymentCaptureWithPaymentMethod(underlyingError: let underlyingError, _),
+                .paymentCaptureWithPaymentMethod(underlyingError: let underlyingError, _, _),
                 .paymentCancellation(underlyingError: let underlyingError),
                 .refundCreation(underlyingError: let underlyingError),
                 .refundCancellation(underlyingError: let underlyingError),

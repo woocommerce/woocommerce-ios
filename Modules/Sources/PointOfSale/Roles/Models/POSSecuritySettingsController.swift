@@ -57,6 +57,12 @@ final class POSSecuritySettingsController {
 
     var lockPreferences: POSLockPreferences { lockSettings.preferences }
 
+    func openSecurityGuide(present: () -> Void) {
+        guard isVisible, roles != nil else { return }
+        session.rolesAnalytics.track(.pointOfSaleRolesLearnMoreTapped)
+        present()
+    }
+
     func startGuidedAccessGuide(source: POSDeviceSecurityGuideSource) {
         guard isVisible else {
             return

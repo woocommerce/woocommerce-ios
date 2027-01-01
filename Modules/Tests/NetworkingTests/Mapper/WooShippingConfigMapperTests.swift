@@ -21,6 +21,7 @@ final class WooShippingConfigMapperTests: XCTestCase {
 
         let shipment1 = try XCTUnwrap(config.shipments.first(where: { $0.index == "1" }))
         XCTAssertEqual(shipment1.shippingLabel?.shippingLabelID, 4871)
+        XCTAssertEqual(shipment1.shippingLabel?.dateCreated, Date(timeIntervalSince1970: 1_742_292_110.723))
         XCTAssertEqual(shipment1.items.count, 1)
 
         let shipment2 = try XCTUnwrap(config.shipments.first(where: { $0.index == "2" }))

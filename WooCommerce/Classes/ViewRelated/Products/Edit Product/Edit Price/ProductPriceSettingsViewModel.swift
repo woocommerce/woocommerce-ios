@@ -187,7 +187,10 @@ extension ProductPriceSettingsViewModel: ProductPriceSettingsActionHandler {
 
     func retrieveProductTaxClass(completion: @escaping () -> Void) {
         let action = TaxAction.requestMissingTaxClasses(for: product) { [weak self] taxClass, _ in
-            self?.taxClass = taxClass ?? self?.standardTaxClass
+            // An unresolved class can be a variation's inherited "parent" class.
+            if let taxClass {
+                self?.taxClass = taxClass
+            }
             completion()
         }
         ServiceLocator.stores.dispatch(action)
@@ -287,23 +290,22 @@ extension ProductPriceSettingsViewModel: ProductPriceSettingsActionHandler {
 
     func hasUnsavedChanges() -> Bool {
 
-        // Since an empty string and the standard tax class's slug both represent the standard tax class, the original and new
-        // tax classes are converted to empty string whenever the value matches the standard tax class's slug.
-        let newTaxClass = taxClass?.slug == standardTaxClass.slug ? "" : taxClass?.slug
-        let originalTaxClass = product.taxClass == standardTaxClass.slug ? "": product.taxClass
-
         if priceSettingsValidator.getDecimalPrice(regularPrice) != priceSettingsValidator.getDecimalPrice(product.regularPrice) ||
             priceSettingsValidator.getDecimalPrice(salePrice) != priceSettingsValidator.getDecimalPrice(product.salePrice) ||
             dateOnSaleStart != originalDateOnSaleStart ||
             dateOnSaleEnd != product.dateOnSaleEnd ||
-            taxStatus.rawValue != product.taxStatusKey ||
-            newTaxClass != originalTaxClass ||
+            taxStatus != product.productTaxStatus ||
+            normalizedTaxClassSlug(taxClass?.slug) != normalizedTaxClassSlug(product.taxClass) ||
             subscriptionPeriodDescription != product.subscriptionPeriodDescription ||
             priceSettingsValidator.getDecimalPrice(subscriptionSignupFee) != priceSettingsValidator.getDecimalPrice(product.subscription?.signUpFee) {
             return true
         }
 
         return false
+    }
+
+    private func normalizedTaxClassSlug(_ slug: String?) -> String {
+        slug == standardTaxClass.slug ? "" : (slug ?? "")
     }
 }
 

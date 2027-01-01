@@ -65,19 +65,34 @@ nonisolated final class POSOrderServiceUITestMock: POSOrderServiceProtocol {
 
     func updatePOSOrder(orderID: Int64, recipientEmail: String) async throws {}
 
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {}
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order { order }
 
-    func markOrderAsCompletedManually(order: Order) async throws {}
+    func markOrderAsCompletedManually(order: Order) async throws -> Order { order }
+
+    func completeFreeOrder(order: Order) async throws -> Order { order }
 
     func promoteOrderToPending(order: Order) async throws -> Order { order }
 
     func addOrderNote(orderID: Int64, isCustomerNote: Bool, note: String) async throws {}
 
-    func recordScanToPayPaymentMethod(order: Order) async throws {}
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order { order }
+
+    func parkCart(_ cart: POSCart, currency: CurrencyCode, name: String?, parkedAt: Date, snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        POSParkedCart(id: 1, name: name, parkedAt: parkedAt, total: "0", currency: "USD", itemNames: [], itemCount: 0, snapshot: .success(snapshot))
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] { [] }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? { nil }
+
+    func deleteOrder(orderID: Int64) async throws {}
+
+    func trashOrder(orderID: Int64) async throws {}
 
     private func makeOrderItem(from cartItem: POSCartItem, itemID: Int64) -> OrderItem {
         let productIdentifiers = productIdentifiers(for: cartItem.item)
-        let price = NSDecimalNumber(string: productIdentifiers.price)
+        // Products without a price have an empty string, which is not a number.
+        let price = NSDecimalNumber(string: productIdentifiers.price.isEmpty ? "0" : productIdentifiers.price)
         let quantity = cartItem.quantity
         let subtotal = price.multiplying(by: NSDecimalNumber(decimal: quantity)).stringValue
 

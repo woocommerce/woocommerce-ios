@@ -13,7 +13,7 @@ struct PaymentsActionButtons: View {
 
     var body: some View {
         ZStack {
-            VStack {
+            VStack(spacing: metrics.spacing.small) {
                 successButton
                 receiptButtons
             }

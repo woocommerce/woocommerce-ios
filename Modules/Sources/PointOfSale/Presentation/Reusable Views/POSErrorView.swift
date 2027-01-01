@@ -1,5 +1,4 @@
 import SwiftUI
-import class WooFoundation.KeyboardObserver
 
 struct POSErrorView: View {
     @Environment(\.posMetrics) private var metrics
@@ -8,7 +7,7 @@ struct POSErrorView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
-            POSErrorMessageView(viewModel: viewModel)
+            POSErrorMessageView(viewModel: viewModel, iconSize: .fullScreen)
 
             if viewModel.hasButtons {
                 Spacer().frame(height: metrics.spacing.xxLarge)
@@ -21,24 +20,22 @@ struct POSErrorView: View {
 
 struct POSErrorMessageView: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.keyboardObserver) private var keyboard
 
     let viewModel: POSErrorViewModel
+    let iconSize: POSErrorAndAlertIconSize
 
     var body: some View {
         VStack(alignment: .center, spacing: metrics.spacing.none) {
-            if !keyboard.isFullSizeKeyboardVisible {
-                if let image = viewModel.imageAsset {
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 88, height: 88)
-                        .foregroundColor(.posOnSurfaceVariantHighest)
-                } else {
-                    POSErrorXMark(size: .large)
-                }
-                Spacer().frame(height: metrics.spacing.medium)
+            if let image = viewModel.imageAsset {
+                image
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: metrics.statusIllustrationSize, height: metrics.statusIllustrationSize)
+                    .foregroundColor(.posOnSurfaceVariantHighest)
+            } else {
+                POSErrorXMark(size: iconSize)
             }
+            Spacer().frame(height: metrics.spacing.medium)
 
             Text(viewModel.title)
                 .accessibilityAddTraits(.isHeader)

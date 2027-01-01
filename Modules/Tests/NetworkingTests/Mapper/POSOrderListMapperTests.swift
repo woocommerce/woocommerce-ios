@@ -53,6 +53,23 @@ final class POSOrderListMapperTests: XCTestCase {
 
         XCTAssertThrowsError(try OrderListMapper(siteID: dummySiteID).map(response: response))
     }
+
+    func test_map_when_parked_order_has_pos_parked_meta_then_custom_fields_contain_parked_keys() throws {
+        // Given
+        let response = try XCTUnwrap(Loader.contentsOf("orders-parked-pos-cart"))
+
+        // When
+        let orders = try mapPOSOrders(response: response)
+
+        // Then
+        let order = try XCTUnwrap(orders.first)
+        XCTAssertEqual(order.status, .custom("checkout-draft"))
+        XCTAssertEqual(order.createdVia, "pos-rest-api")
+        let customFields = Dictionary(uniqueKeysWithValues: order.customFields.map { ($0.key, $0.value) })
+        XCTAssertEqual(Set(customFields.keys), ["pos_parked", "pos_parked_name", "pos_parked_at", "pos_parked_cart"])
+        XCTAssertEqual(customFields["pos_parked"]?.stringValue, "1")
+        XCTAssertEqual(customFields["pos_parked_name"]?.stringValue, "Table 4")
+    }
 }
 
 private extension POSOrderListMapperTests {

@@ -34,6 +34,25 @@ struct CardPresentPaymentsOnboardingView: View {
     @StateObject var viewModel: CardPresentPaymentsOnboardingViewModel
     @State private var presentedAdminURL: URL?
 
+    init(viewModel: CardPresentPaymentsOnboardingViewModel) {
+        _viewModel = StateObject(wrappedValue: viewModel)
+    }
+
+    var body: some View {
+        CardPresentPaymentsOnboardingContent(viewModel: viewModel, presentedAdminURL: $presentedAdminURL)
+            .sheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
+                AuthenticatableWebView(url: url, title: CardPresentPaymentsOnboardingContent.Localization.storeAdmin)
+            }
+    }
+
+    typealias Localization = CardPresentPaymentsOnboardingContent.Localization
+}
+
+struct CardPresentPaymentsOnboardingContent: View {
+    @ObservedObject var viewModel: CardPresentPaymentsOnboardingViewModel
+    @Binding var presentedAdminURL: URL?
+    var presentsOverdueSetupInAdminSheet = false
+
     var body: some View {
         Group {
             switch viewModel.state {
@@ -84,12 +103,14 @@ struct CardPresentPaymentsOnboardingView: View {
                                                   adminButtonViewModel: adminButton(text: Localization.paymentSettings,
                                                                                    url: viewModel.paymentSettingsURL(for: plugin), plugin: plugin))
             case .pluginSetupNotCompleted(let plugin):
-                InPersonPaymentsPluginNotSetup(plugin: plugin, analyticReason: viewModel.state.reasonForAnalytics, onRefresh: viewModel.refresh)
+                InPersonPaymentsPluginNotSetup(plugin: plugin, analyticReason: viewModel.state.reasonForAnalytics,
+                                               presentedSetupURL: $presentedAdminURL, onRefresh: viewModel.refresh)
             case .stripeAccountOverdueRequirement(let plugin):
                 InPersonPaymentsStripeAccountOverdue(analyticReason: viewModel.state.reasonForAnalytics,
                                                      onRefresh: viewModel.refresh,
                                                      onSkip: viewModel.skipOverdueRequirements,
-                                                     plugin: plugin)
+                                                     plugin: plugin,
+                                                     adminSheetURL: presentsOverdueSetupInAdminSheet ? $presentedAdminURL : nil)
             case .stripeAccountPendingRequirement(let plugin, let deadline):
                 InPersonPaymentsStripeAccountPending(
                     deadline: deadline,
@@ -122,9 +143,6 @@ struct CardPresentPaymentsOnboardingView: View {
                 viewModel.showURL?(url)
             }
         })
-        .sheet(item: $presentedAdminURL, onDismiss: viewModel.refresh) { url in
-            AuthenticatableWebView(url: url, title: Localization.storeAdmin)
-        }
         .navigationTitle(Localization.title)
     }
 

@@ -6,6 +6,7 @@ struct InPersonPaymentsStripeAccountOverdue: View {
     let onRefresh: () -> Void
     let onSkip: () -> Void
     let plugin: CardPresentPaymentsPlugin
+    var adminSheetURL: Binding<URL?>?
     @State private var presentedSetupURL: URL? = nil
 
 
@@ -25,7 +26,7 @@ struct InPersonPaymentsStripeAccountOverdue: View {
                                                                             analyticReason: analyticReason,
                                                                             plugin: plugin,
                                                                             action: {
-                                                                                presentedSetupURL = setupURL
+                                                                                (adminSheetURL ?? $presentedSetupURL).wrappedValue = setupURL
                                                                                 trackPluginSetupTappedEvent()
                                                                             }),
             secondaryButtonViewModel: InPersonPaymentsOnboardingErrorButtonViewModel(text: Localization.skipButtonTitle,

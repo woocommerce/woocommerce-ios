@@ -5,7 +5,7 @@
 #
 # The password goes through the environment rather than argv so it never
 # appears in `ps` output.
-set timeout 120
+set timeout 300
 set site [lindex $argv 0]
 set pass $env(JN_SSH_PASS)
 set cmd  [lindex $argv 1]

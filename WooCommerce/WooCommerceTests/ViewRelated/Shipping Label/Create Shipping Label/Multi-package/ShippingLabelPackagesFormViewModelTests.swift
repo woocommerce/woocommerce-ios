@@ -4,29 +4,18 @@ import YosemiteTestHelpers
 import Yosemite
 @testable import Storage
 
+@MainActor
 class ShippingLabelPackagesFormViewModelTests: XCTestCase {
 
     private let sampleSiteID: Int64 = 1234
 
-    private var storageManager: StorageManagerType!
+    private lazy var storageManager: StorageManagerType = MockStorageManager()
 
     private var storage: StorageType {
         storageManager.viewStorage
     }
 
-    private var stores: MockStoresManager!
-
-    override func setUp() {
-        super.setUp()
-        storageManager = MockStorageManager()
-        stores = MockStoresManager(sessionManager: SessionManager.makeForTesting(authenticated: true))
-    }
-
-    override func tearDown() {
-        storageManager = nil
-        stores = nil
-        super.tearDown()
-    }
+    private lazy var stores = MockStoresManager(sessionManager: SessionManager.makeForTesting(authenticated: true))
 
     func test_foundMultiplePackages_returns_correctly() {
         // Given

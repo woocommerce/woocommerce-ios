@@ -70,7 +70,8 @@ extension Storage.GeneralAppSettings {
         isPOSSurveyPotentialMerchantNotificationScheduled: CopiableProp<Bool> = .copy,
         isPOSSurveyCurrentMerchantNotificationScheduled: CopiableProp<Bool> = .copy,
         hasPOSBeenOpenedAtLeastOnce: CopiableProp<Bool> = .copy,
-        isPOSPaymentSuccessSoundEnabled: CopiableProp<Bool> = .copy
+        isPOSPaymentSuccessSoundEnabled: CopiableProp<Bool> = .copy,
+        posPaymentMethodSettingsBySite: CopiableProp<[Int64: POSPaymentMethodSettings]> = .copy
     ) -> Storage.GeneralAppSettings {
         let installationDate = installationDate ?? self.installationDate
         let feedbacks = feedbacks ?? self.feedbacks
@@ -88,6 +89,7 @@ extension Storage.GeneralAppSettings {
         let isPOSSurveyCurrentMerchantNotificationScheduled = isPOSSurveyCurrentMerchantNotificationScheduled ?? self.isPOSSurveyCurrentMerchantNotificationScheduled
         let hasPOSBeenOpenedAtLeastOnce = hasPOSBeenOpenedAtLeastOnce ?? self.hasPOSBeenOpenedAtLeastOnce
         let isPOSPaymentSuccessSoundEnabled = isPOSPaymentSuccessSoundEnabled ?? self.isPOSPaymentSuccessSoundEnabled
+        let posPaymentMethodSettingsBySite = posPaymentMethodSettingsBySite ?? self.posPaymentMethodSettingsBySite
 
         return Storage.GeneralAppSettings(
             installationDate: installationDate,
@@ -105,7 +107,8 @@ extension Storage.GeneralAppSettings {
             isPOSSurveyPotentialMerchantNotificationScheduled: isPOSSurveyPotentialMerchantNotificationScheduled,
             isPOSSurveyCurrentMerchantNotificationScheduled: isPOSSurveyCurrentMerchantNotificationScheduled,
             hasPOSBeenOpenedAtLeastOnce: hasPOSBeenOpenedAtLeastOnce,
-            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled
+            isPOSPaymentSuccessSoundEnabled: isPOSPaymentSuccessSoundEnabled,
+            posPaymentMethodSettingsBySite: posPaymentMethodSettingsBySite
         )
     }
 }
@@ -118,6 +121,7 @@ extension Storage.GeneralStoreSettings {
         areSimplePaymentTaxesEnabled: CopiableProp<Bool> = .copy,
         preferredInPersonPaymentGateway: NullableCopiableProp<String> = .copy,
         skippedCashOnDeliveryOnboardingStep: CopiableProp<Bool> = .copy,
+        isInPersonPaymentsSetupNoticeDismissed: CopiableProp<Bool> = .copy,
         lastSelectedStatsTimeRange: CopiableProp<String> = .copy,
         customStatsTimeRange: CopiableProp<String> = .copy,
         firstInPersonPaymentsTransactionsByReaderType: CopiableProp<[CardReaderType: Date]> = .copy,
@@ -128,6 +132,7 @@ extension Storage.GeneralStoreSettings {
         lastSelectedDashboardRevenueStatsType: CopiableProp<String> = .copy,
         lastSelectedTopPerformersTimeRange: CopiableProp<String> = .copy,
         lastSelectedMostActiveCouponsTimeRange: CopiableProp<String> = .copy,
+        lastSelectedAnalyticsTimeRange: CopiableProp<String> = .copy,
         lastSelectedStockType: NullableCopiableProp<String> = .copy,
         lastSelectedOrderStatus: NullableCopiableProp<String> = .copy,
         favoriteProductIDs: CopiableProp<[Int64]> = .copy,
@@ -147,6 +152,7 @@ extension Storage.GeneralStoreSettings {
         let areSimplePaymentTaxesEnabled = areSimplePaymentTaxesEnabled ?? self.areSimplePaymentTaxesEnabled
         let preferredInPersonPaymentGateway = preferredInPersonPaymentGateway ?? self.preferredInPersonPaymentGateway
         let skippedCashOnDeliveryOnboardingStep = skippedCashOnDeliveryOnboardingStep ?? self.skippedCashOnDeliveryOnboardingStep
+        let isInPersonPaymentsSetupNoticeDismissed = isInPersonPaymentsSetupNoticeDismissed ?? self.isInPersonPaymentsSetupNoticeDismissed
         let lastSelectedStatsTimeRange = lastSelectedStatsTimeRange ?? self.lastSelectedStatsTimeRange
         let customStatsTimeRange = customStatsTimeRange ?? self.customStatsTimeRange
         let firstInPersonPaymentsTransactionsByReaderType = firstInPersonPaymentsTransactionsByReaderType ?? self.firstInPersonPaymentsTransactionsByReaderType
@@ -157,6 +163,7 @@ extension Storage.GeneralStoreSettings {
         let lastSelectedDashboardRevenueStatsType = lastSelectedDashboardRevenueStatsType ?? self.lastSelectedDashboardRevenueStatsType
         let lastSelectedTopPerformersTimeRange = lastSelectedTopPerformersTimeRange ?? self.lastSelectedTopPerformersTimeRange
         let lastSelectedMostActiveCouponsTimeRange = lastSelectedMostActiveCouponsTimeRange ?? self.lastSelectedMostActiveCouponsTimeRange
+        let lastSelectedAnalyticsTimeRange = lastSelectedAnalyticsTimeRange ?? self.lastSelectedAnalyticsTimeRange
         let lastSelectedStockType = lastSelectedStockType ?? self.lastSelectedStockType
         let lastSelectedOrderStatus = lastSelectedOrderStatus ?? self.lastSelectedOrderStatus
         let favoriteProductIDs = favoriteProductIDs ?? self.favoriteProductIDs
@@ -177,6 +184,7 @@ extension Storage.GeneralStoreSettings {
             areSimplePaymentTaxesEnabled: areSimplePaymentTaxesEnabled,
             preferredInPersonPaymentGateway: preferredInPersonPaymentGateway,
             skippedCashOnDeliveryOnboardingStep: skippedCashOnDeliveryOnboardingStep,
+            isInPersonPaymentsSetupNoticeDismissed: isInPersonPaymentsSetupNoticeDismissed,
             lastSelectedStatsTimeRange: lastSelectedStatsTimeRange,
             customStatsTimeRange: customStatsTimeRange,
             firstInPersonPaymentsTransactionsByReaderType: firstInPersonPaymentsTransactionsByReaderType,
@@ -187,6 +195,7 @@ extension Storage.GeneralStoreSettings {
             lastSelectedDashboardRevenueStatsType: lastSelectedDashboardRevenueStatsType,
             lastSelectedTopPerformersTimeRange: lastSelectedTopPerformersTimeRange,
             lastSelectedMostActiveCouponsTimeRange: lastSelectedMostActiveCouponsTimeRange,
+            lastSelectedAnalyticsTimeRange: lastSelectedAnalyticsTimeRange,
             lastSelectedStockType: lastSelectedStockType,
             lastSelectedOrderStatus: lastSelectedOrderStatus,
             favoriteProductIDs: favoriteProductIDs,

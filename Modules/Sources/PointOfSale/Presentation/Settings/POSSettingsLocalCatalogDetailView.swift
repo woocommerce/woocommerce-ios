@@ -3,6 +3,7 @@ import enum Yosemite.POSCatalogSyncProgress
 
 struct POSSettingsLocalCatalogDetailView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.posDetailPaneBackgroundColor) private var backgroundColor
     @State private var cellularSyncApproval = POSManagerOverrideHandler()
     private let viewModel: POSSettingsLocalCatalogViewModel
 
@@ -27,7 +28,7 @@ struct POSSettingsLocalCatalogDetailView: View {
                 .posContentPadding(.horizontal, metrics.padding.medium)
             }
         }
-        .background(Style.backgroundColor)
+        .background(backgroundColor)
         .task {
             await viewModel.loadCatalogData()
         }
@@ -128,20 +129,13 @@ private extension POSSettingsLocalCatalogDetailView {
                           await viewModel.refreshCatalog()
                       }
                   }),
-                  secondaryAction: .init(title: Localization.errorCancelButtonTitle, action: {
+                  dismissal: .button(.init(title: Localization.errorCancelButtonTitle, action: {
                       viewModel.catalogRefreshError = nil
-                  }),
-                  closeAction: .init(accessibilityLabel: Localization.errorCancelButtonTitle, action: {
-                      viewModel.catalogRefreshError = nil
-                  }))
+                  })))
     }
 }
 
 private extension POSSettingsLocalCatalogDetailView {
-    enum Style {
-        static let backgroundColor = Color.posSurface
-    }
-
     enum Localization {
         static let localCatalogTitle = NSLocalizedString(
             "posSettingsLocalCatalogDetailView.title.1",

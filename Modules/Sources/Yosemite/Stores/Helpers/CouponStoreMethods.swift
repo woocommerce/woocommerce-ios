@@ -198,18 +198,23 @@ internal final class CouponStoreMethods: CouponStoreMethodsProtocol, Sendable {
                                               keyword: String,
                                               pageNumber: Int,
                                               pageSize: Int) async throws {
-        let coupons = try await remote.searchCoupons(for: siteID,
-                                                     keyword: keyword,
-                                                     pageNumber: pageNumber,
-                                                     pageSize: pageSize)
+        _ = try await searchCoupons(siteID: siteID, keyword: keyword, pageNumber: pageNumber, pageSize: pageSize, shouldPersistResults: true)
+    }
+
+    nonisolated(nonsending) private func searchCoupons(siteID: Int64,
+                                                       keyword: String,
+                                                       pageNumber: Int,
+                                                       pageSize: Int,
+                                                       shouldPersistResults: Bool) async throws -> [Coupon] {
+        let coupons = try await remote.searchCoupons(for: siteID, keyword: keyword, pageNumber: pageNumber, pageSize: pageSize)
+        guard shouldPersistResults else { return coupons }
 
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) -> Void in
-            upsertSearchResultsInBackground(siteID: siteID,
-                                            keyword: keyword,
-                                            readOnlyCoupons: coupons, onCompletion: {
+            upsertSearchResultsInBackground(siteID: siteID, keyword: keyword, readOnlyCoupons: coupons, onCompletion: {
                 continuation.resume(returning: ())
             })
         }
+        return coupons
     }
 
     @MainActor
@@ -217,14 +222,16 @@ internal final class CouponStoreMethods: CouponStoreMethodsProtocol, Sendable {
                        keyword: String,
                        pageNumber: Int,
                        pageSize: Int,
-                       onCompletion: @escaping @MainActor @Sendable (Result<Void, any Error>) -> Void) {
+                       shouldPersistResults: Bool,
+                       onCompletion: @escaping @MainActor @Sendable (Result<[Coupon], any Error>) -> Void) {
         Task { @MainActor in
             do {
-                try await searchCoupons(siteID: siteID,
-                                        keyword: keyword,
-                                        pageNumber: pageNumber,
-                                        pageSize: pageSize)
-                onCompletion(.success(()))
+                let coupons = try await searchCoupons(siteID: siteID,
+                                                      keyword: keyword,
+                                                      pageNumber: pageNumber,
+                                                      pageSize: pageSize,
+                                                      shouldPersistResults: shouldPersistResults)
+                onCompletion(.success(coupons))
             } catch {
                 onCompletion(.failure(error))
             }

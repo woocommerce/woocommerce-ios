@@ -989,7 +989,7 @@ final class ProductFormActionsFactoryTests: XCTestCase {
                                                                        .reviews,
                                                                        .shippingSettings(editable: true),
                                                                        .inventorySettings(editable: true),
-                                                                       .quantityRules,
+                                                                       .quantityRules(editable: true),
                                                                        .categories(editable: true),
                                                                        .tags(editable: true),
                                                                        .shortDescription(editable: true),

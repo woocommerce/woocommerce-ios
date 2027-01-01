@@ -21,12 +21,16 @@ struct POSPINEntryViewHelper {
     }
 
     static func lockScreenKeySize(fitting size: CGSize, preferred: CGFloat, metrics: POSMetrics) -> CGFloat {
+        let minimum = max(Constants.minimumKeySize, preferred * Constants.minimumKeyScale)
+        return fittedKeySize(in: size, preferred: preferred, minimum: minimum, metrics: metrics)
+    }
+
+    static func fittedKeySize(in size: CGSize, preferred: CGFloat, minimum: CGFloat, metrics: POSMetrics) -> CGFloat {
         let columns = CGFloat(keypadRows[0].count)
         let rows = CGFloat(keypadRows.count)
         let spacing = lockScreenKeySpacing(metrics)
         let widthLimit = (size.width - spacing * (columns - 1)) / columns
         let heightLimit = (size.height - spacing * (rows - 1)) / rows
-        let minimum = max(Constants.minimumKeySize, preferred * Constants.minimumKeyScale)
         return min(preferred, max(minimum, min(widthLimit, heightLimit).rounded(.down)))
     }
 
@@ -99,8 +103,7 @@ struct POSPINEntryViewHelper {
     }
 
     /// Announces each state boundary once. Countdown ticks stay silent; the status element reports the remaining wait on demand.
-    func announcement(from oldState: POSPINEntryState, to newState: POSPINEntryState,
-                      announcesWaits: Bool) -> POSPINAnnouncement? {
+    func announcement(from oldState: POSPINEntryState, to newState: POSPINEntryState) -> POSPINAnnouncement? {
         switch (oldState, newState) {
         case (_, .error(let kind)) where oldState != newState:
             return .status(.error(kind))
@@ -109,9 +112,9 @@ struct POSPINEntryViewHelper {
         case (.waiting, .waiting):
             return nil
         case (_, .waiting(let remainingSeconds)):
-            return announcesWaits ? .status(.lockout(remainingSeconds: remainingSeconds)) : nil
+            return .status(.lockout(remainingSeconds: remainingSeconds))
         case (.waiting, .idle), (.unavailable, .idle):
-            return announcesWaits ? .entryAvailable : nil
+            return .entryAvailable
         default:
             return nil
         }

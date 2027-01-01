@@ -17,7 +17,7 @@ struct StoreAIAssistantDashboardCard: View {
                     Text(Localization.placeholder)
                         .storeTextStyle(.bodyLarge)
                         .foregroundStyle(.storeOnSurface)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     sendAffordance

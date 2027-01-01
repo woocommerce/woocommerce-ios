@@ -429,6 +429,68 @@ class LoginViewControllerTests: XCTestCase {
         XCTAssertEqual(controller.submitButton?.isEnabled, false)
     }
 
+    func test_site_credentials_controller_when_failure_offers_browser_on_form_then_shows_browser_link() throws {
+        // Given
+        let delegate = WordPressAuthenticatorDelegateSpy()
+        delegate.siteCredentialFailure = (NSError(domain: "UnexpectedResponse", code: 200), false, nil)
+        delegate.siteCredentialFailureOffersBrowserAlternative = true
+        delegate.showsBrowserAlternativeOnFormAfterFailure = true
+        let controller = try makeSiteCredentialsController(delegate: delegate)
+
+        // When
+        try tapContinue(in: controller)
+
+        // Then
+        let cells = try renderedCells(in: controller)
+        XCTAssertEqual(cells.count, 5)
+        let browserCell = try XCTUnwrap(cells.last as? TextLinkButtonTableViewCell)
+        XCTAssertEqual(button(in: browserCell)?.title(for: .normal), "Try signing in with your browser instead")
+        XCTAssertEqual(delegate.presentedSiteCredentialFailureOffersBrowserAlternative, true)
+
+        // When
+        try XCTUnwrap(browserCell.actionHandler)()
+
+        // Then
+        XCTAssertEqual(delegate.presentedSiteCredentialBrowserAlternativeCount, 1)
+    }
+
+    func test_site_credentials_controller_when_continue_is_tapped_after_browser_link_then_hides_it() throws {
+        // Given
+        let delegate = WordPressAuthenticatorDelegateSpy()
+        delegate.siteCredentialFailure = (NSError(domain: "UnexpectedResponse", code: 200), false, nil)
+        delegate.siteCredentialFailureOffersBrowserAlternative = true
+        delegate.showsBrowserAlternativeOnFormAfterFailure = true
+        let controller = try makeSiteCredentialsController(delegate: delegate)
+        try tapContinue(in: controller)
+        XCTAssertEqual(try renderedCells(in: controller).count, 5)
+        delegate.defersSiteCredentialAuthentication = true
+
+        // When
+        try tapContinue(in: controller)
+
+        // Then
+        let cells = try renderedCells(in: controller)
+        XCTAssertEqual(cells.count, 4)
+        XCTAssertFalse(cells.contains { button(in: $0)?.title(for: .normal) == "Try signing in with your browser instead" })
+    }
+
+    func test_site_credentials_controller_when_failure_declines_browser_on_form_then_hides_browser_link() throws {
+        // Given
+        let delegate = WordPressAuthenticatorDelegateSpy()
+        delegate.siteCredentialFailure = (NSError(domain: "UnexpectedResponse", code: 200), false, nil)
+        delegate.siteCredentialFailureOffersBrowserAlternative = true
+        delegate.showsBrowserAlternativeOnFormAfterFailure = false
+        let controller = try makeSiteCredentialsController(delegate: delegate)
+
+        // When
+        try tapContinue(in: controller)
+
+        // Then
+        let cells = try renderedCells(in: controller)
+        XCTAssertEqual(cells.count, 4)
+        XCTAssertEqual(delegate.presentedSiteCredentialFailureCount, 1)
+    }
+
     func test_site_credentials_controller_when_popped_then_cancels_active_authentication() throws {
         // Given
         let delegate = WordPressAuthenticatorDelegateSpy()
@@ -622,6 +684,66 @@ class LoginViewControllerTests: XCTestCase {
         XCTAssertEqual(loginFields.siteAddress, LoginFields.wpComSiteAddress)
         XCTAssertEqual(loginFields.siteAddressForEpilogue, "https://example.com")
     }
+
+    func test_site_credentials_controller_when_wpcom_fallback_rejects_credentials_then_shows_message_inline_and_keeps_both_fields() throws {
+        // Given the WP.com username and password fallback, and the HTTP 400 WordPress.com returns for a wrong password
+        let controller = try makeWPComFallbackController()
+        let fields = try textFields(in: controller)
+        edit(fields.username, text: "merchant")
+        edit(fields.password, text: "wrong-password")
+        let backendMessage = "Incorrect username or password."
+        let error: WordPressComOAuthError = .endpointError(AuthenticationFailure(apiJSONResponse: [
+            "error": "invalid_request" as AnyObject,
+            "error_description": backendMessage as AnyObject
+        ]))
+
+        // When
+        controller.displayRemoteError(error)
+
+        // Then the message is shown on the form instead of the generic error alert, and nothing typed is lost
+        let cells = try renderedCells(in: controller)
+        XCTAssertTrue(cells.contains { labelText(in: $0) == backendMessage })
+        XCTAssertNil(controller.navigationController?.presentedViewController)
+        let reloadedFields = try textFields(in: controller)
+        XCTAssertEqual(reloadedFields.username.textField.text, "merchant")
+        XCTAssertEqual(reloadedFields.password.textField.text, "wrong-password")
+        XCTAssertEqual(controller.submitButton?.isEnabled, true)
+    }
+
+    func test_site_credentials_controller_when_wpcom_fallback_has_only_a_password_then_keeps_continue_disabled_until_username_is_entered() throws {
+        // Given the fallback, whose login fields still hold the email from the magic link screen
+        let controller = try makeWPComFallbackController()
+        let fields = try textFields(in: controller)
+
+        // When only the password is entered
+        edit(fields.password, text: "secret")
+
+        // Then the email is not shown as the username and Continue stays disabled
+        XCTAssertEqual(fields.username.textField.text ?? "", "")
+        XCTAssertEqual(controller.submitButton?.isEnabled, false)
+
+        // When the username is entered too
+        edit(fields.username, text: "merchant")
+
+        // Then Continue is enabled
+        XCTAssertEqual(controller.submitButton?.isEnabled, true)
+    }
+
+    func test_site_credentials_controller_when_wpcom_fallback_password_is_returned_without_username_then_shows_missing_fields_error() throws {
+        // Given the fallback with only a password entered
+        let controller = try makeWPComFallbackController()
+        let fields = try textFields(in: controller)
+        edit(fields.password, text: "secret")
+
+        // When the merchant presses Return in the password field
+        _ = controller.textFieldShouldReturn(fields.password.textField)
+
+        // Then the form asks for the username instead of signing in with the email
+        let cells = try renderedCells(in: controller)
+        XCTAssertTrue(cells.contains { labelText(in: $0) == "Please fill out all the fields" })
+        XCTAssertEqual(try textFields(in: controller).username.textField.isEnabled, true)
+        XCTAssertEqual(controller.submitButton?.isEnabled, false)
+    }
 }
 
 private extension LoginViewControllerTests {
@@ -630,6 +752,9 @@ private extension LoginViewControllerTests {
     func makeSiteCredentialsController(delegate: WordPressAuthenticatorDelegateSpy,
                                        manualErrorHandling: Bool = true,
                                        pushedOntoPlaceholderRoot: Bool = false,
+                                       siteAddress: String = "https://example.com",
+                                       username: String = "merchant",
+                                       password: String = "secret",
                                        onCompletion: @escaping (WordPressOrgCredentials) -> Void = { _ in }) throws -> SiteCredentialsViewController {
         WordPressAuthenticator.initializeForTesting()
         WordPressAuthenticator.shared.delegate = delegate
@@ -655,9 +780,9 @@ private extension LoginViewControllerTests {
             )
         })
         controller.loadViewIfNeeded()
-        controller.loginFields.siteAddress = "https://example.com"
-        controller.loginFields.username = "merchant"
-        controller.loginFields.password = "secret"
+        controller.loginFields.siteAddress = siteAddress
+        controller.loginFields.username = username
+        controller.loginFields.password = password
         controller.configureSubmitButton(animating: false)
         let navigationController = pushedOntoPlaceholderRoot
             ? UINavigationController(rootViewController: UIViewController())
@@ -671,6 +796,20 @@ private extension LoginViewControllerTests {
         }
         navigationController.view.layoutIfNeeded()
         return controller
+    }
+
+    /// Mirrors the WP.com username fallback, which arrives with the email from the magic link screen.
+    func makeWPComFallbackController() throws -> SiteCredentialsViewController {
+        try makeSiteCredentialsController(delegate: WordPressAuthenticatorDelegateSpy(),
+                                          siteAddress: LoginFields.wpComSiteAddress,
+                                          username: "merchant@example.com",
+                                          password: "")
+    }
+
+    func textFields(in controller: SiteCredentialsViewController) throws -> (username: TextFieldTableViewCell, password: TextFieldTableViewCell) {
+        let fields = try renderedCells(in: controller).compactMap { $0 as? TextFieldTableViewCell }
+        XCTAssertEqual(fields.count, 2)
+        return (try XCTUnwrap(fields.first), try XCTUnwrap(fields.last))
     }
 
     func renderedCells(in controller: SiteCredentialsViewController) throws -> [UITableViewCell] {

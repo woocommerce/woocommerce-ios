@@ -5,6 +5,7 @@ import struct Yosemite.POSOrder
 import class WooFoundation.CurrencyFormatter
 
 final class MockPOSRefundSubmissionProcessor: POSRefundSubmissionProcessing {
+    func interruptCardPresentRefundForLock() {}
     let stateModel = POSRefundSubmissionModel()
 
     nonisolated(unsafe) private let refundsService: MockPOSRefundsService

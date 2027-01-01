@@ -37,6 +37,9 @@ class AuthenticationManager: Authentication {
     ///
     private var storePickerCoordinator: StorePickerCoordinator?
 
+    /// Weak, so a root replacement that drops the check screen doesn't leave a dead controller behind.
+    private weak var magicLinkLoginController: UIHostingController<MagicLinkLoginView>?
+
     /// Keychain access for SIWA auth token
     ///
     private lazy var keychain = Keychain(service: WooConstants.keychainServiceName)
@@ -73,6 +76,11 @@ class AuthenticationManager: Authentication {
 
     /// Keeps a reference to the QR-login coordinator while the flow is active.
     private var qrLoginCoordinator: QRLoginCoordinator?
+
+    @MainActor
+    var isShowingQRLogin: Bool {
+        qrLoginCoordinator?.isNavigationStackShowingQRFlow ?? false
+    }
 
     /// Whether site discovery was entered from the login epilogue rather than from an
     /// in-app store switch. Only the former is part of a login journey.
@@ -205,9 +213,7 @@ class AuthenticationManager: Authentication {
     @MainActor
     func handleAuthenticationUrl(_ url: URL, options: [UIApplication.OpenURLOptionsKey: Any], rootViewController: UIViewController) async -> Bool {
         if WordPressAuthenticator.shared.isWordPressAuthUrl(url) {
-            return WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
-                                                                        rootViewController: rootViewController,
-                                                                        restoresSiteAddress: true)
+            return showMagicLinkLogin(url, rootViewController: rootViewController)
         }
 
         if isQRLoginUrl(url),
@@ -221,32 +227,76 @@ class AuthenticationManager: Authentication {
                 return false
             }
 
-            guard let queryDictionary = url.query?.dictionaryFromQueryString(),
-                  let siteURL = queryDictionary.string(forKey: "siteUrl"),
-                  siteURL.isNotEmpty else {
-                DDLogWarn("App login link error: we couldn't retrieve the query dictionary from the sign-in URL.")
-                analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
-                showLoginURLFailure(rootViewController: rootViewController)
-                return false
-            }
-            if let wpcomEmail = queryDictionary.string(forKey: "wpcomEmail"),
-               wpcomEmail.isNotEmpty {
+            // The same parser checks scanned codes, so a link is held to the same rules: a store
+            // address that is not a plain scheme, host and path is refused before any screen names it.
+            switch QRLoginPayloadParser().parse(url) {
+            case let .appLoginWPCom(siteURL, email):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .wpCom))
-                showWPCOMLogin(siteURL: siteURL, email: wpcomEmail, rootViewController: navigationController)
+                showWPCOMLogin(siteURL: siteURL, email: email, rootViewController: navigationController)
                 return true
-            }
-
-            if let wporgUsername = queryDictionary.string(forKey: "username"),
-               wporgUsername.isNotEmpty {
+            case let .appLoginUsername(siteURL, username):
                 analytics.track(event: .AppLoginDeepLink.appLoginLinkSuccess(flow: .noWpCom))
-                showWPOrgLogin(siteURL: siteURL, username: wporgUsername, rootViewController: navigationController)
+                showWPOrgLogin(siteURL: siteURL, username: username, rootViewController: navigationController)
                 return true
+            default:
+                DDLogWarn("App login link error: the sign-in URL has no usable store address or account.")
             }
         }
 
         showLoginURLFailure(rootViewController: rootViewController)
-        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url.absoluteString))
+        analytics.track(event: .AppLoginDeepLink.appLoginLinkMalformed(url: url))
         return false
+    }
+
+    /// A newer link replaces the check on screen.
+    @MainActor
+    private func showMagicLinkLogin(_ url: URL, rootViewController: UIViewController) -> Bool {
+        guard let token = WordPressAuthenticator.shared.trackOpenedMagicLink(url) else {
+            return false
+        }
+
+        let viewModel = MagicLinkLoginViewModel(token: token,
+                                                request: MagicLinkRequestStorage.shared.current,
+                                                stores: stores,
+                                                analytics: analytics) { [weak self] outcome in
+            self?.finishMagicLinkLogin(outcome, url: url, rootViewController: rootViewController)
+        }
+        let view = MagicLinkLoginView(viewModel: viewModel)
+
+        // Clearing the reference first makes the old check's cancel dismiss nothing.
+        let previous = magicLinkLoginController
+        magicLinkLoginController = nil
+        previous?.rootView.viewModel.cancel()
+
+        if let previous, previous === rootViewController.topmostPresentedViewController {
+            previous.rootView = view
+            magicLinkLoginController = previous
+            return true
+        }
+
+        let controller = UIHostingController(rootView: view)
+        controller.modalPresentationStyle = .fullScreen
+        rootViewController.topmostVisiblePresenter.present(controller, animated: false)
+        magicLinkLoginController = controller
+        return true
+    }
+
+    @MainActor
+    private func finishMagicLinkLogin(_ outcome: MagicLinkLoginViewModel.Outcome, url: URL, rootViewController: UIViewController) {
+        let controller = magicLinkLoginController
+        magicLinkLoginController = nil
+        let signIn = {
+            guard case let .logIn(isRequestedAccount) = outcome else {
+                return
+            }
+            _ = WordPressAuthenticator.shared.handleWordPressAuthUrl(url,
+                                                                     rootViewController: rootViewController,
+                                                                     restoresSiteAddress: isRequestedAccount)
+        }
+        guard let controller else {
+            return signIn()
+        }
+        controller.dismiss(animated: outcome == .cancelled, completion: signIn)
     }
 
     @MainActor
@@ -509,7 +559,6 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
                 exists: site.exists,
                 hasWordPress: site.isWP,
                 isWPCom: site.isWPCom,
-                isCommerceGarden: site.isCommerceGarden,
                 isJetpackInstalled: site.hasJetpack,
                 isJetpackActive: site.isJetpackActive,
                 isJetpackConnected: site.isJetpackConnected,
@@ -529,7 +578,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
         /// save the site to memory to check for jetpack requirement in epilogue
         currentSelfHostedSite = site
 
-        if site.isWPCom || site.isCommerceGarden || site.isJetpackConnected {
+        if site.isWPCom || site.isJetpackConnected {
             let authenticationResult: WordPressAuthenticatorResult = .presentEmailController
             onCompletion(authenticationResult)
         } else {
@@ -545,7 +594,6 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
     func troubleshootSite(_ siteInfo: WordPressComSiteInfo?, in navigationController: UINavigationController?) {
         analytics.track(event: .SitePicker.siteDiscovery(hasWordPress: siteInfo?.isWP ?? false,
                                                          isWPCom: siteInfo?.isWPCom ?? false,
-                                                         isCommerceGarden: siteInfo?.isCommerceGarden ?? false,
                                                          isJetpackInstalled: siteInfo?.hasJetpack ?? false,
                                                          isJetpackActive: siteInfo?.isJetpackActive ?? false,
                                                          isJetpackConnected: siteInfo?.isJetpackConnected ?? false))
@@ -699,8 +747,11 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
                 loginEntryVerified && failure.step == .dashboardVerification:
                 _ = onRecovery(.admin(verifiedLoginURL: normalizedLoginURL, draftURL: normalizedAdminURL, error: .notFound))
             case .unexpectedResponse(let failure):
-                let offersBrowserRecovery = failure.statusCode == 401 && offersBrowserAlternative
-                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, offersBrowserRecovery)
+                // Away from the credentials step, the link is only offered when no address is being verified, matching Android.
+                // Offering it leaves the address prompt, which would drop a custom admin address that is still unproven.
+                let offersBrowserLink = offersBrowserAlternative &&
+                    (failure.step == .credentialsSubmission || endpointUnderVerification == nil)
+                onFailure(error, false, loginEntryVerified ? normalizedLoginURL : nil, offersBrowserLink)
                 trackSiteCredentialLoginFailure(error)
             case .inaccessibleLoginPage where endpointUnderVerification != .admin:
                 let inlineError: SiteCredentialRecoveryError? = endpointUnderVerification == .login ? .notFound : nil
@@ -735,18 +786,19 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
     }
 
     /// Presents the failure without ever navigating to the browser flow on its own. The browser alternative
-    /// is only ever offered as a button the merchant has to tap.
+    /// is only ever offered as a button the merchant has to tap: on the credentials form after an unexpected
+    /// response, matching Android, or in the alert for other errors.
     ///
     @MainActor
+    @discardableResult
     func presentSiteCredentialLoginFailure(error: Error,
                                            offersBrowserAlternative: Bool,
                                            for siteURL: String,
                                            in viewController: UIViewController,
-                                           onRetry: @escaping (@escaping (Bool) -> Void) -> Void = { _ in }) {
-        if case .unexpectedResponse(let failure) = error as? SiteCredentialLoginError,
-           offersBrowserAlternative == false {
+                                           onRetry: @escaping (@escaping (Bool) -> Void) -> Void = { _ in }) -> Bool {
+        if case .unexpectedResponse(let failure) = error as? SiteCredentialLoginError {
             unexpectedResponsePresenter.present(failure: failure, flow: .siteCredentials, from: viewController, siteURL: siteURL, onRetry: onRetry)
-            return
+            return offersBrowserAlternative
         }
         let browserAction: (() -> Void)? = offersBrowserAlternative ? { [weak self, weak viewController] in
             guard let self, let viewController else { return }
@@ -757,6 +809,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
             defaultAction: browserAction,
             in: viewController
         )
+        return false
     }
 
     @MainActor
@@ -941,6 +994,7 @@ extension AuthenticationManager: @MainActor WordPressAuthenticatorDelegate {
 
     /// Synchronizes the specified WordPress Account.
     ///
+    @MainActor
     func sync(credentials: AuthenticatorCredentials, onCompletion: @escaping () -> Void) {
         if let wporg = credentials.wporg {
             stores.authenticate(
@@ -1334,7 +1388,7 @@ private extension AuthenticationManager {
         let matcher = ULAccountMatcher(storageManager: storageManager)
         matcher.refreshStoredSites()
 
-        guard !site.isWPCom && !site.isCommerceGarden else {
+        guard !site.isWPCom else {
             // The site doesn't belong to the current account since it was not included in the site picker.
             return accountMismatchUI(for: site.url,
                                      siteCredentials: nil,

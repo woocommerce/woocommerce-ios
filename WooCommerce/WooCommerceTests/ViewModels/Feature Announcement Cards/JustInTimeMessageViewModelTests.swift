@@ -117,22 +117,19 @@ final class JustInTimeMessageViewModelTests: XCTestCase {
         assertAnalyticEventLogged(name: "jitm_dismissed", message: message)
     }
 
-    func test_success_response_on_dismissal_tracks_jitm_dismiss_success_event() {
+    func test_dismissal_when_card_disappears_before_success_then_tracks_the_result() throws {
         // Given
         let message = Yosemite.JustInTimeMessage.fake().copy(messageID: "test-message-id", featureClass: "test-feature-class")
         setUp(with: message)
 
-        stores.whenReceivingAction(ofType: JustInTimeMessageAction.self) { action in
-            switch action {
-            case .dismissMessage(_, _, let completion):
-                completion(Result.success(true))
-            default:
-                XCTFail("Received unsupported action: \(action)")
-            }
-        }
-
         // When
         sut.dontShowAgainTapped()
+        sut = nil
+        let action = try XCTUnwrap(stores.receivedActions.last as? JustInTimeMessageAction)
+        guard case .dismissMessage(_, _, let completion) = action else {
+            return XCTFail("Expected a dismissal request")
+        }
+        completion(.success(true))
 
         // Then
         assertAnalyticEventLogged(name: "jitm_dismiss_success", message: message)
@@ -142,7 +139,7 @@ final class JustInTimeMessageViewModelTests: XCTestCase {
         // Given
         let message = Yosemite.JustInTimeMessage.fake().copy(messageID: "test-message-id", featureClass: "test-feature-class")
         setUp(with: message)
-        let expectedError = DotcomError.resourceDoesNotExist() as NSError
+        let expectedError = DotcomError.resourceDoesNotExist()
 
         stores.whenReceivingAction(ofType: JustInTimeMessageAction.self) { action in
             switch action {
@@ -178,14 +175,14 @@ final class JustInTimeMessageViewModelTests: XCTestCase {
         assertAnalyticEventLogged(name: name, expectedProperties: expectedProperties)
     }
 
-    private func assertAnalyticEventLogged(name: String, message: Yosemite.JustInTimeMessage, error: Error) {
-        let error = error as NSError
+    private func assertAnalyticEventLogged(name: String, message: Yosemite.JustInTimeMessage, error: DotcomError) {
+        let nsError = error as NSError
         let expectedProperties = ["jitm_id": message.messageID,
                                   "jitm_group": message.featureClass,
                                   "source": "my_store",
-                                  "error_domain": String(error.domain),
-                                  "error_description": error.debugDescription,
-                                  "error_code": String(error.code)]
+                                  "error_domain": String(nsError.domain),
+                                  "error_description": error.description,
+                                  "error_code": String(nsError.code)]
         assertAnalyticEventLogged(name: name, expectedProperties: expectedProperties)
     }
 

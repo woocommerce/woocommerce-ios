@@ -77,10 +77,26 @@ tags:
       # of Service link at the bottom of the screen.
       - tapOn:
           id: "Get Started Email Continue Button"
+      # WP.com can refuse the email login and open the magic link screen instead.
+      # Its fallback button opens the WP.com username and password screen.
       - extendedWaitUntil:
-          visible:
-            id: "Password"
+          visible: "Password|Use username and password instead"
           timeout: 30000
+      - runFlow:
+          when:
+            visible: "Use username and password instead"
+          commands:
+            - tapOn: "Use username and password instead"
+            - extendedWaitUntil:
+                visible:
+                  id: "Username"
+                timeout: 30000
+            - tapOn:
+                id: "Username"
+            - runFlow:
+                file: ../subflows/paste_into_focused_field.yaml
+                env:
+                  TEXT_TO_PASTE: ${MAESTRO_WOO_WPCOM_USERNAME}
       - tapOn:
           id: "Password"
       - runFlow:

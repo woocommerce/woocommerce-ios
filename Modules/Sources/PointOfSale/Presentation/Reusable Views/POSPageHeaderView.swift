@@ -32,10 +32,10 @@ struct POSPageHeaderItem: Identifiable {
     let title: String
     let subtitle: String?
     let isSelected: Bool
-    let isLoading: Bool
+    let isLoading: Bool?
     let action: (() -> Void)?
 
-    init(title: String, subtitle: String? = nil, isSelected: Bool, isLoading: Bool = false, action: (() -> Void)? = nil) {
+    init(title: String, subtitle: String? = nil, isSelected: Bool, isLoading: Bool? = nil, action: (() -> Void)? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.isSelected = isSelected
@@ -44,19 +44,12 @@ struct POSPageHeaderItem: Identifiable {
     }
 }
 
-enum POSPageHeaderTitleAlignment: Equatable, Sendable {
-    case leading
-    case center
-}
-
 /// A header view for POS pages.
-/// Compact headers keep the back button, title, and actions in one navigation row.
-/// Use `subtitle` or `bottomContent` for information below that row; callers need no row-height adjustments.
 /// Design ref: 1qcjzXitBHU7xPnpCOWnNM-fi-450_24951
 struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomContent: View>: View {
     private let items: [POSPageHeaderItem]
+    private let titleLineLimit: Int
     private let backButtonConfiguration: POSPageHeaderBackButtonConfiguration?
-    private let titleAlignment: POSPageHeaderTitleAlignment
     private let leadingContent: LeadingContent
     private let trailingContent: TrailingContent
     private let bottomContent: BottomContent
@@ -82,6 +75,10 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         effectiveBackButtonConfiguration != nil
     }
 
+    private var hasNavigationControls: Bool {
+        showsBackButton || LeadingContent.self != EmptyView.self || TrailingContent.self != EmptyView.self
+    }
+
     private var navigationRowMinHeight: CGFloat? {
         horizontalSizeClass == .compact ? POSHeaderLayoutConstants.minHeight : nil
     }
@@ -95,16 +92,15 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
     init(
         title: String,
         subtitle: String? = nil,
-        isLoading: Bool = false,
+        isLoading: Bool? = nil,
         backButtonConfiguration: POSPageHeaderBackButtonConfiguration? = nil,
-        titleAlignment: POSPageHeaderTitleAlignment = .leading,
         @ViewBuilder leadingContent: () -> LeadingContent = { EmptyView() },
         @ViewBuilder trailingContent: () -> TrailingContent = { EmptyView() },
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
+        self.titleLineLimit = 2
         self.items = [.init(title: title, subtitle: subtitle, isSelected: true, isLoading: isLoading)]
         self.backButtonConfiguration = backButtonConfiguration
-        self.titleAlignment = titleAlignment
         self.leadingContent = leadingContent()
         self.trailingContent = trailingContent()
         self.bottomContent = bottomContent()
@@ -117,9 +113,9 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         @ViewBuilder trailingContent: () -> TrailingContent = { EmptyView() },
         @ViewBuilder bottomContent: () -> BottomContent = { EmptyView() }
     ) {
+        self.titleLineLimit = 1
         self.items = items
         self.backButtonConfiguration = backButtonConfiguration
-        self.titleAlignment = .leading
         self.leadingContent = leadingContent()
         self.trailingContent = trailingContent()
         self.bottomContent = bottomContent()
@@ -127,7 +123,20 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            navigationRow
+            if titleLineLimit == 1, items.count == 1, hasNavigationControls {
+                ViewThatFits(in: .horizontal) {
+                    navigationRow { itemsRow() }
+                    navigationRow { itemsRow(titleFont: titleFont(size: titleSize * 0.9)) }
+                    navigationRow { itemsRow(titleFont: titleFont(size: titleSize * 0.8)) }
+
+                    VStack(alignment: .leading, spacing: metrics.spacing.small) {
+                        navigationRow { backButton.frame(minHeight: navigationRowMinHeight) }
+                        itemsRow(includeBackButton: false)
+                    }
+                }
+            } else {
+                navigationRow { itemsContent }
+            }
 
             bottomContent
         }
@@ -137,37 +146,18 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         .padding(.bottom, metrics.padding.large)
     }
 
-    @ViewBuilder
-    private var navigationRow: some View {
-        switch titleAlignment {
-        case .center:
-            ZStack {
-                itemsContent
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, POSHeaderLayoutConstants.compactBackButtonSize)
-                HStack(spacing: metrics.spacing.medium) {
-                    leadingContent
-                    Spacer(minLength: metrics.spacing.none)
-                    trailingContent
-                        .frame(minHeight: navigationRowMinHeight)
-                }
+    private func navigationRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
+            leadingContent
+
+            content()
+
+            if items.isNotEmpty {
+                Spacer(minLength: 0)
             }
-        case .leading:
-            HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
-                leadingContent
 
-                if shouldShowItemsContent {
-                    itemsContent
-                }
-
-                if items.isNotEmpty {
-                    Spacer(minLength: 0)
-                }
-
-                trailingContent
-                    .frame(minHeight: navigationRowMinHeight)
-            }
+            trailingContent
+                .frame(minHeight: navigationRowMinHeight)
         }
     }
 
@@ -186,7 +176,7 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
                     itemsRow(titleFont: titleFont(size: titleSize * 0.85))
                 }
             }
-        } else {
+        } else if shouldShowItemsContent {
             itemsRow()
         }
     }
@@ -200,10 +190,10 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
         return POSFontStyle.posHeadingBold.font(baseSize: size, maximumContentSizeCategory: category)
     }
 
-    private func itemsRow(titleFont: Font? = nil) -> some View {
+    private func itemsRow(titleFont: Font? = nil, includeBackButton: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
             HStack(alignment: hStackAlignment, spacing: metrics.spacing.medium) {
-                if showsBackButton {
+                if includeBackButton && showsBackButton {
                     backButton
                         .frame(minHeight: navigationRowMinHeight)
                 }
@@ -222,10 +212,14 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
                                 .accessibilityLabel(items[index].title)
                             }
 
-                            if items[index].isLoading {
-                                ProgressView()
-                                    .progressViewStyle(POSProgressViewStyle(size: 16, lineWidth: 4))
-                                    .transition(.opacity.combined(with: .scale))
+                            if let isLoading = items[index].isLoading {
+                                if isLoading {
+                                    ProgressView()
+                                        .progressViewStyle(POSProgressViewStyle(size: Constants.spinnerSize, lineWidth: 4))
+                                        .transition(.opacity.combined(with: .scale))
+                                } else {
+                                    Color.clear.frame(width: Constants.spinnerSize, height: Constants.spinnerSize)
+                                }
                             }
                         }
                         // Keep subtitles below the navigation row instead of moving its title and back button.
@@ -242,9 +236,8 @@ struct POSPageHeaderView<LeadingContent: View, TrailingContent: View, BottomCont
 
     private func titleText(_ title: String, isSelected: Bool, font: Font?) -> some View {
         titleLabel(title, font: font)
-            // Single titles can shrink by up to 20% and wrap to two lines;
-            // selectable titles keep their natural width for the horizontal scroll fallback.
-            .lineLimit(hasSelectableTitles ? 1 : 2)
+            .multilineTextAlignment(.leading)
+            .lineLimit(titleLineLimit)
             .minimumScaleFactor(hasSelectableTitles ? 1 : 0.8)
             .allowsTightening(!hasSelectableTitles)
             .fixedSize(horizontal: hasSelectableTitles, vertical: false)
@@ -321,6 +314,7 @@ private struct POSHeaderScrollableTitles<Content: View>: View {
 
 private enum Constants {
     static let subtitleLineLimit: Int = 2
+    static let spinnerSize: CGFloat = 16
 }
 
 struct POSHeaderBackButtonConfigurationKey: EnvironmentKey {
@@ -494,12 +488,12 @@ extension View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
             },
             bottomContent: {
-                HStack {
+                HStack(spacing: POSMetrics.regular.spacing.none) {
                     Button("Print Receipt") {}
-                        .buttonStyle(.bordered)
+                        .buttonStyle(POSOutlinedButtonStyle(size: .extraSmall))
                     Spacer()
                     Button("Refund") {}
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(POSFilledButtonStyle(size: .extraSmall))
                 }
                 .padding(.horizontal, POSMetrics.regular.padding.medium)
                 .padding(.top, POSMetrics.regular.spacing.medium)

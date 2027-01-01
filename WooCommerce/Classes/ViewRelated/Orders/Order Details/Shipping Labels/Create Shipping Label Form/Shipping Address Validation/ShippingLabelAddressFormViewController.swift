@@ -555,7 +555,7 @@ extension ShippingLabelAddressFormViewController {
 
 // MARK: - MFMailComposeViewControllerDelegate Conformance
 //
-extension ShippingLabelAddressFormViewController: MFMailComposeViewControllerDelegate {
+extension ShippingLabelAddressFormViewController: @MainActor MFMailComposeViewControllerDelegate {
 
     func sendEmail(to email: String) {
         if MFMailComposeViewController.canSendMail() {

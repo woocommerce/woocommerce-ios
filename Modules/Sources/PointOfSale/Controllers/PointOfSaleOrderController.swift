@@ -9,9 +9,7 @@ import protocol Yosemite.PluginsServiceProtocol
 import struct Yosemite.Order
 import struct Yosemite.OrderItem
 import struct Yosemite.POSCart
-import struct Yosemite.POSCartItem
 import struct Yosemite.POSCustomAmount
-import struct Yosemite.POSCoupon
 import struct Yosemite.POSVariation
 import struct Yosemite.CouponsError
 import enum Yosemite.OrderAction
@@ -43,24 +41,29 @@ protocol PointOfSaleOrderControllerProtocol {
     func syncOrder(for cart: Cart, retryHandler: @escaping () async -> Void) async -> Result<SyncOrderState, Error>
     func sendReceipt(recipientEmail: String) async throws
     func clearOrder()
-    func collectCashPayment(changeDueAmount: String?) async throws
+    /// Returns the paid order from the server, so the printed receipt shows its payment method.
+    @discardableResult
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order
     /// Marks the order as paid manually.
     ///
     /// - Parameter note: Optional merchant-supplied free-form note (e.g. "Bank transfer from
     ///   Maria"). When non-nil/non-empty it is appended to the order as a private note via
     ///   `addOrderNote`, separately from the order completion call.
-    func markOrderAsPaidManually(note: String?) async throws
-    /// Records the payment method title on the cached order and adds the "Paid via Scan to Pay"
-    /// note, so the merchant has an audit trail in WP-Admin even if the gateway webhook hasn't
-    /// flipped the status yet. The note is best-effort: only a missing order throws.
-    func confirmScanToPayPayment() async throws
-    /// Records Scan to Pay as the cached order's visible payment method title, but only when the
-    /// order does not already carry a gateway-supplied title. This is best-effort display
-    /// metadata: neither its failures nor its latency should block payment success, so callers
+    /// - Returns: The paid order from the server, so the printed receipt shows its payment method.
+    @discardableResult
+    func markOrderAsPaidManually(note: String?) async throws -> Order
+    /// Completes the cached order without a payment method. Throws when the order total is not zero.
+    func completeFreeOrder() async throws -> Order
+    /// Sets a paid Scan to Pay order to completed, because gateways usually leave it in processing.
+    /// Also records Scan to Pay as the payment method title when the gateway did not supply one.
+    /// Takes the order that was found paid, not the cached one, so that it cannot complete a newer order.
+    /// This is best effort: neither its failures nor its latency should block payment success, so callers
     /// run it after the success transition rather than before it.
-    func recordScanToPayPaymentMethod() async
+    /// Returns the updated order, or the given order when nothing was updated.
+    @discardableResult
+    func completeScanToPayOrder(_ order: Order) async -> Order
     /// Reloads the cached order from the server. Used by the Scan to Pay verifier to detect
-    /// when the gateway webhook has flipped the order to `.processing`/`.completed`.
+    /// when the customer has paid.
     func reloadCurrentOrder() async throws -> Order
     /// Promotes the cached `autoDraft` order to `.pending`. The returned order has
     /// `paymentURL` populated by the WC backend. Idempotent.
@@ -191,20 +194,29 @@ protocol PointOfSaleOrderControllerProtocol {
         orderState = .idle
     }
 
-    func collectCashPayment(changeDueAmount: String?) async throws {
+    @discardableResult
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order {
         guard let order = orderState.order else {
             throw PointOfSaleOrderControllerError.noOrder
         }
 
         do {
-            try await orderService.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: changeDueAmount)
+            return try await orderService.markOrderAsCompletedWithCashPayment(order: order, changeDueAmount: changeDueAmount)
         } catch {
             analytics.track(.pointOfSaleCashPaymentFailed)
             throw error
         }
     }
 
-    func markOrderAsPaidManually(note: String?) async throws {
+    func completeFreeOrder() async throws -> Order {
+        guard let order = orderState.order, let total = Decimal(string: order.total), total == 0 else {
+            throw PointOfSaleOrderControllerError.noOrder
+        }
+        return try await orderService.completeFreeOrder(order: order)
+    }
+
+    @discardableResult
+    func markOrderAsPaidManually(note: String?) async throws -> Order {
         guard let order = orderState.order else {
             throw PointOfSaleOrderControllerError.noOrder
         }
@@ -212,14 +224,14 @@ protocol PointOfSaleOrderControllerProtocol {
         // Failure analytics is fired from `POSPaymentModel.confirmMarkAsPaidPayment()` so all
         // mark-as-paid failure paths (this call, plus `orderProvider.provideOrder()`) funnel
         // through a single event. Re-throw so the model can roll back state.
-        try await orderService.markOrderAsCompletedManually(order: order)
+        let paidOrder = try await orderService.markOrderAsCompletedManually(order: order)
 
         // Order note attaches separately from completion. We only attempt it if the merchant
         // supplied content; the order completion is the critical path, and a stale note can
         // be added manually in admin if this network call drops, so we log-and-move-on rather
         // than throwing the merchant back to a "retry" prompt.
         let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard trimmed.isEmpty == false else { return }
+        guard trimmed.isEmpty == false else { return paidOrder }
         do {
             try await orderService.addOrderNote(orderID: order.orderID,
                                                 isCustomerNote: false,
@@ -227,38 +239,26 @@ protocol PointOfSaleOrderControllerProtocol {
         } catch {
             DDLogWarn("⚠️ [MarkAsPaid] Order completed but failed to attach merchant note: \(error)")
         }
+        return paidOrder
     }
 
-    func confirmScanToPayPayment() async throws {
-        guard let order = orderState.order else {
-            throw PointOfSaleOrderControllerError.noOrder
+    @discardableResult
+    func completeScanToPayOrder(_ order: Order) async -> Order {
+        guard order.datePaid != nil else {
+            DDLogWarn("⚠️ [ScanToPay] Did not complete order \(order.orderID) because it has no paid date")
+            return order
         }
 
-        await recordScanToPayPaymentMethod()
-
-        do {
-            try await orderService.addOrderNote(orderID: order.orderID,
-                                                isCustomerNote: false,
-                                                note: Localization.scanToPayNote)
-        } catch {
-            DDLogWarn("⚠️ [ScanToPay] Payment confirmed but failed to attach the audit-trail note: \(error)")
-        }
-    }
-
-    func recordScanToPayPaymentMethod() async {
-        guard let order = orderState.order else {
-            DDLogWarn("⚠️ [ScanToPay] Could not record payment method title because there is no current order")
-            return
-        }
-
-        guard order.hasReplaceablePaymentMethodTitle else {
-            return
+        let setsPaymentMethodTitle = order.hasReplaceablePaymentMethodTitle
+        guard order.status != .completed || setsPaymentMethodTitle else {
+            return order
         }
 
         do {
-            try await orderService.recordScanToPayPaymentMethod(order: order)
+            return try await orderService.completeScanToPayOrder(order: order, setsPaymentMethodTitle: setsPaymentMethodTitle)
         } catch {
-            DDLogWarn("⚠️ [ScanToPay] Failed to record payment method title: \(error)")
+            DDLogWarn("⚠️ [ScanToPay] Failed to complete order \(order.orderID): \(error)")
+            return order
         }
     }
 
@@ -299,16 +299,6 @@ private extension Order {
 }
 
 private extension PointOfSaleOrderController {
-    enum Localization {
-        static let scanToPayNote = NSLocalizedString(
-            "pointOfSale.scanToPay.orderNote.1",
-            value: "Paid via Scan to Pay",
-            comment: "Order note added when the merchant confirms a scan-to-pay payment was received in Point of Sale."
-        )
-    }
-}
-
-private extension PointOfSaleOrderController {
     func totals(for order: Order, cart: Cart) -> PointOfSaleOrderTotals {
         let totalsCalculator = OrderTotalsCalculator(for: order,
                                                      using: currencyFormatter)
@@ -317,7 +307,7 @@ private extension PointOfSaleOrderController {
                                       currency: order.currency) ?? "",
             orderTotal: formattedPrice(order.total, currency: order.currency) ?? "",
             taxTotal: formattedPrice(order.totalTax, currency: order.currency) ?? "",
-            orderTotalDecimal: totalsCalculator.orderTotal.decimalValue,
+            orderTotalDecimal: Decimal(string: order.total) ?? totalsCalculator.orderTotal.decimalValue,
             discountTotal: formattedDiscount(totalsCalculator.discountTotal,
                                              currency: order.currency),
             customAmountsTotal: formattedCustomAmounts(totalsCalculator.feesTotal,
@@ -535,19 +525,6 @@ private extension PointOfSaleOrderController {
             errorDescription: error.localizedDescription,
             errorType: errorType
         ))
-    }
-}
-
-// MARK: - Mapping
-
-private extension POSCart {
-    init(cart: Cart) {
-        let items = cart.purchasableItems.compactMap { (purchasableItem: Cart.PurchasableItem) -> POSCartItem? in
-            guard case let .loaded(item) = purchasableItem.state else { return nil }
-            return POSCartItem(item: item, quantity: Decimal(purchasableItem.quantity))
-        }
-        let coupons = cart.coupons.map { POSCoupon(id: $0.posItemIdentifier, code: $0.code, summary: $0.summary) }
-        self.init(items: items, coupons: coupons, customAmounts: cart.customAmounts)
     }
 }
 

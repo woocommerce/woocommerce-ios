@@ -105,22 +105,6 @@ public enum AppSettingsAction: Action {
     /// Clears all the product filter history for a given site
     case resetProductFilterHistory(siteID: Int64, onCompletion: (Error?) -> Void)
 
-    // MARK: - Bookings Filters
-
-    /// Loads the booking filters
-    ///
-    case loadBookingFilters(siteID: Int64, onCompletion: (Result<StoredBookingFilters.Filters, Error>) -> Void)
-
-    /// Add or Update booking filters
-    ///
-    case upsertBookingFilters(siteID: Int64,
-                              filters: StoredBookingFilters.Filters,
-                              onCompletion: (Error?) -> Void)
-
-    /// Clears all the booking filters
-    ///
-    case resetBookingFilters
-
     // MARK: - General App Settings
 
     /// Saves the `date` as the last known date that the app was installed. This does not do
@@ -292,6 +276,10 @@ public enum AppSettingsAction: Action {
     ///
     case getSkippedCashOnDeliveryOnboardingStep(siteID: Int64, onCompletion: (Bool) -> Void)
 
+    case setInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Result<Void, Error>) -> Void)
+
+    case getInPersonPaymentsSetupNoticeDismissed(siteID: Int64, onCompletion: (Bool) -> Void)
+
     /// Loads the date of the first In Person Payments transaction made on this device using a particular card reader type. This is site-specific.
     /// N.B. this was added in 2023-04, so the date will not be the "first" for any stores using In Person Payments prior to that date.
     ///
@@ -363,6 +351,15 @@ public enum AppSettingsAction: Action {
     ///
     case loadLastSelectedMostActiveCouponsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4?) -> Void)
 
+    /// Stores the time range shared by the redesigned analytics cards.
+    ///
+    case setLastSelectedAnalyticsTimeRange(siteID: Int64, timeRange: StatsTimeRangeV4)
+
+    /// Loads the time range shared by the redesigned analytics cards.
+    /// The first load copies the Performance card's last range, or `.today`, and saves it.
+    ///
+    case loadLastSelectedAnalyticsTimeRange(siteID: Int64, onCompletion: (StatsTimeRangeV4) -> Void)
+
     /// Stores the last selected stock type for the Stock dashboard card.
     ///
     case setLastSelectedStockType(siteID: Int64, type: String)
@@ -419,13 +416,13 @@ public enum AppSettingsAction: Action {
     ///
     case getPOSSurveyCurrentMerchantNotificationScheduled(onCompletion: (Bool) -> Void)
 
-    /// Sets that POS mode has been opened at least once
-    ///
-    case setHasPOSBeenOpenedAtLeastOnce(onCompletion: (Result<Void, Error>) -> Void)
-
     /// Gets whether POS mode has been opened at least once
     ///
     case getHasPOSBeenOpenedAtLeastOnce(onCompletion: (Bool) -> Void)
+
+    /// Clears whether POS mode has been opened, so the POS onboarding guide shows again after logging in
+    ///
+    case resetHasPOSBeenOpenedAtLeastOnce
 
     /// Resets all POS survey notification scheduled states
     /// At the moment this one is used for testing only. To remove in WOOMOB-1480

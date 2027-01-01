@@ -5,7 +5,7 @@ import struct Yosemite.Order
 struct POSCartMarkAsPaidHandler: POSMarkAsPaidHandling {
     let orderController: PointOfSaleOrderControllerProtocol
 
-    func markOrderAsPaid(for order: Order, note: String?) async throws {
+    func markOrderAsPaid(for order: Order, note: String?) async throws -> Order {
         try await orderController.markOrderAsPaidManually(note: note)
     }
 }

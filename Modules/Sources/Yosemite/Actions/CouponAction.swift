@@ -80,13 +80,15 @@ public enum CouponAction: Action, Sendable {
     /// - `keyword`: the keyword to match the results with.
     /// - `pageNumber`: page of results based on the `pageSize` provided. 1-indexed.
     /// - `pageSize`: number of results per page.
-    /// - `onCompletion`: invoked when the search finishes.
+    /// - `shouldPersistResults`: whether the results are saved to storage. Pass `false` for transient searches.
+    /// - `onCompletion`: invoked when the search finishes, with the fetched coupons.
     ///
     case searchCoupons(siteID: Int64,
                        keyword: String,
                        pageNumber: Int,
                        pageSize: Int,
-                       onCompletion: @MainActor @Sendable (Result<Void, Error>) -> Void)
+                       shouldPersistResults: Bool = true,
+                       onCompletion: @MainActor @Sendable (Result<[Coupon], Error>) -> Void)
 
     /// Retrieve a Coupon for a site given the coupon ID
     ///

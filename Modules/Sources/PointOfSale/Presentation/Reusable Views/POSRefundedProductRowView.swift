@@ -4,6 +4,7 @@ import struct Yosemite.POSRefundItem
 /// A reusable row displaying a refunded product with image, name, quantity × price, and refund total.
 struct POSRefundedProductRowView: View {
     @Environment(\.posMetrics) private var metrics
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let item: POSRefundItem
     var accessibilityLabel: String?
 
@@ -11,32 +12,40 @@ struct POSRefundedProductRowView: View {
         HStack(alignment: .center, spacing: metrics.spacing.medium) {
             if item.isLumpSum {
                 CustomAmountAvatar(name: item.name)
-                    .frame(width: Constants.imageSize, height: Constants.imageSize)
+                    .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                     .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
+                    .posItemCardImage()
             } else {
-                POSItemImageView(imageSource: item.imageSrc, imageSize: Constants.imageSize, scale: 1)
-                    .frame(width: Constants.imageSize, height: Constants.imageSize)
+                POSItemImageView(imageSource: item.imageSrc, imageSize: metrics.rowImageSize, scale: 1)
+                    .frame(width: metrics.rowImageSize, height: metrics.rowImageSize)
                     .clipShape(RoundedRectangle(cornerRadius: POSCornerRadiusStyle.small.value))
+                    .posItemCardImage()
             }
 
-            VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-                Text(item.name)
-                    .font(.posBodyLargeBold)
-                    .foregroundStyle(Color.posOnSurface)
-                    .fixedSize(horizontal: false, vertical: true)
+            let layout = AnyLayout.posItemRowDetails(stacked: dynamicTypeSize.isAccessibilitySize, metrics: metrics)
+            layout {
+                VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
+                    Text(item.name)
+                        .font(.posBodyLargeBold)
+                        .foregroundStyle(Color.posOnSurface)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                if !item.isLumpSum {
-                    Text(Localization.quantityLabel(item.quantity.intValue, item.formattedPrice))
-                        .font(.posBodyMediumRegular())
-                        .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                    if !item.isLumpSum {
+                        Text(Localization.quantityLabel(item.quantity.intValue, item.formattedPrice))
+                            .font(.posBodyMediumRegular())
+                            .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                    }
                 }
+
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer()
+                }
+
+                Text(item.formattedTotal)
+                    .font(.posBodyMediumRegular())
+                    .foregroundStyle(Color.posOnSurface)
             }
-
-            Spacer()
-
-            Text(item.formattedTotal)
-                .font(.posBodyMediumRegular())
-                .foregroundStyle(Color.posOnSurface)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel ?? defaultAccessibilityLabel)
@@ -53,10 +62,6 @@ struct POSRefundedProductRowView: View {
             total: item.formattedTotal
         )
     }
-}
-
-private enum Constants {
-    static let imageSize: CGFloat = 56
 }
 
 private enum Localization {

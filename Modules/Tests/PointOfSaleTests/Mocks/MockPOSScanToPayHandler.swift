@@ -1,20 +1,20 @@
 import Foundation
 @testable import PointOfSale
+import struct Yosemite.Order
 
 final class MockPOSScanToPayHandler: POSScanToPayHandling {
-    var completeScanToPayPaymentCalled = false
-    var errorToThrow: Error?
+    var recordedOrderToReturn: Order?
+    var completeScanToPayOrderCalled = false
+    var spyCompleteScanToPayOrder: Order?
+    var onCompleteScanToPayOrderCalled: (@Sendable () -> Void)?
+    /// Runs inside the order update, before it returns, so a test can act while it is in flight.
+    var onCompleteScanToPayOrderInFlight: (@MainActor () async -> Void)?
 
-    func completeScanToPayPayment() async throws {
-        completeScanToPayPaymentCalled = true
-        if let error = errorToThrow { throw error }
-    }
-
-    var recordScanToPayPaymentMethodCalled = false
-    var onRecordScanToPayPaymentMethodCalled: (@Sendable () -> Void)?
-
-    func recordScanToPayPaymentMethod() async {
-        recordScanToPayPaymentMethodCalled = true
-        onRecordScanToPayPaymentMethodCalled?()
+    func completeScanToPayOrder(_ order: Order) async -> Order {
+        await onCompleteScanToPayOrderInFlight?()
+        completeScanToPayOrderCalled = true
+        spyCompleteScanToPayOrder = order
+        onCompleteScanToPayOrderCalled?()
+        return recordedOrderToReturn ?? order
     }
 }

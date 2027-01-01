@@ -8,7 +8,6 @@ import class UIKit.UIApplication
 public final class StripeCardReaderService: NSObject {
 
     private var discoveryCancellable: StripeTerminal.Cancelable?
-    private var paymentCancellable: StripeTerminal.Cancelable?
     private var refundCancellable: StripeTerminal.Cancelable?
     private var reconnectionCancelable: StripeTerminal.Cancelable?
     private var cancellables = Set<AnyCancellable>()
@@ -29,11 +28,7 @@ public final class StripeCardReaderService: NSObject {
     private let discoveredStripeReadersCache = StripeCardReaderDiscoveryCache()
     private let shouldRetryRefundAfterFailureDeterminer = ShouldRetryStripeRefundAfterFailureDeterminer()
 
-    private var activePaymentIntent: StripeTerminal.PaymentIntent? = nil
-
-    /// A cancellation can arrive while Stripe is still creating the PaymentIntent, before there is an intent or SDK command to cancel.
-    /// Track canceled attempts so a late creation callback cannot advance to presenting the Tap to Pay interface afterwards.
-    private var paymentAttemptTracker = PaymentAttemptCancellationTracker()
+    private let paymentAttemptTracker = PaymentAttemptTracker<StripeTerminal.PaymentIntent, StripeTerminal.Cancelable>()
 
     /// A lock to ensure that the service only initiates or cancels a discovery process at the same time
     private let discoveryLock = NSLock()
@@ -41,12 +36,7 @@ public final class StripeCardReaderService: NSObject {
     private var readerLocationProvider: ReaderLocationProvider?
 
     /// Keeps track of whether a chip card needs to be removed
-    private var timerCancellable: Cancellable?
-    private var isChipCardInserted: Bool = false
-
-    /// Stripe don't tell us where a cancellation comes from: if we keep track of when we trigger one,
-    /// we can infer when it comes from the cancel button on the reader instead
-    private var cancellationStartedInApp: Bool?
+    private let isChipCardInserted = CurrentValueSubject<Bool, Never>(false)
 }
 
 
@@ -299,32 +289,18 @@ extension StripeCardReaderService: CardReaderService {
         }
     }
 
-    public func waitForInsertedCardToBeRemoved() -> Future<Void, Never> {
-        return Future() { [weak self] promise in
-            guard let self else {
-                return
-            }
-
-            // If there is no chip card inserted, it is ok to immediately return. The payment method may have been swipe or tap.
-            guard self.isChipCardInserted else {
-                return promise(.success(()))
-            }
-
-            // When this is used for a new payment, there is a new subscription to readerEvents, which won't rely the
-            // old `.removeCard` message. If there is a card inserted, we manually send a display message prompting to
-            // remove the card, and wait for that before continuing.
-            self.sendReaderEvent(CardReaderEvent.make(displayMessage: .removeCard))
-
-            self.timerCancellable = Timer.publish(every: 1, tolerance: 0.1, on: .main, in: .default)
-                .autoconnect()
-                .receive(on: DispatchQueue.main)
-                .sink(receiveValue: { _ in
-                    if !self.isChipCardInserted {
-                        self.timerCancellable?.cancel()
-                        return promise(.success(()))
-                    }
-                })
+    public func waitForInsertedCardToBeRemoved() -> AnyPublisher<Void, Never> {
+        guard isChipCardInserted.value else {
+            return Just(()).eraseToAnyPublisher()
         }
+
+        sendReaderEvent(CardReaderEvent.make(displayMessage: .removeCard))
+
+        return isChipCardInserted
+            .receive(on: DispatchQueue.main)
+            .first { [isChipCardInserted] inserted in !inserted && !isChipCardInserted.value }
+            .map { _ in () }
+            .eraseToAnyPublisher()
     }
 
     public func clear() {
@@ -348,12 +324,7 @@ extension StripeCardReaderService: CardReaderService {
 
     public func capturePayment(_ parameters: PaymentIntentParameters,
                                beforePaymentConfirmation: @escaping (PaymentIntent) -> AnyPublisher<Void, Error>) -> AnyPublisher<PaymentIntent, Error> {
-        // The documentation for this protocol method promises that this will produce either
-        // a single value or it will fail.
-        // This isn't enforced by the type system, but it is guaranteed as long as all the
-        // steps produce a Future.
-
-        let paymentAttemptID = paymentAttemptTracker.beginAttempt()
+        let paymentAttemptID = paymentAttemptTracker.begin()
 
         // If a card was left from a previous payment attempt, we want that removed before we initiate a new payment.
         return waitForInsertedCardToBeRemoved()
@@ -364,7 +335,7 @@ extension StripeCardReaderService: CardReaderService {
             }.flatMap { intent in
                 self.prepareForPaymentConfirmation(intent: intent, beforePaymentConfirmation: beforePaymentConfirmation)
             }.flatMap { intent in
-                self.processPayment(intent: intent)
+                self.processPayment(intent: intent, paymentAttemptID: paymentAttemptID)
             }
             .tryMap { intent in
                 try Self.capturedPaymentIntent(from: intent)
@@ -373,19 +344,19 @@ extension StripeCardReaderService: CardReaderService {
     }
 
     public func retryActivePaymentIntent(beforePaymentConfirmation: @escaping (PaymentIntent) -> AnyPublisher<Void, Error>) -> AnyPublisher<PaymentIntent, Error> {
-        guard let activePaymentIntent else {
+        guard let activeAttempt = paymentAttemptTracker.active, let activePaymentIntent = activeAttempt.intent else {
             return Fail(error: CardReaderServiceError.retryNotPossibleNoActivePayment)
                 .eraseToAnyPublisher()
         }
         switch activePaymentIntent.status {
         case .requiresPaymentMethod:
-            let paymentAttemptID = paymentAttemptTracker.beginAttempt()
+            let paymentAttemptID = paymentAttemptTracker.begin(with: activePaymentIntent)
             return collectPaymentMethod(intent: activePaymentIntent, paymentAttemptID: paymentAttemptID)
                 .flatMap { intent in
                     self.prepareForPaymentConfirmation(intent: intent, beforePaymentConfirmation: beforePaymentConfirmation)
                 }
                 .flatMap { intent in
-                    self.processPayment(intent: intent)
+                    self.processPayment(intent: intent, paymentAttemptID: paymentAttemptID)
                 }
                 .tryMap { intent in
                     try Self.capturedPaymentIntent(from: intent)
@@ -397,7 +368,7 @@ extension StripeCardReaderService: CardReaderService {
                         // completion handler before it returns the payment cancellable which gets put in this property.
                         // Nilling it here as well prevents future cancellations from never returning and making the UI
                         // unresponsive, which can happen in `cancelPaymentIntent`.
-                        self?.paymentCancellable = nil
+                        self?.paymentAttemptTracker.setCommand(nil, for: paymentAttemptID)
                     }
                     return error
                 }
@@ -405,7 +376,7 @@ extension StripeCardReaderService: CardReaderService {
         case .requiresConfirmation:
             return prepareForPaymentConfirmation(intent: activePaymentIntent, beforePaymentConfirmation: beforePaymentConfirmation)
                 .flatMap { intent in
-                    self.processPayment(intent: intent)
+                    self.processPayment(intent: intent, paymentAttemptID: activeAttempt.id)
                 }
                 .tryMap { intent in
                     try Self.capturedPaymentIntent(from: intent)
@@ -464,44 +435,36 @@ extension StripeCardReaderService: CardReaderService {
     }
 
     public func cancelPaymentIntent() -> Future<Void, Error> {
+        cancelPaymentIntent(matching: nil)
+    }
+
+    private func cancelPaymentIntent(matching id: UUID?) -> Future<Void, Error> {
         return Future() { [weak self] promise in
-            guard let self else {
+            guard let self, let attempt = self.paymentAttemptTracker.cancelActive(matching: id) else {
                 promise(.failure(CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent)))
                 return
             }
 
-            let paymentAttemptID = self.paymentAttemptTracker.cancelActiveAttempt()
-
-            guard let activePaymentIntent = self.activePaymentIntent else {
-                if paymentAttemptID != nil {
-                    // Intent creation is still in flight. The attempt is marked and its creation callback will cancel it.
-                    promise(.success(()))
-                } else {
-                    promise(.failure(CardReaderServiceError.paymentCancellation(underlyingError: .noActivePaymentIntent)))
-                }
+            guard let activePaymentIntent = attempt.intent else {
+                // Intent creation is still in flight. The attempt is marked and its creation callback will cancel it.
+                promise(.success(()))
                 return
             }
 
-            self.cancellationStartedInApp = true
-
             let cancelPaymentIntent = { [weak self] in
                 Terminal.shared.cancelPaymentIntent(activePaymentIntent) { intent, error in
+                    self?.paymentAttemptTracker.finish(attempt.id, keepingIntent: intent == nil)
                     if let error {
                         let underlyingError = Self.logAndDecodeError(error)
                         promise(.failure(CardReaderServiceError.paymentCancellation(underlyingError: underlyingError)))
                     }
 
-                    if let _ = intent {
-                        self?.activePaymentIntent = nil
+                    if intent != nil {
                         promise(.success(()))
                     }
-                    if let paymentAttemptID {
-                        self?.paymentAttemptTracker.finishAttempt(paymentAttemptID)
-                    }
-                    self?.cancellationStartedInApp = nil
                 }
             }
-            guard let paymentCancellable = self.paymentCancellable,
+            guard let paymentCancellable = attempt.command,
                   !paymentCancellable.completed else {
                 return cancelPaymentIntent()
             }
@@ -513,7 +476,7 @@ extension StripeCardReaderService: CardReaderService {
                 if let error {
                     _ = Self.logAndDecodeError(error)
                 } else {
-                    self?.paymentCancellable = nil
+                    self?.paymentAttemptTracker.setCommand(nil, for: attempt.id)
                 }
                 // The collection command can complete while cancellation is being requested. Always follow up by
                 // canceling the PaymentIntent so a command that lost the race cannot leave Tap to Pay presented.
@@ -774,12 +737,12 @@ private extension StripeCardReaderService {
             Terminal.shared.createPaymentIntent(parameters) { intent, error in
                 if let error {
                     let underlyingError = Self.logAndDecodeError(error)
-                    self?.paymentAttemptTracker.finishAttempt(paymentAttemptID)
+                    self?.paymentAttemptTracker.finish(paymentAttemptID)
                     promise(.failure(CardReaderServiceError.intentCreation(underlyingError: underlyingError)))
                     return
                 }
 
-                self?.activePaymentIntent = intent
+                self?.paymentAttemptTracker.setIntent(intent, for: paymentAttemptID)
                 let wasCanceled = self?.paymentAttemptTracker.isCanceled(paymentAttemptID) ?? false
 
                 if let intent {
@@ -787,10 +750,8 @@ private extension StripeCardReaderService {
                         Terminal.shared.cancelPaymentIntent(intent) { [weak self] _, error in
                             if let error {
                                 _ = Self.logAndDecodeError(error)
-                            } else {
-                                self?.activePaymentIntent = nil
                             }
-                            self?.paymentAttemptTracker.finishAttempt(paymentAttemptID)
+                            self?.paymentAttemptTracker.finish(paymentAttemptID, keepingIntent: error != nil)
                         }
                         promise(.failure(CardReaderServiceError.paymentMethodCollection(
                             underlyingError: .commandCancelled(from: .app))))
@@ -803,14 +764,14 @@ private extension StripeCardReaderService {
     }
 
     func collectPaymentMethod(intent: StripeTerminal.PaymentIntent,
-                              paymentAttemptID: UUID? = nil) -> AnyPublisher<StripeTerminal.PaymentIntent, Error> {
+                              paymentAttemptID: UUID) -> AnyPublisher<StripeTerminal.PaymentIntent, Error> {
         let collectPaymentMethodFuture = Future<StripeTerminal.PaymentIntent, Error>() { [weak self] promise in
             guard let self,
                   let collectConfiguration = self.collectPaymentIntentConfiguration() else {
                 return promise(.failure(CardReaderServiceError.paymentMethodCollection(underlyingError: .internalServiceError)))
             }
 
-            if let paymentAttemptID, self.paymentAttemptTracker.isCanceled(paymentAttemptID) {
+            if self.paymentAttemptTracker.isCanceled(paymentAttemptID) {
                 return promise(.failure(CardReaderServiceError.paymentMethodCollection(
                     underlyingError: .commandCancelled(from: .app))))
             }
@@ -827,7 +788,7 @@ private extension StripeCardReaderService {
                     if case .commandCancelled(let cancellationSource) = underlyingError {
                         DDLogWarn("💳 Warning: collect payment cancelled \(error)")
                         if case .unknown = cancellationSource {
-                            if self?.cancellationStartedInApp != nil {
+                            if self?.paymentAttemptTracker.isCanceled(paymentAttemptID) == true {
                                 underlyingError = .commandCancelled(from: .app)
                             } else {
                                 underlyingError = .commandCancelled(from: .reader)
@@ -836,29 +797,29 @@ private extension StripeCardReaderService {
                     } else {
                         DDLogError("💳 Error: collect payment method \(underlyingError)")
                     }
-                    self?.paymentCancellable = nil
+                    self?.paymentAttemptTracker.setCommand(nil, for: paymentAttemptID)
                     promise(.failure(CardReaderServiceError.paymentMethodCollection(underlyingError: underlyingError)))
                 }
 
                 if let intent {
-                    self?.paymentCancellable = nil
-                    self?.activePaymentIntent = intent
+                    self?.paymentAttemptTracker.setCommand(nil, for: paymentAttemptID)
+                    self?.paymentAttemptTracker.setIntent(intent, for: paymentAttemptID)
                     self?.sendReaderEvent(.cardDetailsCollected)
                     promise(.success(intent))
                 }
             }
 
-            self.paymentCancellable = paymentCancellable?.completed == false ? paymentCancellable : nil
+            self.paymentAttemptTracker.setCommand(paymentCancellable?.completed == false ? paymentCancellable : nil, for: paymentAttemptID)
 
             // Cancellation can occur inside Stripe's call above, before its Cancelable is returned. Recheck after
             // retaining it and cancel immediately so the native Tap to Pay presentation cannot outlive the Woo flow.
-            if let paymentAttemptID, self.paymentAttemptTracker.isCanceled(paymentAttemptID) {
+            if self.paymentAttemptTracker.isCanceled(paymentAttemptID) {
                 guard let paymentCancellable, paymentCancellable.completed == false else { return }
                 paymentCancellable.cancel { [weak self] error in
                     if let error {
                         _ = Self.logAndDecodeError(error)
                     }
-                    self?.paymentCancellable = nil
+                    self?.paymentAttemptTracker.setCommand(nil, for: paymentAttemptID)
                 }
             }
         }
@@ -872,7 +833,7 @@ private extension StripeCardReaderService {
             return collectPaymentMethodFuture
                 .timeout(120, scheduler: DispatchQueue.main, customError: { [weak self] in
                     // Cancel the payment if a card isn't provided to an external reader within two minutes
-                    _ = self?.cancelPaymentIntent()
+                    _ = self?.cancelPaymentIntent(matching: paymentAttemptID)
                     return CardReaderServiceError.paymentMethodCollection(
                         underlyingError: .paymentMethodCollectionTimedOut)
                 })
@@ -904,7 +865,7 @@ private extension StripeCardReaderService {
         }
     }
 
-    func processPayment(intent: StripeTerminal.PaymentIntent) -> Future<StripeTerminal.PaymentIntent, Error> {
+    func processPayment(intent: StripeTerminal.PaymentIntent, paymentAttemptID: UUID) -> Future<StripeTerminal.PaymentIntent, Error> {
         return Future() { [weak self] promise in
             Terminal.shared.confirmPaymentIntent(intent) { intent, error in
                 guard let self else { return }
@@ -915,22 +876,27 @@ private extension StripeCardReaderService {
                         return promise(.failure(CardReaderServiceError.paymentCapture(underlyingError: underlyingError)))
                     }
 
-                    self.activePaymentIntent = paymentIntent
+                    self.paymentAttemptTracker.setIntent(paymentIntent, for: paymentAttemptID)
                     switch (paymentIntent.status, (try? PaymentIntent(intent: paymentIntent))?.paymentMethod()) {
                     case (.requiresCapture, _):
                         // This payment intent can be used, we lost context to get an error with a PI that requires capture
-                        self.activePaymentIntent = nil
+                        self.paymentAttemptTracker.setIntent(nil, for: paymentAttemptID)
                         return promise(.success(paymentIntent))
-                    case (_, .some(let paymentMethod)):
+                    case (_, .cardPresent(let details)):
                         return promise(.failure(CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: underlyingError,
-                                                                                                       paymentMethod: paymentMethod)))
+                                                                                                       paymentMethodType: .cardPresent,
+                                                                                                       cardBrand: details.brand)))
+                    case (_, .interacPresent(let details)):
+                        return promise(.failure(CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError: underlyingError,
+                                                                                                       paymentMethodType: .interacPresent,
+                                                                                                       cardBrand: details.brand)))
                     default:
                         return promise(.failure(CardReaderServiceError.paymentCapture(underlyingError: underlyingError)))
                     }
                 }
 
                 if let intent {
-                    self.activePaymentIntent = nil
+                    self.paymentAttemptTracker.setIntent(nil, for: paymentAttemptID)
                     return promise(.success(intent))
                 }
             }
@@ -999,10 +965,11 @@ extension StripeCardReaderService {
                         shouldRetry: true
                     )))
                 } else {
+                    self?.refundCancellable = nil
+                    self?.sendReaderEvent(.cardDetailsCollected)
                     // Process refund
                     Terminal.shared.confirmRefund { [weak self] processedRefund, processError in
                         guard let self else { return }
-                        self.refundCancellable = nil
                         if let error = processError {
                             promise(.failure(CardReaderServiceError.refundPayment(
                                 underlyingError: Self.logAndDecodeError(error),
@@ -1139,12 +1106,16 @@ extension StripeCardReaderService: MobileReaderDelegate {
     /// So we can make sure inserted cards are removed during the collection of payment
     ///
     public func reader(_ reader: Reader, didReportReaderEvent event: ReaderEvent, info: [AnyHashable: Any]?) {
+        handleReaderEvent(event)
+    }
+
+    func handleReaderEvent(_ event: ReaderEvent) {
         switch event {
         case .cardInserted:
-            isChipCardInserted = true
+            isChipCardInserted.send(true)
             sendReaderEvent(.cardInserted)
         case .cardRemoved:
-            isChipCardInserted = false
+            isChipCardInserted.send(false)
             sendReaderEvent(.cardRemoved)
         default:
             break

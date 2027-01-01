@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import Testing
 import UIKit
 import Yosemite
@@ -8,8 +9,8 @@ import YosemiteTestHelpers
 @MainActor
 @Suite(.serialized)
 struct ProductsViewControllerTests {
-    @Test
-    func test_sync_when_loading_fails_and_retries_then_keeps_content_in_the_main_table() throws {
+    @Test(arguments: [false, true])
+    func test_sync_when_loading_fails_and_retries_then_keeps_content_in_the_main_table(usesStoreDesignSystem: Bool) throws {
         // Given
         let originalStores = ServiceLocator.stores
         let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
@@ -23,21 +24,32 @@ struct ProductsViewControllerTests {
         let controller = ProductsViewController(siteID: Int64.max,
                                                  resultsController: makeResultsController(storage: MockStorageManager(), siteID: Int64.max),
                                                  selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
-                                                 navigateToContent: { _ in })
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
         let refreshControl = try attachedRefreshControl(in: table)
+        // Only the design-system header may add a child; the list itself stays in the table.
+        let hasOnlyHeaderChildren = { controller.children.allSatisfy { $0 is UIHostingController<StoreProductListRail> } }
+        let showsEmptyState = {
+            usesStoreDesignSystem ? table.tableFooterView is StoreOrderListFooterView : table.tableFooterView is ListEmptyView
+        }
 
         // When: the first page is loading
-        controller.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
+        controller.viewModel.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
 
-        // Then: placeholders are non-interactive rows in the main table
+        // Then: placeholders are non-interactive rows in the main table, drawn by the flag's cell type
         #expect(table.numberOfSections == 1)
         #expect(table.numberOfRows(inSection: 0) == 3)
         let firstRow = IndexPath(row: 0, section: 0)
         #expect(controller.tableView(table, willSelectRowAt: firstRow) == nil)
         #expect(controller.tableView(table, trailingSwipeActionsConfigurationForRowAt: firstRow) == nil)
-        #expect(controller.children.isEmpty)
+        let loadingCell = controller.tableView(table, cellForRowAt: firstRow)
+        #expect((loadingCell is StoreProductListTableViewCell) == usesStoreDesignSystem)
+        #expect((loadingCell is ProductsTabProductTableViewCell) != usesStoreDesignSystem)
+        #expect(loadingCell.accessibilityIdentifier == nil)
+        #expect(hasOnlyHeaderChildren())
+        #expect(controller.children.count == (usesStoreDesignSystem ? 1 : 0))
 
         // When: the request fails
         let failSync = try #require(completeSync)
@@ -45,22 +57,279 @@ struct ProductsViewControllerTests {
 
         // Then: empty content stays in that table, with the same refresh control
         #expect((0..<table.numberOfSections).allSatisfy { table.numberOfRows(inSection: $0) == 0 })
-        #expect(table.tableFooterView is ListEmptyView)
-        #expect(controller.children.isEmpty)
+        #expect(showsEmptyState())
+        #expect(hasOnlyHeaderChildren())
         #expect(refreshControl.superview === table)
 
         // When: retry completes with an empty result
-        controller.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
+        controller.viewModel.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
         #expect(table.numberOfRows(inSection: 0) == 3)
-        #expect(!(table.tableFooterView is ListEmptyView))
+        #expect(!showsEmptyState())
         let finishRetry = try #require(completeSync)
         finishRetry(.success(false))
 
         // Then
         #expect((0..<table.numberOfSections).allSatisfy { table.numberOfRows(inSection: $0) == 0 })
-        #expect(table.tableFooterView is ListEmptyView)
+        #expect(showsEmptyState())
         #expect(controller.tableView === table)
         #expect(refreshControl.superview === table)
+    }
+
+    @Test(arguments: [false, true])
+    func test_product_cell_when_design_system_flag_changes_then_uses_expected_cell_type(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        try await insert(makeProducts(["Shirt"], firstID: 1), into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+
+        // When
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        let cell = controller.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0))
+
+        // Then: UI tests find rows by product name in both states
+        #expect((cell is StoreProductListTableViewCell) == usesStoreDesignSystem)
+        #expect((cell is ProductsTabProductTableViewCell) != usesStoreDesignSystem)
+        #expect(cell.accessibilityIdentifier == "Shirt")
+    }
+
+    @Test
+    func test_filters_when_design_system_flag_is_on_then_header_shows_the_active_filter_count() throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: MockStorageManager(), siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: true)
+        controller.loadViewIfNeeded()
+        let header = { try #require(controller.children.compactMap { $0 as? UIHostingController<StoreProductListRail> }.first).rootView }
+        #expect(try header().filterTitle == "Filter")
+        #expect(try header().hasActiveFilters == false)
+
+        // When
+        controller.viewModel.filters = FilterProductListViewModel.Filters(stockStatus: .outOfStock,
+                                                                          productStatus: nil,
+                                                                          promotableProductType: nil,
+                                                                          productCategory: nil,
+                                                                          favoriteProduct: nil,
+                                                                          numberOfActiveFilters: 1)
+
+        // Then: merchants see that a filter is narrowing the list
+        #expect(try header().filterTitle == "Filter (1)")
+        #expect(try header().hasActiveFilters)
+    }
+
+    @Test
+    func test_sort_order_when_design_system_flag_is_on_and_one_is_chosen_then_list_and_header_use_it() throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: MockStorageManager(), siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: true)
+        controller.loadViewIfNeeded()
+        let header = { try #require(controller.children.compactMap { $0 as? UIHostingController<StoreProductListRail> }.first).rootView }
+        // `.nameAscending` is the default, so choosing it would not show a change.
+        try #require(controller.viewModel.sortOrder != .dateDescending)
+
+        // When
+        try header().onSortOrderSelected(.dateDescending)
+
+        // Then: the sheet's choice sorts the list and the header shows it
+        #expect(controller.viewModel.sortOrder == .dateDescending)
+        #expect(try header().sortOrder == .dateDescending)
+    }
+
+    @Test
+    func test_select_mode_when_design_system_flag_is_on_then_tapping_a_row_toggles_its_check() async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        try await insert(makeProducts(["Shirt", "Hat"], firstID: 1), into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: true)
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        try startSelectMode(controller)
+        let firstRow = IndexPath(row: 0, section: 0)
+        let isChecked = { controller.tableView(table, cellForRowAt: firstRow).accessibilityTraits.contains(.selected) }
+
+        // Then: the system selection circle is replaced by the cell's checkbox
+        #expect(controller.tableView(table, editingStyleForRowAt: firstRow) == .none)
+        #expect(!controller.tableView(table, shouldIndentWhileEditingRowAt: firstRow))
+
+        // When
+        controller.tableView(table, didSelectRowAt: firstRow)
+
+        // Then
+        #expect(controller.viewModel.selectedProductsCount == 1)
+        #expect(controller.viewModel.bulkEditActionIsEnabled)
+        #expect(isChecked())
+
+        // When: a second tap on the same row
+        controller.tableView(table, didSelectRowAt: firstRow)
+
+        // Then: it unchecks, rather than staying selected like a table row would
+        #expect(controller.viewModel.selectedProductsCount == 0)
+        #expect(!controller.viewModel.bulkEditActionIsEnabled)
+        #expect(!isChecked())
+    }
+
+    @Test(arguments: [false, true])
+    func test_productWasDeleted_when_product_is_ticked_then_select_mode_stops_counting_it(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = makeProducts(["Shirt", "Hat"], firstID: 1)
+        try await insert(products, into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        try startSelectMode(controller)
+        controller.viewModel.selectProducts(products)
+        let bulkUpdateButton = try #require(controller.navigationItem.rightBarButtonItems?.first)
+
+        // When
+        controller.productWasDeleted(products[0])
+
+        // Then: the other ticked product can still be bulk updated
+        #expect(controller.navigationItem.title == "1 selected")
+        #expect(bulkUpdateButton.isEnabled)
+
+        // When
+        controller.productWasDeleted(products[1])
+
+        // Then: Bulk update would fail with nothing left to update
+        #expect(controller.viewModel.selectedProductsCount == 0)
+        #expect(controller.navigationItem.title == "Select items")
+        #expect(!bulkUpdateButton.isEnabled)
+    }
+
+    @Test
+    func test_select_mode_when_design_system_flag_is_off_then_keeps_the_system_selection_circles() throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: MockStorageManager(), siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in })
+
+        // When
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        let firstRow = IndexPath(row: 0, section: 0)
+
+        // Then: the shipped list keeps UIKit's default editing style and indent
+        #expect(controller.tableView(table, editingStyleForRowAt: firstRow) == .delete)
+        #expect(controller.tableView(table, shouldIndentWhileEditingRowAt: firstRow))
+    }
+
+    @Test(arguments: [false, true])
+    func test_bulk_select_button_when_list_has_no_products_then_is_hidden(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+
+        // Then: an empty store has nothing to select, and select mode would drop the empty state's add anchor
+        #expect(bulkSelectItem.isHidden)
+
+        // When
+        try await insert(makeProducts(["Shirt"], firstID: 1), into: storage)
+
+        // Then
+        #expect(!bulkSelectItem.isHidden)
+
+        // When: the last product is deleted
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            storage.performAndSave({ storage in
+                if let product = storage.loadProduct(siteID: 123, productID: 1) {
+                    storage.deleteObject(product)
+                }
+            }, completion: { continuation.resume(with: $0) }, on: .main)
+        }
+
+        // Then
+        #expect(bulkSelectItem.isHidden)
+    }
+
+    @Test(arguments: [false, true])
+    func test_select_mode_when_list_becomes_empty_then_ends_and_restores_add_button(usesStoreDesignSystem: Bool) async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        let stores = MockStoresManager(sessionManager: .makeForTesting(authenticated: true))
+        ServiceLocator.setStores(stores)
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        try await insert(makeProducts(["Shirt"], firstID: 1), into: storage)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: Just<Product?>(nil).eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in },
+                                                 usesStoreDesignSystem: usesStoreDesignSystem)
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        try startSelectMode(controller)
+        let hasAddButton = {
+            controller.navigationItem.rightBarButtonItems?.contains { $0.action == NSSelectorFromString("addProduct:") } == true
+        }
+        #expect(table.isEditing)
+        #expect(!hasAddButton())
+
+        // When: the last product goes away while selecting
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            storage.performAndSave({ storage in
+                if let product = storage.loadProduct(siteID: 123, productID: 1) {
+                    storage.deleteObject(product)
+                }
+            }, completion: { continuation.resume(with: $0) }, on: .main)
+        }
+
+        // Then: the empty state's Add product action needs the add button back as its popover anchor
+        #expect(!table.isEditing)
+        #expect(hasAddButton())
     }
 
     @Test
@@ -83,7 +352,7 @@ struct ProductsViewControllerTests {
                                                  navigateToContent: { _ in })
         controller.loadViewIfNeeded()
         let table = try #require(controller.tableView)
-        controller.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
+        controller.viewModel.sync(pageNumber: 1, pageSize: 25, reason: nil, onCompletion: nil)
         try #require(table.numberOfRows(inSection: 0) == 3)
         let firstRow = IndexPath(row: 0, section: 0)
         let loadingCell = controller.tableView(table, cellForRowAt: firstRow)
@@ -305,7 +574,7 @@ struct ProductsViewControllerTests {
                 guard case let .synchronizeProducts(_, _, _, _, _, _, _, _, _, _, _, onCompletion) = action else { return }
                 completeNextPage = onCompletion
             }
-            controller.sync(pageNumber: 2, pageSize: 1, reason: nil, onCompletion: nil)
+            controller.viewModel.sync(pageNumber: 2, pageSize: 1, reason: nil, onCompletion: nil)
             // `MockStorageManager` writes synchronously, so the page is stored before the refresh renders.
             storage.performAndSave({ storage in
                 let stored = storage.insertNewObject(ofType: StorageProduct.self)
@@ -387,9 +656,109 @@ struct ProductsViewControllerTests {
         // Then
         #expect(pushNotesManager.resetBadgeCountKinds == [.storeStock])
     }
+
+    @Test
+    func test_selectedProduct_when_split_view_is_collapsed_then_does_not_highlight_its_row() async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting(authenticated: true)))
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = makeProducts(["Product 1", "Product 2", "Product 3"], firstID: 1)
+        try await insert(products, into: storage)
+        let selectedProduct = CurrentValueSubject<Product?, Never>(nil)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: selectedProduct.eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in })
+        let splitViewController = CollapsibleSplitViewController()
+        // UIKit attaches a split view's columns only once its view loads, which would start real layout transitions.
+        splitViewController.addChild(UINavigationController(rootViewController: controller))
+        try #require(controller.splitViewController === splitViewController)
+        controller.loadViewIfNeeded()
+        let table = try #require(controller.tableView)
+        let selectedIndexPath = IndexPath(row: 1, section: 0)
+
+        // When: the product is shown next to the list
+        selectedProduct.send(products[1])
+
+        // Then
+        try #require(table.indexPathForSelectedRow == selectedIndexPath)
+
+        // When: the split view collapses and the selection is published again
+        splitViewController.stubbedIsCollapsed = true
+        selectedProduct.send(products[1])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+
+        // When: another product is opened on top of the list
+        selectedProduct.send(products[2])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+
+        // When: the split view expands and the selection is published again
+        splitViewController.stubbedIsCollapsed = false
+        selectedProduct.send(products[2])
+
+        // Then
+        #expect(table.indexPathForSelectedRow == IndexPath(row: 2, section: 0))
+    }
+
+    @Test
+    func test_selectedProduct_when_split_view_is_collapsed_and_its_row_is_offscreen_then_scrolls_to_it_without_highlight() async throws {
+        // Given
+        let originalStores = ServiceLocator.stores
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting(authenticated: true)))
+        defer { ServiceLocator.setStores(originalStores) }
+        let storage = MockStorageManager()
+        let products = (1...30).map { index in
+            Product.fake().copy(siteID: 123, productID: Int64(index), name: String(format: "Product %02d", index))
+        }
+        try await insert(products, into: storage)
+        let selectedProduct = CurrentValueSubject<Product?, Never>(nil)
+        let controller = ProductsViewController(siteID: 123,
+                                                 resultsController: makeResultsController(storage: storage, siteID: 123),
+                                                 selectedProduct: selectedProduct.eraseToAnyPublisher(),
+                                                 navigateToContent: { _ in })
+        let splitViewController = CollapsibleSplitViewController()
+        // UIKit attaches a split view's columns only once its view loads, which would start real layout transitions.
+        splitViewController.addChild(UINavigationController(rootViewController: controller))
+        try #require(controller.splitViewController === splitViewController)
+        splitViewController.stubbedIsCollapsed = true
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        controller.view.layoutIfNeeded()
+        let table = try #require(controller.tableView)
+        table.layoutIfNeeded()
+        let selectedIndexPath = IndexPath(row: products.count - 1, section: 0)
+        try #require(!table.bounds.intersects(table.rectForRow(at: selectedIndexPath)))
+
+        // When
+        selectedProduct.send(products.last)
+        table.layoutIfNeeded()
+
+        // Then
+        #expect(table.indexPathForSelectedRow == nil)
+        #expect(table.bounds.intersects(table.rectForRow(at: selectedIndexPath)))
+    }
+}
+
+private final class CollapsibleSplitViewController: UISplitViewController {
+    var stubbedIsCollapsed = false
+    override var isCollapsed: Bool { stubbedIsCollapsed }
 }
 
 private extension ProductsViewControllerTests {
+    func startSelectMode(_ controller: ProductsViewController) throws {
+        let bulkSelectItem = try #require(controller.navigationItem.rightBarButtonItems?.first {
+            $0.action == NSSelectorFromString("startBulkEditing")
+        })
+        let startBulkEditing = try #require(bulkSelectItem.action)
+        UIApplication.shared.sendAction(startBulkEditing, to: bulkSelectItem.target, from: bulkSelectItem, for: nil)
+    }
+
     func attachedRefreshControl(in table: UITableView) throws -> UIRefreshControl {
         // Before iOS 26 the control is added as a subview rather than assigned to table.refreshControl.
         try #require(table.subviews.compactMap { $0 as? UIRefreshControl }.first)
@@ -447,7 +816,7 @@ private extension ProductsViewControllerTests {
             guard case let .synchronizeProducts(_, _, _, _, _, _, _, _, _, _, _, onCompletion) = action else { return }
             completeSync = onCompletion
         }
-        controller.sync(pageNumber: pageNumber, pageSize: names.count, reason: nil, onCompletion: nil)
+        controller.viewModel.sync(pageNumber: pageNumber, pageSize: names.count, reason: nil, onCompletion: nil)
         try await insert(makeProducts(names, firstID: firstID), into: storage)
         let finishPage = try #require(completeSync)
         finishPage(.success(true))

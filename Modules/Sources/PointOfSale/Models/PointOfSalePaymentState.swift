@@ -5,6 +5,8 @@ struct PointOfSalePaymentState: Equatable {
     var cash: PointOfSaleCashPaymentState
     var scanToPay: PointOfSaleScanToPayState
     var markAsPaid: PointOfSaleMarkAsPaidState
+    /// Completion of an order with a zero total. No payment method is active during it.
+    var freeOrder: PointOfSaleFreeOrderState = .idle
 
     init(card: PointOfSaleCardPaymentState,
          cash: PointOfSaleCashPaymentState,
@@ -34,6 +36,7 @@ struct PointOfSalePaymentState: Equatable {
     }
 
     var shownFullScreen: Bool {
+        guard freeOrder != .completed else { return true }
         switch activePaymentMethod {
         case .cash:
             return cash.shownFullScreen
@@ -53,7 +56,7 @@ struct PointOfSalePaymentState: Equatable {
 
     /// Lets reader changes recover card collection only when no alternate payment flow owns the screen.
     var allowsAutomaticCardPaymentStartOnReaderChange: Bool {
-        guard cash == .idle, scanToPay == .idle, markAsPaid == .idle else {
+        guard cash == .idle, scanToPay == .idle, markAsPaid == .idle, freeOrder == .idle else {
             return false
         }
         return card.allowsAutomaticCardPaymentStartOnReaderChange
@@ -64,6 +67,7 @@ struct PointOfSalePaymentState: Equatable {
         if cash == .paymentSuccess { return true }
         if case .paymentSuccess = scanToPay { return true }
         if markAsPaid == .paymentSuccess { return true }
+        if freeOrder == .completed { return true }
         return false
     }
 
@@ -71,6 +75,7 @@ struct PointOfSalePaymentState: Equatable {
     /// yanking the rug out of an active reader transaction. Shared between cash, scan-to-pay,
     /// and mark-as-paid so any future secondary method can plug in here.
     var allowsSecondaryPaymentMethod: Bool {
+        guard freeOrder == .idle else { return false }
         switch card {
         case .idle, .validatingOrderError, .paymentIntentCreationError, .acceptingCard:
             return true
@@ -99,13 +104,16 @@ struct PointOfSalePaymentState: Equatable {
     /// network call in flight, QR being scanned). Success and cash flows aren't suppressed
     /// - the cashier can re-enter their PIN from the lock screen if they need to keep working.
     var isAutoLockSuppressing: Bool {
-        switch card {
-        case .validatingOrder, .preparingReader, .acceptingCard,
-             .cardInserted, .processingPayment:
-            return true
-        case .idle, .validatingOrderError, .paymentIntentCreationError, .paymentError,
-             .cardPaymentSuccessful:
-            break
+        if freeOrder == .processing { return true }
+        if activePaymentMethod == .card {
+            switch card {
+            case .validatingOrder, .preparingReader, .acceptingCard,
+                 .cardInserted, .processingPayment:
+                return true
+            case .idle, .validatingOrderError, .paymentIntentCreationError, .paymentError,
+                 .cardPaymentSuccessful:
+                break
+            }
         }
         switch cash {
         case .idle, .collectingCash, .paymentSuccess:
@@ -159,6 +167,8 @@ enum PointOfSaleScanToPayState: Equatable {
 enum ScanToPayVerificationStatus: Equatable {
     /// Polling in progress, no payment detected yet.
     case waiting
+    /// The order is on hold and the store has not confirmed the payment. Polling continues.
+    case onHold
     /// Last polling cycle errored (e.g. transient network failure). The view keeps the QR
     /// visible while retries continue.
     case error
@@ -178,6 +188,12 @@ enum PointOfSaleMarkAsPaidState: Equatable {
     case paymentSuccess
 }
 
+enum PointOfSaleFreeOrderState: Equatable {
+    case idle
+    case processing
+    case completed
+}
+
 extension PointOfSaleCardPaymentState {
     @MainActor
     init?(from cardPaymentEvent: CardPresentPaymentEvent,
@@ -189,7 +205,7 @@ extension PointOfSaleCardPaymentState {
             self = .validatingOrder
         case .show(.preparingForPayment):
             self = .preparingReader
-        case .show(.tapSwipeOrInsertCard):
+        case .show(.tapSwipeOrInsertCard), .show(.displayReaderMessage(.retryPrompt)):
             self = .acceptingCard
         case .show(.cardInserted):
             self = .cardInserted
@@ -275,6 +291,16 @@ extension PointOfSaleCardPaymentState {
             return true
         case .idle, .validatingOrder, .validatingOrderError, .paymentIntentCreationError,
              .preparingReader, .acceptingCard, .paymentError:
+            return false
+        }
+    }
+
+    /// False once a card was read, and after a payment error, because the charge can still have succeeded.
+    var canStopWithoutPayment: Bool {
+        switch self {
+        case .idle, .validatingOrder, .validatingOrderError, .paymentIntentCreationError, .preparingReader, .acceptingCard:
+            return true
+        case .cardInserted, .processingPayment, .paymentError, .cardPaymentSuccessful:
             return false
         }
     }

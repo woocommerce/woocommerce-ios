@@ -18,6 +18,10 @@ import WooFoundation
 final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
     let stateModel = POSRefundSubmissionModel()
 
+    func interruptCardPresentRefundForLock() {
+        submissionUseCase?.interruptCardPresentRefundForPOSLock()
+    }
+
     private struct PreparedRefundSnapshot: Sendable {
         let preparation: POSRefundPreparation
         let context: POSRefundSubmissionMapping.PreparedRefundContext
@@ -238,9 +242,6 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
         let cancellationState = POSRefundCancellationState()
 
         let onboardingPresenter = CardPresentPaymentsOnboardingPresenterAdaptor(stores: stores)
-        observe(onboardingPresenter: onboardingPresenter,
-                submittingState: submittingState,
-                cancellationState: cancellationState)
 
         let alertPresenter = POSRefundCardPresentPaymentAlertsPresenter(
             stateModel: stateModel,
@@ -262,6 +263,7 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
             cardPresentConfiguration: CardPresentConfigurationLoader().configuration,
             cardReaderConnectionAlerts: CardPresentPaymentBluetoothReaderConnectionAlertsProvider(),
             alertPresenter: alertPresenter,
+            preservesRefundResultOnCancel: true,
             dependencies: .init(currencyFormatter: currencyFormatter,
                                 currencySettings: currencySettings,
                                 cardPresentPaymentsOnboardingPresenter: onboardingPresenter,
@@ -271,6 +273,12 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
                                 refundService: refundService))
 
         self.submissionUseCase = submissionUseCase
+        observe(onboardingPresenter: onboardingPresenter,
+                submittingState: submittingState,
+                cancellationState: cancellationState,
+                onCancelRefund: { [weak submissionUseCase] in
+                    submissionUseCase?.cancelCardPresentRefundOnboarding()
+                })
         defer {
             self.submissionUseCase = nil
             self.onboardingSubscription = nil
@@ -289,7 +297,9 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
                 })
             }
         } catch {
-            if cancellationState.wasCancelledByMerchant || error.isRefundSubmissionCancellation {
+            let cancelledOutsideReader = cancellationState.wasCancelledByMerchant &&
+                !submissionUseCase.wasInterruptedByPOSLock && !submissionUseCase.hasRequestedReaderCancellation
+            if error.isRefundSubmissionCancellation || cancelledOutsideReader {
                 stateModel.reset()
                 throw POSRefundSubmissionError.canceledByUser
             }
@@ -467,7 +477,8 @@ private extension POSRefundSubmissionAdaptor {
 
     func observe(onboardingPresenter: CardPresentPaymentsOnboardingPresenterAdaptor,
                  submittingState: POSRefundSubmissionState,
-                 cancellationState: POSRefundCancellationState) {
+                 cancellationState: POSRefundCancellationState,
+                 onCancelRefund: @escaping () -> Void) {
         onboardingSubscription = onboardingPresenter.onboardingScreenViewModelPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in
@@ -478,6 +489,7 @@ private extension POSRefundSubmissionAdaptor {
                     self.stateModel.state = .onboarding(factory: factory, onCancel: {
                         cancellationState.markCancelled()
                         onCancel()
+                        onCancelRefund()
                     })
                 case .onboardingComplete:
                     self.stateModel.state = submittingState

@@ -94,10 +94,6 @@ let package = Package(
             targets: ["WooAIAssistant"]
         ),
         .library(
-            name: "ParcelFittingCheck",
-            targets: ["ParcelFittingCheck"]
-        ),
-        .library(
             name: "StoreDesignSystem",
             targets: ["StoreDesignSystem"]
         ),
@@ -169,6 +165,7 @@ let package = Package(
             name: "Hardware",
             dependencies: [
                 "Codegen",
+                "WooFoundation",
                 .product(name: "CocoaLumberjackSwift", package: "CocoaLumberjack"),
                 .product(name: "StripeTerminal", package: "stripe-terminal-ios"),
                 .product(name: "StarIO10", package: "StarXpand-SDK-iOS")
@@ -294,16 +291,10 @@ let package = Package(
             swiftSettings: swift5
         ),
         .target(
-            name: "ParcelFittingCheck",
-            dependencies: [
-                "EventHorizonSDK",
-            ],
-            swiftSettings: swift6
-        ),
-        .target(
             name: "PointOfSale",
             dependencies: [
                 "Experiments",
+                "Hardware",
                 "WooFoundation",
                 "Yosemite",
                 .product(name: "CocoaLumberjackSwift", package: "CocoaLumberjack"),
@@ -345,6 +336,7 @@ let package = Package(
             name: "HardwareTests",
             dependencies: [
                 "Hardware",
+                "WooFoundation",
                 .product(name: "StarIO10", package: "StarXpand-SDK-iOS")
             ],
             swiftSettings: swift5
@@ -416,6 +408,7 @@ let package = Package(
                 .target(name: "PointOfSale"),
                 "Codegen",
                 "Fakes",
+                "Hardware",
                 "Storage",
                 "TestKit",
                 "WooFoundation"
@@ -426,14 +419,6 @@ let package = Package(
             name: "WooAIAssistantTests",
             dependencies: [
                 .target(name: "WooAIAssistant"),
-            ],
-            swiftSettings: swift6
-        ),
-        .testTarget(
-            name: "ParcelFittingCheckTests",
-            dependencies: [
-                .target(name: "ParcelFittingCheck"),
-                "EventHorizonSDK",
             ],
             swiftSettings: swift6
         ),
@@ -532,7 +517,6 @@ enum XcodeSupport {
                     "WordPressUI",
                     "WPMediaPicker",
                     "Yosemite",
-                    "ParcelFittingCheck",
                     "PointOfSale",
                     "WooAIAssistant",
                     .product(name: "Alamofire", package: "Alamofire"),

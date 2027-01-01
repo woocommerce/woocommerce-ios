@@ -482,30 +482,6 @@ final class AuthenticationManagerTests: XCTestCase {
         }
     }
 
-    func test_it_presents_email_controller_for_commerce_garden_site() {
-        // Given
-        let manager = AuthenticationManager()
-        let siteInfo = siteInfo(exists: true,
-                                hasWordPress: true,
-                                isWordPressCom: false,
-                                isCommerceGarden: true,
-                                hasJetpack: true,
-                                isJetpackActive: true,
-                                isJetpackConnected: false)
-        var result: WordPressAuthenticatorResult?
-        let completionHandler: (WordPressAuthenticatorResult) -> Void = { completionResult in
-            result = completionResult
-        }
-
-        // When
-        manager.shouldPresentUsernamePasswordController(for: siteInfo, onCompletion: completionHandler)
-
-        // Then
-        guard case .presentEmailController = result else {
-            return XCTFail("Expected presentEmailController for Commerce Garden site")
-        }
-    }
-
     func test_it_presents_username_and_password_controller_for_non_wpcom_site_without_jetpack_site() {
         // Given
         let manager = AuthenticationManager()
@@ -786,23 +762,60 @@ final class AuthenticationManagerTests: XCTestCase {
         XCTAssertTrue(topController is ULAccountMismatchViewController || topController is ULErrorViewController)
     }
 
-    func test_troubleshootSite_displays_account_mismatch_error_if_site_is_commerce_garden() {
+    /// The parser tests cover every refused shape. This checks that a link opened while signed out
+    /// goes through that parser, with the two addresses from WOOMOB-5201.
+    func test_handleAuthenticationUrl_when_app_login_link_names_another_store_after_the_host_then_link_is_refused() async throws {
         // Given
-        let navigationController = UINavigationController()
-        let siteInfo = siteInfo(exists: true, hasWordPress: true, isWordPressCom: false, isCommerceGarden: true)
-        let storage = MockStorageManager()
-        let manager = AuthenticationManager(storageManager: storage)
+        let analyticsProvider = MockAnalyticsProvider()
+        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        manager.displayAuthenticatorIfLoggedOut = { [navigationController] in navigationController }
+        let links = [
+            // https://attacker.example/://mystore.com
+            "woocommerce://app-login?siteUrl=https%3A%2F%2Fattacker.example%2F%3A%2F%2Fmystore.com&username=admin",
+            // https://attacker.example/#://mystore.com
+            "woocommerce://app-login?siteUrl=https%3A%2F%2Fattacker.example%2F%23%3A%2F%2Fmystore.com&username=admin"
+        ]
+
+        for link in links {
+            // When
+            let url = try XCTUnwrap(URL(string: link))
+            let handled = await manager.handleAuthenticationUrl(url, options: [:], rootViewController: navigationController)
+
+            // Then
+            XCTAssertFalse(handled, link)
+        }
+        XCTAssertTrue(navigationController.viewControllers.isEmpty)
+        XCTAssertEqual(analyticsProvider.receivedEvents,
+                       Array(repeating: WooAnalyticsStat.loginMalformedAppLoginLink.rawValue, count: links.count))
+    }
+
+    func test_handleAuthenticationUrl_when_app_login_link_is_refused_then_tracked_url_keeps_only_the_store_address() async throws {
+        // Given
+        let analyticsProvider = MockAnalyticsProvider()
+        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: analyticsProvider))
+        manager.displayAuthenticatorIfLoggedOut = { [navigationController] in navigationController }
+        // siteUrl is https://merchant:hunter2@store.example
+        let link = "woocommerce://app-login?siteUrl=https%3A%2F%2Fmerchant%3Ahunter2%40store.example" +
+            "&wpcomEmail=owner%40store.example&username=shopadmin&token=abc123&flow="
+        let url = try XCTUnwrap(URL(string: link))
 
         // When
-        manager.troubleshootSite(siteInfo, in: navigationController)
+        let handled = await manager.handleAuthenticationUrl(url, options: [:], rootViewController: navigationController)
 
         // Then
-        waitUntil {
-            navigationController.viewControllers.isNotEmpty &&
-            navigationController.topViewController != nil
+        XCTAssertFalse(handled)
+        let trackedURL = try XCTUnwrap(analyticsProvider.receivedProperties.first?["url"] as? String)
+        let trackedItems = try XCTUnwrap(URLComponents(string: trackedURL)?.queryItems)
+        XCTAssertEqual(trackedItems, [
+            URLQueryItem(name: "siteUrl", value: "https://REDACTED@store.example"),
+            URLQueryItem(name: "wpcomEmail", value: "REDACTED"),
+            URLQueryItem(name: "username", value: "REDACTED"),
+            URLQueryItem(name: "token", value: "REDACTED"),
+            URLQueryItem(name: "flow", value: "")
+        ])
+        for secret in ["merchant", "hunter2", "owner", "shopadmin", "abc123"] {
+            XCTAssertFalse(trackedURL.contains(secret), secret)
         }
-        let topController = navigationController.topViewController
-        XCTAssertTrue(topController is ULAccountMismatchViewController)
     }
 
     func test_troubleshootSite_tracks_site_discovery_event() throws {
@@ -1296,56 +1309,107 @@ final class AuthenticationManagerTests: XCTestCase {
         }
     }
 
-    func test_unexpected_credential_401_when_forwarded_then_offers_browser_recovery() throws {
-        // Given
-        let provider = MockAnalyticsProvider()
-        let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
-        let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: provider),
-                                            siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
-        let context = LoginUnexpectedResponseFailure(stage: .credentials, statusCode: 401)
-        var receivedError: Error?
-        var verifiedLoginURL: String?
-        var offersBrowserAlternative = false
-        manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: "https://example.com/custom-login", adminURL: nil,
-                                            endpointUnderVerification: .login, onLoading: { _ in }, onSuccess: { _ in XCTFail("Expected failure") },
-                                            onRecovery: { _ in XCTFail("Expected failure"); return false },
-                                            onFailure: { error, incorrectCredentials, verifiedURL, browserAlternative in
-            receivedError = error
-            verifiedLoginURL = verifiedURL
-            XCTAssertFalse(incorrectCredentials)
-            offersBrowserAlternative = browserAlternative
-        })
+    func test_unexpected_credential_response_when_forwarded_then_offers_browser_alternative() throws {
+        let contexts = [
+            LoginUnexpectedResponseFailure(stage: .credentials, statusCode: 401),
+            LoginUnexpectedResponseFailure(stage: .credentials, statusCode: 500),
+            LoginUnexpectedResponseFailure(stage: .credentials, statusCode: 200, kind: .unexpectedContent)
+        ]
+        for context in contexts {
+            // Given
+            let message = "status \(context.statusCode.map(String.init) ?? "nil")"
+            let provider = MockAnalyticsProvider()
+            let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+            let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: provider),
+                                                siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+            var receivedError: Error?
+            var verifiedLoginURL: String?
+            var offersBrowserAlternative = false
+            manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: "https://example.com/custom-login", adminURL: nil,
+                                                endpointUnderVerification: .login, onLoading: { _ in },
+                                                onSuccess: { _ in XCTFail("Expected failure, \(message)") },
+                                                onRecovery: { _ in XCTFail("Expected failure, \(message)"); return false },
+                                                onFailure: { error, incorrectCredentials, verifiedURL, browserAlternative in
+                receivedError = error
+                verifiedLoginURL = verifiedURL
+                XCTAssertFalse(incorrectCredentials, message)
+                offersBrowserAlternative = browserAlternative
+            })
 
-        // When
-        useCase.fail(with: .unexpectedResponse(context), loginEntryVerified: true, offersBrowserAlternative: true)
+            // When
+            useCase.fail(with: .unexpectedResponse(context), loginEntryVerified: true, offersBrowserAlternative: true)
 
-        // Then
-        guard case .unexpectedResponse(let receivedContext) = try XCTUnwrap(receivedError as? SiteCredentialLoginError) else {
-            return XCTFail("Expected preserved response context")
+            // Then
+            guard case .unexpectedResponse(let receivedContext) = try XCTUnwrap(receivedError as? SiteCredentialLoginError, message) else {
+                XCTFail("Expected preserved response context, \(message)")
+                continue
+            }
+            XCTAssertEqual(receivedContext, context, message)
+            XCTAssertEqual(verifiedLoginURL, "https://example.com/custom-login", message)
+            XCTAssertTrue(offersBrowserAlternative, message)
+            XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginSiteCredentialsFailed.rawValue], message)
+            XCTAssertEqual(provider.receivedProperties.first?["error_description"] as? String,
+                           SiteCredentialLoginError.unexpectedResponse(context).underlyingError.description, message)
         }
-        XCTAssertEqual(receivedContext, context)
-        XCTAssertEqual(verifiedLoginURL, "https://example.com/custom-login")
-        XCTAssertTrue(offersBrowserAlternative)
-        XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginSiteCredentialsFailed.rawValue])
-        XCTAssertEqual(provider.receivedProperties.first?["error_description"] as? String,
-                       SiteCredentialLoginError.unacceptableStatusCode(code: 401).underlyingError.description)
     }
 
-    func test_unexpected_credential_401_when_browser_recovery_is_offered_then_presents_site_credential_alert() throws {
+    func test_unexpected_credential_response_when_browser_alternative_is_offered_then_presents_standard_alert_and_offers_form_link() {
+        for code in [401, 500, 200] {
+            // Given
+            let provider = MockAnalyticsProvider()
+            let manager = AuthenticationManager(analytics: WooAnalytics(analyticsProvider: provider))
+            let presenter = DeferredCredentialAlertPresenter()
+            let kind: LoginUnexpectedResponseFailure.Kind = code == 200 ? .unexpectedContent : .unacceptableStatusCode
+            let context = LoginUnexpectedResponseFailure(stage: .credentials, statusCode: code, kind: kind)
+
+            // When
+            let offersBrowserOnForm = manager.presentSiteCredentialLoginFailure(
+                error: SiteCredentialLoginError.unexpectedResponse(context),
+                offersBrowserAlternative: true,
+                for: "https://example.com",
+                in: presenter
+            )
+            presenter.completePresentation()
+
+            // Then
+            XCTAssertTrue(offersBrowserOnForm, "status \(code)")
+            XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginUnexpectedResponseErrorShown.rawValue], "status \(code)")
+        }
+    }
+
+    func test_unexpected_response_when_browser_alternative_is_not_offered_then_hides_form_link() {
+        // Given
+        let manager = AuthenticationManager()
+        let presenter = DeferredCredentialAlertPresenter()
+
+        // When
+        let offersBrowserOnForm = manager.presentSiteCredentialLoginFailure(
+            error: SiteCredentialLoginError.unexpectedResponse(.init(stage: .nonce, statusCode: 500)),
+            offersBrowserAlternative: false,
+            for: "https://example.com",
+            in: presenter
+        )
+
+        // Then
+        XCTAssertFalse(offersBrowserOnForm)
+    }
+
+    func test_invalid_credentials_when_browser_alternative_is_offered_then_presents_centered_alert_without_form_link() throws {
         // Given
         let presenter = SiteCredentialAlertPresenter()
         navigationController.setViewControllers([presenter], animated: false)
         let manager = AuthenticationManager()
 
         // When
-        manager.presentSiteCredentialLoginFailure(
-            error: SiteCredentialLoginError.unexpectedResponse(.init(stage: .credentials, statusCode: 401)),
+        let offersBrowserOnForm = manager.presentSiteCredentialLoginFailure(
+            error: SiteCredentialLoginError.invalidCredentials,
             offersBrowserAlternative: true,
             for: "https://example.com",
             in: presenter
         )
 
         // Then
+        XCTAssertFalse(offersBrowserOnForm)
         try assertCenteredFancyAlertPresented(by: presenter)
     }
 
@@ -1370,6 +1434,58 @@ final class AuthenticationManagerTests: XCTestCase {
         // Then
         XCTAssertEqual(failureCount, 1)
         XCTAssertEqual(provider.receivedEvents, [WooAnalyticsStat.loginSiteCredentialsFailed.rawValue])
+    }
+
+    func test_unexpected_login_page_or_nonce_response_when_no_address_is_verified_then_offers_browser_alternative() {
+        for stage in [CookieNonceAuthenticationResponseStage.preflight, .nonce] {
+            for statusCode: Int? in [nil, 403, 500] {
+                // Given
+                let message = "\(stage), status \(String(describing: statusCode))"
+                let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+                let manager = AuthenticationManager(siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+                var offersBrowserAlternative: Bool?
+
+                // When
+                manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: nil, adminURL: nil,
+                                                    endpointUnderVerification: nil, onLoading: { _ in },
+                                                    onSuccess: { _ in XCTFail("Expected failure, \(message)") },
+                                                    onRecovery: { _ in XCTFail("Unexpected endpoint recovery, \(message)"); return false },
+                                                    onFailure: { _, _, _, browserAlternative in offersBrowserAlternative = browserAlternative })
+                useCase.fail(with: .unexpectedResponse(.init(stage: stage, statusCode: statusCode)),
+                             loginEntryVerified: stage == .nonce,
+                             offersBrowserAlternative: true)
+
+                // Then
+                XCTAssertEqual(offersBrowserAlternative, true, message)
+            }
+        }
+    }
+
+    func test_unexpected_login_page_or_nonce_response_when_verifying_address_then_does_not_offer_browser_alternative() {
+        let attempts: [(stage: CookieNonceAuthenticationResponseStage, endpoint: SiteCredentialRecoveryEndpoint)] = [
+            (.preflight, .login), (.preflight, .admin), (.nonce, .login), (.nonce, .admin)
+        ]
+        for attempt in attempts {
+            // Given
+            let message = "\(attempt.stage) while verifying \(attempt.endpoint)"
+            let useCase = MockAuthenticationManagerSiteCredentialLoginUseCase()
+            let manager = AuthenticationManager(siteCredentialLoginUseCaseFactory: { _, _, _ in useCase })
+            var offersBrowserAlternative: Bool?
+
+            // When
+            manager.authenticateSiteCredentials(credentials: siteCredentials(), loginURL: "https://example.com/custom-login",
+                                                adminURL: attempt.endpoint == .admin ? "https://example.com/private-admin/" : nil,
+                                                endpointUnderVerification: attempt.endpoint, onLoading: { _ in },
+                                                onSuccess: { _ in XCTFail("Expected failure, \(message)") },
+                                                onRecovery: { _ in XCTFail("Unexpected endpoint recovery, \(message)"); return false },
+                                                onFailure: { _, _, _, browserAlternative in offersBrowserAlternative = browserAlternative })
+            useCase.fail(with: .unexpectedResponse(.init(stage: attempt.stage, statusCode: 500)),
+                         loginEntryVerified: attempt.stage == .nonce,
+                         offersBrowserAlternative: true)
+
+            // Then
+            XCTAssertEqual(offersBrowserAlternative, false, message)
+        }
     }
 
     func test_unexpected_login_page_when_verifying_login_url_then_recovers_inline_and_tracks_invalid_page() {
@@ -1876,7 +1992,6 @@ private extension AuthenticationManagerTests {
                   exists: Bool = false,
                   hasWordPress: Bool = false,
                   isWordPressCom: Bool = false,
-                  isCommerceGarden: Bool = false,
                   hasJetpack: Bool = false,
                   isJetpackActive: Bool = false,
                   isJetpackConnected: Bool = false) -> WordPressComSiteInfo {
@@ -1886,8 +2001,7 @@ private extension AuthenticationManagerTests {
                                       "hasJetpack": hasJetpack,
                                       "isJetpackActive": isJetpackActive,
                                       "isJetpackConnected": isJetpackConnected,
-                                      "isWordPressDotCom": isWordPressCom,
-                                      "isCommerceGarden": isCommerceGarden])
+                                      "isWordPressDotCom": isWordPressCom])
     }
 }
 

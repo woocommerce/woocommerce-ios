@@ -2,17 +2,10 @@ import Foundation
 import SwiftUI
 
 enum POSRefundModalLayout {
-    static let horizontalPadding: CGFloat = 148
     static let cornerRadius: CGFloat = POSCornerRadiusStyle.extraLarge.value
     static let fullScreenContentMaxWidth: CGFloat = 520
     static let fullScreenSummaryContentMaxWidth: CGFloat = 640
     static let fullScreenActionMaxWidth: CGFloat = POSStatusButtonsLayout.maxWidth
-
-    /// Phone uses 0 horizontal padding so the modal can fill the narrow screen instead of
-    /// shrinking the content to a thin strip with the iPad-tuned 148pt insets.
-    static func horizontalPadding(for sizeClass: UserInterfaceSizeClass?) -> CGFloat {
-        sizeClass == .compact ? 0 : horizontalPadding
-    }
 
     /// Phone presents the modal full-screen via `posModalFullScreen`, so the inner card
     /// should not be rounded (otherwise an inner-rounded card sits inside a square
@@ -96,11 +89,9 @@ extension EnvironmentValues {
     }
 }
 
-/// Sizes a refund-flow modal: a centered, rounded card on iPad; an edge-to-edge full
-/// screen take-over on phone. Matches the rest of the phone-prototype UI where modal
-/// flows occupy the entire screen rather than appearing as a partial sheet.
+/// Rounds a refund-flow modal on iPad, where `posModal` sets the card size; an edge-to-edge
+/// full screen take-over on phone.
 struct POSRefundModalFrameModifier: ViewModifier {
-    let parentSize: CGSize
     let horizontalSizeClass: UserInterfaceSizeClass?
     @Environment(\.posRefundPresentationStyle) private var presentationStyle
 
@@ -114,19 +105,17 @@ struct POSRefundModalFrameModifier: ViewModifier {
         } else {
             content
                 .clipShape(RoundedRectangle(cornerRadius: POSRefundModalLayout.cornerRadius))
-                .frame(width: parentSize.width - (POSRefundModalLayout.horizontalPadding(for: horizontalSizeClass) * 2))
         }
     }
 }
 
 extension View {
-    func posRefundModalFrame(parentSize: CGSize, horizontalSizeClass: UserInterfaceSizeClass?) -> some View {
-        modifier(POSRefundModalFrameModifier(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass))
+    func posRefundModalFrame(horizontalSizeClass: UserInterfaceSizeClass?) -> some View {
+        modifier(POSRefundModalFrameModifier(horizontalSizeClass: horizontalSizeClass))
     }
 }
 
-/// Refund actions share the horizontal and top padding of other compact POS actions.
-/// They retain bottom padding inside the safe area; the cart measures its bottom inset separately.
+/// Full-screen refund actions share the padding of other POS bottom actions.
 /// Regular-width sheets keep their existing in-card padding.
 struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
     @Environment(\.posMetrics) private var metrics
@@ -139,19 +128,11 @@ struct POSPhoneFullScreenButtonPaddingModifier: ViewModifier {
             content
                 .frame(maxWidth: .infinity)
                 .frame(maxWidth: maxWidth)
-                .if(horizontalSizeClass == .compact) {
-                    $0.posPhoneBottomButtonPadding()
-                }
-                .if(horizontalSizeClass != .compact) {
-                    $0
-                        .padding(.horizontal, metrics.padding.medium)
-                        .padding(.top, metrics.padding.medium)
-                        .padding(.bottom, metrics.padding.medium)
-                }
+                .posBottomButtonPadding()
                 .frame(maxWidth: .infinity)
         } else if horizontalSizeClass == .compact {
             content
-                .posPhoneBottomButtonPadding()
+                .posBottomButtonPadding()
         } else {
             content
                 .padding(metrics.padding.xLarge)

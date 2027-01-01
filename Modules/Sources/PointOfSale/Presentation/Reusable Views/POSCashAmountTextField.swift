@@ -29,7 +29,7 @@ struct POSCashAmountTextField: View {
                 .font(.posHeadingRegular)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             TextField("", text: $input.displayText,
-                      selection: $selection,
+                      selection: validatedSelection,
                       prompt: Text(formatter.formattedAmount(from: ""))
                         .foregroundColor(.posOnDisabledContainer))
                 .keyboardType(formatter.hasFractionDigits ? .decimalPad : .numberPad)
@@ -40,7 +40,7 @@ struct POSCashAmountTextField: View {
                 .fixedSize(horizontal: true, vertical: false)
                 .disableNumberPadPopover()
                 .focused($isFocused)
-                .focused()
+                .posAutofocus($isFocused)
                 .onSubmit {
                     onSubmit()
                 }
@@ -67,6 +67,13 @@ struct POSCashAmountTextField: View {
                     handleTextChange(oldValue: oldValue, newValue: newValue)
                 }
         }
+    }
+
+    private var validatedSelection: Binding<TextSelection?> {
+        Binding(
+            get: { POSAmountTextSelection.validated(selection, for: input.displayText) },
+            set: { selection = $0 }
+        )
     }
 
     /// A preset is replaced by the first key press, so it is shown selected to signal that.
@@ -99,6 +106,7 @@ struct POSCashAmountTextField: View {
         input.amount = formattedAmount
         if input.displayText != formattedAmount {
             input.displayText = formattedAmount
+            selection = POSAmountTextSelection.caretAtEnd(of: formattedAmount)
         }
     }
 }

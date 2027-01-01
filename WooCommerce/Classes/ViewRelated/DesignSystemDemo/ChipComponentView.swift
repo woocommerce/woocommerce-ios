@@ -9,6 +9,7 @@ struct ChipComponentView: View {
     @State private var showsTrailingIcon = false
     @State private var isEnabled = true
     @State private var selectedFilters: Set<String> = ["Processing"]
+    @State private var menuFilter = "All"
 
     var body: some View {
         ComponentDemoScaffold(title: "Chip") {
@@ -26,10 +27,19 @@ struct ChipComponentView: View {
                             toggle(filter)
                         }
                     }
+                    menuChip
                 }
                 .padding(.horizontal)
             }
             .disabled(!isEnabled)
+        }
+    }
+
+    private var menuChip: some View {
+        StoreFilterChipMenu(menuFilter, icon: showsLeadingIcon ? StoreIcon.BarsFilter.regular : nil, isSelected: false) {
+            ForEach(Self.filters, id: \.self) { filter in
+                Button(filter) { menuFilter = filter }
+            }
         }
     }
 

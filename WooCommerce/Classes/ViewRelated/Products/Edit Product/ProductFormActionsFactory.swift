@@ -42,7 +42,7 @@ enum ProductFormEditAction: Equatable {
     case subscriptionExpiry(editable: Bool)
     // Variable Subscription products only
     case noVariationsWarning
-    case quantityRules
+    case quantityRules(editable: Bool)
 }
 
 /// Creates actions for different sections/UI on the product form.
@@ -178,7 +178,7 @@ private extension ProductFormActionsFactory {
             shouldShowReviewsRow ? .reviews: nil,
             shouldShowShippingSettingsRow ? .shippingSettings(editable: editable): nil,
             .inventorySettings(editable: canEditInventorySettingsRow),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .addOns(editable: editable),
             .categories(editable: editable),
@@ -204,7 +204,7 @@ private extension ProductFormActionsFactory {
             shouldShowReviewsRow ? .reviews: nil,
             shouldShowExternalURLRow ? .externalURL(editable: editable): nil,
             shouldShowInventoryRow ? .simplifiedInventory(editable: editable): nil,
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .addOns(editable: editable),
             .categories(editable: editable),
@@ -227,7 +227,7 @@ private extension ProductFormActionsFactory {
             .groupedProducts(editable: editable),
             shouldShowReviewsRow ? .reviews: nil,
             shouldShowInventoryRow ? .simplifiedInventory(editable: editable): nil,
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .addOns(editable: editable),
             .categories(editable: editable),
@@ -258,7 +258,7 @@ private extension ProductFormActionsFactory {
             shouldShowReviewsRow ? .reviews: nil,
             .shippingSettings(editable: editable),
             .inventorySettings(editable: canEditInventorySettingsRow),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .addOns(editable: editable),
             .categories(editable: editable),
             .tags(editable: editable),
@@ -281,7 +281,7 @@ private extension ProductFormActionsFactory {
             shouldShowPriceSettingsRow ? .priceSettings(editable: false, hideSeparator: false): nil,
             shouldShowReviewsRow ? .reviews: nil,
             .inventorySettings(editable: false),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .categories(editable: editable),
             .addOns(editable: editable),
@@ -305,7 +305,7 @@ private extension ProductFormActionsFactory {
             shouldShowPriceSettingsRow ? .priceSettings(editable: false, hideSeparator: false): nil,
             shouldShowReviewsRow ? .reviews: nil,
             .inventorySettings(editable: false),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .categories(editable: editable),
             .addOns(editable: editable),
@@ -332,7 +332,7 @@ private extension ProductFormActionsFactory {
             shouldShowReviewsRow ? .reviews: nil,
             shouldShowShippingSettingsRow ? .shippingSettings(editable: editable): nil,
             .inventorySettings(editable: canEditInventorySettingsRow),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .categories(editable: editable),
             .addOns(editable: editable),
@@ -366,7 +366,7 @@ private extension ProductFormActionsFactory {
                 shouldShowReviewsRow ? .reviews: nil,
                 .shippingSettings(editable: editable),
                 .inventorySettings(editable: canEditInventorySettingsRow),
-                shouldShowQuantityRulesRow ? .quantityRules : nil,
+                shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
                 .addOns(editable: editable),
                 .categories(editable: editable),
                 .tags(editable: editable),
@@ -389,7 +389,7 @@ private extension ProductFormActionsFactory {
             shouldShowPriceSettingsRow ? .priceSettings(editable: false, hideSeparator: false): nil,
             shouldShowReviewsRow ? .reviews: nil,
             .inventorySettings(editable: false),
-            shouldShowQuantityRulesRow ? .quantityRules : nil,
+            shouldShowQuantityRulesRow ? .quantityRules(editable: editable) : nil,
             .attributes(editable: editable),
             .categories(editable: editable),
             .addOns(editable: editable),

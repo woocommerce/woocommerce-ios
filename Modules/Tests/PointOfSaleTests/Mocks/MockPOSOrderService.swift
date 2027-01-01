@@ -11,6 +11,8 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var errorToReturn: Error?
         // This does not replace the previous `errorToReturn`/`orderToReturn` only to keep the changes small.
         var resultToReturn: Result<Void, Error> = .success(())
+        /// Returned by the payment completion calls in place of the order they receive, when set.
+        var updatedOrderToReturn: Order?
 
         var syncOrderWasCalled = false
         var syncOrderCallCount = 0
@@ -23,9 +25,14 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         var onPromoteOrderCalled: (@MainActor @Sendable () async -> Void)?
 
         var loadOrderWasCalled = false
+        var spyLoadOrderID: Int64?
+        /// When non-nil, overrides `orderToReturn`/`errorToReturn` for `loadOrder` calls only.
+        var loadOrderResultOverride: Result<Order, Error>?
 
         var markOrderAsCompletedManuallyWasCalled = false
         var spyMarkOrderAsCompletedManuallyOrder: Order?
+
+        var spyCompleteFreeOrder: Order?
 
         var promoteOrderToPendingWasCalled = false
         var spyPromoteOrderToPendingOrder: Order?
@@ -38,9 +45,37 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         /// When non-nil, overrides `resultToReturn` for `addOrderNote` calls only.
         var addOrderNoteResult: Result<Void, Error>?
 
-        var recordScanToPayPaymentMethodWasCalled = false
-        var spyRecordScanToPayPaymentMethodOrder: Order?
-        var recordScanToPayPaymentMethodResult: Result<Void, Error>?
+        var completeScanToPayOrderWasCalled = false
+        var spyCompleteScanToPayOrder: Order?
+        var spyCompleteScanToPayOrderSetsPaymentMethodTitle: Bool?
+        var completeScanToPayOrderResult: Result<Void, Error>?
+
+        var parkCartCallCount = 0
+        var spyParkCartItemCount: Int?
+        var spyParkCartCurrency: CurrencyCode?
+        var spyParkCartName: String?
+        var spyParkCartParkedAt: Date?
+        var spyParkCartSnapshot: POSParkedCartSnapshot?
+        /// The ID of the parked cart returned when `parkCartResult` is nil.
+        var parkCartOrderID: Int64 = 1
+        var parkCartResult: Result<POSParkedCart, Error>?
+        var onParkCartCalled: (@MainActor @Sendable () async -> Void)?
+
+        var loadParkedCartsWasCalled = false
+        var loadParkedCartsResult: Result<[POSParkedCart], Error> = .success([])
+
+        var loadParkedCartWasCalled = false
+        var spyLoadParkedCartOrderID: Int64?
+        var onLoadParkedCartCalled: (@MainActor @Sendable () async -> Void)?
+        var loadParkedCartResult: Result<POSParkedCart?, Error> = .success(nil)
+
+        var deleteOrderWasCalled = false
+        var spyDeleteOrderID: Int64?
+        var deleteOrderResult: Result<Void, Error> = .success(())
+
+        var trashOrderWasCalled = false
+        var spyTrashOrderID: Int64?
+        var trashOrderResult: Result<Void, Error> = .success(())
     }
 
     private let state = Mutex(State())
@@ -78,9 +113,14 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
     func loadOrder(orderID: Int64) async throws -> Order {
         let (returnedOrder, onLoadOrderCalled) = state.withLock {
             $0.loadOrderWasCalled = true
+            $0.spyLoadOrderID = orderID
             return ($0.orderToReturn, $0.onLoadOrderCalled)
         }
         await onLoadOrderCalled?()
+
+        if let override = self.loadOrderResultOverride {
+            return try override.get()
+        }
 
         if let error = self.errorToReturn {
             throw error
@@ -110,21 +150,32 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         }
     }
 
-    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws {
-        let result = state.withLock {
+    func markOrderAsCompletedWithCashPayment(order: Order, changeDueAmount: String?) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
             $0.spyCashPaymentChangeDueAmount = changeDueAmount
-            return $0.resultToReturn
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
+        return updatedOrder ?? order
     }
 
-    func markOrderAsCompletedManually(order: Order) async throws {
-        let result = state.withLock {
+    func markOrderAsCompletedManually(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
             $0.markOrderAsCompletedManuallyWasCalled = true
             $0.spyMarkOrderAsCompletedManuallyOrder = order
-            return $0.resultToReturn
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
         }
         try result.get()
+        return updatedOrder ?? order
+    }
+
+    func completeFreeOrder(order: Order) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
+            $0.spyCompleteFreeOrder = order
+            return ($0.resultToReturn, $0.updatedOrderToReturn)
+        }
+        try result.get()
+        return updatedOrder ?? order
     }
 
     func promoteOrderToPending(order: Order) async throws -> Order {
@@ -149,11 +200,77 @@ final class MockPOSOrderService: POSOrderServiceProtocol {
         try result.get()
     }
 
-    func recordScanToPayPaymentMethod(order: Order) async throws {
+    func completeScanToPayOrder(order: Order, setsPaymentMethodTitle: Bool) async throws -> Order {
+        let (result, updatedOrder) = state.withLock {
+            $0.completeScanToPayOrderWasCalled = true
+            $0.spyCompleteScanToPayOrder = order
+            $0.spyCompleteScanToPayOrderSetsPaymentMethodTitle = setsPaymentMethodTitle
+            return ($0.completeScanToPayOrderResult ?? $0.resultToReturn, $0.updatedOrderToReturn)
+        }
+        try result.get()
+        return updatedOrder ?? order
+    }
+
+    func parkCart(_ cart: POSCart,
+                  currency: CurrencyCode,
+                  name: String?,
+                  parkedAt: Date,
+                  snapshot: POSParkedCartSnapshot) async throws -> POSParkedCart {
+        let (orderID, onParkCartCalled) = state.withLock {
+            $0.parkCartCallCount += 1
+            $0.spyParkCartItemCount = cart.items.count
+            $0.spyParkCartCurrency = currency
+            $0.spyParkCartName = name
+            $0.spyParkCartParkedAt = parkedAt
+            $0.spyParkCartSnapshot = snapshot
+            return ($0.parkCartOrderID, $0.onParkCartCalled)
+        }
+        await onParkCartCalled?()
+        if let result = self.parkCartResult {
+            return try result.get()
+        }
+        return POSParkedCart(id: orderID,
+                             name: name,
+                             parkedAt: parkedAt,
+                             total: "0",
+                             currency: "USD",
+                             itemNames: [],
+                             itemCount: 0,
+                             snapshot: .success(snapshot))
+    }
+
+    func loadParkedCarts() async throws -> [POSParkedCart] {
         let result = state.withLock {
-            $0.recordScanToPayPaymentMethodWasCalled = true
-            $0.spyRecordScanToPayPaymentMethodOrder = order
-            return $0.recordScanToPayPaymentMethodResult ?? $0.resultToReturn
+            $0.loadParkedCartsWasCalled = true
+            return $0.loadParkedCartsResult
+        }
+        return try result.get()
+    }
+
+    func loadParkedCart(orderID: Int64) async throws -> POSParkedCart? {
+        let onLoadParkedCartCalled = state.withLock {
+            $0.loadParkedCartWasCalled = true
+            $0.spyLoadParkedCartOrderID = orderID
+            return $0.onLoadParkedCartCalled
+        }
+        await onLoadParkedCartCalled?()
+        return try self.loadParkedCartResult.get()
+    }
+
+    func deleteOrder(orderID: Int64) async throws {
+        let result = state.withLock {
+            $0.deleteOrderWasCalled = true
+            $0.spyDeleteOrderID = orderID
+            return $0.deleteOrderResult
+        }
+        try result.get()
+    }
+
+    func trashOrder(orderID: Int64) async throws {
+        let result = state.withLock {
+            $0.trashOrderWasCalled = true
+            $0.spyTrashOrderID = orderID
+            return $0.trashOrderResult
         }
         try result.get()
     }

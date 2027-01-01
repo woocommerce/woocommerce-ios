@@ -15,7 +15,7 @@ protocol SiteCredentialLoginProtocol: AnyObject {
     /// - Parameter onLoginSuccess: called with the proven endpoints, whose admin base can differ from the configured one.
     /// - Parameter onLoginFailure: called with the failure and whether the configured login entry was proven
     ///   to render one eligible WordPress login form before the failure occurred, plus whether the failure
-    ///   came from the credential response and can plausibly be solved by browser authentication.
+    ///   can plausibly be solved by browser authentication.
     func setupHandlers(onLoginSuccess: @escaping (CookieNonceAuthenticationEndpoints) -> Void,
                        onLoginFailure: @escaping (SiteCredentialLoginError, Bool, Bool) -> Void)
 
@@ -109,16 +109,14 @@ enum SiteCredentialLoginError: LocalizedError {
     }
 
     func offersBrowserAlternative(at stage: CookieNonceAuthenticationResponseStage) -> Bool {
-        guard stage == .credentials else {
-            return false
-        }
         switch self {
         case .unexpectedResponse:
-            return presentationError.offersBrowserAlternative(at: stage)
+            // The dashboard is only loaded while a custom admin address is verified, where the form is replaced by the address prompt.
+            return stage != .dashboard
         case .invalidCredentials, .invalidLoginResponse, .loginFailed:
-            return true
+            return stage == .credentials
         case .unacceptableStatusCode(let code):
-            return code == 401
+            return stage == .credentials && code == 401
         case .basicAuthenticationRequired,
              .inaccessibleLoginPage,
              .inaccessibleAdminPage,

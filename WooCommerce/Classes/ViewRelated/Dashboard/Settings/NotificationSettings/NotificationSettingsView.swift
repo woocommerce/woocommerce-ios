@@ -131,7 +131,7 @@ private extension NotificationSettingsView {
 
             Section {
                 if viewModel.isLoadingSiteSettings {
-                    ActivityIndicator(isAnimating: .constant(true), style: .medium)
+                    ProgressView()
                         .frame(maxWidth: .infinity)
                 } else if viewModel.siteSettings != nil {
                     ForEach(viewModel.sites) { site in

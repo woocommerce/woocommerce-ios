@@ -61,13 +61,13 @@ struct POSPaymentContentView: View {
         .overlay(alignment: .topTrailing) {
             closeButton
         }
-        .posModal(item: $paymentModel.cardPresentPaymentAlertViewModel, compactStyle: .cardReaderConnection, onDismiss: {
+        .posModal(item: $paymentModel.cardPresentPaymentAlertViewModel, style: .cardReaderConnection, onDismiss: {
             paymentModel.cardPresentPaymentAlertViewModel?.onDismiss?()
         }) { alertType in
             PointOfSaleCardPresentPaymentAlert(alertType: alertType)
                 .posInteractiveDismissDisabled(alertType.isDismissDisabled)
         }
-        .posModal(item: $paymentModel.cardPresentPaymentOnboardingViewContainer, compactStyle: .cardPaymentsOnboarding, onDismiss: {
+        .posModal(item: $paymentModel.cardPresentPaymentOnboardingViewContainer, style: .cardPaymentsOnboarding, onDismiss: {
             paymentModel.cancelCardPaymentsOnboarding()
         }) { factory in
             PointOfSaleCardPresentPaymentOnboardingView(viewModel: .init(
@@ -95,6 +95,7 @@ struct POSPaymentContentView: View {
                     .foregroundColor(.posOnSurface)
                     .padding(metrics.padding.small)
             }
+            .buttonStyle(.posPlain)
             .padding(metrics.padding.medium)
         }
     }
@@ -141,9 +142,9 @@ struct POSPaymentContentView: View {
 
     @ViewBuilder
     private var totalsFieldsView: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Spacer()
-            VStack {
+            VStack(spacing: metrics.spacing.none) {
                 subtotalRow(
                     title: Localization.subtotal,
                     formattedPrice: formattedSubtotal)
@@ -156,8 +157,7 @@ struct POSPaymentContentView: View {
 
                 Spacer().frame(height: metrics.spacing.medium)
 
-                Divider()
-                    .overlay(Color.posOutlineVariant)
+                POSDivider()
 
                 Spacer().frame(height: metrics.spacing.medium)
 
@@ -183,7 +183,7 @@ struct POSPaymentContentView: View {
             }
             .if(horizontalSizeClass != .compact) {
                 $0
-                    .frame(minWidth: Constants.totalsFieldsIdealWidth)
+                    .frame(minWidth: POSMetrics.totalsMinWidth)
                     .fixedSize(horizontal: true, vertical: false)
             }
             Spacer()
@@ -230,10 +230,6 @@ struct POSPaymentContentView: View {
 // MARK: - Localization
 
 private extension POSPaymentContentView {
-    enum Constants {
-        static let totalsFieldsIdealWidth: CGFloat = 382
-    }
-
     enum Localization {
         static let subtotal = NSLocalizedString(
             "pointOfSale.paymentContent.subtotal",
@@ -272,10 +268,13 @@ struct POSCardPaymentContentView: View {
     let connectCardReaderAction: () -> Void
     let cancelReconnectionAction: () -> Void
     var showLoadingWhenIdle: Bool = false
+    /// Replaces the default text, which suggests cash.
+    var readerDisconnectedInstruction: String?
     var messageNamespace: Namespace.ID?
 
     private let viewHelper = POSPaymentViewHelper()
     private let totalsViewHelper = TotalsViewHelper()
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Namespace private var paymentMessageNamespace
     private var paymentMessageAnimation: POSCardPresentPaymentInLineMessageAnimation {
         .init(namespace: messageNamespace ?? paymentMessageNamespace)
@@ -290,7 +289,13 @@ struct POSCardPaymentContentView: View {
             }
         } else if viewHelper.shouldShowDisconnectedMessage(readerConnectionStatus: cardReaderConnectionStatus,
                                                     paymentState: paymentState) {
-            PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
+            if let readerDisconnectedInstruction {
+                PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(viewModel: .init(instruction: readerDisconnectedInstruction),
+                                                                           animation: paymentMessageAnimation,
+                                                                           isCondensed: horizontalSizeClass != .compact)
+            } else {
+                PointOfSaleCardPresentPaymentReaderDisconnectedMessageView(animation: paymentMessageAnimation)
+            }
         } else if let spinnerMessage = activeSpinnerMessage {
             POSPaymentLoadingView(title: spinnerMessage.title,
                                   message: spinnerMessage.message,
@@ -346,7 +351,7 @@ struct POSPaymentLoadingView: View {
         VStack(alignment: .center, spacing: metrics.spacing.xLarge) {
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle())
-                .frame(width: 160, height: 160)
+                .frame(width: POSMetrics.loadingIndicatorSize, height: POSMetrics.loadingIndicatorSize)
                 .matchedGeometryEffect(id: animation.iconTransitionId, in: animation.namespace, properties: .position)
                 .renderedIf(!dynamicTypeSize.isAccessibilitySize)
 

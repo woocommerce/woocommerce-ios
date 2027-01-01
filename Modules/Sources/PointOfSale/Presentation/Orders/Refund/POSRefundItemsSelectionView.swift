@@ -8,7 +8,6 @@ struct POSRefundItemsSelectionView: View {
     let onRefreshItems: () -> Void
 
     @Environment(POSOrderListModel.self) private var orderListModel
-    @Environment(\.posModalParentSize) private var parentSize
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -59,8 +58,7 @@ struct POSRefundItemsSelectionView: View {
             VStack(spacing: metrics.spacing.none) {
                 itemsHeaderView
 
-                Divider()
-                    .overlay(Color.posOutlineVariant.opacity(0.5))
+                POSDivider()
 
                 itemsList
             }
@@ -74,7 +72,7 @@ struct POSRefundItemsSelectionView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.posSurfaceBright)
-        .posRefundModalFrame(parentSize: parentSize, horizontalSizeClass: horizontalSizeClass)
+        .posRefundModalFrame(horizontalSizeClass: horizontalSizeClass)
     }
 }
 
@@ -114,6 +112,8 @@ private extension POSRefundItemsSelectionView {
                     selectedCountLabel
                 }
             }
+            // Centers a single line on the checkbox; taller wrapped labels keep the top alignment.
+            .frame(minHeight: metrics.checkboxSize, alignment: .leading)
 
             Spacer()
         }
@@ -150,8 +150,7 @@ private extension POSRefundItemsSelectionView {
                     )
 
                     if index < refundSelectableItems.count - 1 {
-                        Divider()
-                            .overlay(Color.posOutlineVariant.opacity(0.5))
+                        POSDivider()
                     }
                 }
             }

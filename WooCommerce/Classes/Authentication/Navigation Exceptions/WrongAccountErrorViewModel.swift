@@ -94,8 +94,9 @@ final class WrongAccountErrorViewModel: ULAccountMismatchViewModel {
         let font: UIFont = .body
         let boldFont: UIFont = font.bold
 
-        let boldSiteAddress = NSAttributedString(string: siteURL.trimHTTPScheme(),
-                                                           attributes: [.font: boldFont])
+        // Without an address, `siteURL` is a placeholder phrase, which is shown as it is.
+        let siteAddress = rawSiteURL.map { WordPressAuthenticator.displaySiteAddress(for: $0) } ?? siteURL
+        let boldSiteAddress = NSAttributedString(string: siteAddress, attributes: [.font: boldFont])
         let message = NSMutableAttributedString(string: Localization.errorMessage)
 
         message.replaceFirstOccurrence(of: "%@", with: boldSiteAddress)
@@ -111,7 +112,12 @@ final class WrongAccountErrorViewModel: ULAccountMismatchViewModel {
 
     let auxiliaryButtonTitle = Localization.findYourConnectedEmail
 
-    let primaryButtonTitle = Localization.primaryButtonTitle
+    /// Matches the action in `didTapPrimaryButton`: only self-hosted sites start a Jetpack connection.
+    var primaryButtonTitle: AnyPublisher<String, Never> {
+        $isSelfHostedSite
+            .map { $0 ? Localization.connectJetpackButtonTitle : Localization.connectToSiteButtonTitle }
+            .eraseToAnyPublisher()
+    }
 
     let secondaryButtonTitle = Localization.secondaryButtonTitle
 
@@ -252,7 +258,7 @@ private extension WrongAccountErrorViewModel {
 
             switch result {
             case .success(let siteInfo):
-                self.isSelfHostedSite = !siteInfo.isWPCom && !siteInfo.isCommerceGarden
+                self.isSelfHostedSite = !siteInfo.isWPCom
             case .failure(let error):
                 DDLogWarn("⚠️ Error fetching site info: \(error)")
             }
@@ -303,9 +309,16 @@ private extension WrongAccountErrorViewModel {
                                                           comment: "Action button linking to a list of connected stores."
                                                           + "Presented when logging in with a store address that does not match the account entered")
 
-        static let primaryButtonTitle = NSLocalizedString("Connect Jetpack",
+        static let connectJetpackButtonTitle = NSLocalizedString("Connect Jetpack",
                                                           comment: "Action button to handle connecting the logged-in account to a given site."
                                                           + "Presented when logging in with a store address that does not match the account entered")
+
+        static let connectToSiteButtonTitle = NSLocalizedString(
+            "wrongAccountError.connectToSiteButton.title",
+            value: "Connect to the site",
+            comment: "Button on the account mismatch screen when the store is hosted on WordPress.com. "
+                + "Tapping it explains how to get access to the store with the logged-in account."
+        )
 
         static let yourSite = NSLocalizedString("your site",
                                                 comment: "Placeholder for site url, if the url is unknown."

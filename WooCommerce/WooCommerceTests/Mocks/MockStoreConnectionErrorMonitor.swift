@@ -8,26 +8,22 @@ import Yosemite
 /// on the main queue, and a value equal to the current one is not announced again.
 ///
 final class MockStoreConnectionErrorMonitor: StoreConnectionErrorMonitoring {
-    private let subject: CurrentValueSubject<Int64?, Never>
+    private let subject = CurrentValueSubject<StoreConnectionError?, Never>(nil)
 
-    init(affectedSiteID: Int64? = nil) {
-        self.subject = CurrentValueSubject(affectedSiteID)
-    }
-
-    var affectedSiteID: Int64? {
+    var connectionError: StoreConnectionError? {
         subject.value
     }
 
-    var affectedSiteIDPublisher: AnyPublisher<Int64?, Never> {
+    var connectionErrorPublisher: AnyPublisher<StoreConnectionError?, Never> {
         subject.receive(on: DispatchQueue.main).eraseToAnyPublisher()
     }
 
     /// Simulates the networking layer flagging or clearing a store.
     ///
     func simulateAffectedSiteID(_ siteID: Int64?) {
-        guard subject.value != siteID else {
+        guard affectedSiteID != siteID else {
             return
         }
-        subject.send(siteID)
+        subject.send(siteID.map { StoreConnectionError(siteID: $0, reason: .invalidSignature) })
     }
 }

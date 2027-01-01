@@ -5,8 +5,8 @@ import Combine
 import struct Yosemite.Order
 
 final class MockPointOfSaleOrderController: PointOfSaleOrderControllerProtocol {
-    func collectCashPayment(changeDueAmount: String?) async throws {
-        // no-op
+    func collectCashPayment(changeDueAmount: String?) async throws -> Order {
+        orderState.order ?? .fake()
     }
 
     var orderState: PointOfSaleInternalOrderState = .idle
@@ -51,26 +51,21 @@ final class MockPointOfSaleOrderController: PointOfSaleOrderControllerProtocol {
     var markOrderAsPaidManuallyWasCalled = false
     var markOrderAsPaidManuallyReceivedNote: String?
     var markOrderAsPaidManuallyErrorToThrow: Error?
-    func markOrderAsPaidManually(note: String?) async throws {
+    func markOrderAsPaidManually(note: String?) async throws -> Order {
         markOrderAsPaidManuallyWasCalled = true
         markOrderAsPaidManuallyReceivedNote = note
         if let markOrderAsPaidManuallyErrorToThrow {
             throw markOrderAsPaidManuallyErrorToThrow
         }
+        return orderState.order ?? .fake()
     }
 
-    var confirmScanToPayPaymentWasCalled = false
-    var confirmScanToPayPaymentErrorToThrow: Error?
-    func confirmScanToPayPayment() async throws {
-        confirmScanToPayPaymentWasCalled = true
-        if let confirmScanToPayPaymentErrorToThrow {
-            throw confirmScanToPayPaymentErrorToThrow
-        }
-    }
+    func completeFreeOrder() async throws -> Order { orderState.order ?? .fake() }
 
-    var recordScanToPayPaymentMethodWasCalled = false
-    func recordScanToPayPaymentMethod() async {
-        recordScanToPayPaymentMethodWasCalled = true
+    var completeScanToPayOrderWasCalled = false
+    func completeScanToPayOrder(_ order: Order) async -> Order {
+        completeScanToPayOrderWasCalled = true
+        return order
     }
 
     var reloadCurrentOrderWasCalled = false

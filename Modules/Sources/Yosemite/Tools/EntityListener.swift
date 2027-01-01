@@ -6,7 +6,8 @@ import Storage
 /// EntityListener: Observes changes performed over a specified ReadOnly Entity, and executes the callback Closures, as required.
 /// *Note:* The type T is expected to be a ReadOnly one.
 ///
-public class EntityListener<T: ReadOnlyType> {
+@MainActor
+public final class EntityListener<T: ReadOnlyType>: NSObject {
 
     /// NSManagedObjectContext associated to the Main Thread.
     ///
@@ -15,10 +16,6 @@ public class EntityListener<T: ReadOnlyType> {
     /// Last known state of the Observed ReadOnly Entity.
     ///
     public private(set) var readOnlyEntity: T
-
-    /// NotificationCenter Observer Token.
-    ///
-    private var notificationsToken: Any!
 
     /// Closure to be executed whenever the associated Storage.Entity is: (Updated | Refreshed | Inserted).
     ///
@@ -41,34 +38,16 @@ public class EntityListener<T: ReadOnlyType> {
 
         self.viewContext = viewContext
         self.readOnlyEntity = readOnlyEntity
-        self.notificationsToken = startObservingChangeNotifications(in: viewContext)
-    }
-
-    /// Convenience Initializer.
-    ///
-    public convenience init(storageManager: CoreDataManager, readOnlyEntity: T) {
-        self.init(viewContext: storageManager.persistentContainer.viewContext,
-                  readOnlyEntity: readOnlyEntity)
-    }
-}
-
-
-// MARK: - Private Methods
-//
-private extension EntityListener {
-
-    /// Starts observing changes performed over the ViewContext.
-    ///
-    func startObservingChangeNotifications(in context: NSManagedObjectContext) -> Any {
-        let nc = NotificationCenter.default
-        return nc.addObserver(forName: .NSManagedObjectContextObjectsDidChange, object: viewContext, queue: nil) { [weak self] notification in
-            self?.viewContextDidChange(notification: notification)
-        }
+        super.init()
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(viewContextDidChange),
+                                               name: .NSManagedObjectContextObjectsDidChange,
+                                               object: viewContext)
     }
 
     /// Handles the ContextObjectDidChange Notification triggered by the ViewContext.
     ///
-    func viewContextDidChange(notification: Notification) {
+    @objc private func viewContextDidChange(notification: Notification) {
         guard let note = ManagedObjectsDidChangeNotification(notification: notification) else {
             return
         }
@@ -94,6 +73,19 @@ private extension EntityListener {
             onReplace?(upsertedEntity)
         }
     }
+
+    /// Convenience Initializer.
+    ///
+    public convenience init(storageManager: CoreDataManager, readOnlyEntity: T) {
+        self.init(viewContext: storageManager.persistentContainer.viewContext,
+                  readOnlyEntity: readOnlyEntity)
+    }
+}
+
+
+// MARK: - Private Methods
+//
+private extension EntityListener {
 
     /// Returns the first NSManagedObject stored in a given collection, which represents the specified (ReadOnly) entity.
     ///

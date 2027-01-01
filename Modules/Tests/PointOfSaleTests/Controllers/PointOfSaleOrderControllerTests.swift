@@ -10,6 +10,7 @@ import struct Yosemite.OrderCouponLine
 import struct Yosemite.POSCustomAmount
 import struct Yosemite.SystemPlugin
 import enum Yosemite.OrderAction
+import enum Yosemite.OrderStatusEnum
 import class Yosemite.POSOrderService
 import protocol Yosemite.PluginsServiceProtocol
 import class WooFoundation.CurrencySettings
@@ -569,6 +570,82 @@ struct PointOfSaleOrderControllerTests {
         #expect(mockOrderService.spyCashPaymentChangeDueAmount == "$6.0")
     }
 
+    @Test func collectCashPayment_returns_the_paid_order_from_order_service() async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        let fakeOrder = Order.fake().copy(orderID: 42, items: [OrderItem.fake()])
+        mockOrderService.orderToReturn = fakeOrder
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+        mockOrderService.updatedOrderToReturn = fakeOrder.copy(paymentMethodTitle: "Pay in Person")
+
+        // When
+        let paidOrder = try await sut.collectCashPayment(changeDueAmount: nil)
+
+        // Then
+        #expect(paidOrder.orderID == 42)
+        #expect(paidOrder.paymentMethodTitle == "Pay in Person")
+    }
+
+    @Test(arguments: ["0.00", "10.00"])
+    func test_completeFreeOrder_when_order_is_synced_then_completes_only_zero_total(total: String) async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 42, total: total, items: [OrderItem.fake()])
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+
+        // When
+        let completedOrder = try? await sut.completeFreeOrder()
+
+        // Then
+        #expect(completedOrder?.orderID == (total == "0.00" ? 42 : nil))
+        #expect(mockOrderService.spyCompleteFreeOrder?.orderID == completedOrder?.orderID)
+    }
+
+    @Test(arguments: [("5.00", "0.00"), ("0.00", "10.00")])
+    func test_syncOrder_when_local_sum_differs_from_order_total_then_uses_order_total(orderTotal: String, itemTotal: String) async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        let item = OrderItem.fake().copy(subtotal: itemTotal, total: itemTotal)
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 42, total: orderTotal, items: [item])
+
+        // When
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+
+        // Then
+        guard case .loaded(let totals, _, _) = sut.orderState else {
+            Issue.record("Expected the order to be loaded")
+            return
+        }
+        #expect(totals.orderTotalDecimal == Decimal(string: orderTotal))
+    }
+
+    @Test func markOrderAsPaidManually_returns_the_paid_order_from_order_service() async throws {
+        // Given
+        let sut = PointOfSaleOrderController(orderService: mockOrderService,
+                                             receiptSender: mockReceiptSender,
+                                             currencySettingsProvider: MockCurrencySettingsProvider(),
+                                             analytics: MockPOSAnalytics())
+        let fakeOrder = Order.fake().copy(orderID: 42, items: [OrderItem.fake()])
+        mockOrderService.orderToReturn = fakeOrder
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+        mockOrderService.updatedOrderToReturn = fakeOrder.copy(paymentMethodTitle: "Other")
+
+        // When
+        let paidOrder = try await sut.markOrderAsPaidManually(note: "Bank transfer")
+
+        // Then
+        #expect(paidOrder.paymentMethodTitle == "Other")
+    }
+
     @Test func markOrderAsPaidManually_when_no_order_then_fails_with_noOrder_error() async throws {
         // Given
         let sut = PointOfSaleOrderController(orderService: mockOrderService,
@@ -705,142 +782,101 @@ struct PointOfSaleOrderControllerTests {
         })
     }
 
-    @Test func confirmScanToPayPayment_with_synced_order_adds_note_and_records_payment_method() async throws {
+    @Test func completeScanToPayOrder_when_update_fails_then_returns_given_order() async {
         // Given
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        let orderItem = OrderItem.fake()
-        let fakeOrder = Order.fake().copy(orderID: 123, items: [orderItem])
-        mockOrderService.orderToReturn = fakeOrder
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-
-        mockOrderService.resultToReturn = .success(())
+        struct OrderUpdateError: Error {}
+        let sut = makeScanToPaySUT()
+        let paidOrder = makePaidOrder()
+        mockOrderService.completeScanToPayOrderResult = .failure(OrderUpdateError())
 
         // When
-        try await sut.confirmScanToPayPayment()
+        let order = await sut.completeScanToPayOrder(paidOrder)
 
         // Then
-        #expect(mockOrderService.addOrderNoteWasCalled == true)
-        #expect(mockOrderService.spyAddOrderNoteOrderID == 123)
-        #expect(mockOrderService.spyAddOrderNoteIsCustomerNote == false)
-        #expect(mockOrderService.spyAddOrderNoteText == "Paid via Scan to Pay")
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == true)
-        #expect(mockOrderService.spyRecordScanToPayPaymentMethodOrder?.orderID == 123)
+        #expect(mockOrderService.completeScanToPayOrderWasCalled == true)
+        #expect(order == paidOrder)
     }
 
-    @Test func confirmScanToPayPayment_when_payment_method_update_fails_still_succeeds() async throws {
+    @Test func completeScanToPayOrder_when_update_succeeds_then_returns_updated_order() async {
         // Given
-        struct PaymentMethodUpdateError: Error {}
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        let orderItem = OrderItem.fake()
-        let fakeOrder = Order.fake().copy(orderID: 124, items: [orderItem])
-        mockOrderService.orderToReturn = fakeOrder
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-
-        mockOrderService.resultToReturn = .success(())
-        mockOrderService.recordScanToPayPaymentMethodResult = .failure(PaymentMethodUpdateError())
+        let sut = makeScanToPaySUT()
+        let paidOrder = makePaidOrder()
+        let updatedOrder = paidOrder.copy(status: .completed, paymentMethodTitle: "Scan to Pay")
+        mockOrderService.updatedOrderToReturn = updatedOrder
 
         // When
-        try await sut.confirmScanToPayPayment()
+        let order = await sut.completeScanToPayOrder(paidOrder)
 
         // Then
-        #expect(mockOrderService.addOrderNoteWasCalled == true)
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == true)
+        #expect(order == updatedOrder)
     }
 
-    @Test func confirmScanToPayPayment_when_the_note_fails_still_records_the_payment_method_and_does_not_throw() async throws {
+    @Test func completeScanToPayOrder_when_gateway_already_set_a_title_then_completes_without_overwriting_it() async {
         // Given
-        struct AddOrderNoteError: Error {}
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        mockOrderService.orderToReturn = Order.fake().copy(orderID: 128, items: [OrderItem.fake()])
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-
-        mockOrderService.resultToReturn = .success(())
-        mockOrderService.addOrderNoteResult = .failure(AddOrderNoteError())
+        let sut = makeScanToPaySUT()
+        let paidOrder = makePaidOrder(title: "Credit card (WooPayments)")
 
         // When
-        try await sut.confirmScanToPayPayment()
-
-        // Then: the note failure is swallowed, and the payment method title still reaches the service.
-        #expect(mockOrderService.addOrderNoteWasCalled == true)
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == true)
-        #expect(mockOrderService.spyRecordScanToPayPaymentMethodOrder?.orderID == 128)
-    }
-
-    @Test func recordScanToPayPaymentMethod_when_gateway_already_set_a_title_then_does_not_overwrite_it() async throws {
-        // Given: polling reloaded the order after the gateway settled the payment, so the order
-        // already carries the gateway's own payment method title.
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        mockOrderService.orderToReturn = Order.fake().copy(orderID: 125, items: [OrderItem.fake()])
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-
-        mockOrderService.orderToReturn = Order.fake().copy(orderID: 125,
-                                                           paymentMethodTitle: "Credit card (WooPayments)",
-                                                           items: [OrderItem.fake()])
-        _ = try await sut.reloadCurrentOrder()
-
-        // When
-        await sut.recordScanToPayPaymentMethod()
+        let order = await sut.completeScanToPayOrder(paidOrder)
 
         // Then
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == false)
+        #expect(mockOrderService.spyCompleteScanToPayOrder == paidOrder)
+        #expect(mockOrderService.spyCompleteScanToPayOrderSetsPaymentMethodTitle == false)
+        #expect(order.paymentMethodTitle == "Credit card (WooPayments)")
     }
 
-    @Test func recordScanToPayPaymentMethod_when_title_is_the_generic_other_placeholder_then_records_it() async throws {
+    @Test(arguments: ["", "Other"], [OrderStatusEnum.processing, .completed])
+    func completeScanToPayOrder_when_title_is_replaceable_then_sets_it(title: String, status: OrderStatusEnum) async {
         // Given
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        mockOrderService.orderToReturn = Order.fake().copy(orderID: 126,
-                                                           paymentMethodTitle: "Other",
-                                                           items: [OrderItem.fake()])
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-        mockOrderService.resultToReturn = .success(())
+        let sut = makeScanToPaySUT()
+        let paidOrder = makePaidOrder(status: status, title: title)
 
         // When
-        await sut.recordScanToPayPaymentMethod()
+        await sut.completeScanToPayOrder(paidOrder)
 
         // Then
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == true)
-        #expect(mockOrderService.spyRecordScanToPayPaymentMethodOrder?.orderID == 126)
+        #expect(mockOrderService.spyCompleteScanToPayOrder == paidOrder)
+        #expect(mockOrderService.spyCompleteScanToPayOrderSetsPaymentMethodTitle == true)
     }
 
-    @Test func recordScanToPayPaymentMethod_when_title_is_empty_then_records_it() async throws {
-        // Given: the manual confirmation path, where no gateway has claimed the order yet.
-        let sut = PointOfSaleOrderController(orderService: mockOrderService,
-                                             receiptSender: mockReceiptSender,
-                                             currencySettingsProvider: MockCurrencySettingsProvider(),
-                                             analytics: MockPOSAnalytics())
-
-        mockOrderService.orderToReturn = Order.fake().copy(orderID: 127,
-                                                           paymentMethodTitle: "",
-                                                           items: [OrderItem.fake()])
-        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
-        mockOrderService.resultToReturn = .success(())
+    @Test func completeScanToPayOrder_when_already_completed_with_gateway_title_then_sends_no_request() async {
+        // Given
+        let sut = makeScanToPaySUT()
+        let paidOrder = makePaidOrder(status: .completed, title: "Credit card (WooPayments)")
 
         // When
-        await sut.recordScanToPayPaymentMethod()
+        let order = await sut.completeScanToPayOrder(paidOrder)
 
         // Then
-        #expect(mockOrderService.recordScanToPayPaymentMethodWasCalled == true)
-        #expect(mockOrderService.spyRecordScanToPayPaymentMethodOrder?.orderID == 127)
+        #expect(mockOrderService.completeScanToPayOrderWasCalled == false)
+        #expect(order == paidOrder)
+    }
+
+    @Test func completeScanToPayOrder_when_order_has_no_paid_date_then_does_not_complete_it() async {
+        // Given
+        let sut = makeScanToPaySUT()
+        let unpaidOrder = Order.fake().copy(orderID: 124, status: .processing, datePaid: .some(.none), paymentMethodTitle: "")
+
+        // When
+        let order = await sut.completeScanToPayOrder(unpaidOrder)
+
+        // Then
+        #expect(mockOrderService.completeScanToPayOrderWasCalled == false)
+        #expect(order == unpaidOrder)
+    }
+
+    @Test func completeScanToPayOrder_when_current_order_is_different_then_completes_the_given_order() async {
+        // Given
+        let sut = makeScanToPaySUT()
+        mockOrderService.orderToReturn = Order.fake().copy(orderID: 200, items: [OrderItem.fake()])
+        await sut.syncOrder(for: Cart(purchasableItems: [makeItem()]), retryHandler: {})
+
+        // When
+        await sut.completeScanToPayOrder(makePaidOrder())
+
+        // Then
+        #expect(sut.orderState.order?.orderID == 200)
+        #expect(mockOrderService.spyCompleteScanToPayOrder?.orderID == 124)
     }
 
     @Test func syncOrder_when_successful_returns_newOrder_result() async throws {
@@ -1441,6 +1477,19 @@ struct PointOfSaleOrderControllerTests {
             // Then
             #expect(analytics.events.contains(where: { $0.eventName == "cash_payment_failed" }))
         }
+    }
+}
+
+private extension PointOfSaleOrderControllerTests {
+    func makeScanToPaySUT() -> PointOfSaleOrderController {
+        PointOfSaleOrderController(orderService: mockOrderService,
+                                   receiptSender: mockReceiptSender,
+                                   currencySettingsProvider: MockCurrencySettingsProvider(),
+                                   analytics: MockPOSAnalytics())
+    }
+
+    func makePaidOrder(status: OrderStatusEnum = .processing, title: String = "") -> Order {
+        Order.fake().copy(orderID: 124, status: status, datePaid: Date(), paymentMethodTitle: title)
     }
 }
 

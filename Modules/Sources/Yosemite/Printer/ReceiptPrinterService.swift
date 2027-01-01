@@ -1,3 +1,4 @@
+import Foundation
 import Hardware
 import Networking
 import WooFoundation
@@ -10,6 +11,10 @@ public protocol ReceiptPrinterServiceProtocol: AnyObject {
     /// Streams the printer connection status. Each call returns its own stream, which replays the
     /// current status immediately on subscription and then emits every subsequent change.
     func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus>
+
+    /// Streams the connected printer's status, `nil` while no printer is connected. Each call returns its own stream,
+    /// which replays the current value immediately on subscription and then emits every subsequent change.
+    func printerStatusUpdates() -> AsyncStream<PrinterStatus?>
 
     /// Starts discovering available printers, emitting each device as it is found.
     func discover() -> AsyncThrowingStream<PrinterDevice, Error>
@@ -53,17 +58,25 @@ public final class ReceiptPrinterService: ReceiptPrinterServiceProtocol {
     private let currencyFormatter: CurrencyFormatter
     private let contentAssembler: ReceiptContentAssembler
 
+    /// `currencySettings` should be the store's shared instance: store switches update it in place,
+    /// so receipts keep using the current store's separators, decimals and symbol position.
+    /// `siteTimezone` is the store's timezone, used for the paid date.
     public init(printerDiscoveryService: PrinterDiscoveryService,
-                receiptTextRenderer: ReceiptTextRenderer = ReceiptTextRenderer()) {
-        let currencyFormatter = CurrencyFormatter(currencySettings: CurrencySettings())
+                currencySettings: CurrencySettings,
+                siteTimezone: TimeZone) {
+        let currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
         self.printerDiscoveryService = printerDiscoveryService
-        self.receiptTextRenderer = receiptTextRenderer
+        self.receiptTextRenderer = ReceiptTextRenderer(dateFormatter: ReceiptTextRenderer.makeDateFormatter(timeZone: siteTimezone))
         self.currencyFormatter = currencyFormatter
         self.contentAssembler = ReceiptContentAssembler(currencyFormatter: currencyFormatter)
     }
 
     public func connectionStatusUpdates() -> AsyncStream<PrinterConnectionStatus> {
         printerDiscoveryService.connectionStatusUpdates()
+    }
+
+    public func printerStatusUpdates() -> AsyncStream<PrinterStatus?> {
+        printerDiscoveryService.printerStatusUpdates()
     }
 
     public func discover() -> AsyncThrowingStream<PrinterDevice, Error> {

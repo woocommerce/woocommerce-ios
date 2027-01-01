@@ -74,6 +74,9 @@ final class OrderDetailsViewModel {
     private let pluginsService: PluginsServiceProtocol
     private(set) var order: Order
 
+    // The billing screen formats its address in its cells, so it reloads once state names arrive.
+    private weak var billingInformationViewController: BillingInformationViewController?
+
     /// Defines the current sync states of the view model data.
     ///
     private var syncStateController: OrderDetailsSyncStateControlling
@@ -349,6 +352,13 @@ extension OrderDetailsViewModel {
                 group.leave()
             }
 
+            // State names require order addresses, so look them up only after the order is loaded
+            group.enter()
+            self.syncCountriesIfNeeded {
+                onReloadSections?()
+                group.leave()
+            }
+
             // Subscriptions require order.renewalSubscriptionID, so sync them only after the order is loaded
             group.enter()
             self.syncSubscriptions { _ in
@@ -430,6 +440,33 @@ extension OrderDetailsViewModel {
             self.update(order: order)
 
             onCompletion?(nil)
+        }
+    }
+
+    func refreshOrderAfterPayment(waitingFor paymentOrderRefresh: Task<Order?, Never>?) -> Task<Void, Never>? {
+        guard dataSource.canCollectPayment else { return nil }
+        if let paymentOrderRefresh {
+            return dataSource.hideCollectPayment { [weak self] in
+                let order = await paymentOrderRefresh.value
+                await self?.applyPaymentRefresh(order)
+            }
+        }
+
+        return Task { [weak self] in
+            let order: Order? = await withCheckedContinuation { continuation in
+                guard let self else { return continuation.resume(returning: nil) }
+                self.syncOrder { order, _ in continuation.resume(returning: order) }
+            }
+            await self?.applyPaymentRefresh(order)
+        }
+    }
+
+    private func applyPaymentRefresh(_ refreshedOrder: Order?) async {
+        guard let refreshedOrder else { return }
+        let statusChanged = refreshedOrder.status != order.status
+        update(order: refreshedOrder)
+        if statusChanged {
+            await refreshReceiptEligibility()
         }
     }
 
@@ -541,6 +578,21 @@ extension OrderDetailsViewModel {
     func tableView(_ tableView: UITableView,
                    in viewController: UIViewController,
                    didSelectRowAt indexPath: IndexPath) {
+        let receiptCell = tableView.cellForRow(at: indexPath) as? TwoColumnHeadlineFootnoteTableViewCell
+        didSelectRow(at: indexPath, in: viewController) { isLoading in
+            if isLoading {
+                receiptCell?.startLoading()
+            } else {
+                receiptCell?.stopLoading()
+            }
+        }
+    }
+
+    /// Row selection shared by both renderers. Each one shows its own receipt loading indicator
+    /// through `onReceiptLoadingChange`.
+    func didSelectRow(at indexPath: IndexPath,
+                      in viewController: UIViewController,
+                      onReceiptLoadingChange: @escaping @MainActor (Bool) -> Void) {
         switch dataSource.sections[indexPath.section].rows[indexPath.row] {
 
         case .addOrderNote:
@@ -589,6 +641,7 @@ extension OrderDetailsViewModel {
             ServiceLocator.analytics.track(.orderDetailShowBillingTapped)
             let billingInformationViewController = BillingInformationViewController(order: order, editingEnabled: true)
             viewController.navigationController?.pushViewController(billingInformationViewController, animated: true)
+            self.billingInformationViewController = billingInformationViewController
         case .customFields:
             ServiceLocator.analytics.track(.orderViewCustomFieldsTapped)
 
@@ -608,10 +661,7 @@ extension OrderDetailsViewModel {
                                                                                      source: .backend,
                                                                                      currency: order.currency))
 
-            guard let cell = tableView.cellForRow(at: indexPath) as? TwoColumnHeadlineFootnoteTableViewCell else {
-                return
-            }
-            cell.startLoading()
+            onReceiptLoadingChange(true)
 
             let action = ReceiptAction.retrieveReceipt(order: order) { [weak self] result in
                 guard let self else { return }
@@ -625,11 +675,11 @@ extension OrderDetailsViewModel {
                                                             currency: order.currency)
                     let receiptViewController = ReceiptViewController(viewModel: receiptViewModel)
                     viewController.navigationController?.pushViewController(receiptViewController, animated: true)
-                    cell.stopLoading()
+                    onReceiptLoadingChange(false)
                 case let .failure(error):
                     ServiceLocator.analytics.track(event: .InPersonPayments.receiptFetchFailed(error: error, currency: order.currency))
                     self.displayReceiptRetrievalErrorNotice(for: order, with: error, in: viewController)
-                    cell.stopLoading()
+                    onReceiptLoadingChange(false)
                 }
             }
             ServiceLocator.stores.dispatch(action)
@@ -678,10 +728,16 @@ extension OrderDetailsViewModel {
             onCompletion?(order, nil)
         }
 
-        let action = OrderAction.retrieveOrder(siteID: order.siteID, orderID: order.orderID) { order, error in
+        let action = OrderAction.refreshOrderIfModified(siteID: order.siteID, orderID: order.orderID) { order, error in
             Task { @MainActor in finish(order, error) }
         }
         stores.dispatch(action)
+    }
+
+    func loadOrderForEditing() async throws -> Order {
+        try await withCheckedThrowingContinuation { continuation in
+            stores.dispatch(OrderAction.retrieveOrderForEditing(siteID: order.siteID, orderID: order.orderID) { continuation.resume(with: $0) })
+        }
     }
 
     func syncNotes(onCompletion: ((Error?) -> ())? = nil) {
@@ -829,6 +885,28 @@ extension OrderDetailsViewModel {
         }
         let action = ShippingMethodAction.synchronizeShippingMethods(siteID: order.siteID) { result in
             Task { @MainActor in finish(result) }
+        }
+        stores.dispatch(action)
+    }
+
+    // Address cells need the countries cache to show state names instead of numeric codes like CN24.
+    private func syncCountriesIfNeeded(onCompletion: @escaping () -> Void) {
+        let retriever = LocallyStoredStateNameRetriever(storageManager: storageManager)
+        let needsStateNames = [order.billingAddress, order.shippingAddress].compactMap { $0 }.contains { address in
+            LocallyStoredStateNameRetriever.countriesWithNumericStateCodes.contains(address.country)
+            && !address.state.isEmpty
+            && !retriever.hasLocallyStoredCountry(code: address.country)
+        }
+        guard needsStateNames else {
+            onCompletion()
+            return
+        }
+        let action = DataAction.synchronizeCountries(siteID: order.siteID) { [weak self] result in
+            if case let .failure(error) = result {
+                DDLogError("⛔️ Error synchronizing countries: \(error)")
+            }
+            self?.billingInformationViewController?.reloadAddress()
+            onCompletion()
         }
         stores.dispatch(action)
     }

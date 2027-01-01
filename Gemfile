@@ -13,9 +13,11 @@ gem 'danger-dangermattic', '~> 1.4'
 gem 'dotenv'
 gem 'fastlane', '~> 2.242'
 gem 'fastlane-plugin-firebase_app_distribution', '~> 1.0'
-gem 'fastlane-plugin-sentry', '~> 2.8'
+# Pinned on purpose: this plugin and its bundled `sentry-cli` run in release CI next to signing secrets.
+# Bump it by hand after a review. See AINFRA-3637.
+gem 'fastlane-plugin-sentry', '2.8.1'
 # gem 'fastlane-plugin-wpmreleasetoolkit', git: 'git@github.com:wordpress-mobile/release-toolkit', branch: ''
-gem 'fastlane-plugin-wpmreleasetoolkit', '~> 15.3'
+gem 'fastlane-plugin-wpmreleasetoolkit', '~> 15.4'
 # To avoid errors like:
 #
 # SSL_connect returned=1 errno=0 peeraddr=3.5.132.155:443 state=error: certificate verify failed (unable to get certificate CRL)

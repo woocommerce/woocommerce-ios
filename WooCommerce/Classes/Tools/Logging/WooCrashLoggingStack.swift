@@ -1,7 +1,6 @@
 import Foundation
 import AutomatticTracks
 import AutomatticEncryptedLogs
-import Experiments
 import Yosemite
 import Sentry
 import WooFoundation
@@ -20,11 +19,11 @@ struct WooCrashLoggingStack: CrashLoggingStack {
     // When registering for a notification, the opaque observer that is returned should be stored so iOS can remove it later at deinit time.
     private let willEnterForegroundObserver: NSObjectProtocol
 
-    init(featureFlagService: FeatureFlagService) {
+    init() {
         let eventLogging = EventLogging(dataSource: eventLoggingDataProvider, delegate: eventLoggingDelegate)
 
         self.eventLogging = eventLogging
-        self.crashLoggingDataProvider = WCCrashLoggingDataProvider(featureFlagService: featureFlagService)
+        self.crashLoggingDataProvider = WCCrashLoggingDataProvider()
         self.crashLogging = AutomatticTracks.CrashLogging(dataProvider: crashLoggingDataProvider, eventLogging: eventLogging)
 
         /// Upload any remaining files any time the app becomes active
@@ -95,8 +94,6 @@ class WCCrashLoggingDataProvider: CrashLoggingDataProvider {
     /// Indicates that app is in an inconsistent state and we don't want to start asking it for metadata
     fileprivate var appIsCrashing = false
 
-    let featureFlagService: FeatureFlagService
-
     private let buildConfiguration: BuildConfiguration
 
     let enableAppHangTracking = false
@@ -106,8 +103,7 @@ class WCCrashLoggingDataProvider: CrashLoggingDataProvider {
     ///
     private var hasBeenInitialized = false
 
-    init(featureFlagService: FeatureFlagService, buildConfiguration: BuildConfiguration = .current) {
-        self.featureFlagService = featureFlagService
+    init(buildConfiguration: BuildConfiguration = .current) {
         self.buildConfiguration = buildConfiguration
 
         NotificationCenter.default.addObserver(self, selector: #selector(updateCrashLoggingSystem(_:)), name: .defaultAccountWasUpdated, object: nil)
@@ -191,26 +187,6 @@ class WCCrashLoggingDataProvider: CrashLoggingDataProvider {
         DispatchQueue.main.async {
             ServiceLocator.crashLogging.setNeedsDataRefresh()
         }
-    }
-
-    // MARK: – Performance Monitoring
-
-    var performanceTracking: PerformanceTracking {
-        guard featureFlagService.isFeatureFlagEnabled(.performanceMonitoring) else {
-            return .disabled
-        }
-
-        return .enabled(
-            .init(
-                // FIXME: Is there a way to control this via feature flags?
-                sampler: { 0.1 },
-                trackCoreData: featureFlagService.isFeatureFlagEnabled(.performanceMonitoringCoreData),
-                trackFileIO: featureFlagService.isFeatureFlagEnabled(.performanceMonitoringFileIO),
-                trackNetwork: featureFlagService.isFeatureFlagEnabled(.performanceMonitoringNetworking),
-                trackUserInteraction: featureFlagService.isFeatureFlagEnabled(.performanceMonitoringUserInteraction),
-                trackViewControllers: featureFlagService.isFeatureFlagEnabled(.performanceMonitoringViewController)
-            )
-        )
     }
 }
 

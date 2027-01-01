@@ -30,6 +30,10 @@ enum PointOfSaleAssets: CaseIterable {
     case lockShackleStroke
     case accessControl
     case checkCircle
+    case onboardingVideoThumbnail
+    case tshirtsSync
+    case cashRegister
+    case noPaymentMethods
 
     var image: Image {
         Image(imageName, bundle: .module)
@@ -97,6 +101,14 @@ enum PointOfSaleAssets: CaseIterable {
             "pos-access-control"
         case .checkCircle:
             "pos-check-circle"
+        case .onboardingVideoThumbnail:
+            "pos-onboarding-video-thumbnail"
+        case .tshirtsSync:
+            "pos-tshirts-sync"
+        case .cashRegister:
+            "pos-cash-register"
+        case .noPaymentMethods:
+            "pos-no-payment-methods"
         }
     }
 }

@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 import Combine
+import enum Yosemite.CardReaderDisplayMessage
+import struct Yosemite.CardReaderInput
 import struct Yosemite.Order
 import struct Yosemite.Address
 import struct Yosemite.ReceiptStoreInformation
@@ -12,6 +14,780 @@ import enum WooFoundationCore.WooAnalyticsStat
 
 @Suite(.timeLimit(.minutes(5)))
 struct POSPaymentModelTests {
+
+    @Test(arguments: [
+        (CardReaderDisplayMessage.RetryPrompt.anotherCard, "Retry with another card", "Retry with another card"),
+        (.anotherReadMethod, "Retry tapping, inserting or swiping your card", "Retry inserting your card")
+    ])
+    @MainActor
+    func test_payment_when_reader_requests_input_again_then_keeps_retry_guidance_until_card_inserted(
+        prompt: CardReaderDisplayMessage.RetryPrompt,
+        expectedMessage: String,
+        insertOnlyMessage: String
+    ) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(prompt, "Reader text")))
+        let initialMessage = sut.cardPresentPaymentInlineMessage
+        #expect(sut.paymentState.card == .acceptingCard)
+        #expect(sut.paymentState.allowsCashPayment)
+
+        // When
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert, .swipe], cancelPayment: {}))
+        let firstInputMessage = sut.cardPresentPaymentInlineMessage
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .insert, cancelPayment: {}))
+
+        // Then
+        guard case .tapSwipeOrInsertCard(let firstInput) = firstInputMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        guard case .tapSwipeOrInsertCard(let initial) = initialMessage else {
+            Issue.record("Expected an immediate retry instruction")
+            return
+        }
+        #expect(initial.title == "Ready for payment")
+        #expect(initial.message == expectedMessage)
+        #expect(firstInput.title == "Ready for payment")
+        #expect(firstInput.message == expectedMessage)
+        #expect(sut.paymentState.card == .acceptingCard)
+        #expect(sut.paymentState.allowsCashPayment)
+        guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        #expect(viewModel.title == "Ready for payment")
+        #expect(viewModel.message == insertOnlyMessage)
+
+        service.paymentEvent = .show(eventDetails: .cardInserted(cancelPayment: {}))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
+
+    @Test(arguments: [
+        (CardReaderInput.tap, "Retry tapping your card"),
+        (CardReaderInput.swipe, "Retry swiping your card"),
+        (CardReaderInput([.tap, .insert]), "Retry tapping or inserting your card"),
+        (CardReaderInput([.tap, .swipe]), "Retry tapping or swiping your card"),
+        (CardReaderInput([.insert, .swipe]), "Retry inserting or swiping your card")
+    ])
+    @MainActor
+    func test_retryMessage_when_reader_limits_input_then_only_lists_available_methods(methods: CardReaderInput, expected: String) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: methods, cancelPayment: {}))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherReadMethod, "Reader text")))
+
+        // Then
+        guard case .tapSwipeOrInsertCard(let viewModel) = sut.cardPresentPaymentInlineMessage else {
+            Issue.record("Expected a card input prompt")
+            return
+        }
+        #expect(viewModel.message == expected)
+    }
+
+    @Test @MainActor
+    func test_payment_when_reader_replaces_retry_guidance_with_a_transient_message_then_restores_normal_input_prompt() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let sut = makePaymentController(cardPresentPaymentService: service)
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .generic("Remove Card")))
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: .tap, cancelPayment: {}))
+
+        // Then
+        #expect(sut.cardPresentPaymentInlineMessage == .tapSwipeOrInsertCard(viewModel: .init(inputMethods: .tap)))
+    }
+
+    @Test(arguments: [PointOfSaleCardPaymentState.preparingReader, .acceptingCard, .cardInserted]) @MainActor
+    func test_restartCardPaymentAfterUnlock_when_lock_cancelled_card_payment_then_restarts_on_checkout(card: PointOfSaleCardPaymentState) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        var returnedToCart = false
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        configuration: .cart(onNewOrder: {}, onEditOrder: { returnedToCart = true }),
+                                        paymentState: PointOfSalePaymentState(card: card, cash: .idle),
+                                        isPOSLocked: { isLocked })
+
+        // When
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(service.cancelPaymentCalled)
+        #expect(service.spyCollectPaymentOrders.count == 1)
+        #expect(!returnedToCart)
+    }
+
+    @Test(arguments: [PointOfSalePaymentState.idle,
+                      PointOfSalePaymentState(card: .validatingOrder, cash: .idle),
+                      PointOfSalePaymentState(card: .processingPayment, cash: .idle),
+                      PointOfSalePaymentState(card: .paymentError, cash: .idle),
+                      PointOfSalePaymentState(card: .acceptingCard, cash: .collectingCash),
+                      PointOfSalePaymentState(card: .cardPaymentSuccessful, cash: .idle)]) @MainActor
+    func test_cancelCardPaymentForLock_when_card_payment_cannot_be_cancelled_then_keeps_payment_after_unlock(state: PointOfSalePaymentState) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service, paymentState: state, isPOSLocked: { isLocked })
+
+        // When
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(!service.cancelPaymentCalled)
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.paymentState == state)
+    }
+
+    @Test @MainActor
+    func test_restartCardPaymentAfterUnlock_when_lock_cancellation_fails_then_does_not_restart() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let state = PointOfSalePaymentState(card: .acceptingCard, cash: .idle)
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service, paymentState: state, isPOSLocked: { isLocked })
+        service.onCancelPaymentCalled = { throw CancellationError() }
+
+        // When
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.paymentState == state)
+    }
+
+    @Test @MainActor
+    func test_restartCardPaymentAfterUnlock_when_card_is_read_before_cancellation_then_keeps_processing() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service, orderProvider: provider, isPOSLocked: { isLocked })
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .swipe, .insert], cancelPayment: {}))
+        service.onCancelPaymentCalled = {
+            service.paymentEvent = .show(eventDetails: .processing)
+        }
+
+        // When
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(sut.paymentState.card == .processingPayment)
+        #expect(service.spyCollectPaymentOrders.count == 1)
+    }
+
+    @Test @MainActor
+    func test_cancelCardPaymentForLock_when_order_validation_reaches_reader_while_locked_then_cancels_and_restarts_after_unlock() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service, orderProvider: provider, isPOSLocked: { isLocked })
+        await sut.startPayment()
+        service.paymentEvent = .show(eventDetails: .validatingOrder(cancelPayment: {}))
+        var lockCancellationCount = 0
+        service.onCancelPaymentCalled = { lockCancellationCount += 1 }
+
+        // When
+        sut.cancelCardPaymentForLock()
+        let cancellationCountDuringValidation = lockCancellationCount
+        service.paymentEvent = .show(eventDetails: .preparingForPayment(cancelPayment: {}))
+        while lockCancellationCount == 0 {
+            await Task.yield()
+        }
+        let cancellationCountAfterReachingReader = lockCancellationCount
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(cancellationCountDuringValidation == 0)
+        #expect(cancellationCountAfterReachingReader == 1)
+        #expect(service.spyCollectPaymentOrders.count == 2)
+    }
+
+    @Test @MainActor
+    func test_restartCardPaymentAfterUnlock_when_POS_locks_again_before_cancellation_completes_then_restarts_only_after_next_unlock() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                        isPOSLocked: { isLocked })
+        var pendingCancellation: CheckedContinuation<Void, Never>?
+        service.onCancelPaymentCalled = { await withCheckedContinuation { pendingCancellation = $0 } }
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        let firstUnlock = Task { await sut.restartCardPaymentAfterUnlock() }
+        while pendingCancellation == nil {
+            await Task.yield()
+        }
+
+        // When
+        var cancellationCountDuringSecondLock = 0
+        service.onCancelPaymentCalled = {
+            cancellationCountDuringSecondLock += 1
+            throw CancellationError()
+        }
+        isLocked = true
+        sut.cancelCardPaymentForLock()
+        pendingCancellation?.resume()
+        await firstUnlock.value
+        let collectCountWhileLocked = service.spyCollectPaymentOrders.count
+        service.onCancelPaymentCalled = nil
+        isLocked = false
+        await sut.restartCardPaymentAfterUnlock()
+
+        // Then
+        #expect(cancellationCountDuringSecondLock == 0)
+        #expect(collectCountWhileLocked == 0)
+        #expect(service.spyCollectPaymentOrders.count == 1)
+    }
+
+    @Test @MainActor
+    func test_restartCardPaymentAfterUnlock_when_cash_starts_before_cancellation_completes_then_does_not_restart_card_payment() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        var isLocked = true
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        paymentState: PointOfSalePaymentState(card: .acceptingCard, cash: .idle),
+                                        isPOSLocked: { isLocked })
+        var pendingCancellation: CheckedContinuation<Void, Never>?
+        service.onCancelPaymentCalled = { await withCheckedContinuation { pendingCancellation = $0 } }
+        sut.cancelCardPaymentForLock()
+        isLocked = false
+        let unlock = Task { await sut.restartCardPaymentAfterUnlock() }
+        while pendingCancellation == nil {
+            await Task.yield()
+        }
+
+        // When
+        sut.startCashPayment()
+        pendingCancellation?.resume()
+        await unlock.value
+
+        // Then
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.paymentState.cash == .collectingCash)
+    }
+
+    // MARK: - Payment starts that end without a payment
+
+    @Test @MainActor
+    func test_start_card_payment_when_tap_to_pay_order_total_is_zero_then_session_ends_and_card_reader_can_start() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "0.00")
+        provider.totalDecimalToReturn = 0
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!service.collectPaymentWasCalled)
+        #expect(sut.paymentState.card == .idle)
+
+        // When
+        await sut.startCardPayment(with: .bluetoothReader)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(sut.selectedCardPaymentRail == .bluetoothReader)
+        #expect(service.connectReaderCallCount == 2)
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_tap_to_pay_connect_fails_then_session_ends_and_next_tap_connects_again() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        service.connectReaderOverride = { throw NSError(domain: "test", code: 1) }
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        #expect(sut.isCardPaymentStartPending)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+
+        // When
+        service.connectReaderOverride = nil
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            Task { await sut.startCardPayment(with: .tapToPay) }
+        }
+
+        // Then
+        #expect(service.connectReaderCallCount == 2)
+        #expect(service.spyCollectPaymentMethods == [.tapToPay])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_tap_to_pay_connect_is_canceled_then_session_ends() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectReaderResult = .canceled
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(sut.lastConnectedMethod == nil)
+    }
+
+    @Test(arguments: [false, true]) @MainActor
+    func test_start_card_payment_waits_for_status_after_successful_connect(preconnect: Bool) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        service.connectReaderOverride = { .connected(reader) }
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+        if preconnect {
+            sut.connectTapToPayReader()
+        }
+
+        // When the connect returns before the status publisher delivers its update
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.paymentStartConnectTask?.value
+
+        // Then
+        #expect(sut.isCardPaymentStartPending)
+        #expect(!service.collectPaymentWasCalled)
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            service.connectedReader = reader
+        }
+        #expect(service.connectReaderCallCount == 1)
+        #expect(service.spyCollectPaymentMethods == [.tapToPay])
+    }
+
+    // MARK: - Order fetch before Tap to Pay
+
+    @MainActor
+    private final class FetchRecorder {
+        var canSkipFetch: [Bool] = []
+    }
+
+    @MainActor
+    private func makeTapToPayController(service: MockCardPresentPaymentService,
+                                        recorder: FetchRecorder,
+                                        selectionMode: POSCardPaymentSelectionMode = .large) -> POSPaymentModel {
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(orderID: 456, status: .autoDraft, total: "10.00")
+        provider.totalDecimalToReturn = 10
+        service.collectPaymentOverride = { [weak service] in
+            recorder.canSkipFetch.append(service?.spyCardPaymentOrders.last?.canSkipFetch() == true)
+            return .cancellation
+        }
+        return makePaymentController(cardPresentPaymentService: service,
+                                     orderProvider: provider,
+                                     preferredConnectionMethod: .tapToPay,
+                                     cardPaymentSelectionMode: selectionMode)
+    }
+
+    @MainActor
+    private func connectTapToPay(_ sut: POSPaymentModel, service: MockCardPresentPaymentService) async {
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        service.connectReaderOverride = { [weak service] in
+            service?.connectedReader = reader
+            return .connected(reader)
+        }
+        sut.connectTapToPayReader()
+        await waitUntil(.tapToPay) { sut.lastConnectedMethod }
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.compact, .large]) @MainActor
+    func test_start_card_payment_when_tap_to_pay_is_connected_for_new_order_then_only_first_attempt_can_skip_fetch(
+        selectionMode: POSCardPaymentSelectionMode) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let sut = makeTapToPayController(service: service, recorder: recorder, selectionMode: selectionMode)
+        await connectTapToPay(sut, service: service)
+        await sut.startPayment(orderCreatedAt: .now)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.cancelThenCollectPayment()
+
+        // Then
+        #expect(recorder.canSkipFetch == [true, false])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_tap_to_pay_connects_after_tap_then_requires_fetch() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        service.connectReaderOverride = { .connected(reader) }
+        let sut = makeTapToPayController(service: service, recorder: recorder)
+        await sut.startPayment(orderCreatedAt: .now)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.paymentStartConnectTask?.value
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            service.connectedReader = reader
+        }
+
+        // Then
+        #expect(recorder.canSkipFetch == [false])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_returning_from_cash_to_tap_to_pay_then_requires_fetch() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let recorder = FetchRecorder()
+        let sut = makeTapToPayController(service: service, recorder: recorder)
+        await connectTapToPay(sut, service: service)
+        await sut.startPayment(orderCreatedAt: .now)
+        sut.startCashPayment()
+        await sut.cancelCashPayment()
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+
+        // Then
+        #expect(recorder.canSkipFetch == [false])
+    }
+
+    @Test @MainActor
+    func test_reset_records_a_successful_connection_that_finishes_after_checkout_leaves() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let reader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+        var finishConnect: CheckedContinuation<Void, Never>?
+        await fireOnce { fire in
+            service.connectReaderOverride = {
+                await withCheckedContinuation { continuation in
+                    finishConnect = continuation
+                    fire()
+                }
+                service.connectedReader = reader
+                return .connected(reader)
+            }
+            Task { await sut.startCardPayment(with: .tapToPay) }
+        }
+        let connection = sut.paymentStartConnectTask
+
+        // When
+        sut.reset()
+        finishConnect?.resume()
+        await connection?.value
+
+        // Then
+        #expect(sut.lastConnectedMethod == .tapToPay)
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!service.collectPaymentWasCalled)
+    }
+
+    @Test @MainActor
+    func test_suppressed_tap_to_pay_discovery_failure_ends_the_pending_start() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        service.connectReaderOverride = {
+            await withCheckedContinuation { continuation in
+                service.paymentEvent = .show(eventDetails: .scanningFailed(error: NSError(domain: "test", code: 1),
+                                                                         endSearch: { continuation.resume(returning: .canceled) }))
+            }
+        }
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await sut.paymentStartConnectTask?.value
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!sut.isCardPaymentStartPending)
+        #expect(sut.cardPresentPaymentAlertViewModel == nil)
+    }
+
+    @Test(arguments: [POSCardPaymentSelectionMode.compact, .large]) @MainActor
+    func test_start_card_payment_when_tap_to_pay_reader_is_disconnecting_then_tap_ends_and_next_tap_starts(
+        mode: POSCardPaymentSelectionMode) async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        service.connectionStatus = .disconnecting
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: mode)
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!sut.isCardPaymentStartPending)
+
+        // When
+        service.connectionStatus = .disconnected
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            Task { await sut.startCardPayment(with: .tapToPay) }
+        }
+
+        // Then
+        #expect(service.spyCollectPaymentMethods == [.tapToPay])
+    }
+
+    @Test @MainActor
+    func test_start_card_payment_when_large_layout_tap_to_pay_reader_drops_during_cancel_then_session_ends() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        service.connectedReader = CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1)
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        orderProvider: provider,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .large)
+        service.onCancelPaymentCalled = {
+            service.connectedReader = nil
+        }
+
+        // When
+        await sut.startCardPayment(with: .tapToPay)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!service.collectPaymentWasCalled)
+    }
+
+    @Test @MainActor
+    func test_isCardPaymentStartPending_when_card_reader_connect_is_running_then_true_until_it_ends() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        var finishConnect: CheckedContinuation<Void, Never>?
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+        await fireOnce { fire in
+            service.connectReaderOverride = {
+                await withCheckedContinuation { continuation in
+                    finishConnect = continuation
+                    fire()
+                }
+                return .canceled
+            }
+            Task { await sut.startCardPayment(with: .bluetoothReader) }
+        }
+
+        // Then
+        #expect(sut.isCardPaymentStartPending)
+
+        // When
+        finishConnect?.resume()
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+    }
+
+    @Test @MainActor
+    func test_isCardPaymentStartPending_when_bluetooth_reader_is_awaited_on_checkout_entry_then_false() async {
+        // Given
+        let sut = makePaymentController(preferredConnectionMethod: .bluetooth, cardPaymentSelectionMode: .large)
+
+        // When
+        await sut.startPayment()
+
+        // Then
+        #expect(sut.isPaymentSessionActive)
+        #expect(!sut.isCardPaymentStartPending)
+    }
+
+    @Test @MainActor
+    func test_deactivate_when_tap_to_pay_start_is_waiting_for_reader_then_session_ends() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        var finishConnect: CheckedContinuation<Void, Never>?
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+        await fireOnce { fire in
+            service.connectReaderOverride = {
+                await withCheckedContinuation { continuation in
+                    finishConnect = continuation
+                    fire()
+                }
+                return .connected(CardPresentPaymentCardReader(name: "Reader", batteryLevel: 1))
+            }
+            Task { await sut.startCardPayment(with: .tapToPay) }
+        }
+        #expect(sut.isCardPaymentStartPending)
+        let deactivatedConnectTask = sut.paymentStartConnectTask
+
+        // When
+        sut.deactivate()
+
+        // Then
+        #expect(!sut.isPaymentSessionActive)
+        #expect(!sut.isCardPaymentStartPending)
+
+        // When a Bluetooth reader connects, and only then the connect of the deactivated start finishes
+        service.connectReaderOverride = nil
+        await sut.startCardPayment(with: .bluetoothReader)
+        await waitUntil(false) { sut.isCardPaymentStartPending }
+        finishConnect?.resume()
+        await deactivatedConnectTask?.value
+
+        // Then
+        #expect(sut.lastConnectedMethod == .bluetooth)
+        #expect(sut.selectedCardPaymentRail == .bluetoothReader)
+    }
+
+    @Test @MainActor
+    func test_cancelCardPaymentsOnboarding_when_tap_to_pay_start_shows_onboarding_then_session_ends() async {
+        // Given
+        let service = MockCardPresentPaymentService()
+        var finishConnect: CheckedContinuation<Void, Never>?
+        let sut = makePaymentController(cardPresentPaymentService: service,
+                                        preferredConnectionMethod: .tapToPay,
+                                        cardPaymentSelectionMode: .compact)
+        await fireOnce { fire in
+            service.connectReaderOverride = {
+                service.paymentEvent = .showOnboarding(
+                    factory: CardPresentPaymentOnboardingViewContainer(configuration: MockOnboardingViewContainerConfiguration()),
+                    onCancel: {})
+                await withCheckedContinuation { continuation in
+                    finishConnect = continuation
+                    fire()
+                }
+                return .canceled
+            }
+            Task { await sut.startCardPayment(with: .tapToPay) }
+        }
+        #expect(sut.cardPresentPaymentOnboardingViewContainer != nil)
+        #expect(sut.isCardPaymentStartPending)
+
+        // When
+        sut.cancelCardPaymentsOnboarding()
+
+        // Then
+        #expect(!sut.isCardPaymentStartPending)
+        #expect(!sut.isPaymentSessionActive)
+
+        finishConnect?.resume()
+    }
+
+    @Test @MainActor
+    func test_payment_state_changes_when_success_is_reset_in_one_turn_then_locks_before_returning() {
+        // Given
+        let sut = makePaymentController()
+        let session = MockPOSAccessSession(currentStaff: POSLocalRole.admin.staff)
+        let autoLock = POSAutoLockActivityController(session: session, paymentStateProvider: { sut.paymentState }, timeout: nil)
+        var transitions: [PointOfSalePaymentState] = []
+        let subscription = sut.paymentStateChanges.sink { change in
+            transitions.append(change.newState)
+            autoLock.handlePaymentStateChange(from: change.oldState, to: change.newState, locksAfterSale: true)
+        }
+        defer {
+            subscription.cancel()
+            autoLock.stop()
+        }
+        let success = PointOfSalePaymentState(card: .idle, cash: .paymentSuccess)
+
+        // When
+        sut.setPreviewState(paymentState: success, inlineMessage: nil)
+        sut.reset()
+
+        // Then
+        #expect(transitions == [success, .idle])
+        #expect(session.lockCallCount == 1)
+    }
+
+    @Test @MainActor
+    func test_payment_state_changes_when_state_is_unchanged_then_does_not_publish_activity() {
+        // Given
+        let sut = makePaymentController()
+        var transitions: [PointOfSalePaymentState] = []
+        let subscription = sut.paymentStateChanges.sink { transitions.append($0.newState) }
+        defer { subscription.cancel() }
+
+        // When
+        sut.setPreviewState(paymentState: .idle, inlineMessage: nil)
+        sut.reset()
+
+        // Then
+        #expect(transitions.isEmpty)
+    }
 
     @Test @MainActor
     func test_start_card_payment_when_large_layout_reader_reconnects_during_cancel_then_preserves_bluetooth() async throws {
@@ -196,7 +972,7 @@ struct POSPaymentModelTests {
     }
 
     @Test @MainActor
-    func test_scan_success_when_polled_then_tracks_refreshed_order_once() async throws {
+    func test_scan_success_when_polled_then_tracks_refreshed_order_once() async {
         // Given
         let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
         let provider = MockPOSPaymentOrderProvider()
@@ -204,19 +980,24 @@ struct POSPaymentModelTests {
         provider.orderToReturn = order
         let paidOrder = order.copy(currency: "EUR", total: "16.00", paymentMethodID: "stripe")
         let verifier = MockPOSScanToPayVerifier()
-        verifier.resultQueue = [.success(.paid(paidOrder))]
+        verifier.resultQueue = [.success(.paid(paidOrder)), .success(.paid(paidOrder))]
         let handler = MockPOSScanToPayHandler()
         let sut = makePaymentController(orderProvider: provider, scanToPayHandler: handler, scanToPayVerifier: verifier,
                                         collectOrderPaymentAnalyticsTracker: tracker, scanToPayPollInterval: 0)
 
         // When
         await fireOnce { fire in
-            handler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            handler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
-        try await sut.completeScanToPayPayment()
+        // A cash attempt on the same order detects the payment again.
+        await fireOnce { fire in
+            handler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in try? await sut.collectCashPayment(changeDueAmount: nil) }
+        }
 
         // Then
+        #expect(verifier.checkPaymentStatusCallCount == 2)
         #expect(tracker.scanToPayOrders == [POSPaymentAnalyticsOrder(order: paidOrder)])
     }
 
@@ -907,7 +1688,9 @@ struct POSPaymentModelTests {
         sut.startMarkAsPaidPayment()
         #expect(sut.paymentState.markAsPaid == .confirming)
 
-        // When: a stale acceptingCard event arrives
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+        #expect(sut.paymentState.markAsPaid == .confirming)
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(
             inputMethods: [.tap, .swipe, .insert],
             cancelPayment: {}))
@@ -1156,6 +1939,282 @@ struct POSPaymentModelTests {
         // Then
         #expect(printer.printedOrder?.orderID == 123)
         #expect(printer.printedCardDetails == nil)
+    }
+
+    @Test("printReceipt prints the paid order returned by the cash payment")
+    @MainActor
+    func test_printReceipt_when_cash_payment_succeeded_then_prints_paid_order_with_payment_method_title() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
+        orderProvider.orderToReturn = order
+        let cashPaymentHandler = MockPOSCashPaymentHandler()
+        cashPaymentHandler.paidOrderToReturn = order.copy(paymentMethodTitle: "Pay in Person")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            cashPaymentHandler: cashPaymentHandler,
+            receiptPrinter: printer)
+        try await sut.collectCashPayment(changeDueAmount: nil)
+
+        // When
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedOrder?.paymentMethodTitle == "Pay in Person")
+    }
+
+    @Test("printReceipt prints the paid order returned by mark as paid")
+    @MainActor
+    func test_printReceipt_when_order_marked_as_paid_then_prints_paid_order_with_payment_method_title() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
+        orderProvider.orderToReturn = order
+        let markAsPaidHandler = MockPOSMarkAsPaidHandler()
+        markAsPaidHandler.paidOrderToReturn = order.copy(paymentMethodTitle: "Other")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            markAsPaidHandler: markAsPaidHandler,
+            receiptPrinter: printer)
+        try await sut.confirmMarkAsPaidPayment()
+
+        // When
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.paymentMethodTitle == "Other")
+    }
+
+    @Test("printReceipt keeps the current order when the Scan to Pay title is not recorded")
+    @MainActor
+    func test_printReceipt_when_scan_to_pay_title_not_recorded_then_prints_current_order() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let orderProvider = MockPOSPaymentOrderProvider()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "WooPayments")
+        orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+
+        // When
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedOrder?.paymentMethodTitle == "WooPayments")
+    }
+
+    @Test("printReceipt waits for the Scan to Pay title after a polled payment")
+    @MainActor
+    func test_printReceipt_when_tapped_while_scan_to_pay_title_is_recorded_then_prints_recorded_title() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+
+        // When: Print is tapped while the title write is still in flight.
+        var printTask: Task<Void, Error>?
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
+            printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
+            await Task.yield()
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        try await printTask?.value
+
+        // Then
+        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
+    }
+
+    @Test("printReceipt keeps the tapped order when a new checkout starts during the Scan to Pay title write")
+    @MainActor
+    func test_printReceipt_when_new_checkout_starts_while_scan_to_pay_title_is_recorded_then_prints_tapped_order() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+
+        // When: Print is tapped while the title write is in flight, then the merchant starts a new cash checkout.
+        var printTask: Task<Void, Error>?
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
+            printTask = Task { @MainActor in try await sut.printReceipt(storeInformation: .empty) }
+            await Task.yield()
+            sut.reset()
+            orderProvider.orderToReturn = Order.fake().copy(orderID: 456, total: "20.00", paymentMethodTitle: "")
+            try? await sut.collectCashPayment(changeDueAmount: nil)
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        try await printTask?.value
+
+        // Then
+        #expect(printer.printedOrder?.orderID == 123)
+        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
+    }
+
+    @Test("A checkout reset during the Scan to Pay title write does not restore the previous order")
+    @MainActor
+    func test_reset_when_scan_to_pay_title_is_being_recorded_then_does_not_restore_previous_order() async {
+        // Given
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "", billingAddress: makeAddress(email: "old@example.com"))
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            scanToPayPollInterval: 0)
+
+        // When
+        var emailBeforeReset: String?
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
+            emailBeforeReset = sut.customerBillingEmail
+            sut.reset()
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+
+        // Then
+        #expect(emailBeforeReset == "old@example.com")
+        #expect(sut.customerBillingEmail == nil)
+    }
+
+    @Test("sendReceipt during the Scan to Pay title write keeps both the email and the title")
+    @MainActor
+    func test_sendReceipt_when_sent_while_scan_to_pay_title_is_recorded_then_keeps_email_and_title() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "", billingAddress: makeAddress(email: "old@example.com"))
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+
+        // When: The receipt email finishes while the title write is in flight.
+        scanToPayHandler.onCompleteScanToPayOrderInFlight = {
+            try? await sut.sendReceipt(to: "new@example.com")
+        }
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(sut.customerBillingEmail == "new@example.com")
+        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
+    }
+
+    @Test("Scan to Pay title recorded during sendReceipt is kept after the email is sent")
+    @MainActor
+    func test_sendReceipt_when_scan_to_pay_title_is_recorded_while_sending_then_keeps_title_and_email() async throws {
+        // Given
+        let printer = MockReceiptPrinterService()
+        let receiptSender = MockPOSReceiptSender()
+        let order = Order.fake().copy(orderID: 123, total: "10.00", paymentMethodTitle: "", billingAddress: makeAddress(email: "old@example.com"))
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        scanToPayHandler.recordedOrderToReturn = order.copy(paymentMethodTitle: "Scan to Pay")
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            receiptSender: receiptSender,
+            receiptPrinter: printer,
+            scanToPayPollInterval: 0)
+
+        var releaseTitleWrite: CheckedContinuation<Void, Never>?
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderInFlight = {
+                await withCheckedContinuation { continuation in
+                    releaseTitleWrite = continuation
+                    fire()
+                }
+            }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+
+        // When: The title write finishes while the receipt email is in flight.
+        receiptSender.onSendReceiptInFlight = {
+            releaseTitleWrite?.resume()
+            // Printing waits for the title write to finish.
+            try? await sut.printReceipt(storeInformation: .empty)
+        }
+        try await sut.sendReceipt(to: "new@example.com")
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(sut.customerBillingEmail == "new@example.com")
+        #expect(printer.printedOrder?.paymentMethodTitle == "Scan to Pay")
     }
 
     @Test("printReceipt does not reuse card details from a previous payment")
@@ -1556,6 +2615,46 @@ struct POSPaymentModelTests {
         #expect(sut.paymentState.cash == .collectingCash)
     }
 
+    @Test(arguments: [false, true]) @MainActor
+    func test_connectCardReader_when_reconnecting_during_checkout_then_collects_again(connectedBeforeCheckout: Bool) async throws {
+        // Given
+        let service = MockCardPresentPaymentService()
+        let provider = MockPOSPaymentOrderProvider()
+        provider.orderToReturn = Order.fake().copy(total: "10.00")
+        provider.totalDecimalToReturn = 10
+        let sut = makePaymentController(cardPresentPaymentService: service, orderProvider: provider)
+        service.collectPaymentOverride = { .cancellation }
+        if connectedBeforeCheckout {
+            sut.connectCardReader()
+            await waitUntil(false) { sut.isCardPaymentStartPending }
+        }
+        await sut.startPayment()
+        sut.observeReaderReconnection()
+        if !connectedBeforeCheckout {
+            await fireOnce { fire in
+                service.onCollectPaymentCalled = { fire() }
+                sut.connectCardReader()
+            }
+        }
+        try #require(service.spyCollectPaymentMethods == [.bluetooth])
+        service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(inputMethods: [.tap, .insert], cancelPayment: {}))
+
+        // When
+        await updateReaderConnectionStatus(observedBy: sut) {
+            sut.disconnectCardReader()
+        }
+        service.collectPaymentOverride = nil
+        await fireOnce { fire in
+            service.onCollectPaymentCalled = { fire() }
+            sut.connectCardReader()
+        }
+
+        // Then
+        try #require(sut.paymentState.card == .cardPaymentSuccessful)
+        await disconnectAndReconnectReader(service: service, observedBy: sut)
+        #expect(service.spyCollectPaymentMethods == [.bluetooth, .bluetooth])
+    }
+
     @Test("reader disconnection observer does not restart card payment during cash flow")
     @MainActor
     func test_observeReaderReconnection_when_cash_payment_active_then_does_not_start_card_payment_on_reconnect() async {
@@ -1719,7 +2818,9 @@ struct POSPaymentModelTests {
         sut.startCashPayment()
         #expect(sut.paymentState.cash == .collectingCash)
 
-        // When: a stale acceptingCard event arrives
+        // When
+        service.paymentEvent = .show(eventDetails: .displayReaderMessage(message: .retryPrompt(.anotherCard, "Try Another Card")))
+        #expect(sut.paymentState.cash == .collectingCash)
         service.paymentEvent = .show(eventDetails: .tapSwipeOrInsertCard(
             inputMethods: [.tap, .swipe, .insert],
             cancelPayment: {}))
@@ -2443,92 +3544,6 @@ struct POSPaymentModelTests {
         })
     }
 
-    @Test("completeScanToPayPayment calls handler and transitions to paymentSuccess")
-    @MainActor
-    func completeScanToPayPayment_calls_handler_and_transitions_to_success() async throws {
-        // Given
-        let handler = MockPOSScanToPayHandler()
-        let orderProvider = MockPOSPaymentOrderProvider()
-        let order = Order.fake().copy(orderID: 55, total: "20.00")
-        orderProvider.orderToReturn = order
-        let celebration = MockPaymentCaptureCelebration()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            scanToPayHandler: handler,
-            celebration: celebration)
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(handler.completeScanToPayPaymentCalled == true)
-        #expect(sut.paymentState.scanToPay == .paymentSuccess)
-        #expect(celebration.celebrationWasCalled == true)
-    }
-
-    @Test("completeScanToPayPayment runs post-payment step on success")
-    @MainActor
-    func completeScanToPayPayment_runs_postPaymentStep() async throws {
-        // Given
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = Order.fake()
-        var postPaymentStepCalled = false
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            postPaymentStep: { postPaymentStepCalled = true })
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(postPaymentStepCalled == true)
-    }
-
-    @Test("completeScanToPayPayment tracks successful scan-to-pay analytics")
-    @MainActor
-    func completeScanToPayPayment_tracks_successAnalytics() async throws {
-        // Given
-        let tracker = MockPOSCollectOrderPaymentAnalyticsTracker()
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = Order.fake()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            collectOrderPaymentAnalyticsTracker: tracker)
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then
-        #expect(tracker.didCallTrackSuccessfulScanToPayPayment == true)
-    }
-
-    @Test("completeScanToPayPayment reuses cached order when available")
-    @MainActor
-    func completeScanToPayPayment_when_currentOrderCached_then_doesNotCallProvideOrder() async throws {
-        // Given: prime the cache via startScanToPayPayment which populates currentOrder.
-        let cachedOrder = Order.fake().copy(orderID: 77, total: "15.00")
-        let orderProvider = MockPOSPaymentOrderProvider()
-        orderProvider.orderToReturn = cachedOrder
-        orderProvider.scanToPayPaymentURL = URL(string: "https://example.com/pay")
-        let handler = MockPOSScanToPayHandler()
-
-        let sut = makePaymentController(
-            orderProvider: orderProvider,
-            scanToPayHandler: handler)
-
-        // Start scan-to-pay to populate currentOrder from the provider
-        await sut.startScanToPayPayment()
-
-        // When
-        try await sut.completeScanToPayPayment()
-
-        // Then: provideOrder was NOT called (cached order was reused)
-        #expect(orderProvider.provideOrderCallCount == 0)
-    }
-
     // MARK: - Scan to Pay Polling
 
     @Test("startScanToPayPolling calls verifier at least once after flow begins")
@@ -2565,7 +3580,8 @@ struct POSPaymentModelTests {
     func startScanToPayPayment_when_verifierReturnsPaid_then_transitions_to_success() async {
         // Given
         let verifier = MockPOSScanToPayVerifier()
-        verifier.resultQueue = [.success(.paid(.fake().copy(orderID: 123, currency: "USD", total: "10.00", paymentMethodID: "stripe")))]
+        let paidOrder = Order.fake().copy(orderID: 123, currency: "USD", datePaid: Date(), total: "10.00", paymentMethodID: "stripe")
+        verifier.resultQueue = [.success(.paid(paidOrder))]
         let orderProvider = MockPOSPaymentOrderProvider()
         let order = Order.fake().copy(orderID: 123, total: "10.00")
         orderProvider.orderToReturn = order
@@ -2581,18 +3597,87 @@ struct POSPaymentModelTests {
             scanToPayPollInterval: 0)
 
         // When
-        // The payment method write runs last, after the success transition, so waiting on it
+        // The order update runs last, after the success transition, so waiting on it
         // means the state change and the celebration have already happened. The hook is armed
         // before the flow starts so a fast poll can't complete before we're listening.
         await fireOnce { fire in
-            scanToPayHandler.onRecordScanToPayPaymentMethodCalled = { fire() }
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
             Task { @MainActor in await sut.startScanToPayPayment() }
         }
 
         // Then
         #expect(sut.paymentState.scanToPay == .paymentSuccess)
         #expect(celebration.celebrationWasCalled == true)
-        #expect(scanToPayHandler.recordScanToPayPaymentMethodCalled == true)
+        #expect(scanToPayHandler.spyCompleteScanToPayOrder == paidOrder)
+    }
+
+    @Test("A polled Scan to Pay payment stays successful when the order cannot be completed")
+    @MainActor
+    func test_startScanToPayPayment_when_order_update_fails_then_keeps_success() async throws {
+        // Given
+        struct OrderUpdateError: Error {}
+        let paidOrder = Order.fake().copy(orderID: 123, status: .processing, datePaid: Date(), total: "10.00", paymentMethodTitle: "Stripe")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = paidOrder
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(paidOrder))]
+        let orderService = MockPOSOrderService()
+        orderService.completeScanToPayOrderResult = .failure(OrderUpdateError())
+        let orderController = PointOfSaleOrderController(orderService: orderService,
+                                                         receiptSender: MockPOSReceiptSender(),
+                                                         currencySettingsProvider: MockCurrencySettingsProvider(),
+                                                         analytics: MockPOSAnalytics())
+        let printer = MockReceiptPrinterService()
+        var onPostPaymentStep: (() -> Void)?
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: POSCartScanToPayHandler(orderController: orderController),
+            scanToPayVerifier: verifier,
+            receiptPrinter: printer,
+            postPaymentStep: { onPostPaymentStep?() },
+            scanToPayPollInterval: 0)
+
+        // When
+        await fireOnce { fire in
+            onPostPaymentStep = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+        // Printing waits for the order update to finish.
+        try await sut.printReceipt(storeInformation: .empty)
+
+        // Then
+        #expect(orderService.completeScanToPayOrderWasCalled == true)
+        #expect(sut.paymentState.scanToPay == .paymentSuccess)
+        #expect(printer.printedOrder?.paymentMethodTitle == "Stripe")
+    }
+
+    @Test("A polled Scan to Pay payment runs the post-payment step")
+    @MainActor
+    func test_startScanToPayPayment_when_verifier_returns_paid_then_runs_post_payment_step() async {
+        // Given
+        let order = Order.fake().copy(orderID: 123, total: "10.00")
+        let orderProvider = MockPOSPaymentOrderProvider()
+        orderProvider.orderToReturn = order
+        let verifier = MockPOSScanToPayVerifier()
+        verifier.resultQueue = [.success(.paid(order))]
+        let scanToPayHandler = MockPOSScanToPayHandler()
+        var postPaymentStepCalled = false
+
+        let sut = makePaymentController(
+            orderProvider: orderProvider,
+            scanToPayHandler: scanToPayHandler,
+            scanToPayVerifier: verifier,
+            postPaymentStep: { postPaymentStepCalled = true },
+            scanToPayPollInterval: 0)
+
+        // When
+        await fireOnce { fire in
+            scanToPayHandler.onCompleteScanToPayOrderCalled = { fire() }
+            Task { @MainActor in await sut.startScanToPayPayment() }
+        }
+
+        // Then
+        #expect(postPaymentStepCalled == true)
     }
 
     @Test("startScanToPayPolling sets verification error state when verifier throws")
@@ -3280,7 +4365,8 @@ private func makePaymentController(
     scanToPayPollInterval: TimeInterval = 3,
     preferredConnectionMethod: CardReaderConnectionMethod = .bluetooth,
     cardPaymentSelectionMode: POSCardPaymentSelectionMode = .large,
-    paymentState: PointOfSalePaymentState = .idle
+    paymentState: PointOfSalePaymentState = .idle,
+    isPOSLocked: @escaping @MainActor () -> Bool = { false }
 ) -> POSPaymentModel {
     let cardPresentPaymentService = cardPresentPaymentService ?? MockCardPresentPaymentService()
 
@@ -3301,7 +4387,14 @@ private func makePaymentController(
         scanToPayPollInterval: scanToPayPollInterval,
         preferredConnectionMethod: preferredConnectionMethod,
         cardPaymentSelectionMode: cardPaymentSelectionMode,
-        paymentState: paymentState)
+        paymentState: paymentState,
+        isPOSLocked: isPOSLocked)
+}
+
+private func makeAddress(email: String) -> Address {
+    Address(firstName: "", lastName: "", company: nil, address1: "",
+            address2: nil, city: "", state: "", postcode: "",
+            country: "", phone: nil, email: email)
 }
 
 private func makeCardDetails() -> CardPresentTransactionDetails {
@@ -3343,4 +4436,20 @@ private func updateReaderConnectionStatus(observedBy sut: POSPaymentModel,
     // `observeReaderReconnection` handles publisher values in a MainActor task.
     // Yield once so that observer can either restart card collection or return.
     await Task.yield()
+}
+
+/// Waits until an `@Observable` value read by `value` equals `expected`.
+@MainActor
+private func waitUntil<Value: Equatable>(_ expected: Value, _ value: @escaping @MainActor () -> Value) async {
+    while value() != expected {
+        await withCheckedContinuation { continuation in
+            withObservationTracking {
+                _ = value()
+            } onChange: {
+                Task { @MainActor in
+                    continuation.resume()
+                }
+            }
+        }
+    }
 }

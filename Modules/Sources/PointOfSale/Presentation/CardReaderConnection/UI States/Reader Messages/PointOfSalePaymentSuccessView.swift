@@ -1,4 +1,5 @@
 import SwiftUI
+import enum Hardware.HIDBarcodeParserError
 
 struct PointOfSalePaymentSuccessView: View {
     @Environment(\.posMetrics) private var metrics
@@ -37,7 +38,7 @@ struct PointOfSalePaymentSuccessView: View {
                 isTitleFocused = true
             }
         }
-        .posModal(isPresented: $showPrinterSetupModal, compactStyle: .receiptPrinterSetup) {
+        .posModal(isPresented: $showPrinterSetupModal, style: .receiptPrinterSetup) {
             if let controller = posModel.settingsController.printerConnectionController {
                 POSPrinterSetupModal(isPresented: $showPrinterSetupModal, controller: controller, source: .printReceipt)
             }
@@ -69,6 +70,7 @@ struct PointOfSalePaymentSuccessView: View {
 
     private var printCoordinator: POSPrintReceiptCoordinator {
         POSPrintReceiptCoordinator(analytics: analytics,
+                                   refreshReceiptStoreInformation: { await posModel.refreshReceiptStoreInformation() },
                                    printReceipt: { try await posModel.printReceipt() },
                                    presentPrinterSetup: { showPrinterSetupModal = true },
                                    presentEmailReceipt: { router.pushEmailReceipt() },

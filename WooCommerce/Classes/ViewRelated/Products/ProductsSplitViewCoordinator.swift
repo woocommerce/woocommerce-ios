@@ -1,6 +1,7 @@
 import Combine
 import UIKit
 import Yosemite
+import protocol Experiments.FeatureFlagService
 
 /// Coordinates the state of multiple columns (product list and secondary view) based on the secondary view.
 @MainActor
@@ -41,14 +42,17 @@ final class ProductsSplitViewCoordinator: NSObject {
                                                                 secondaryNavigationController: secondaryNavigationController)
     private lazy var productsViewController = ProductsViewController(siteID: siteID,
                                                                      selectedProduct: selectedProduct,
-                                                                     navigateToContent: showFromProductList)
+                                                                     navigateToContent: { self.showFromProductList(content: $0) },
+                                                                     usesStoreDesignSystem: featureFlagService.usesStoreDesignSystem)
     private let secondaryStackRestorationPolicy = ProductsSecondaryStackRestorationPolicy()
+    private let featureFlagService: FeatureFlagService
 
     private var addProductCoordinator: AddProductCoordinator?
 
-    init(siteID: Int64, splitViewController: UISplitViewController) {
+    init(siteID: Int64, splitViewController: UISplitViewController, featureFlagService: FeatureFlagService = ServiceLocator.featureFlagService) {
         self.siteID = siteID
         self.splitViewController = splitViewController
+        self.featureFlagService = featureFlagService
         self.primaryNavigationController = WooTabNavigationController()
         self.secondaryNavigationController = WooNavigationController()
     }
@@ -69,6 +73,8 @@ final class ProductsSplitViewCoordinator: NSObject {
     func didCollapse() {
         navigationStack.didCollapse()
         refreshSwipeBackVetoRelationships()
+        // The product list highlights the open product's row only in the expanded layout.
+        refreshSelectedProductRow()
     }
 
     /// Called when the split view transitions from collapsed to expanded mode.
@@ -166,19 +172,30 @@ private extension ProductsSplitViewCoordinator {
             case let .addProduct(sourceView, isFirstProduct):
                 startProductCreationIfNoUnsavedChanges(sourceView: sourceView, isFirstProduct: isFirstProduct)
             case .search:
-                let searchCommand = ProductSearchUICommand(siteID: siteID, onProductSelection: { [weak self] product in
+                let searchCommand = ProductSearchUICommand(siteID: siteID, featureFlagService: featureFlagService, onProductSelection: { [weak self] product in
                     self?.showProductFormIfNoUnsavedChanges(product: product)
                 }, onCancel: { [weak self] in
                     self?.cancelProductSearch()
                 })
-                let searchViewController = SearchViewController(storeID: siteID,
+                let isSelectedObject: (StorageProduct, Product?) -> Bool = { $0.productID == $1?.productID }
+                let searchViewController: UIViewController
+                if featureFlagService.usesStoreDesignSystem {
+                    searchViewController = SearchViewController(storeID: siteID,
+                                                                command: searchCommand,
+                                                                cellType: StoreProductListTableViewCell.self,
+                                                                cellSeparator: .none,
+                                                                selectedObject: selectedProduct,
+                                                                isSelectedObject: isSelectedObject,
+                                                                featureFlagService: featureFlagService)
+                } else {
+                    searchViewController = SearchViewController(storeID: siteID,
                                                                 command: searchCommand,
                                                                 cellType: ProductsTabProductTableViewCell.self,
                                                                 cellSeparator: .none,
                                                                 selectedObject: selectedProduct,
-                                                                isSelectedObject: {
-                    $0.productID == $1?.productID
-                })
+                                                                isSelectedObject: isSelectedObject,
+                                                                featureFlagService: featureFlagService)
+                }
                 primaryNavigationController.viewControllers = [searchViewController]
         }
     }
@@ -246,19 +263,22 @@ private extension ProductsSplitViewCoordinator {
     }
 
     func startProductCreation(sourceView: AddProductCoordinator.SourceView, isFirstProduct: Bool) {
+        // AI saves the product before its form opens, so the form needs it here.
+        var createdProduct: Product?
         let addProductCoordinator = AddProductCoordinator(siteID: siteID,
                                                           source: .productsTab,
                                                           sourceView: sourceView,
                                                           sourceNavigationController: primaryNavigationController,
                                                           isFirstProduct: isFirstProduct,
                                                           navigateToProductForm: { [weak self] viewController in
-            self?.showSecondaryView(contentType: .productForm(product: nil), viewController: viewController, replacesNavigationStack: true)
+            self?.showSecondaryView(contentType: .productForm(product: createdProduct), viewController: viewController, replacesNavigationStack: true)
         }, onDeleteCompletion: { [weak self] in
             self?.onSecondaryProductFormDeletion()
         }, onDuplicateCompletion: { [weak self] duplicatedProduct in
             self?.showProductForm(product: duplicatedProduct)
         })
         addProductCoordinator.onProductCreated = { [weak self] product in
+            createdProduct = product
             guard let self, let lastContentType = contentTypes.last, lastContentType == .productForm(product: nil) else { return }
             contentTypes[contentTypes.count - 1] = .productForm(product: product)
         }
@@ -303,6 +323,9 @@ private extension ProductsSplitViewCoordinator {
     }
 
     func onSecondaryProductFormDeletion() {
+        if case let .productForm(product?) = contentTypes.last {
+            productsViewController.productWasDeleted(product)
+        }
         navigationStack.removeAllContent()
         contentTypes = []
         if !splitViewController.isCollapsed {
@@ -321,6 +344,8 @@ private extension ProductsSplitViewCoordinator {
             case let productsViewController as ProductsViewController:
                 productsViewController.selectFirstProductIfAvailable()
             case let productSearchViewController as SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand>:
+                productSearchViewController.selectFirstObjectIfAvailable()
+            case let productSearchViewController as SearchViewController<StoreProductListTableViewCell, ProductSearchUICommand>:
                 productSearchViewController.selectFirstObjectIfAvailable()
             case let .some(viewController):
                 assertionFailure("Unexpected type for the products tab primary view controller: \(viewController)")
@@ -502,7 +527,7 @@ private extension ProductsSplitViewCoordinator {
         guard navigationController == primaryNavigationController else {
             return
         }
-        let isShowingProductSearch = viewController is SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand>
+        let isShowingProductSearch = isProductSearch(viewController)
 
         // UIKit does not scrub a navigation-bar visibility animation with an interactive pop. Starting that animation in
         // `willShow` can therefore leave the product detail bar visible briefly after the swipe finishes. Wait until UIKit
@@ -529,7 +554,7 @@ private extension ProductsSplitViewCoordinator {
         guard navigationController == primaryNavigationController else {
             return
         }
-        let shouldHideNavigationBar = viewController is SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand>
+        let shouldHideNavigationBar = isProductSearch(viewController)
         guard primaryNavigationController.navigationBar.isHidden != shouldHideNavigationBar else {
             return
         }
@@ -550,7 +575,7 @@ private extension ProductsSplitViewCoordinator {
                                                                                     didShow viewController: UIViewController,
                                                                                     animated: Bool) -> Bool {
         let isNavigatingToProductList = viewController == productsViewController ||
-        viewController is SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand>
+        isProductSearch(viewController)
         return animated && splitViewController.isCollapsed && navigationController == primaryNavigationController
             && contentTypes.isNotEmpty && isNavigatingToProductList
     }
@@ -570,9 +595,16 @@ private extension ProductsSplitViewCoordinator {
     }
 
     func isShowingProductListInPrimaryNavigationController() -> Bool {
-        let viewController = primaryNavigationController.topViewController
-        return viewController == productsViewController ||
-            viewController is SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand>
+        guard let viewController = primaryNavigationController.topViewController else {
+            return false
+        }
+        return viewController == productsViewController || isProductSearch(viewController)
+    }
+
+    // UIKit can pass null to the delegate; concrete class casts tolerate it, protocol casts crash.
+    func isProductSearch(_ viewController: UIViewController) -> Bool {
+        viewController is SearchViewController<ProductsTabProductTableViewCell, ProductSearchUICommand> ||
+            viewController is SearchViewController<StoreProductListTableViewCell, ProductSearchUICommand>
     }
 
     func productShownInSecondaryContent() -> Product? {

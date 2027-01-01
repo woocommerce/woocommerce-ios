@@ -3,15 +3,16 @@ import Yosemite
 
 /// Makes network requests for each product form remote action that includes adding/editing a product and password.
 ///
+@MainActor
 final class ProductFormRemoteActionUseCase {
     /// A wrapper of product password in add/edit remote action's result.
     struct ResultData: Equatable {
         let product: EditableProductModel
         let password: String?
     }
-    typealias AddProductCompletion = (_ result: Result<ResultData, ProductUpdateError>) -> Void
-    typealias EditProductCompletion = (_ productResult: Result<ResultData, ProductUpdateError>) -> Void
-    typealias DuplicateProductCompletion = (_ result: Result<ResultData, ProductUpdateError>) -> Void
+    typealias AddProductCompletion = @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>) -> Void
+    typealias EditProductCompletion = @MainActor @Sendable (_ productResult: Result<ResultData, ProductUpdateError>) -> Void
+    typealias DuplicateProductCompletion = @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>) -> Void
 
     private let stores: StoresManager
 
@@ -46,7 +47,8 @@ final class ProductFormRemoteActionUseCase {
     func duplicateProduct(originalProduct: EditableProductModel,
                           password: String?,
                           onCompletion: @escaping DuplicateProductCompletion) {
-        let trackedCompletion: (_ result: Result<ResultData, ProductUpdateError>, _ analyticsError: Error?) -> Void = { result, analyticsError in
+        let trackedCompletion: @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>,
+                                                     _ analyticsError: Error?) -> Void = { result, analyticsError in
             switch result {
             case .success:
                 ServiceLocator.analytics.track(.duplicateProductSuccess)
@@ -79,7 +81,7 @@ final class ProductFormRemoteActionUseCase {
     /// Compatibility fallback for stores where the core duplication endpoint is conclusively unavailable.
     private func duplicateProductUsingLegacyFlow(originalProduct: EditableProductModel,
                                                  password: String?,
-                                                 onCompletion: @escaping (_ result: Result<ResultData, ProductUpdateError>,
+                                                 onCompletion: @escaping @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>,
                                                                           _ analyticsError: Error?) -> Void) {
         let productModelToSave: EditableProductModel = {
             let newName = String(format: Localization.copyProductName, originalProduct.name)
@@ -144,7 +146,7 @@ final class ProductFormRemoteActionUseCase {
                             successEventName: WooAnalyticsStat,
                             failureEventName: WooAnalyticsStat,
                             trackAnalytics: Bool,
-                            onCompletion: @escaping (_ result: Result<ResultData, ProductUpdateError>,
+                            onCompletion: @escaping @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>,
                                                      _ analyticsError: Error?) -> Void) {
         let updatedProduct = EditableProductModel(product: product.product.copy(password: password))
         addProductRemotely(product: updatedProduct) { productResult in
@@ -275,7 +277,7 @@ private extension ProductFormRemoteActionUseCase {
     func retrieveDuplicatedProduct(id: Int64,
                                    siteID: Int64,
                                    password: String?,
-                                   onCompletion: @escaping (_ result: Result<ResultData, ProductUpdateError>,
+                                   onCompletion: @escaping @MainActor @Sendable (_ result: Result<ResultData, ProductUpdateError>,
                                                             _ analyticsError: Error?) -> Void) {
         let action = ProductAction.retrieveProduct(siteID: siteID, productID: id) { result in
             switch result {
@@ -288,7 +290,8 @@ private extension ProductFormRemoteActionUseCase {
         stores.dispatch(action)
     }
 
-    func addProductRemotely(product: EditableProductModel, onCompletion: @escaping (Result<EditableProductModel, ProductUpdateError>) -> Void) {
+    func addProductRemotely(product: EditableProductModel,
+                            onCompletion: @escaping @MainActor @Sendable (Result<EditableProductModel, ProductUpdateError>) -> Void) {
         let updateProductAction = ProductAction.addProduct(product: product.product) { result in
             switch result {
             case .failure(let error):
@@ -303,7 +306,7 @@ private extension ProductFormRemoteActionUseCase {
 
     func editProductRemotely(product: EditableProductModel,
                                originalProduct: EditableProductModel,
-                               onCompletion: @escaping (Result<EditableProductModel, ProductUpdateError>) -> Void) {
+                               onCompletion: @escaping @MainActor @Sendable (Result<EditableProductModel, ProductUpdateError>) -> Void) {
         // Only update product if different.
         guard product != originalProduct else {
             onCompletion(.success(product))
@@ -325,7 +328,7 @@ private extension ProductFormRemoteActionUseCase {
     }
 
     func deleteProductRemotely(product: EditableProductModel,
-                               onCompletion: @escaping (Result<EditableProductModel, ProductUpdateError>) -> Void) {
+                               onCompletion: @escaping @MainActor @Sendable (Result<EditableProductModel, ProductUpdateError>) -> Void) {
         let deleteProductAction = ProductAction.deleteProduct(siteID: product.siteID, productID: product.productID) { result in
             switch result {
             case .failure(let error):
@@ -380,7 +383,7 @@ private extension ProductFormRemoteActionUseCase {
     func duplicateVariations(_ variationIDs: [Int64],
                              from oldProductID: Int64,
                              to newProduct: EditableProductModel,
-                             onCompletion: @escaping (Result<EditableProductModel, ProductUpdateError>) -> Void) {
+                             onCompletion: @escaping @MainActor @Sendable (Result<EditableProductModel, ProductUpdateError>) -> Void) {
         Task {
             // Retrieves and duplicate product variations
             await withTaskGroup(of: Void.self, body: { [weak self] group in

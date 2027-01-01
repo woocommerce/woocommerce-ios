@@ -129,7 +129,7 @@ private extension LedgerTableViewCell {
     }
 }
 
-private extension LedgerTableViewCell {
+extension LedgerTableViewCell {
     enum Titles {
         static let subtotalLabel = NSLocalizedString("Products",
                                                      comment: "Product Total label for payment view")

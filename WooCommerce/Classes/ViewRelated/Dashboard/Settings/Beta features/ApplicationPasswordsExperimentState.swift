@@ -49,7 +49,7 @@ final class ApplicationPasswordsExperimentState {
 
     private func updateAvailability() {
         Task { @MainActor in
-            let isAvailable = await availabilityChecker.fetchAvailability()
+            let isAvailable = availabilityChecker.isAvailable
             let isEnabled = await isEnabled
             isAvailableAndEnabled = isAvailable && isEnabled
         }
@@ -69,39 +69,16 @@ final class ApplicationPasswordsExperimentState {
 
 protocol ApplicationPasswordsExperimentAvailabilityCheckerProtocol {
     var isAvailable: Bool { get }
-    @MainActor
-    func fetchAvailability() async -> Bool
 }
 
 final class ApplicationPasswordsExperimentAvailabilityChecker: ApplicationPasswordsExperimentAvailabilityCheckerProtocol {
-    private let userDefaults: UserDefaults
     private let stores: StoresManager
-    private let remoteFeatureFlagService: RemoteFeatureFlagServiceProtocol
 
-    init(userDefaults: UserDefaults = .standard, stores: StoresManager = ServiceLocator.stores) {
-        self.userDefaults = userDefaults
+    init(stores: StoresManager = ServiceLocator.stores) {
         self.stores = stores
-        self.remoteFeatureFlagService = RemoteFeatureFlagService(stores: stores)
     }
 
     var isAvailable: Bool {
-        /// The feature is only available when the user is signed in using WordPress.com account
-        let isUserAuthenticatedByWPCom = !stores.isAuthenticatedWithoutWPCom
-        return isUserAuthenticatedByWPCom && cachedRemoteFFValue
-    }
-
-    private var cachedRemoteFFValue: Bool {
-        get {
-            userDefaults[.applicationPasswordsExperimentRemoteFFValue] ?? false
-        } set {
-            userDefaults[.applicationPasswordsExperimentRemoteFFValue] = newValue
-        }
-    }
-
-    @MainActor
-    func fetchAvailability() async -> Bool {
-        let isEnabled = await remoteFeatureFlagService.isEnabled(.appPasswordsForJetpackSites, defaultValue: false)
-        cachedRemoteFFValue = isEnabled
-        return isEnabled
+        !stores.isAuthenticatedWithoutWPCom
     }
 }

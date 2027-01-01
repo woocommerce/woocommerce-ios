@@ -14,6 +14,7 @@ struct POSOrderListView: View {
     @Environment(POSOrderListModel.self) private var orderListModel
     @Environment(\.posAnalytics) private var analytics
     @Environment(\.siteTimezone) private var siteTimezone
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var infiniteScrollTriggerDeterminer = ThresholdInfiniteScrollTriggerDeterminer()
 
     private var ordersViewState: POSOrderListState {
@@ -34,59 +35,7 @@ struct POSOrderListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            POSPageHeaderView(
-                items: isSearching ? [] : [.init(
-                    title: Localization.ordersTitle,
-                    subtitle: nil,
-                    isSelected: true,
-                    isLoading: isSearching ? false : {
-                        if case .loading(let orders) = ordersViewState {
-                            return !orders.isEmpty
-                        }
-                        return false
-                    }()
-                )],
-                backButtonConfiguration: isSearching ? nil : .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
-                trailingContent: {
-                    if !isSearching && !ordersViewState.orders.isEmpty {
-                        POSPageHeaderActionButton(
-                            systemName: "magnifyingglass",
-                            backgroundColor: .posSurface,
-                            imageColor: .posOnSurface
-                        ) {
-                            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
-                            setSearch(true)
-                        }
-                        .accessibilityLabel(Localization.searchButtonAccessibilityLabel)
-                        .transition(.asymmetric(
-                            insertion: .scale.combined(with: .opacity)
-                                .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration)),
-                            removal: .opacity.animation(.easeInOut(duration: Constants.animationDuration * 0.5))
-                        ))
-                    }
-
-                    if isSearching {
-                        POSSearchField(
-                            searchTerm: $searchTerm,
-                            searchable: POSOrderSearchable(ordersController: orderListModel.ordersController),
-                            onBack: { setSearch(false) }
-                        )
-                        .posSearchTextFieldUnfocusedBorderColor(.posOutlineVariant)
-                        .transition(.asymmetric(
-                            insertion: .opacity.combined(with: .move(edge: .trailing))
-                                .animation(.easeInOut(duration: Constants.animationDuration).delay(Constants.animationDuration * 0.5)),
-                            removal: .opacity.combined(with: .move(edge: .trailing))
-                                .animation(.easeInOut(duration: Constants.animationDuration))
-                        ))
-                        .onChange(of: searchTerm) { _, newValue in
-                            if newValue.isEmpty {
-                                orderListModel.ordersController.clearSearchOrders()
-                            }
-                        }
-                    }
-                }
-            )
-            .animation(.easeInOut(duration: Constants.animationDuration), value: isSearching)
+            header
 
             switch (ordersViewState, isSearching) {
             case (.empty, true):
@@ -107,6 +56,7 @@ struct POSOrderListView: View {
                 listView
             }
         }
+        .animation(.easeInOut(duration: Constants.animationDuration), value: isSearching)
         .animation(.default, value: orderListModel.ordersController.ordersViewState.isEmpty)
         // Reaches under the status bar so that strip slides away with the list on phone.
         .background(Color.posSurfaceBright.ignoresSafeArea())
@@ -116,6 +66,56 @@ struct POSOrderListView: View {
             await orderListModel.ordersController.refreshOrders()
         }
         .posEdgeSwipeBackAction(isEnabled: isSearching, onBack: { setSearch(false) })
+    }
+
+    private var header: some View {
+        ZStack(alignment: .top) {
+            if !isSearching {
+                POSPageHeaderView(
+                    items: [.init(title: Localization.ordersTitle,
+                                  isSelected: true,
+                                  isLoading: ordersViewState.isLoading && !ordersViewState.orders.isEmpty)],
+                    backButtonConfiguration: .init(state: .enabled, action: onClose, buttonIcon: "xmark"),
+                    trailingContent: { searchButton.hidden() }
+                )
+            }
+
+            POSPageHeaderView(items: [], trailingContent: {
+                ZStack(alignment: .trailing) {
+                    if isSearching {
+                        POSSearchField(
+                            searchTerm: $searchTerm,
+                            searchable: POSOrderSearchable(ordersController: orderListModel.ordersController),
+                            onBack: { setSearch(false) }
+                        )
+                        .posSearchTextFieldUnfocusedBorderColor(.posOutlineVariant)
+                        .transition(.opacity.combined(with: .move(edge: .trailing)))
+                        .onChange(of: searchTerm) { _, newValue in
+                            if newValue.isEmpty {
+                                orderListModel.ordersController.clearSearchOrders()
+                            }
+                        }
+                    } else if !ordersViewState.orders.isEmpty {
+                        searchButton
+                            .transition(.opacity.combined(with: .scale))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            })
+        }
+        .clipped()
+    }
+
+    private var searchButton: some View {
+        POSPageHeaderActionButton(
+            systemName: "magnifyingglass",
+            title: Localization.searchButtonAccessibilityLabel,
+            backgroundColor: .posSurface,
+            imageColor: .posOnSurface
+        ) {
+            analytics.track(event: WooAnalyticsEvent.PointOfSale.ordersListSearchButtonTapped())
+            setSearch(true)
+        }
     }
 
     @ViewBuilder
@@ -155,6 +155,7 @@ struct POSOrderListView: View {
                                 orderCreatedDate: order.dateCreated,
                                 siteTimezone: siteTimezone
                             ))
+                            dismissSearchKeyboardIfNeeded()
                             onOrderSelected(order)
                         }) {
                             POSOrderRowView(
@@ -163,7 +164,7 @@ struct POSOrderListView: View {
                                 isSelected: orderListModel.ordersController.selectedOrder?.id == order.id
                             )
                         }
-                        .buttonStyle(PlainButtonStyle())
+                        .buttonStyle(.posPlain)
                     }
                     .animation(.default, value: orders.first?.id)
 
@@ -215,6 +216,11 @@ private struct POSOrderRowView: View {
     @ScaledMetric private var scale: CGFloat = 1.0
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.posFeatureFlags) private var featureFlags
+
+    private var paymentMethod: String? {
+        featureFlags.isFeatureFlagEnabled(.pointOfSaleOtherPaymentMethods) ? order.displayedPaymentMethod : nil
+    }
 
     private var minHeight: CGFloat {
         min(metrics.productCardSize * scale, metrics.productCardSize * Constants.maximumOrderCardHeightMultiplier)
@@ -231,7 +237,7 @@ private struct POSOrderRowView: View {
             orderHeaderRow
             orderDetailsColumn
             Spacer().frame(height: metrics.spacing.xSmall)
-            POSOrderBadgeView(order: order)
+            statusAndPaymentMethod
         }
         .padding(.horizontal, metrics.padding.medium * (1 / scale))
         .padding(.vertical, metrics.padding.medium * (1 / scale))
@@ -255,13 +261,33 @@ private struct POSOrderRowView: View {
             total: order.formattedTotal,
             date: formattedDateCreated,
             email: order.customerEmail,
-            status: order.status.localizedName
+            status: order.status.localizedName,
+            paymentMethod: paymentMethod
         )
+    }
+
+    private var statusAndPaymentMethod: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: metrics.spacing.xSmall))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: metrics.spacing.small))
+        return layout {
+            POSOrderBadgeView(order: order)
+                .layoutPriority(1)
+
+            if let paymentMethod {
+                Text(paymentMethod)
+                    .font(.posBodySmallRegular())
+                    .foregroundStyle(Color.posOnSurfaceVariantHighest)
+                    .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+            }
+        }
     }
 
     @ViewBuilder
     private var orderHeaderRow: some View {
-        HStack(alignment: .center) {
+        HStack(alignment: .center, spacing: metrics.spacing.none) {
             Text(POSOrderListView.Localization.orderTitle(order.number))
                 .font(.posBodySmallBold())
                 .foregroundStyle(Color.posOnSurface)
@@ -295,6 +321,14 @@ private struct POSOrderRowView: View {
     }
 }
 
+extension POSOrder {
+    /// `nil` when the order has no payment method, such as a free order.
+    var displayedPaymentMethod: String? {
+        let title = paymentMethodTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
+    }
+}
+
 private struct POSGhostOrderRowView: View {
     @Environment(\.posMetrics) private var metrics
     @ScaledMetric private var scale: CGFloat = 1.0
@@ -313,7 +347,7 @@ private struct POSGhostOrderRowView: View {
         // Accessibility sizes use a shorter unit, so the number and amount stay apart.
         let unit = isAccessibilitySize ? 3 : 7
         VStack(alignment: .leading, spacing: metrics.spacing.xSmall) {
-            HStack {
+            HStack(spacing: metrics.spacing.none) {
                 POSPlaceholderText(.redactedPlaceholder(length: unit), font: .posBodySmallBold())
                 Spacer()
                 POSPlaceholderText(.redactedPlaceholder(length: unit), font: .posBodySmallRegular())
@@ -349,6 +383,13 @@ private extension POSOrderListView {
             // Clear search results and return to default orders
             orderListModel.ordersController.clearSearchOrders()
         }
+    }
+
+    func dismissSearchKeyboardIfNeeded() {
+        guard isSearching else {
+            return
+        }
+        UIApplication.shared.posDismissSearchKeyboardOnResultSelection(isCompactLayout: horizontalSizeClass == .compact)
     }
 }
 
@@ -412,7 +453,12 @@ extension POSOrderListView {
             return String(format: format, orderNumber)
         }
 
-        static func orderRowAccessibilityLabel(orderNumber: String, total: String, date: String, email: String?, status: String) -> String {
+        static func orderRowAccessibilityLabel(orderNumber: String,
+                                               total: String,
+                                               date: String,
+                                               email: String?,
+                                               status: String,
+                                               paymentMethod: String?) -> String {
             let baseFormat = NSLocalizedString(
                 "pos.orderListView.orderRow.accessibilityLabel",
                 value: "Order #%1$@, Total %2$@, %3$@, Status: %4$@",
@@ -420,6 +466,15 @@ extension POSOrderListView {
                 + "%4$@ is order status."
             )
             var label = String(format: baseFormat, orderNumber, total, date, status)
+
+            if let paymentMethod {
+                let paymentMethodFormat = NSLocalizedString(
+                    "pos.orderListView.orderRow.accessibilityLabel.paymentMethod",
+                    value: "Payment method: %1$@",
+                    comment: "Payment portion of order row accessibility label. %1$@ is the payment method name, such as Pay in Person or Scan to Pay."
+                )
+                label += ", " + String(format: paymentMethodFormat, paymentMethod)
+            }
 
             if let email, email.isNotEmpty {
                 let emailFormat = NSLocalizedString(

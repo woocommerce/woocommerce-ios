@@ -418,7 +418,7 @@ final class ProductStoreTests: XCTestCase {
                                                                            pageSize: 25,
                                                                            sortOrder: .nameAscending,
                                                                            additionalProductIDs: additionalProductIDs,
-                                                                           onCompletion: promise)
+                                                                           onCompletion: { promise($0) })
             productStore.onAction(action)
         }
 
@@ -454,7 +454,7 @@ final class ProductStoreTests: XCTestCase {
                                                                            pageSize: 25,
                                                                            sortOrder: .nameAscending,
                                                                            additionalProductIDs: [cachedAdditionalProduct.productID],
-                                                                           onCompletion: promise)
+                                                                           onCompletion: { promise($0) })
             productStore.onAction(action)
         }
 
@@ -487,7 +487,7 @@ final class ProductStoreTests: XCTestCase {
                                                                            pageSize: 25,
                                                                            sortOrder: .nameAscending,
                                                                            additionalProductIDs: [cachedAdditionalProduct.productID],
-                                                                           onCompletion: promise)
+                                                                           onCompletion: { promise($0) })
             productStore.onAction(action)
         }
 
@@ -519,7 +519,7 @@ final class ProductStoreTests: XCTestCase {
                                                                            pageSize: 25,
                                                                            sortOrder: .nameAscending,
                                                                            additionalProductIDs: [additionalProduct.productID],
-                                                                           onCompletion: promise)
+                                                                           onCompletion: { promise($0) })
             productStore.onAction(action)
         }
 
@@ -2234,111 +2234,6 @@ final class ProductStoreTests: XCTestCase {
         let replacedProduct = storageManager.viewStorage.loadProduct(siteID: sampleSiteID, productID: sampleProductID)?.toReadOnly()
         XCTAssertEqual(newProduct, replacedProduct)
         XCTAssertTrue(finished)
-    }
-
-    // MARK: - ProductAction.checkIfStoreHasProducts
-
-    /// Verifies that ProductAction.checkIfStoreHasProducts returns true result when remote returns an array with a product ID.
-    ///
-    func test_checkIfStoreHasProducts_returns_expected_result_when_remote_returns_product() throws {
-        // Given
-        let productStore = ProductStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only")
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = ProductAction.checkIfStoreHasProducts(siteID: self.sampleSiteID) { result in
-                promise(result)
-            }
-            productStore.onAction(action)
-        }
-
-        // Then
-        XCTAssertTrue(result.isSuccess)
-        let hasProducts = try XCTUnwrap(result.get())
-        XCTAssertTrue(hasProducts)
-    }
-
-    /// Verifies that ProductAction.checkIfStoreHasProducts returns false result when a product already exists in local storage.
-    ///
-    func test_checkIfStoreHasProducts_with_IDs_returns_expected_result_when_local_storage_has_product() throws {
-        // Given
-        storageManager.insertSampleProduct(readOnlyProduct: Product.fake().copy(siteID: sampleSiteID))
-        let productStore = ProductStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = ProductAction.checkIfStoreHasProducts(siteID: self.sampleSiteID) { result in
-                promise(result)
-            }
-            productStore.onAction(action)
-        }
-
-        // Then
-        XCTAssertTrue(result.isSuccess)
-        let hasProducts = try XCTUnwrap(result.get())
-        XCTAssertTrue(hasProducts)
-    }
-
-    /// Verifies that ProductAction.checkIfStoreHasProducts returns true result for an empty array.
-    ///
-    func test_checkIfStoreHasProducts_returns_expected_result_when_remote_returns_empty_array() throws {
-        // Given
-        let productStore = ProductStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only-empty")
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = ProductAction.checkIfStoreHasProducts(siteID: self.sampleSiteID) { result in
-                promise(result)
-            }
-            productStore.onAction(action)
-        }
-
-        // Then
-        XCTAssertTrue(result.isSuccess)
-        let hasProducts = try XCTUnwrap(result.get())
-        XCTAssertFalse(hasProducts)
-    }
-
-    func test_checkIfStoreHasProducts_returns_expected_result_when_local_storage_has_no_product_of_given_stautus_and_remote_returns_empty_array() throws {
-        // Given
-        storageManager.insertSampleProduct(readOnlyProduct: Product.fake().copy(siteID: sampleSiteID, statusKey: "draft"))
-        let productStore = ProductStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only-empty")
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = ProductAction.checkIfStoreHasProducts(siteID: self.sampleSiteID, status: .published) { result in
-                promise(result)
-            }
-            productStore.onAction(action)
-        }
-
-        // Then
-        XCTAssertTrue(result.isSuccess)
-        let hasPublishedProducts = try XCTUnwrap(result.get())
-        XCTAssertFalse(hasPublishedProducts)
-    }
-
-    func test_checkIfStoreHasProducts_returns_expected_result_when_local_storage_has_no_product_of_given_product_type_and_remote_returns_empty_array() throws {
-        // Given
-        storageManager.insertSampleProduct(readOnlyProduct: Product.fake().copy(siteID: sampleSiteID, productTypeKey: "simple"))
-        let productStore = ProductStore(dispatcher: dispatcher, storageManager: storageManager, network: network)
-        network.simulateResponse(requestUrlSuffix: "products", filename: "products-ids-only-empty")
-
-        // When
-        let result: Result<Bool, Error> = waitFor { promise in
-            let action = ProductAction.checkIfStoreHasProducts(siteID: self.sampleSiteID, type: .booking) { result in
-                promise(result)
-            }
-            productStore.onAction(action)
-        }
-
-        // Then
-        XCTAssertTrue(result.isSuccess)
-        let hasBookableProducts = try XCTUnwrap(result.get())
-        XCTAssertFalse(hasBookableProducts)
     }
 
     // MARK: - ProductAction.generateProductDescription
@@ -4174,6 +4069,7 @@ private extension ProductStoreTests {
 }
 
 private extension ProductStore {
+    @MainActor
     convenience init(dispatcher: Dispatcher,
          storageManager: StorageManagerType,
          network: Network,

@@ -48,6 +48,21 @@ struct ReceiptPrinterServiceTests {
         #expect(received == status)
     }
 
+    @Test func test_bluetoothRadioStateUpdates_when_bluetooth_is_off_then_forwards_it() async {
+        // Given
+        printerDiscoveryService.bluetoothRadioState = .poweredOff
+        let sut = makeService()
+
+        // When
+        var states: [BluetoothRadioState] = []
+        for await state in sut.bluetoothRadioStateUpdates() {
+            states.append(state)
+        }
+
+        // Then
+        #expect(states == [.poweredOff])
+    }
+
     @Test func test_discover_forwards_service_stream_yielding_devices() async throws {
         // Given
         let sut = makeService()

@@ -1,6 +1,7 @@
 import Foundation
 import struct Yosemite.PrinterDevice
 import enum Yosemite.PrinterConnectionStatus
+import enum Yosemite.BluetoothRadioState
 import struct Yosemite.PrinterStatus
 import protocol Yosemite.ReceiptPrinterServiceProtocol
 import struct Yosemite.ReceiptContent
@@ -101,6 +102,24 @@ final class MockReceiptPrinterService: ReceiptPrinterServiceProtocol {
         printerStatus = status
         for continuation in printerStatusObservers {
             continuation.yield(status)
+        }
+    }
+
+    private(set) var bluetoothRadioState: BluetoothRadioState = .poweredOn
+    private var bluetoothRadioStateObservers: [AsyncStream<BluetoothRadioState>.Continuation] = []
+
+    func bluetoothRadioStateUpdates() -> AsyncStream<BluetoothRadioState> {
+        AsyncStream { continuation in
+            continuation.yield(bluetoothRadioState)
+            bluetoothRadioStateObservers.append(continuation)
+        }
+    }
+
+    /// Updates the current radio state and forwards it to every active `bluetoothRadioStateUpdates()` stream.
+    func emitBluetoothRadioState(_ state: BluetoothRadioState) {
+        bluetoothRadioState = state
+        for continuation in bluetoothRadioStateObservers {
+            continuation.yield(state)
         }
     }
 

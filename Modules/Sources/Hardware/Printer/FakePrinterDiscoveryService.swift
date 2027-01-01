@@ -16,6 +16,8 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
     case printFails = "print-fails"
     /// Reports a firmware version, then cycles through every printer status while connected.
     case statusChanges = "status-changes"
+    /// Searches fail because Bluetooth is off, until it turns on by itself a few seconds after the first one.
+    case bluetoothOff = "bluetooth-off"
 
     public static let launchArgument = "-fake-receipt-printer"
 
@@ -41,7 +43,7 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
             count = 0
         case .severalPrinters:
             count = 3
-        case .onePrinter, .connectFails, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges:
+        case .onePrinter, .connectFails, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges, .bluetoothOff:
             count = 1
         }
         return (0..<count).map { PrinterDevice(id: "fake-printer-\($0 + 1)", name: "Fake printer \($0 + 1)") }
@@ -51,7 +53,7 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
         switch self {
         case .connectFails:
             return .connectionLost(detail: "Fake printer failed to connect")
-        case .noPrinters, .onePrinter, .severalPrinters, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges:
+        case .noPrinters, .onePrinter, .severalPrinters, .paperEmpty, .coverOpen, .offline, .printFails, .statusChanges, .bluetoothOff:
             return nil
         }
     }
@@ -66,7 +68,7 @@ public enum FakePrinterScenario: String, CaseIterable, Sendable {
             return .connectionLost(detail: "Fake printer went offline")
         case .printFails:
             return .printFailed(detail: "Fake printer failed to print")
-        case .noPrinters, .onePrinter, .severalPrinters, .connectFails, .statusChanges:
+        case .noPrinters, .onePrinter, .severalPrinters, .connectFails, .statusChanges, .bluetoothOff:
             return nil
         }
     }
@@ -122,6 +124,17 @@ public final class FakePrinterDiscoveryService: PrinterDiscoveryService {
         }
     }
 
+    public func bluetoothRadioStateUpdates() -> AsyncStream<BluetoothRadioState> {
+        AsyncStream { [state] continuation in
+            let task = Task {
+                await state.reportBluetooth(to: continuation)
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
     public func discover() -> AsyncThrowingStream<PrinterDevice, Error> {
         AsyncThrowingStream { [state] continuation in
             let task = Task {
@@ -168,12 +181,15 @@ private actor FakePrinterState {
     /// Bumped by every discovery and `stopDiscovery()`, so a scan that is stopped or superseded ends.
     private var discoveryGeneration = 0
 
+    private var isBluetoothOn: Bool
+
     init(scenario: FakePrinterScenario, delay: Duration) {
         printers = scenario.printers
         self.delay = delay
         pendingConnectFailure = scenario.connectFailure
         pendingPrintFailure = scenario.printFailure
         printerStatuses = scenario.printerStatuses
+        isBluetoothOn = scenario != .bluetoothOff
     }
 
     deinit {
@@ -201,7 +217,26 @@ private actor FakePrinterState {
         statusObservers[id] = nil
     }
 
+    func reportBluetooth(to continuation: AsyncStream<BluetoothRadioState>.Continuation) async {
+        if !isBluetoothOn {
+            continuation.yield(.poweredOff)
+            do {
+                try await Task.sleep(for: delay * 5)
+            } catch {
+                return
+            }
+            isBluetoothOn = true
+            DDLogInfo("🖨️ Fake Bluetooth turned on")
+        }
+        continuation.yield(.poweredOn)
+    }
+
     func runDiscovery(emitting out: AsyncThrowingStream<PrinterDevice, Error>.Continuation) async {
+        guard isBluetoothOn else {
+            DDLogError("🖨️ Fake printer discovery failed: Bluetooth is off")
+            out.finish(throwing: PrinterError.discoveryFailure)
+            return
+        }
         discoveryGeneration += 1
         let generation = discoveryGeneration
         defer {

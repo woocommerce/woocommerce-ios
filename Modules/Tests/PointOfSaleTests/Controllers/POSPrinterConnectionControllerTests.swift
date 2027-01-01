@@ -479,6 +479,110 @@ struct POSPrinterConnectionControllerTests {
         #expect(sut.discoveryState == .idle)
     }
 
+    @Test func test_startSetup_when_search_fails_with_bluetooth_off_then_state_is_bluetoothOff() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        service.discoverError = PrinterTestError()
+        service.emitBluetoothRadioState(.poweredOff)
+        let sut = await makeSubscribedController(service: service)
+
+        // When
+        sut.startSetup(sessionID: UUID(), source: .settings)
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .bluetoothOff)
+    }
+
+    @Test func test_startSetup_when_scan_ends_with_no_devices_and_bluetooth_off_then_state_is_bluetoothOff() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        service.emitBluetoothRadioState(.poweredOff)
+        let sut = await makeSubscribedController(service: service)
+
+        // When
+        sut.startSetup(sessionID: UUID(), source: .settings)
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .bluetoothOff)
+    }
+
+    @Test func test_startSetup_when_bluetooth_state_is_unknown_after_failed_search_then_state_is_discoveryFailed() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        service.discoverError = PrinterTestError()
+        service.emitBluetoothRadioState(.unknown)
+        let sut = await makeSubscribedController(service: service)
+
+        // When
+        sut.startSetup(sessionID: UUID(), source: .settings)
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .discoveryFailed)
+    }
+
+    @Test func test_bluetoothOff_when_bluetooth_turns_back_on_then_searches_again() async {
+        // Given
+        let device = PrinterDevice(id: "1", name: "Star SM-L200")
+        let service = MockReceiptPrinterService()
+        service.discoverError = PrinterTestError()
+        service.emitBluetoothRadioState(.poweredOff)
+        let sut = await makeSubscribedController(service: service)
+        sut.startSetup(sessionID: UUID(), source: .settings)
+        await wait(on: sut, until: { sut.discoveryState == .bluetoothOff })
+        service.discoverError = nil
+        service.discoveredDevices = [device]
+
+        // When
+        service.emitBluetoothRadioState(.unknown)
+        service.emitBluetoothRadioState(.poweredOn)
+        await wait(on: sut, until: { sut.discoveryState == .foundOne(device) })
+
+        // Then
+        #expect(sut.discoveryState == .foundOne(device))
+        #expect(service.discoverCallCount == 2)
+    }
+
+    @Test func test_cancelSetup_when_waiting_for_bluetooth_then_turning_it_on_does_not_search() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        service.emitBluetoothRadioState(.poweredOff)
+        let sut = await makeSubscribedController(service: service)
+        let sessionID = UUID()
+        sut.startSetup(sessionID: sessionID, source: .settings)
+        await wait(on: sut, until: { sut.discoveryState == .bluetoothOff })
+
+        // When
+        sut.cancelSetup(sessionID: sessionID)
+        service.emitBluetoothRadioState(.poweredOn)
+        await yieldToDiscovery()
+
+        // Then
+        #expect(sut.discoveryState == .idle)
+        #expect(service.discoverCallCount == 1)
+    }
+
+    @Test func test_controller_when_released_while_waiting_for_bluetooth_then_deallocates() async {
+        // Given
+        let service = MockReceiptPrinterService()
+        service.emitBluetoothRadioState(.poweredOff)
+        var sut: POSPrinterConnectionController? = await makeSubscribedController(service: service)
+        weak let weakSut = sut
+        sut?.startDiscovery()
+        if let sut {
+            await wait(on: sut, until: { sut.discoveryState == .bluetoothOff })
+        }
+
+        // When
+        sut = nil
+        await yieldToDiscovery()
+
+        // Then
+        #expect(weakSut == nil)
+    }
+
     @Test func test_startSetup_when_called_again_for_same_session_then_does_not_restart_discovery() async {
         // Given
         let device = PrinterDevice(id: "1", name: "Star SM-L200")

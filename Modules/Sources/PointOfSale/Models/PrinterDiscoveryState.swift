@@ -16,7 +16,9 @@ public enum PrinterDiscoveryState: Hashable, Identifiable, Sendable {
     case foundOne(PrinterDevice)
     case foundMultiple([PrinterDevice])
     case connecting(PrinterDevice)
-    /// The search itself failed, for example because Bluetooth is off.
+    /// Bluetooth is off, so the search waits for the merchant to turn it on.
+    case bluetoothOff
+    /// The search itself failed.
     case discoveryFailed
     /// Connecting to the chosen printer failed.
     case error

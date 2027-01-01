@@ -47,19 +47,16 @@ else
 
     echo ">> Loading Secrets ${SECRETS_PATH}"
 
+    # `rbenv exec` picks the Ruby from `.ruby-version`, whatever shell or PATH Xcode uses.
+    # Do not run `rbenv rehash` here: it takes a global lock, so it fails when targets or worktrees build in parallel.
+    RUBY=(ruby)
     if which rbenv; then
-      # Fix an issue where, depending on the shell you are using on your machine and your rbenv setup,
-      #   running `ruby` in a bash script from Xcode script build phase might not use the right ruby
-      #   (and thus not find the appropriate gems installed by bundle & Gemfile.lock and crash).
-      # So if rbenv is installed, make sure the shims for `ruby` are too in the context of this bash script,
-      #   so that it uses the right ruby version defined in `.ruby-version` instead of risking to use the system one.
-      eval "$(rbenv init -)"
-      rbenv rehash
+      RUBY=(rbenv exec ruby)
     fi
 
     for OUTPUT_PATH in "${OUTPUT_PATHS[@]}"; do
         echo ">> Generating Credentials ${OUTPUT_PATH}"
-        ruby "${SCRIPT_PATH}" -i "${CREDS_INPUT_PATH}" -s "${SECRETS_PATH}" > "${OUTPUT_PATH}"
+        "${RUBY[@]}" "${SCRIPT_PATH}" -i "${CREDS_INPUT_PATH}" -s "${SECRETS_PATH}" > "${OUTPUT_PATH}"
     done
 
 fi

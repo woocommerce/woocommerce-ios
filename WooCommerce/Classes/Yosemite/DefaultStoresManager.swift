@@ -13,6 +13,7 @@ import enum NetworkingCore.RequestAuthenticationMode
 import enum PointOfSale.POSRolesPersistence
 import enum PointOfSale.POSCustomAmountTaxPersistence
 import enum PointOfSale.POSOnboardingGuidePersistence
+import struct PointOfSale.POSCompatiblePrintersNoticePreferences
 
 // MARK: - DefaultStoresManager
 //
@@ -527,6 +528,7 @@ class DefaultStoresManager: StoresManager {
 
         POSCustomAmountTaxPersistence.clearAll(userDefaults: defaults)
         POSOnboardingGuidePersistence.clearAll(userDefaults: defaults)
+        POSCompatiblePrintersNoticePreferences(userDefaults: defaults).clear()
 
         sessionManager.deleteApplicationPassword(locally: true)
         sessionManager.reset()
@@ -608,6 +610,8 @@ class DefaultStoresManager: StoresManager {
             guard let self else { return }
             switch result {
             case .success(let siteAPI):
+                // A slower response for a previous store must not replace the current store's site.
+                guard site.siteID == sessionManager.defaultStoreID else { return }
                 let updatedSite = site.copy(applicationPasswordAvailable: siteAPI.applicationPasswordAvailable)
                 sessionManager.defaultSite = siteByApplyingCookieNonceAuthenticationEndpoints(to: updatedSite)
             case .failure:

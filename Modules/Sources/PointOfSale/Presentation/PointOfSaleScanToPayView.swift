@@ -10,7 +10,7 @@ import WooFoundation
 /// 1. Loading — `paymentModel.isPreparingScanToPay` is true while the autoDraft → pending
 ///    promotion is in flight. Renders a placeholder spinner the same size as the QR.
 /// 2. QR shown — `scanToPayURL` is populated. Verification status under the QR shows the polling
-///    state (waiting / error / confirming).
+///    state (waiting / on hold / error / confirming).
 /// 3. Success — `paymentModel.paymentState.scanToPay == .paymentSuccess` triggers `popToRoot`;
 ///    the totals view takes over with the standard payment-success UI.
 struct PointOfSaleScanToPayView: View {
@@ -127,6 +127,7 @@ struct PointOfSaleScanToPayView: View {
                     .font(.posBodyLargeRegular())
                     .foregroundColor(.posOnSurface)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 Image(uiImage: qrImage)
                     .interpolation(.none)
@@ -172,15 +173,28 @@ struct PointOfSaleScanToPayView: View {
     @ViewBuilder
     private var verificationStatusView: some View {
         if paymentModel.scanToPayURL != nil {
-            HStack(spacing: metrics.spacing.small) {
-                statusIcon
-                Text(verificationStatusMessage)
-                    .font(.posBodyMediumRegular())
-                    .foregroundColor(verificationStatusColor)
+            VStack(spacing: metrics.spacing.xSmall) {
+                HStack(spacing: metrics.spacing.small) {
+                    statusIcon
+                        .accessibilityHidden(true)
+                    if verificationStatus == .onHold {
+                        Text(Localization.statusOnHoldTitle)
+                            .font(.posBodyMediumBold)
+                    } else {
+                        Text(verificationStatusMessage)
+                            .font(.posBodyMediumRegular())
+                    }
+                }
+                if verificationStatus == .onHold {
+                    Text(verificationStatusMessage)
+                        .font(.posBodyMediumRegular())
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .foregroundColor(verificationStatusColor)
             .padding(.horizontal, metrics.padding.medium)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(verificationStatusMessage)
             .animation(.easeInOut, value: verificationStatus)
         }
     }
@@ -191,6 +205,9 @@ struct PointOfSaleScanToPayView: View {
         case .waiting:
             ProgressView()
                 .progressViewStyle(POSProgressViewStyle(size: 16, lineWidth: 4))
+        case .onHold:
+            Image(systemName: "exclamationmark.circle.fill")
+                .foregroundColor(.posOnSurface)
         case .error:
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundColor(.posError)
@@ -204,6 +221,8 @@ struct PointOfSaleScanToPayView: View {
         switch verificationStatus {
         case .waiting:
             return Localization.statusWaiting
+        case .onHold:
+            return Localization.statusOnHoldMessage
         case .error:
             return Localization.statusError
         case .confirming:
@@ -217,7 +236,7 @@ struct PointOfSaleScanToPayView: View {
             return .posOnSurfaceVariantHighest
         case .error:
             return .posError
-        case .confirming:
+        case .onHold, .confirming:
             return .posOnSurface
         }
     }
@@ -284,6 +303,17 @@ private extension PointOfSaleScanToPayView {
             "pointOfSale.scanToPay.status.waiting",
             value: "Waiting for payment…",
             comment: "Status text shown under the scan-to-pay QR code while polling for payment."
+        )
+        static let statusOnHoldTitle = NSLocalizedString(
+            "pointOfSale.scanToPay.status.onHold.title",
+            value: "Order on hold",
+            comment: "Title shown under the scan-to-pay QR code when the order is on hold and the store has not confirmed the payment."
+        )
+        static let statusOnHoldMessage = NSLocalizedString(
+            "pointOfSale.scanToPay.status.onHold.message",
+            value: "The store has not confirmed the payment yet. Check with the customer before you take another payment.",
+            comment: "Message for the cashier shown under the 'Order on hold' title on the scan-to-pay screen. " +
+            "The customer may already have paid by card on their phone, or chosen to pay later, for example by bank transfer."
         )
         static let statusError = NSLocalizedString(
             "pointOfSale.scanToPay.status.error",

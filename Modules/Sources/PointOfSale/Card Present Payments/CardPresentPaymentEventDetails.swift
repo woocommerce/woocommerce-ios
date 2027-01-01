@@ -1,5 +1,6 @@
 import Foundation
 import struct Yosemite.CardReaderInput
+import enum Yosemite.CardReaderDisplayMessage
 
 public enum CardPresentPaymentEventDetails: Sendable {
     case scanningForReaders(endSearch: @MainActor @Sendable () -> Void)
@@ -52,7 +53,7 @@ public enum CardPresentPaymentEventDetails: Sendable {
     case paymentIntentCreationError(error: any Error,
                                     cancelPayment: @MainActor @Sendable () -> Void)
     case processing
-    case displayReaderMessage(message: String)
+    case displayReaderMessage(message: CardReaderDisplayMessage)
     case cancelledOnReader
     case paymentCancellationConfirmation(onDismiss: @MainActor @Sendable () -> Void)
     case validatingOrder(cancelPayment: @MainActor @Sendable () -> Void)

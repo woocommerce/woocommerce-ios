@@ -10,7 +10,7 @@ struct POSCheckbox: View {
     }
 
     private var tapTargetOutset: CGFloat {
-        max((Constants.minimumTapTargetSize - size) / 2, 0)
+        max((POSMetrics.minimumTapTargetSize - size) / 2, 0)
     }
 
     var body: some View {
@@ -38,12 +38,6 @@ struct POSCheckbox: View {
         .padding(-tapTargetOutset)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityLabel(isSelected ? Localization.selectedLabel : Localization.unselectedLabel)
-    }
-}
-
-private extension POSCheckbox {
-    enum Constants {
-        static let minimumTapTargetSize: CGFloat = 44
     }
 }
 

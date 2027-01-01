@@ -8,9 +8,8 @@ import struct Yosemite.Order
 struct POSCartScanToPayVerifierTests {
     private let orderController = MockPointOfSaleOrderController()
 
-    /// Cash on delivery leaves the order in `processing`. Bank transfers, checks, uncaptured authorizations and
-    /// payments under review leave it in `on-hold`.
-    @Test(arguments: [OrderStatusEnum.pending, .processing, .onHold, .completed])
+    /// Cash on delivery leaves the order in `processing`.
+    @Test(arguments: [OrderStatusEnum.pending, .processing, .completed])
     func test_checkPaymentStatus_when_order_has_no_paid_date_then_returns_pending(status: OrderStatusEnum) async throws {
         // Given
         orderController.reloadCurrentOrderResult = .success(Order.fake().copy(status: status, datePaid: .some(.none)))
@@ -21,6 +20,20 @@ struct POSCartScanToPayVerifierTests {
 
         // Then
         #expect(result == .pending)
+    }
+
+    /// Bank transfers, checks, uncaptured authorizations and payments under review leave the order in `on-hold`.
+    @Test
+    func test_checkPaymentStatus_when_order_is_on_hold_without_paid_date_then_returns_onHold() async throws {
+        // Given
+        orderController.reloadCurrentOrderResult = .success(Order.fake().copy(status: .onHold, datePaid: .some(.none)))
+        let sut = POSCartScanToPayVerifier(orderController: orderController)
+
+        // When
+        let result = try await sut.checkPaymentStatus()
+
+        // Then
+        #expect(result == .onHold)
     }
 
     @Test(arguments: [OrderStatusEnum.processing, .onHold, .completed])

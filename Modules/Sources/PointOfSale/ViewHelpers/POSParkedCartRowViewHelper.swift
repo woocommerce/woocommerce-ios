@@ -18,14 +18,16 @@ struct POSParkedCartRowViewHelper {
         return itemSummary(for: cart) ?? Localization.fallbackTitle
     }
 
-    func subtitle(for cart: POSParkedCart, now: Date, currencyFormatter: CurrencyFormatter) -> String {
-        let total = formattedTotal(for: cart, currencyFormatter: currencyFormatter)
-        let count = itemCountText(for: cart)
-        let age = ageText(parkedAt: cart.parkedAt, now: now)
-        guard trimmedName(of: cart) != nil, let items = itemSummary(for: cart) else {
-            return String.localizedStringWithFormat(Localization.subtitle, total, count, age)
+    /// The item names, for a named cart only: an unnamed cart already shows them as its title.
+    func itemNames(for cart: POSParkedCart) -> String? {
+        guard trimmedName(of: cart) != nil else {
+            return nil
         }
-        return String.localizedStringWithFormat(Localization.subtitleWithItems, total, count, age, items)
+        return itemSummary(for: cart)
+    }
+
+    func countAndAge(for cart: POSParkedCart, now: Date) -> String {
+        String.localizedStringWithFormat(Localization.countAndAge, itemCountText(for: cart), ageText(parkedAt: cart.parkedAt, now: now))
     }
 
     func formattedTotal(for cart: POSParkedCart, currencyFormatter: CurrencyFormatter) -> String {
@@ -109,18 +111,11 @@ private extension POSParkedCartRowViewHelper {
             value: "%1$d items",
             comment: "Number of items in a saved cart row in Point of Sale, when there are several. %1$d is the count."
         )
-        static let subtitle = NSLocalizedString(
-            "pos.savedCarts.row.subtitleWithTotal",
-            value: "%1$@ · %2$@ · %3$@",
-            comment: "Subtitle of a saved cart row in Point of Sale. %1$@ is the cart total, e.g. '$25.50'. " +
-            "%2$@ is the item count, e.g. '4 items'. %3$@ is how long ago the cart was saved, e.g. '25 min ago'."
-        )
-        static let subtitleWithItems = NSLocalizedString(
-            "pos.savedCarts.row.subtitleWithTotalAndItems",
-            value: "%1$@ · %2$@ · %3$@ · %4$@",
-            comment: "Subtitle of a named saved cart row in Point of Sale. %1$@ is the cart total, e.g. '$25.50'. " +
-            "%2$@ is the item count, e.g. '4 items'. %3$@ is how long ago the cart was saved, e.g. '25 min ago'. " +
-            "%4$@ is a short list of item names."
+        static let countAndAge = NSLocalizedString(
+            "pos.savedCarts.row.countAndAge",
+            value: "%1$@ · %2$@",
+            comment: "Line on a saved cart row in Point of Sale. %1$@ is the item count, e.g. '4 items'. " +
+            "%2$@ is how long ago the cart was saved, e.g. '25 min ago'."
         )
     }
 }

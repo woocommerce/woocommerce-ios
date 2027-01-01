@@ -1929,36 +1929,26 @@ extension WooAnalyticsEvent {
                                          countryCode: CountryCode,
                                          cardReaderModel: String?,
                                          siteID: Int64) -> WooAnalyticsEvent {
-            let paymentMethod: PaymentMethod? = {
-                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethod) = error else {
+            let paymentMethodType: String? = {
+                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethodType, _) = error else {
                     return nil
                 }
-                return paymentMethod
+                return paymentMethodType == .interacPresent ? "card_interac" : "card"
             }()
             let errorDescription: String? = {
-                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, paymentMethod) = error else {
+                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(underlyingError, _, cardBrand) = error else {
                     return error.localizedDescription
                 }
-                switch paymentMethod {
-                case let .cardPresent(details):
-                    return ([
-                        "underlyingError": underlyingError,
-                        "cardBrand": details.brand
-                    ] as [String: Any]).description
-                case let .interacPresent(details):
-                    return ([
-                        "underlyingError": underlyingError,
-                        "cardBrand": details.brand
-                    ] as [String: Any]).description
-                default:
-                    return underlyingError.localizedDescription
-                }
+                return ([
+                    "underlyingError": underlyingError,
+                    "cardBrand": cardBrand
+                ] as [String: Any]).description
             }()
             let properties: [String: WooAnalyticsEventPropertyType] = [
                 Keys.cardReaderModel: cardReaderModel,
                 Keys.countryCode: countryCode.rawValue,
                 Keys.gatewayID: safeGatewayID(for: forGatewayID),
-                Keys.paymentMethodType: paymentMethod?.analyticsValue,
+                Keys.paymentMethodType: paymentMethodType,
                 Keys.errorDescription: errorDescription,
                 Keys.siteID: String(siteID)
             ].compactMapValues { $0 }
@@ -2743,7 +2733,6 @@ extension WooAnalyticsEvent {
         enum Key: String {
             case hasWordPress = "has_wordpress"
             case isWPCom = "is_wpcom"
-            case isCommerceGarden = "is_commerce_garden"
             case isJetpackInstalled = "is_jetpack_installed"
             case isJetpackActive = "is_jetpack_active"
             case isJetpackConnected = "is_jetpack_connected"
@@ -2753,13 +2742,11 @@ extension WooAnalyticsEvent {
         /// Tracks when the result for site discovery is returned
         static func siteDiscovery(hasWordPress: Bool,
                                   isWPCom: Bool,
-                                  isCommerceGarden: Bool,
                                   isJetpackInstalled: Bool,
                                   isJetpackActive: Bool,
                                   isJetpackConnected: Bool) -> WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .sitePickerSiteDiscovery, properties: [Key.hasWordPress.rawValue: hasWordPress,
                                                                                Key.isWPCom.rawValue: isWPCom,
-                                                                               Key.isCommerceGarden.rawValue: isCommerceGarden,
                                                                                Key.isJetpackInstalled.rawValue: isJetpackInstalled,
                                                                                Key.isJetpackActive.rawValue: isJetpackActive,
                                                                                Key.isJetpackConnected.rawValue: isJetpackConnected])
@@ -3073,7 +3060,6 @@ extension WooAnalyticsEvent {
             case exists
             case hasWordPress = "is_wordpress"
             case isWPCom = "is_wp_com"
-            case isCommerceGarden = "is_commerce_garden"
             case isJetpackInstalled = "has_jetpack"
             case isJetpackActive = "is_jetpack_active"
             case isJetpackConnected = "is_jetpack_connected"
@@ -3116,7 +3102,6 @@ extension WooAnalyticsEvent {
         static func siteInfoFetched(exists: Bool,
                                     hasWordPress: Bool,
                                     isWPCom: Bool,
-                                    isCommerceGarden: Bool,
                                     isJetpackInstalled: Bool,
                                     isJetpackActive: Bool,
                                     isJetpackConnected: Bool,
@@ -3125,7 +3110,6 @@ extension WooAnalyticsEvent {
                 Key.exists.rawValue: exists,
                 Key.hasWordPress.rawValue: hasWordPress,
                 Key.isWPCom.rawValue: isWPCom,
-                Key.isCommerceGarden.rawValue: isCommerceGarden,
                 Key.isJetpackInstalled.rawValue: isJetpackInstalled,
                 Key.isJetpackActive.rawValue: isJetpackActive,
                 Key.isJetpackConnected.rawValue: isJetpackConnected,
@@ -3264,8 +3248,32 @@ extension WooAnalyticsEvent {
             WooAnalyticsEvent(statName: .loginAppLoginLinkSuccess, properties: [Keys.flow.rawValue: flow.rawValue])
         }
 
-        static func appLoginLinkMalformed(url: String) -> WooAnalyticsEvent {
-            WooAnalyticsEvent(statName: .loginMalformedAppLoginLink, properties: [Keys.url.rawValue: url])
+        static func appLoginLinkMalformed(url: URL) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .loginMalformedAppLoginLink, properties: [Keys.url.rawValue: redacted(url)])
+        }
+
+        /// The link as analytics may record it. A refused link can carry an email, a username or a
+        /// token, so only the store address keeps its value, and that loses any userinfo.
+        private static func redacted(_ url: URL) -> String {
+            let placeholder = "REDACTED"
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                return placeholder
+            }
+            components.queryItems = components.queryItems?.map { item in
+                guard let value = item.value, value.isEmpty == false else {
+                    return item
+                }
+                guard item.name == "siteUrl" else {
+                    return URLQueryItem(name: item.name, value: placeholder)
+                }
+                guard var siteURL = URLComponents(string: value), siteURL.user != nil || siteURL.password != nil else {
+                    return item
+                }
+                siteURL.user = placeholder
+                siteURL.password = nil
+                return URLQueryItem(name: item.name, value: siteURL.string ?? placeholder)
+            }
+            return components.string ?? placeholder
         }
     }
 }

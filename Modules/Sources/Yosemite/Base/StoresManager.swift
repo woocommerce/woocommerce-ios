@@ -83,7 +83,7 @@ public protocol StoresManager {
 
     /// Provides access to the session-scoped POS catalog eligibility service
     ///
-    var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? { get set }
+    var posCatalogEligibilityChecker: POSLocalCatalogEligibilityServiceProtocol? { get }
 
     /// Indicates if we need a Default StoreID, or there's one already set.
     ///

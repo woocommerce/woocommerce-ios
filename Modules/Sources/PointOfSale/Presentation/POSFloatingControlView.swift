@@ -2,6 +2,7 @@ import SwiftUI
 import struct WooFoundation.WooAnalyticsEvent
 
 struct POSFloatingControlView: View {
+    @Environment(\.posMetrics) private var metrics
     @Environment(\.posBackgroundAppearance) var backgroundAppearance
     @Environment(\.posFeatureFlags) private var featureFlags
     @Environment(\.posAccessSession) private var session
@@ -37,11 +38,11 @@ struct POSFloatingControlView: View {
 
     var body: some View {
         let paymentModel = posModel.paymentModel
-        HStack {
+        HStack(spacing: metrics.spacing.small) {
             POSMenu {
                 menuOptions(paymentModel: paymentModel)
             } label: {
-                VStack {
+                VStack(spacing: metrics.spacing.none) {
                     Spacer()
                     Image(systemName: "ellipsis")
                         .font(.posBodyLargeBold)
@@ -109,7 +110,7 @@ private extension POSFloatingControlView {
                     onParkedCartsSelected()
                 } label: {
                     Label(
-                        title: { Text(Self.parkedCartsTitle(count: posModel.parkedCartsController?.parkedCount)) },
+                        title: { Text(Self.parkedCartsTitle) },
                         icon: { Image(systemName: "tray.full") }
                     )
                 }
@@ -234,12 +235,6 @@ private extension POSFloatingControlView {
             comment: "The title of the Point of Sale menu button that opens the list of saved carts."
         )
 
-        static let parkedCartsWithCount = NSLocalizedString(
-            "pos.savedCarts.menuItem.titleWithCount",
-            value: "Saved carts (%1$d)",
-            comment: "The title of the Point of Sale menu button that opens the list of saved carts. %1$d is the number of saved carts."
-        )
-
         static let settings = NSLocalizedString(
             "pointOfSale.floatingButtons.settings.button.title",
             value: "Settings",
@@ -253,11 +248,8 @@ extension POSFloatingControlView {
         Localization.lockPOS
     }
 
-    static func parkedCartsTitle(count: Int?) -> String {
-        guard let count else {
-            return Localization.parkedCarts
-        }
-        return String.localizedStringWithFormat(Localization.parkedCartsWithCount, count)
+    static var parkedCartsTitle: String {
+        Localization.parkedCarts
     }
 }
 

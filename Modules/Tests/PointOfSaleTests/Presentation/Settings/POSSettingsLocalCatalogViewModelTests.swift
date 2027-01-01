@@ -315,6 +315,22 @@ struct POSSettingsLocalCatalogViewModelTests {
         #expect(!siteSettings.setPOSLocalCatalogCellularDataAllowedCalled)
     }
 
+    @Test(arguments: [(true, "Enter the Admin PIN to allow full catalog sync over cellular data."),
+                      (false, "Enter the Admin PIN to turn off full catalog sync over cellular data.")])
+    func test_setAllowFullSyncOnCellular_when_approval_is_required_then_describes_the_change(_ allowed: Bool, expectedReason: String) {
+        // Given
+        siteSettings.mockPOSLocalCatalogCellularDataAllowed = !allowed
+        let handler = POSManagerOverrideHandler(session: MockPOSAccessSession(currentStaff: POSLocalRole.cashier.staff))
+
+        // When
+        sut.setAllowFullSyncOnCellular(allowed, approvalHandler: handler)
+
+        // Then
+        #expect(handler.request?.title == "Approval required")
+        #expect(handler.request?.reason == expectedReason)
+        handler.cancel()
+    }
+
     @Test(arguments: [true, false])
     func test_setAllowFullSyncOnCellular_when_approved_then_changes_once_and_keeps_cashier_session(_ allowed: Bool) async {
         // Given

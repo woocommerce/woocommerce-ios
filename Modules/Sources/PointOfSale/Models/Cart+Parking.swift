@@ -28,15 +28,6 @@ extension Cart {
         return POSParkedCartSnapshot(rows: itemRows + couponRows + customAmountRows)
     }
 
-    /// Quantities of the loaded purchasable items plus the custom amounts: the same count the parked cart list shows.
-    var parkedItemCount: Int {
-        let loadedQuantity = purchasableItems.reduce(0) { total, item in
-            if case .loaded = item.state { return total + item.quantity }
-            return total
-        }
-        return loadedQuantity + customAmounts.count
-    }
-
     /// A cart with only custom amounts can be parked. Coupons alone cannot.
     var hasLoadedItems: Bool {
         let hasLoadedPurchasableItem = purchasableItems.contains {

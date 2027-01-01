@@ -1,19 +1,30 @@
 import SwiftUI
 
 struct POSAccessControlSetupView: View {
+    let onLearnMore: () -> Void
     let onGetStarted: () -> Void
 
     var body: some View {
         POSListEmptyView(viewModel: EmptyViewModel(),
                          actionAccessibilityIdentifier: "pos-security-get-started",
                          onAction: onGetStarted)
+            .tint(.posPrimary)
+            .environment(\.openURL, OpenURLAction { url in
+                guard url == POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL() else {
+                    return .discarded
+                }
+                onLearnMore()
+                return .handled
+            })
     }
 
-    private struct EmptyViewModel: POSListEmptyViewModelProtocol {
+    struct EmptyViewModel: POSListEmptyViewModelProtocol {
         let title = Localization.title
-        let subtitle = Localization.message
+        let attributedSubtitle = AttributedString(Localization.message + "\n") +
+            POSDocumentationMessage.make(Localization.details, url: POSConstants.URLs.pointOfSaleSecurityDocumentation.asURL())
+        var subtitle: String { String(attributedSubtitle.characters) }
         let buttonTitle: String? = Localization.getStarted
-        let icon = PointOfSaleAssets.accessControl.decorativeImage
+        var icon: Image { PointOfSaleAssets.accessControl.decorativeImage }
     }
 
     private enum Localization {
@@ -21,6 +32,11 @@ struct POSAccessControlSetupView: View {
                                              comment: "Title on POS Security before any PIN is set.")
         static let message = NSLocalizedString("pos.security.accessControl.message", value: "Use PINs to manage what your team can do in the app.",
                                                comment: "Explanation on POS Security before any PIN is set.")
+        static let details = NSLocalizedString(
+            "pos.security.accessControl.documentation",
+            value: "For more details %1$@.",
+            comment: "Second sentence before PIN setup. %1$@ is the link “visit the documentation”."
+        )
         static let getStarted = NSLocalizedString("pos.security.accessControl.getStarted", value: "Get started",
                                                   comment: "Button on POS Security that starts setting the admin PIN.")
     }
@@ -28,7 +44,6 @@ struct POSAccessControlSetupView: View {
 
 struct POSPINSetupFlowView: View {
     @Environment(\.posMetrics) private var metrics
-    @Environment(\.posLayoutScale) private var layoutScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.posModalDismissAction) private var dismissModal
@@ -173,7 +188,7 @@ private extension POSPINSetupFlowView {
 
     func keySize(fitting size: CGSize) -> CGFloat {
         POSPINEntryViewHelper.lockScreenKeySize(fitting: CGSize(width: size.width, height: size.height - pinContentHeightAboveKeypad),
-                                               preferred: layoutScale == .compact ? Constants.compactKeySize : Constants.regularKeySize,
+                                               preferred: metrics.pinKeySize,
                                                metrics: metrics)
     }
 
@@ -234,8 +249,6 @@ private extension POSPINSetupFlowView {
 
     enum Constants {
         static let pinEntryTopID = "pin-entry-top"
-        static let regularKeySize: CGFloat = 90
-        static let compactKeySize: CGFloat = 72
         static let messageMaxWidth: CGFloat = 470
         static let offerFadeDuration: TimeInterval = 0.3
         static let offerFade: Animation = .easeInOut(duration: offerFadeDuration)
@@ -256,7 +269,7 @@ private extension POSPINSetupFlowView {
 
 #if DEBUG
 #Preview("Set up access control") {
-    POSAccessControlSetupView(onGetStarted: {})
+    POSAccessControlSetupView(onLearnMore: {}, onGetStarted: {})
         .background(Color.posSurface)
 }
 #endif

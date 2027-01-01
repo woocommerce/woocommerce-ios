@@ -60,46 +60,15 @@ struct POSNoticeView<Content: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: metrics.padding.medium) {
-            VStack {
-                Spacer()
-                Text(icon.resizable())
-                    .font(.posButtonSymbolLarge)
-                    .padding(.horizontal, metrics.padding.small)
-                    .foregroundColor(style.foregroundColor)
-                    .accessibilityHidden(true)
-                Spacer()
-            }
-            VStack(alignment: .leading, spacing: metrics.spacing.small) {
-                Text(title)
-                    .font(Constants.titleFont)
-                    .accessibilityAddTraits(.isHeader)
-                if let content {
-                    content
-                        .font(Constants.contentFont)
-                        .lineSpacing(metrics.spacing.xSmall)
-                        .accessibilityElement(children: .combine)
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            if let onDismiss {
-                VStack {
-                    Button(
-                        action: onDismiss,
-                        label: {
-                            Text(Image(systemName: "xmark"))
-                                .font(.posButtonSymbolSmall)
-                                .foregroundColor(style.dismissIconColor)
-                                .accessibilityLabel(Localization.dismissAccessibilityLabel)
-                        }
-                    )
-                    .buttonStyle(.posPlain)
-                    .padding(Constants.dismissIconPadding)
-                    Spacer()
-                }
-            }
+        // The threshold is for the card, so a notice in a narrow pane is stacked on any device.
+        POSNoticeLayout(stackedBelowWidth: Constants.stackedWidthThreshold - metrics.padding.medium * 2,
+                        iconInset: metrics.padding.small,
+                        rowSpacing: metrics.padding.medium,
+                        rowColumnMinimumSpace: Constants.rowColumnMinimumSpace,
+                        stackSpacing: metrics.spacing.small) {
+            iconView
+            textContent
+            dismissButton
         }
         .foregroundColor(style.foregroundColor)
         .padding(metrics.padding.medium)
@@ -118,10 +87,56 @@ struct POSNoticeView<Content: View>: View {
     }
 }
 
+private extension POSNoticeView {
+    var iconView: some View {
+        Text(icon.resizable())
+            .font(.posButtonSymbolLarge)
+            .foregroundColor(style.foregroundColor)
+            .accessibilityHidden(true)
+    }
+
+    var textContent: some View {
+        VStack(alignment: .leading, spacing: metrics.spacing.small) {
+            Text(title)
+                .font(Constants.titleFont)
+                .accessibilityAddTraits(.isHeader)
+            if let content {
+                content
+                    .font(Constants.contentFont)
+                    .lineSpacing(metrics.spacing.xSmall)
+                    .accessibilityElement(children: .combine)
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    var dismissButton: some View {
+        if let onDismiss {
+            Button(
+                action: onDismiss,
+                label: {
+                    Text(Image(systemName: "xmark"))
+                        .font(.posButtonSymbolSmall)
+                        .foregroundColor(style.dismissIconColor)
+                        .accessibilityLabel(Localization.dismissAccessibilityLabel)
+                }
+            )
+            .buttonStyle(.posPlain)
+            .padding(Constants.dismissIconPadding)
+        }
+    }
+}
+
 // MARK: - Constants
 
 private enum Constants {
     static let titleFont: POSFontStyle = .posBodyLargeBold
+    /// The card width below which the notice is stacked. See `POSNoticeLayout`.
+    static let stackedWidthThreshold: CGFloat = 360
+    /// The default `Spacer` length that the row layout kept around the icon and below the dismiss button.
+    static let rowColumnMinimumSpace: CGFloat = 8
     static let contentFont: POSFontStyle = .posBodySmallRegular()
     static let cornerRadius: CGFloat = POSCornerRadiusStyle.medium.value
     static let dismissIconPadding: CGFloat = 6
@@ -165,6 +180,26 @@ private enum Localization {
                 .foregroundColor(Color.posPrimary)
         }
     }
+    .posPadding(\.medium)
+}
+
+#Preview("Narrow (280pt)") {
+    VStack(spacing: POSMetrics.regular.spacing.small) {
+        POSNoticeView<EmptyView>(
+            title: "This cart was already resumed or deleted elsewhere.",
+            icon: Image(systemName: "exclamationmark.triangle"),
+            style: .alertLowest,
+            onDismiss: {}
+        )
+        POSNoticeView<EmptyView>(
+            title: "This cart may still show in Saved carts.",
+            icon: Image(systemName: "exclamationmark.triangle"),
+            style: .alertLowest,
+            onDismiss: {}
+        )
+    }
+    // swiftlint:disable:next pos_hardcoded_frame_size
+    .frame(width: 280)
     .posPadding(\.medium)
 }
 

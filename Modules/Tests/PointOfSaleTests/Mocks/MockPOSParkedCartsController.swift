@@ -6,9 +6,7 @@ import struct Yosemite.POSParkedCart
 @MainActor
 final class MockPOSParkedCartsController: POSParkedCartsControllerProtocol {
     var listState: POSParkedCartsListState = .idle
-    var parkedCount: Int?
     var isParking = false
-    var isResuming = false
     var deletingCartIDs: Set<Int64> = []
 
     var parkError: POSParkedCartsError?
@@ -43,13 +41,22 @@ final class MockPOSParkedCartsController: POSParkedCartsControllerProtocol {
         return deleteReturnValue
     }
 
-    var resumeResult: Result<POSResumedCart, POSParkedCartsError> = .success(POSResumedCart(cart: Cart(), missingCouponCodes: []))
-    private(set) var resumeCallCount = 0
-    private(set) var spyResumedParkedCart: POSParkedCart?
-    func resume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
-        resumeCallCount += 1
-        spyResumedParkedCart = parkedCart
-        return try resumeResult.get()
+    var prepareResumeResult: Result<POSResumedCart, POSParkedCartsError> = .success(POSResumedCart(cart: Cart(), missingCouponCodes: []))
+    private(set) var prepareResumeCallCount = 0
+    private(set) var spyPreparedParkedCart: POSParkedCart?
+    func prepareResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) -> POSResumedCart {
+        prepareResumeCallCount += 1
+        spyPreparedParkedCart = parkedCart
+        return try prepareResumeResult.get()
+    }
+
+    var finishResumeError: POSParkedCartsError?
+    private(set) var spyFinishedParkedCarts: [POSParkedCart] = []
+    func finishResume(_ parkedCart: POSParkedCart) async throws(POSParkedCartsError) {
+        spyFinishedParkedCarts.append(parkedCart)
+        if let finishResumeError {
+            throw finishResumeError
+        }
     }
 
     var thumbnailImageSourcesToReturn: [Int64: [String?]] = [:]

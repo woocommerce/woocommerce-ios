@@ -386,17 +386,17 @@ extension WooAnalyticsEvent {
                                                            millisecondsSinceCardTapped: Double,
                                                            checkoutTapCount: Int,
                                                            readerReadyTiming: ReaderReadyTiming = ReaderReadyTiming()) -> WooAnalyticsEvent {
-            let paymentMethod: PaymentMethod? = {
-                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethod) = error else {
+            let paymentMethodType: String? = {
+                guard case let CardReaderServiceError.paymentCaptureWithPaymentMethod(_, paymentMethodType, _) = error else {
                     return nil
                 }
-                return paymentMethod
+                return paymentMethodType == .interacPresent ? "card_interac" : "card"
             }()
             let properties: [String: WooAnalyticsEventPropertyType] = [
                 Key.cardReaderModel: readerModel(for: cardReaderModel),
                 Key.countryCode: countryCode.rawValue,
                 Key.gatewayID: safeGatewayID(for: forGatewayID),
-                Key.paymentMethodType: paymentMethod.map(analyticsValue(for:)),
+                Key.paymentMethodType: paymentMethodType,
                 Key.millisecondsSinceCustomerInteractionStarted: "\(millisecondsSinceCustomerIteractionStarted)",
                 Key.millisecondsSinceOrderSyncSuccess: "\(millisecondsSinceOrderSyncSuccess)",
                 Key.millisecondsSinceReaderReadyToCollect: "\(millisecondsSinceReaderReadyToCollect)",
@@ -874,6 +874,11 @@ extension WooAnalyticsEvent {
                 Key.orderID: orderID,
                 Key.sheetMethods: sheetMethods.map(\.analyticsValue).joined(separator: ",")
             ])
+        }
+
+        /// Has no payment method, because nothing was paid.
+        static func freeOrderCompleted(orderID: Int64) -> WooAnalyticsEvent {
+            WooAnalyticsEvent(statName: .pointOfSaleFreeOrderCompleted, properties: [Key.orderID: orderID])
         }
 
         enum PaymentMethodsChange: String {

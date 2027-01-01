@@ -12,6 +12,8 @@ enum POSConstants {
         ///
         case pointOfSaleDocumentation = "https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/"
 
+        case pointOfSaleSecurityDocumentation = "https://woocommerce.com/document/woocommerce-pos-security-pins/"
+
         /// URL for Point of Sale's barcode scanner documentation
         ///
         case pointOfSaleBarcodeScannerDocumentation = "https://woocommerce.com/document/point-of-sale-mode-barcode-scanning/"
@@ -21,8 +23,8 @@ enum POSConstants {
         case inPersonPaymentsLearnMoreWCPay =
                 "https://woocommerce.com/document/getting-started-with-in-person-payments-woopayments/"
 
-        /// Privacy-enhanced embeds of the video of a POS sale on iPhone and on iPad, played from the onboarding guide's Learn more link.
-        /// They don't autoplay because the guide preloads them while the merchant reads.
+        /// Privacy-enhanced embeds of the video of a POS sale on iPhone and on iPad, played from the first step of the onboarding guide.
+        /// They don't autoplay because closing the video loads them again to stop it.
         ///
         case pointOfSaleOnboardingVideoPhone = "https://www.youtube-nocookie.com/embed/tYq9IuBMK8E?playsinline=1&rel=0"
         case pointOfSaleOnboardingVideoTablet = "https://www.youtube-nocookie.com/embed/usA5iO-7dz4?playsinline=1&rel=0"

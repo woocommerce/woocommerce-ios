@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 import Yosemite
 @testable import WordPressAuthenticator
@@ -15,6 +16,11 @@ final class WrongAccountErrorViewModelTests: XCTestCase {
         WordPressAuthenticator.initializeAuthenticator()
     }
 
+    override func tearDown() {
+        MockAuthenticator.setMockSiteInfo(nil)
+        super.tearDown()
+    }
+
     func test_viewmodel_provides_expected_image() {
         // Given
         let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
@@ -27,6 +33,34 @@ final class WrongAccountErrorViewModelTests: XCTestCase {
 
         // Then
         XCTAssertEqual(image, Expectations.image)
+    }
+
+    func test_text_when_site_address_has_a_port_and_path_then_both_are_shown() {
+        // Given
+        let viewModel = WrongAccountErrorViewModel(siteURL: "https://Example.com:8443/shop/",
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   onJetpackSetupCompletion: { _, _ in })
+
+        // When
+        let text = viewModel.text.string
+
+        // Then
+        XCTAssertTrue(text.contains(" example.com:8443/shop "), "Unexpected text: \(text)")
+    }
+
+    func test_text_when_site_address_is_missing_then_placeholder_is_shown_unchanged() {
+        // Given
+        let viewModel = WrongAccountErrorViewModel(siteURL: nil,
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   onJetpackSetupCompletion: { _, _ in })
+
+        // When
+        let text = viewModel.text.string
+
+        // Then
+        XCTAssertTrue(text.contains(" your site "), "Unexpected text: \(text)")
     }
 
     func test_viewmodel_provides_expected_title_for_auxiliary_button() {
@@ -57,18 +91,78 @@ final class WrongAccountErrorViewModelTests: XCTestCase {
         XCTAssertEqual(secondaryButtonTitle, Expectations.secondaryButtonTitle)
     }
 
-    func test_viewmodel_provides_expected_title_for_primary_button() {
+    func test_primaryButtonTitle_when_site_is_self_hosted_then_offers_to_connect_jetpack() {
+        // Given
+        MockAuthenticator.setMockSiteInfo(.init(remote: ["isWordPressDotCom": false]))
+        let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   authenticatorType: MockAuthenticator.self,
+                                                   onJetpackSetupCompletion: { _, _ in })
+        var titles: [String] = []
+        let subscription = viewModel.primaryButtonTitle.sink { titles.append($0) }
+        defer { subscription.cancel() }
+
+        // When
+        viewModel.viewDidLoad(nil)
+
+        // Then
+        XCTAssertEqual(titles.last, "Connect Jetpack")
+    }
+
+    func test_primaryButtonTitle_when_logged_in_with_site_credentials_then_offers_to_connect_jetpack() {
+        // Given
+        let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: Expectations.siteCredentials,
+                                                   authenticatorType: MockAuthenticator.self,
+                                                   onJetpackSetupCompletion: { _, _ in })
+        var titles: [String] = []
+        let subscription = viewModel.primaryButtonTitle.sink { titles.append($0) }
+        defer { subscription.cancel() }
+
+        // When
+        viewModel.viewDidLoad(nil)
+
+        // Then
+        XCTAssertEqual(titles.last, "Connect Jetpack")
+    }
+
+    func test_primaryButtonTitle_when_site_is_on_wpcom_then_offers_to_connect_to_the_site() {
+        // Given
+        MockAuthenticator.setMockSiteInfo(.init(remote: ["isWordPressDotCom": true]))
+        let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
+                                                   showsConnectedStores: false,
+                                                   siteCredentials: nil,
+                                                   authenticatorType: MockAuthenticator.self,
+                                                   onJetpackSetupCompletion: { _, _ in })
+        var titles: [String] = []
+        let subscription = viewModel.primaryButtonTitle.sink { titles.append($0) }
+        defer { subscription.cancel() }
+
+        // When
+        viewModel.viewDidLoad(nil)
+
+        // Then
+        XCTAssertEqual(titles.last, "Connect to the site")
+    }
+
+    func test_primaryButtonTitle_when_fetching_site_info_fails_then_offers_to_connect_to_the_site() {
         // Given
         let viewModel = WrongAccountErrorViewModel(siteURL: Expectations.url,
                                                    showsConnectedStores: false,
                                                    siteCredentials: nil,
+                                                   authenticatorType: MockAuthenticator.self,
                                                    onJetpackSetupCompletion: { _, _ in })
+        var titles: [String] = []
+        let subscription = viewModel.primaryButtonTitle.sink { titles.append($0) }
+        defer { subscription.cancel() }
 
         // When
-        let primaryButtonTitle = viewModel.primaryButtonTitle
+        viewModel.viewDidLoad(nil)
 
         // Then
-        XCTAssertEqual(primaryButtonTitle, Expectations.primaryButtonTitle)
+        XCTAssertEqual(titles.last, "Connect to the site")
     }
 
     func test_viewmodel_provides_expected_title_for_right_bar_button_item() {
@@ -338,10 +432,6 @@ private extension WrongAccountErrorViewModelTests {
                                     options: [:])
         }
 
-        static let primaryButtonTitle = NSLocalizedString("Connect Jetpack",
-                                                          comment: "Action button to handle connecting the logged-in account to a given site."
-                                                          + "Presented when logging in with a store address that does not match the account entered")
-
         static let secondaryButtonTitle = NSLocalizedString("See Connected Stores",
                                                             comment: "Action button linking to a list of connected stores."
                                                             + "Presented when logging in with a store address that does not match the account entered")
@@ -374,7 +464,7 @@ private final class MockAuthenticator: Authenticator {
         Self.credentials = credentials
     }
 
-    static func setMockSiteInfo(_ siteInfo: WordPressComSiteInfo) {
+    static func setMockSiteInfo(_ siteInfo: WordPressComSiteInfo?) {
         Self.siteInfo = siteInfo
     }
 

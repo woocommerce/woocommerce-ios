@@ -26,7 +26,7 @@ public enum ApplicationPasswordSiteMatcher {
         guard let components = url.flatMap(componentsWithDefaultScheme) else {
             return false
         }
-        return serverPath(of: components, resolveDots: false).contains(where: isApprovalPageSegment)
+        return unresolvedPath(of: components).contains(where: isApprovalPageSegment)
     }
 
     /// The WordPress address that serves the approval page: the URL before the admin directory and the page,
@@ -84,23 +84,35 @@ private extension ApplicationPasswordSiteMatcher {
     }
 
     /// The path as a web server resolves it. Servers such as nginx treat an encoded slash (`%2F`) as a separator,
-    /// so each decoded segment is split again on `/` and `\` before `.` and `..` are resolved.
-    static func serverPath(of components: URLComponents, resolveDots: Bool = true) -> [String] {
+    /// so the path is split on it before decoding. A backslash is split on after decoding, because in a path that
+    /// isn't UTF-8 it can be part of a character.
+    static func serverPath(of components: URLComponents) -> [String] {
         components.percentEncodedPath
+            .replacingOccurrences(of: "%2F", with: "/", options: .caseInsensitive)
             .split(separator: "/")
-            .flatMap { encodedSegment in
-                let segment = String(encodedSegment)
-                return (segment.removingPercentEncoding ?? segment).split(whereSeparator: { $0 == "/" || $0 == "\\" })
-            }
+            .flatMap { decoded($0).split(separator: "\\").map(String.init) }
             .reduce(into: [String]()) { resolved, segment in
                 switch segment {
-                case "." where resolveDots:
+                case ".":
                     break
-                case ".." where resolveDots:
+                case "..":
                     _ = resolved.popLast()
                 default:
-                    resolved.append(String(segment))
+                    resolved.append(segment)
                 }
             }
+    }
+
+    /// The path split on every separator a web server may use, with `.` and `..` left in.
+    static func unresolvedPath(of components: URLComponents) -> [String] {
+        components.percentEncodedPath
+            .replacingOccurrences(of: "%2F|%5C", with: "/", options: [.regularExpression, .caseInsensitive])
+            .split(separator: "/")
+            .map(decoded)
+    }
+
+    /// A segment that isn't valid UTF-8 stays percent-encoded.
+    static func decoded(_ segment: Substring) -> String {
+        segment.removingPercentEncoding ?? String(segment)
     }
 }

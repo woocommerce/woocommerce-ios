@@ -46,7 +46,10 @@ struct ApplicationPasswordSiteMatcherTests {
         ("https://network.example/shop", "https://network.example"), // parent of the site path
         ("https://network.example/shop", "https://network.example/shopper"), // path only shares a prefix
         ("https://network.example/evil", "https://network.example/evil%2F..%2Fshop/wp-admin/authorize-application.php"), // encoded dot segments
-        ("https://network.example/evil", "https://network.example/evil%5C..%5Cshop/wp-admin/authorize-application.php") // backslash
+        ("https://network.example/evil", "https://network.example/evil%5C..%5Cshop/wp-admin/authorize-application.php"), // backslash
+        ("https://network.example/evil", "https://network.example/evil/x%FF%2F..%2F..%2Fshop"), // byte that isn't valid UTF-8
+        ("https://network.example/caf%E9", "https://network.example/shop"), // site path that isn't valid UTF-8
+        ("https://network.example/%95%5C", "https://network.example/%95%5C%8E%A6") // backslash byte inside a Shift JIS character
     ] as [(String, String?)])
     func test_isWithinSite_when_candidate_is_outside_the_site_then_returns_false(siteURL: String, candidateURL: String?) {
         // Given
@@ -125,7 +128,11 @@ struct ApplicationPasswordSiteMatcherTests {
         "https://x:y@site.example/wp-admin/authorize-application.php", // user name and password in URL
         "https://site.example/wp-admin%2Fauthorize-application.php", // encoded slash before the approval page
         "https://site.example/wp-admin/authorize-application.php%2Fx", // encoded slash after the approval page
-        "https://site.example/wp-admin/authorize-application.php%2F..%2Fx" // dot segments after the approval page
+        "https://site.example/wp-admin/authorize-application.php%2F..%2Fx", // dot segments after the approval page
+        "https://site.example/wp-admin/x%FF%2F..%2Fauthorize-application.php", // byte that isn't valid UTF-8
+        "https://site.example/wp-admin/x%80%2f..%2fauthorize-application.php", // lowercase encoded slash
+        "https://site.example/wp-admin/x%C0%AF%5C..%5Cauthorize-application.php", // encoded backslash
+        "https://site.example/wp-admin/authorize-application.php%2F%CC%81" // combining mark after the encoded slash
     ])
     func test_isApprovalPage_when_URL_points_to_the_approval_page_then_returns_true(url: String) {
         // Given

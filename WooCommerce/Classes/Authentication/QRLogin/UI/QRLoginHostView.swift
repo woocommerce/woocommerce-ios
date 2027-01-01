@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Root view for the live QR-login flow (post-scan). Binds to
-/// `QRLoginViewModel.state` and switches between the authenticating, number-
-/// match, and error sub-views.
+/// `QRLoginViewModel.state` and switches between the store confirmation,
+/// authenticating, number-match, and error sub-views.
 ///
 /// Navigation out of this view is driven by callbacks: reaching `.done`
 /// invokes `onDone` so the coordinator routes to the home screen, and the
@@ -12,7 +12,7 @@ struct QRLoginHostView: View {
     @State var viewModel: QRLoginViewModel
     /// Called when the merchant is signed in (state reaches `.done`).
     let onDone: () -> Void
-    /// Called when the merchant cancels from the number-match screen — the
+    /// Called when the merchant cancels from the store confirmation or the number-match screen — the
     /// coordinator pops back to the scanner (camera mode) or exits (deep-link
     /// mode). Wired directly to the cancel action rather than observed off the
     /// `.idle` state, so the initial `.idle` (before `start()`) never triggers
@@ -28,6 +28,17 @@ struct QRLoginHostView: View {
     var body: some View {
         ZStack {
             switch viewModel.state {
+            case let .confirmStore(siteAddress):
+                QRLoginConfirmStoreView(
+                    siteAddress: siteAddress,
+                    onConfirm: {
+                        Task { await viewModel.confirmStore() }
+                    },
+                    onCancel: {
+                        viewModel.cancel()
+                        onCancel()
+                    }
+                )
             case .idle, .authenticating:
                 QRLoginAuthenticatingView()
             case let .numberMatch(scan):
@@ -74,9 +85,9 @@ struct QRLoginHostView: View {
         .onDisappear {
             // Navigating back / swipe-back tears this view down without hitting
             // the number-match Cancel button, and `.task` cancellation doesn't
-            // reach the unstructured polling task. Stop polling explicitly so a
-            // later approval can't sign the merchant in after they left.
-            viewModel.stopPolling()
+            // reach the view model's unstructured task. Cancel explicitly so a
+            // late response can't sign the merchant in after they left.
+            viewModel.cancel()
         }
     }
 }

@@ -352,8 +352,10 @@ class AuthenticationManager: Authentication {
     /// Token / grant lifetime is not managed here: clearing the URL from the
     /// launch state is the OS / scene-delegate's job; this method makes a
     /// best-effort to not retain the payload anywhere persistent.
+    ///
+    /// `isStoreConfirmed` is true when the session-replace warning already named the store.
     @MainActor
-    private func handleQRLoginUrl(_ url: URL) async -> Bool? {
+    private func handleQRLoginUrl(_ url: URL, isStoreConfirmed: Bool = false) async -> Bool? {
         // The merchant chose this path by opening the link, so we just need
         // the remote flag (or debug override) on — bucket and camera are
         // bypassed. `false` (flag off, or not loaded yet) falls through to
@@ -374,12 +376,12 @@ class AuthenticationManager: Authentication {
             // deep-link payload — starting a second coordinator would
             // orphan the first and leave a dead prologue underneath the
             // number-match screen.
-            qrLoginCoordinator.presentDeepLink(payload: payload)
+            qrLoginCoordinator.presentDeepLink(payload: payload, isStoreConfirmed: isStoreConfirmed)
         } else {
             // The legacy authenticator UI is the root; start a standalone
             // deep-link coordinator on its navigation stack.
             makeQRLoginCoordinator(mode: .deepLink(payload: payload),
-                                   navigationController: navigationController).start()
+                                   navigationController: navigationController).start(isStoreConfirmed: isStoreConfirmed)
         }
         return true
     }
@@ -407,11 +409,16 @@ class AuthenticationManager: Authentication {
         analytics.setFlow(.loginQR)
         analytics.trackStep(.qrSessionReplaceWarning)
 
+        let siteAddress: String? = switch QRLoginPayloadParser().parse(url) {
+        case let .selfHosted(_, siteURL), let .siteURLOnly(siteURL): siteURL.qrLoginSiteAddress
+        default: nil
+        }
         let warningView = QRLoginSessionReplaceView(
+            siteAddress: siteAddress,
             onConfirm: { [weak self] in
                 analytics.trackClick(.submit)
                 presentingViewController.dismiss(animated: true) {
-                    self?.signOutAndResumeQRLogin(url: url)
+                    self?.signOutAndResumeQRLogin(url: url, isStoreConfirmed: siteAddress != nil)
                 }
             },
             onCancel: {
@@ -431,10 +438,10 @@ class AuthenticationManager: Authentication {
     /// and installed the logged-out login UI — re-handling synchronously would
     /// race that Combine-driven swap.
     @MainActor
-    private func signOutAndResumeQRLogin(url: URL) {
+    private func signOutAndResumeQRLogin(url: URL, isStoreConfirmed: Bool) {
         ServiceLocator.stores.deauthenticate()
         Task { @MainActor [weak self] in
-            _ = await self?.handleQRLoginUrl(url)
+            _ = await self?.handleQRLoginUrl(url, isStoreConfirmed: isStoreConfirmed)
         }
     }
 

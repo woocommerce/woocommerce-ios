@@ -181,6 +181,10 @@ public class AuthenticatorAnalyticsTracker {
         ///
         case qrAuthenticating = "qr_authenticating"
 
+        /// Screen asking to confirm the store address of a QR code is shown.
+        ///
+        case qrConfirmStore = "qr_confirm_store"
+
         /// Number-matching screen is shown.
         ///
         case qrNumberMatch = "qr_number_match"

@@ -63,6 +63,10 @@ final class QRLoginCoordinator {
 
     private weak var rootViewController: UIViewController?
 
+    /// Held weakly so a newer code can take the place of the sign-in on screen.
+    private weak var hostViewController: QRLoginHostingController<QRLoginHostView>?
+    private weak var hostViewModel: QRLoginViewModel?
+
     init(mode: Mode = .camera,
          navigationController: UINavigationController,
          parser: QRLoginPayloadParser = QRLoginPayloadParser(),
@@ -89,13 +93,16 @@ final class QRLoginCoordinator {
     }
 
     /// Entry point. The coordinator manages its own UI from here on.
-    func start() {
+    ///
+    /// `isStoreConfirmed` is true when the merchant already accepted the deep link's store address,
+    /// so it isn't asked again.
+    func start(isStoreConfirmed: Bool = false) {
         analytics.setFlow(.loginQR)
         switch mode {
         case .camera:
             showPrologue()
         case .deepLink(let payload):
-            handleScanned(payload: payload)
+            handleScanned(payload: payload, isStoreConfirmed: isStoreConfirmed)
         }
     }
 
@@ -103,8 +110,8 @@ final class QRLoginCoordinator {
     /// coordinator. Used when a `woocommerce://qr-login` URL arrives while this
     /// coordinator is already presenting the prologue — reusing it avoids
     /// orphaning a second coordinator on the same navigation stack.
-    func presentDeepLink(payload: QRLoginPayload) {
-        handleScanned(payload: payload)
+    func presentDeepLink(payload: QRLoginPayload, isStoreConfirmed: Bool = false) {
+        handleScanned(payload: payload, isStoreConfirmed: isStoreConfirmed)
     }
 
     /// Whether this flow's own screens are still on the navigation stack, with nothing presented over it.
@@ -207,7 +214,7 @@ extension QRLoginCoordinator {
             onScannedPayload: { [weak self] payload in
                 guard let self else { return }
                 let parsed = self.parser.parse(payload)
-                self.handleScanned(payload: parsed)
+                self.handleScanned(payload: parsed, isStoreConfirmed: false)
             },
             onCancel: { [weak self] in self?.popScanner() }
         )
@@ -261,14 +268,17 @@ extension QRLoginCoordinator {
 
 private extension QRLoginCoordinator {
 
-    func handleScanned(payload: QRLoginPayload) {
+    func handleScanned(payload: QRLoginPayload, isStoreConfirmed: Bool) {
         // Drop the consumed scanner so no Back/Cancel can return to it. (WOOMOB-3136)
         dropConsumedScanner()
+        dropPreviousHost()
 
         switch payload {
         case let .selfHosted(token, siteURL):
+            // This payload signs in without any other input, so nothing is sent to the store
+            // until the merchant accepts its address.
             let strategy = SelfHostedQRLoginStrategy(token: token, siteURL: siteURL)
-            showHostView(with: strategy)
+            showHostView(with: strategy, siteAddressToConfirm: isStoreConfirmed ? nil : siteURL.qrLoginSiteAddress)
 
         case let .wpCom(token, encrypted):
             let strategy = WPComQRLoginStrategy(
@@ -352,8 +362,8 @@ private extension QRLoginCoordinator {
         runner.start(url: url, callbackURLScheme: Bundle.main.dotcomAuthScheme)
     }
 
-    func showHostView(with strategy: QRLoginStrategy) {
-        let viewModel = QRLoginViewModel(strategy: strategy)
+    func showHostView(with strategy: QRLoginStrategy, siteAddressToConfirm: String? = nil) {
+        let viewModel = QRLoginViewModel(strategy: strategy, siteAddressToConfirm: siteAddressToConfirm, analytics: analytics)
         let host = QRLoginHostView(
             viewModel: viewModel,
             onDone: { [weak self] in self?.handleSuccess() },
@@ -361,10 +371,11 @@ private extension QRLoginCoordinator {
             onScanAgain: { [weak self] in self?.handleScanAgain() },
             onEnterSiteURLTapped: { [weak self] in self?.handleEnterSiteURL() }
         )
-        pushScreen(host)
+        hostViewController = pushScreen(host)
+        hostViewModel = viewModel
     }
 
-    /// Merchant cancelled from the number-match screen. In camera mode popping the
+    /// Merchant cancelled from the store question or the number-match screen. In camera mode popping the
     /// host lands on the prologue (the consumed scanner was already dropped); in
     /// deep-link mode there's no scanner, so it exits the QR-login surface.
     func handleHostCancelled() {
@@ -448,6 +459,22 @@ private extension QRLoginCoordinator {
             navigationController.setViewControllers(remaining, animated: false)
         }
         scannerViewController = nil
+    }
+
+    /// Stops the sign-in of an older code and removes it from the navigation stack, so Back/Cancel can't return to it.
+    func dropPreviousHost() {
+        hostViewModel?.cancel()
+        guard let hostViewController else {
+            return
+        }
+        if rootViewController === hostViewController {
+            rootViewController = nil
+        }
+        let remaining = navigationController.viewControllers.filter { $0 !== hostViewController }
+        if remaining.count != navigationController.viewControllers.count {
+            navigationController.setViewControllers(remaining, animated: false)
+        }
+        self.hostViewController = nil
     }
 
     /// Fires `onFinished` exactly once so the owner can release this coordinator.

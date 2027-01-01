@@ -62,5 +62,7 @@ protocol QRLoginStrategy: AnyObject {
     /// (self-hosted: site fetch + AP save + eligibility; wp.com: open the
     /// magic-link URL). The outcome tells the view model whether sign-in is
     /// complete or has been handed off to an in-app browser.
+    ///
+    /// When the calling task is cancelled, the merchant is not signed in and the result is ignored.
     func exchange(grant: String) async -> Result<QRLoginExchangeOutcome, QRLoginUserFacingError>
 }

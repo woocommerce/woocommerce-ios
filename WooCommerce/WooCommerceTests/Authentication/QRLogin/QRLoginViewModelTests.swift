@@ -83,7 +83,7 @@ struct QRLoginViewModelTests {
         strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
         strategy.exchangeResult = .success(.authenticated)
         let viewModel = QRLoginViewModel(strategy: strategy, analytics: SpyAnalytics(), pollIntervalSeconds: 0)
-        strategy.onPoll = { [weak viewModel] in viewModel?.stopPolling() }
+        strategy.onPoll = { [weak viewModel] in viewModel?.cancel() }
 
         // When
         await viewModel.start()
@@ -94,9 +94,9 @@ struct QRLoginViewModelTests {
         #expect(strategy.exchangeCalls.isEmpty)
     }
 
-    @Test func stopPolling_when_polling_then_ends_flow_without_exchange() async {
+    @Test func cancel_when_polling_then_ends_flow_without_exchange() async {
         // Given — an orphaned loop scenario: the host view disappears (nav back /
-        // swipe-back) while polling, which calls `stopPolling()` via `.onDisappear`.
+        // swipe-back) while polling, which calls `cancel()` via `.onDisappear`.
         // The poll would eventually approve, but must not after the user has left.
         let strategy = MockQRLoginStrategy()
         strategy.scanResult = .success(makeScanResult())
@@ -109,12 +109,138 @@ struct QRLoginViewModelTests {
             if case .numberMatch = state { return true }
             return false
         }
-        viewModel.stopPolling()
+        viewModel.cancel()
         await task.value
 
         // Then
         #expect(viewModel.state == .idle)
         #expect(strategy.exchangeCalls.isEmpty)
+    }
+
+    @Test func cancel_when_scan_is_in_flight_then_its_response_is_ignored() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        strategy.scanResult = .success(makeScanResult())
+        strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
+        strategy.exchangeResult = .success(.authenticated)
+        let analytics = SpyAnalytics()
+        let viewModel = QRLoginViewModel(strategy: strategy, analytics: analytics, pollIntervalSeconds: 0)
+        strategy.onScan = { [weak viewModel] in viewModel?.cancel() }
+
+        // When
+        await viewModel.start()
+
+        // Then
+        #expect(viewModel.state == .idle)
+        #expect(strategy.pollCount == 0)
+        #expect(strategy.exchangeCalls.isEmpty)
+        #expect(analytics.steps == [.qrAuthenticating])
+    }
+
+    @Test func cancel_when_exchange_is_in_flight_then_strategy_sees_the_cancellation_and_state_is_not_done() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        strategy.scanResult = .success(makeScanResult())
+        strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
+        strategy.exchangeResult = .success(.authenticated)
+        let viewModel = QRLoginViewModel(strategy: strategy, analytics: SpyAnalytics(), pollIntervalSeconds: 0)
+        strategy.onExchange = { [weak viewModel] in viewModel?.cancel() }
+
+        // When
+        await viewModel.start()
+
+        // Then
+        #expect(strategy.wasCancelledDuringExchange)
+        #expect(viewModel.state == .idle)
+    }
+
+    @Test func cancel_when_retried_exchange_is_in_flight_then_strategy_sees_the_cancellation() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        strategy.scanResult = .success(makeScanResult())
+        strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
+        strategy.exchangeResult = .failure(.init(kind: .network, phase: .exchange, primaryAction: .retryFailedPhase))
+        let viewModel = QRLoginViewModel(strategy: strategy, analytics: SpyAnalytics(), pollIntervalSeconds: 0)
+        await viewModel.start()
+        #expect(strategy.wasCancelledDuringExchange == false)
+
+        // When
+        strategy.exchangeResult = .success(.authenticated)
+        strategy.onExchange = { [weak viewModel] in viewModel?.cancel() }
+        await viewModel.retry()
+
+        // Then
+        #expect(strategy.wasCancelledDuringExchange)
+        #expect(viewModel.state == .idle)
+    }
+
+    @Test func cancel_when_magic_link_was_handed_off_then_state_is_kept() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        strategy.scanResult = .success(makeScanResult())
+        strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
+        strategy.exchangeResult = .success(.magicLinkHandedOff)
+        let viewModel = QRLoginViewModel(strategy: strategy, analytics: SpyAnalytics(), pollIntervalSeconds: 0)
+        await viewModel.start()
+
+        // When
+        viewModel.cancel()
+
+        // Then
+        #expect(viewModel.state == .handedOff)
+    }
+
+    // MARK: - Store confirmation
+
+    @Test func start_when_store_is_not_confirmed_then_nothing_is_sent() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        let analytics = SpyAnalytics()
+        let viewModel = QRLoginViewModel(strategy: strategy, siteAddressToConfirm: "shop.example", analytics: analytics, pollIntervalSeconds: 0)
+
+        // When
+        await viewModel.start()
+
+        // Then
+        #expect(viewModel.state == .confirmStore(siteAddress: "shop.example"))
+        #expect(strategy.scanCount == 0)
+        #expect(analytics.steps == [.qrConfirmStore])
+    }
+
+    @Test func confirmStore_then_flow_runs_once() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        strategy.scanResult = .success(makeScanResult())
+        strategy.pollResults = [.success(.approved(exchangeGrant: "grant-1"))]
+        strategy.exchangeResult = .success(.authenticated)
+        let analytics = SpyAnalytics()
+        let viewModel = QRLoginViewModel(strategy: strategy, siteAddressToConfirm: "shop.example", analytics: analytics, pollIntervalSeconds: 0)
+
+        // When
+        async let first: Void = viewModel.confirmStore()
+        async let second: Void = viewModel.confirmStore()
+        _ = await (first, second)
+
+        // Then
+        #expect(viewModel.state == .done)
+        #expect(strategy.scanCount == 1)
+        #expect(analytics.clicks == [.submit])
+    }
+
+    @Test func cancel_when_store_is_not_confirmed_then_nothing_is_sent_and_dismiss_is_tracked_once() async {
+        // Given
+        let strategy = MockQRLoginStrategy()
+        let analytics = SpyAnalytics()
+        let viewModel = QRLoginViewModel(strategy: strategy, siteAddressToConfirm: "shop.example", analytics: analytics, pollIntervalSeconds: 0)
+
+        // When
+        viewModel.cancel()
+        viewModel.cancel()
+        await viewModel.start()
+
+        // Then
+        #expect(strategy.scanCount == 0)
+        #expect(analytics.clicks == [.dismiss])
     }
 
     // MARK: - Retry semantics
@@ -295,12 +421,18 @@ private final class MockQRLoginStrategy: QRLoginStrategy {
     /// flight (the approve-after-cancel race).
     var onPoll: (@MainActor () -> Void)?
 
+    var onScan: (@MainActor () -> Void)?
+    var onExchange: (@MainActor () -> Void)?
+
+    private(set) var wasCancelledDuringExchange = false
+    var pollCount: Int { pollIndex }
     private(set) var scanCount = 0
     private(set) var exchangeCalls: [String] = []
     private var pollIndex = 0
 
     func scan() async -> Result<QRLoginScanResult, QRLoginUserFacingError> {
         scanCount += 1
+        onScan?()
         return scanResult
     }
 
@@ -332,6 +464,8 @@ private final class MockQRLoginStrategy: QRLoginStrategy {
 
     func exchange(grant: String) async -> Result<QRLoginExchangeOutcome, QRLoginUserFacingError> {
         exchangeCalls.append(grant)
+        onExchange?()
+        wasCancelledDuringExchange = Task.isCancelled
         return exchangeResult
     }
 }

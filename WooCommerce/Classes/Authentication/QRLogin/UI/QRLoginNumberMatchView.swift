@@ -1,5 +1,7 @@
 import Combine
 import SwiftUI
+import enum WooFoundation.BidirectionalText
+import struct WooFoundation.ScrollableVStack
 
 /// Number-matching overlay. Shown after `/scan` returns successfully.
 ///
@@ -16,56 +18,57 @@ struct QRLoginNumberMatchView: View {
 
     var body: some View {
         VStack(spacing: Constants.standardSpacing) {
-            Spacer()
+            ScrollableVStack(spacing: Constants.standardSpacing) {
+                Text(Localization.title)
+                    .font(.title)
+                    .fontWeight(.semibold)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
 
-            Text(Localization.title)
-                .font(.title)
-                .fontWeight(.semibold)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
+                VStack(spacing: Constants.smallSpacing) {
+                    Text(subtitleLabel)
+                        .font(.body)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
 
-            VStack(spacing: Constants.smallSpacing) {
-                Text(subtitleLabel)
+                    // Addresses are left-to-right in every language, and are never shortened.
+                    Text(verbatim: BidirectionalText.isolateLeftToRight(subtitleValue))
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Constants.mediumPadding)
+                        .padding(.vertical, Constants.smallSpacing)
+                        .background(
+                            RoundedRectangle(cornerRadius: Constants.subtitleCornerRadius)
+                                .fill(Color(uiColor: .systemGray6))
+                        )
+                }
+
+                Text(Localization.tapHint)
                     .font(.body)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
 
-                Text(verbatim: subtitleValue)
-                    .font(.headline)
-                    .padding(.horizontal, Constants.mediumPadding)
-                    .padding(.vertical, Constants.smallSpacing)
+                Text(verbatim: realNumber)
+                    .font(.system(size: Constants.numberFontSize, weight: .semibold, design: .monospaced))
+                    .padding(.horizontal, Constants.largePadding)
+                    .padding(.vertical, Constants.mediumPadding)
                     .background(
-                        RoundedRectangle(cornerRadius: Constants.subtitleCornerRadius)
+                        RoundedRectangle(cornerRadius: Constants.numberCornerRadius)
                             .fill(Color(uiColor: .systemGray6))
                     )
+                    .accessibilityLabel(realNumber)
+
+                Text(countdownText)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+
+                Text(Localization.securityNote)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, Constants.largePadding)
             }
-
-            Text(Localization.tapHint)
-                .font(.body)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-
-            Text(verbatim: realNumber)
-                .font(.system(size: Constants.numberFontSize, weight: .semibold, design: .monospaced))
-                .padding(.horizontal, Constants.largePadding)
-                .padding(.vertical, Constants.mediumPadding)
-                .background(
-                    RoundedRectangle(cornerRadius: Constants.numberCornerRadius)
-                        .fill(Color(uiColor: .systemGray6))
-                )
-                .accessibilityLabel(realNumber)
-
-            Text(countdownText)
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-
-            Text(Localization.securityNote)
-                .font(.footnote)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, Constants.largePadding)
-
-            Spacer()
 
             Button(Localization.cancel, action: onCancel)
                 .buttonStyle(SecondaryButtonStyle())

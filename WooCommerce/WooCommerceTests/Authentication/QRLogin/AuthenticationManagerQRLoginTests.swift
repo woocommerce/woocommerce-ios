@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SwiftUI
 import UIKit
 import WordPressAuthenticator
 @testable import class WordPressAuthenticator.LoginPrologueViewController
@@ -116,6 +117,28 @@ struct AuthenticationManagerQRLoginTests {
         #expect(handled == true)
     }
 
+    @Test func handleSignedInQRLoginDeepLink_when_warning_is_accepted_then_the_store_is_not_asked_about_again() async throws {
+        // Given
+        ServiceLocator.setStores(MockStoresManager(sessionManager: .makeForTesting()))
+        let manager = makeManager(deepLinkAvailable: true)
+        let loginNavigation = UINavigationController()
+        manager.displayAuthenticatorIfLoggedOut = { loginNavigation }
+        let presenter = PresentationSpyViewController()
+        _ = await manager.handleSignedInQRLoginDeepLink(Self.selfHostedURL, rootViewController: presenter)
+        let warning = try #require(presenter.presented as? UIHostingController<QRLoginSessionReplaceView>).rootView
+
+        // When
+        warning.onConfirm()
+        while loginNavigation.viewControllers.isEmpty {
+            await Task.yield()
+        }
+
+        // Then
+        #expect(warning.siteAddress == "example.com")
+        let host = try #require(loginNavigation.topViewController as? QRLoginHostingController<QRLoginHostView>).rootView
+        #expect(host.viewModel.state == .idle)
+    }
+
     // MARK: - handleAuthenticationUrl (logged-out QR deep link)
 
     @Test func handleAuthenticationUrl_when_qr_url_but_unavailable_then_does_not_take_over() async {
@@ -199,4 +222,17 @@ private final class MockQRLoginAvailability: QRLoginAvailabilityProvider {
 
     func isAvailableForPrologue() async -> Bool { prologueAvailable }
     func isAvailableForDeepLink() async -> Bool { deepLinkAvailable }
+}
+
+private final class PresentationSpyViewController: UIViewController {
+    private(set) var presented: UIViewController?
+
+    override func present(_ viewControllerToPresent: UIViewController, animated flag: Bool, completion: (() -> Void)? = nil) {
+        presented = viewControllerToPresent
+        completion?()
+    }
+
+    override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
+        completion?()
+    }
 }

@@ -66,6 +66,7 @@
 - [*] Products: A category deleted from your store no longer stays selected in the product filters when you sign in with your site credentials or your store isn't in English. [https://github.com/woocommerce/woocommerce-ios/pull/18775]
 - [*] Coupons: Fixed discount amounts and the minimum and maximum spend no longer accept more decimals than the store's currency settings allow. [https://github.com/woocommerce/woocommerce-ios/pull/18772]
 - [*] Store picker: On iPad in landscape, the keyboard no longer hides the site address field when you connect an existing store. [https://github.com/woocommerce/woocommerce-ios/pull/18778]
+- [*] Login: Signing in with a store's QR code now shows the store's address and asks you to confirm it first. [https://github.com/woocommerce/woocommerce-ios/pull/18780]
 
 
 26.3

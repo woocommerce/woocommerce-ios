@@ -1,27 +1,20 @@
 import XCTest
-import YosemiteTestHelpers
 @testable import WooCommerce
 @testable import Yosemite
-@testable import Storage
 
 @MainActor
 final class ComponentSettingsViewModelTests: XCTestCase {
 
     private let sampleSiteID: Int64 = 12345
-    private var storageManager: MockStorageManager!
-    private var storage: StorageType {
-        storageManager.viewStorage
-    }
-    private let stores = MockStoresManager(sessionManager: .testingInstance)
+    private var stores: MockStoresManager!
 
     override func setUp() async throws {
         try await super.setUp()
-        storageManager = MockStorageManager()
-        stores.reset()
+        stores = MockStoresManager(sessionManager: MockSessionManager())
     }
 
     override func tearDown() async throws {
-        storageManager = nil
+        stores = nil
         try await super.tearDown()
     }
 
@@ -59,8 +52,16 @@ final class ComponentSettingsViewModelTests: XCTestCase {
                                         optionIDs: [],
                                         defaultOptionID: "")
 
+        stores.whenReceivingAction(ofType: ProductAction.self) { action in
+            guard case let .retrieveProducts(_, productIDs, _, _, onCompletion) = action else {
+                return XCTFail("Received unsupported action: \(action)")
+            }
+            XCTAssertTrue(productIDs.isEmpty)
+            onCompletion(.success((products: [], hasNextPage: false)))
+        }
+
         // When
-        let viewModel = ComponentSettingsViewModel(siteID: sampleSiteID, component: component)
+        let viewModel = ComponentSettingsViewModel(siteID: sampleSiteID, component: component, stores: stores)
 
         // Then
         XCTAssertEqual(viewModel.componentTitle, component.title)
@@ -68,6 +69,8 @@ final class ComponentSettingsViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.imageURL, component.imageURL)
         XCTAssertEqual(viewModel.optionsType, component.optionType.description)
         XCTAssertEqual(viewModel.options, [])
+        XCTAssertFalse(viewModel.showOptionsLoadingIndicator)
+        XCTAssertNil(viewModel.errorNotice)
         XCTAssertEqual(viewModel.defaultOptionTitle,
                        NSLocalizedString("None", comment: "Label when there is no default option for a component in a composite product"))
     }

@@ -10,25 +10,24 @@ final class CreateOrderAddressFormViewModelTests: XCTestCase {
 
     let sampleSiteID: Int64 = 123
 
-    let testingStorage = MockStorageManager()
+    var testingStorage: MockStorageManager!
 
-    let testingStores = MockStoresManager(sessionManager: .testingInstance)
+    var testingStores: MockStoresManager!
 
     var subscriptions = Set<AnyCancellable>()
 
     override func setUp() async throws {
         try await super.setUp()
-        setUpFixtures()
+        testingStorage = MockStorageManager()
+        testingStores = MockStoresManager(sessionManager: MockSessionManager())
+        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
     }
 
-    @MainActor
-    private func setUpFixtures() {
-
-        testingStorage.reset()
-        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
-
-        testingStores.reset()
+    override func tearDown() async throws {
         subscriptions.removeAll()
+        testingStores = nil
+        testingStorage = nil
+        try await super.tearDown()
     }
 
     func test_view_model_inits_with_expected_values() {

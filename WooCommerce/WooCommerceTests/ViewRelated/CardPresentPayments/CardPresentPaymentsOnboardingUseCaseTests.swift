@@ -67,7 +67,6 @@ class CardPresentPaymentsOnboardingUseCaseTests: XCTestCase {
 
     override func tearDown() async throws {
         ServiceLocator.setSelectedSiteSettings(SelectedSiteSettings())
-        storageManager.reset()
         onboardingStateCache = nil
         storageManager = nil
         stores = nil

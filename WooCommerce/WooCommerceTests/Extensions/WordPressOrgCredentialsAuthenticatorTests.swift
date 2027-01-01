@@ -789,13 +789,18 @@ final class WordPressOrgCredentialsAuthenticatorTests: XCTestCase {
 
 @MainActor
 private final class RecordingWKWebView: WKWebView {
+    // WebKit must create the navigation tokens. Use a separate view without a delegate so it cannot drive the controller.
+    private let navigationSource = WKWebView()
     private(set) var loadedRequests: [URLRequest] = []
     private(set) var loadedNavigations: [WKNavigation] = []
     private(set) var stopLoadingCallCount = 0
 
     override func load(_ request: URLRequest) -> WKNavigation? {
         loadedRequests.append(request)
-        let navigation = StubNavigation()
+        guard let navigation = navigationSource.loadHTMLString("", baseURL: nil) else {
+            XCTFail("WebKit failed to create a navigation")
+            return nil
+        }
         loadedNavigations.append(navigation)
         return navigation
     }
@@ -804,8 +809,6 @@ private final class RecordingWKWebView: WKWebView {
         stopLoadingCallCount += 1
     }
 }
-
-private final class StubNavigation: WKNavigation { }
 
 private final class StubAuthenticatedWebViewModel: AuthenticatedWebViewModel, WebviewReloadable {
     let title = ""

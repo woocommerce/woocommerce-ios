@@ -151,7 +151,7 @@ final class WPComConnectionSetupHandlerTests: XCTestCase {
         mockPluginVersionChecker.result = .failure(NSError(domain: "Test", code: -1))
         let handler = makeHandler(siteAlreadyConnected: true)
         handler.start()
-        await delegateSpy.waitForStepUpdate(count: 3)
+        await waitOnMainActor { self.delegateSpy.didFailPluginCheck }
 
         // Reset for retry
         mockPluginVersionChecker.result = .success(.compatible)
@@ -211,16 +211,9 @@ final class WPComConnectionSetupHandlerTests: XCTestCase {
 
         // When
         handler.start()
-        await delegateSpy.waitForStepUpdate(count: 3)
 
         // Then
-        let failureUpdate = delegateSpy.stepUpdates.first { update in
-            if case .failure = update.status {
-                return update.step == .checkPlugin
-            }
-            return false
-        }
-        XCTAssertNotNil(failureUpdate)
+        await waitOnMainActor { self.delegateSpy.didFailPluginCheck }
     }
 
     // MARK: - Helpers
@@ -263,6 +256,13 @@ private final class MockWPComConnectionSetupHandlerDelegate: WPComConnectionSetu
 
     var stepUpdates: [StepUpdate] = []
     var setupCompleteCalled = false
+
+    var didFailPluginCheck: Bool {
+        stepUpdates.contains { update in
+            guard case .failure = update.status else { return false }
+            return update.step == .checkPlugin
+        }
+    }
 
     func stepDidUpdate(_ step: SetupStep, status: WPComConnectionSetupStep.Status) {
         stepUpdates.append(StepUpdate(step: step, status: status))

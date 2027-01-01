@@ -19,7 +19,6 @@ class CardReaderManualsViewModelTests: XCTestCase {
 
     override func tearDownWithError() throws {
         ServiceLocator.setSelectedSiteSettings(SelectedSiteSettings())
-        storageManager.reset()
         storageManager = nil
         stores = nil
         try super.tearDownWithError()

@@ -145,12 +145,10 @@ class WordPressOrgAPITests: XCTestCase {
         let newPostWebpageRequest = expectation(description: "Call #3: get nonce from new post webpage")
         let loginRequest = expectation(description: "Authenticate during fetching the ajax and new post webpage")
         loginRequest.expectedFulfillmentCount = 2
-        let authenticatedReuqest = expectation(description: "[Should never happen] call an endpoint with an authenticated request")
-        authenticatedReuqest.isInverted = true
 
         stub(condition: { $0.url?.lastPathComponent == "hello-world" }) { request in
             if request.value(forHTTPHeaderField: "X-WP-Nonce") == "fakenonce" {
-                authenticatedReuqest.fulfill()
+                XCTFail("Unexpected authenticated request after authentication failed")
                 return HTTPStubsResponse(jsonObject: [String: String](), statusCode: 200, headers: nil)
             } else {
                 unauthenticatedReuqest.fulfill()
@@ -183,7 +181,6 @@ class WordPressOrgAPITests: XCTestCase {
         }
 
         await fulfillment(of: [unauthenticatedReuqest, ajaxNonceRequest, newPostWebpageRequest, loginRequest], timeout: 0.1, enforceOrder: true)
-        await fulfillment(of: [authenticatedReuqest], timeout: 0.1)
     }
 
     func testNoRetryInWPComSite() async {

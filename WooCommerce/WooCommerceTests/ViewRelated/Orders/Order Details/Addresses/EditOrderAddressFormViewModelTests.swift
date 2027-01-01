@@ -10,25 +10,24 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     let sampleSiteID: Int64 = 123
 
-    let testingStorage = MockStorageManager()
+    var testingStorage: MockStorageManager!
 
-    let testingStores = MockStoresManager(sessionManager: .testingInstance)
+    var testingStores: MockStoresManager!
 
     var subscriptions = Set<AnyCancellable>()
 
     override func setUp() async throws {
         try await super.setUp()
-        setUpFixtures()
+        testingStorage = MockStorageManager()
+        testingStores = MockStoresManager(sessionManager: MockSessionManager())
+        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
     }
 
-    @MainActor
-    private func setUpFixtures() {
-
-        testingStorage.reset()
-        testingStorage.insertSampleCountries(readOnlyCountries: Self.sampleCountries)
-
-        testingStores.reset()
+    override func tearDown() async throws {
         subscriptions.removeAll()
+        testingStores = nil
+        testingStorage = nil
+        try await super.tearDown()
     }
 
     func test_creating_with_address_prefills_fields_with_correct_data() {
@@ -270,7 +269,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_only_updates_shipping_address_field() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withShippingAddress: sampleAddress()), type: .shipping, stores: stores)
 
         // When
@@ -294,7 +293,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_updates_shipping_and_billing_address_fields_when_use_as_toggle_is_on() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withShippingAddress: sampleAddress()), type: .shipping, stores: stores)
 
         // When
@@ -321,7 +320,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_only_updates_billing_address_field() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withBillingAddress: sampleAddress()), type: .billing, stores: stores)
 
         // When
@@ -451,7 +450,7 @@ final class EditOrderAddressFormViewModelTests: XCTestCase {
 
     func test_view_model_updates_billing_and_shipping_address_fields_when_use_as_toggle_is_on() {
         // Given
-        let stores = MockStoresManager(sessionManager: .testingInstance)
+        let stores = MockStoresManager(sessionManager: MockSessionManager())
         let viewModel = EditOrderAddressFormViewModel(order: order(withBillingAddress: sampleAddress()), type: .billing, stores: stores)
 
         // When

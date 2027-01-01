@@ -15,15 +15,16 @@ final class BundledProductsListViewModelTests: XCTestCase {
     private var storage: StorageType {
         storageManager.viewStorage
     }
-    private let stores = MockStoresManager(sessionManager: .testingInstance)
+    private var stores: MockStoresManager!
 
     override func setUp() async throws {
         try await super.setUp()
         storageManager = MockStorageManager()
-        stores.reset()
+        stores = MockStoresManager(sessionManager: MockSessionManager())
     }
 
     override func tearDown() async throws {
+        stores = nil
         storageManager = nil
         try await super.tearDown()
     }
@@ -33,7 +34,10 @@ final class BundledProductsListViewModelTests: XCTestCase {
         let bundleItem = ProductBundleItem.fake().copy(bundledItemID: 1, title: "Hoodie", stockStatus: .outOfStock)
 
         // When
-        let viewModel = BundledProductsListViewModel(siteID: sampleSiteID, bundleItems: [bundleItem])
+        let viewModel = BundledProductsListViewModel(siteID: sampleSiteID,
+                                                     bundleItems: [bundleItem],
+                                                     storageManager: storageManager,
+                                                     stores: stores)
         let bundledProduct = try XCTUnwrap(viewModel.bundledProducts.first)
 
         // Then
@@ -50,7 +54,10 @@ final class BundledProductsListViewModelTests: XCTestCase {
         insert(product)
 
         // When
-        let viewModel = BundledProductsListViewModel(siteID: sampleSiteID, bundleItems: [bundleItem], storageManager: storageManager)
+        let viewModel = BundledProductsListViewModel(siteID: sampleSiteID,
+                                                     bundleItems: [bundleItem],
+                                                     storageManager: storageManager,
+                                                     stores: stores)
         let bundledProduct = try XCTUnwrap(viewModel.bundledProducts.first)
 
         // Then

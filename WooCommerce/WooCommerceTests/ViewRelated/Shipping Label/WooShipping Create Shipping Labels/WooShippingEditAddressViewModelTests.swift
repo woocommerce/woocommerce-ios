@@ -1430,17 +1430,14 @@ final class WooShippingEditAddressViewModelTests: XCTestCase {
         await viewModel.remotelyValidateAddress() // First call - should fail and set alert
 
         // Then
-        await waitOnMainActor {
-            viewModel.addressErrorState == .validation && validationCallCount == 1
-        }
+        XCTAssertEqual(viewModel.addressErrorState, .validation)
+        XCTAssertEqual(validationCallCount, 1)
 
         // Simulate retry button tap by calling remotelyValidateAddress again
         await viewModel.remotelyValidateAddress()
 
         // Then
-        await waitOnMainActor {
-            validationCallCount == 2
-        }
+        XCTAssertEqual(validationCallCount, 2)
     }
 
     func test_origin_address_update_error_alert_retry_action_calls_retryOriginAddressUpdate() async {

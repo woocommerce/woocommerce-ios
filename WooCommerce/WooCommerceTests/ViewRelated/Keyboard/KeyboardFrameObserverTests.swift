@@ -68,37 +68,25 @@ final class KeyboardFrameObserverTests: XCTestCase {
     func test_observing_keyboard_frame_changes_with_non_keyboard_notification() {
         let notificationCenter = NotificationCenter()
 
-        let expectationForKeyboardFrame = expectation(description: "Wait for keyboard frame updates")
-
         let keyboardFrameObserver = KeyboardFrameObserver(notificationCenter: notificationCenter) { (_: CGRect) in
-            expectationForKeyboardFrame.fulfill()
+            XCTFail("Unexpected keyboard frame update")
         }
         keyboardFrameObserver.startObservingKeyboardFrame()
 
         notificationCenter.postNonKeyboardNotification()
         notificationCenter.postNonKeyboardNotification()
-
-        // The expectation should not be fulfilled.
-        expectationForKeyboardFrame.isInverted = true
-        waitForExpectations(timeout: 0.1)
     }
 
     func test_observing_keyboard_frame_changes_without_keyboard_user_info() {
         let notificationCenter = NotificationCenter()
 
-        let expectationForKeyboardFrame = expectation(description: "Wait for keyboard frame updates")
-
         let keyboardFrameObserver = KeyboardFrameObserver(notificationCenter: notificationCenter) { (_: CGRect) in
-            expectationForKeyboardFrame.fulfill()
+            XCTFail("Unexpected keyboard frame update")
         }
         keyboardFrameObserver.startObservingKeyboardFrame()
 
         notificationCenter.postKeyboardFrameNotificationWithoutUserInfo()
         notificationCenter.postKeyboardFrameNotificationWithoutUserInfo()
-
-        // The expectation should not be fulfilled.
-        expectationForKeyboardFrame.isInverted = true
-        waitForExpectations(timeout: 0.1)
     }
 
     func test_it_will_not_emit_new_events_when_it_is_deallocated() {

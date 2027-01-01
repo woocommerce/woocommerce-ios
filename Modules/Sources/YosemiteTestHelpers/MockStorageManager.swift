@@ -1,5 +1,6 @@
 import Foundation
 import CoreData
+import Synchronization
 @testable import Storage
 
 
@@ -11,15 +12,32 @@ public final class MockStorageManager: StorageManagerType, Sendable {
     ///
     private static let name = "WooCommerce"
 
-    /// Persistent Container: Holds the full CoreData Stack
-    ///
-    public let persistentContainer: NSPersistentContainer
+    public var persistentContainer: NSPersistentContainer {
+        loadedStack.container
+    }
 
-    /// Returns a shared derived storage instance dedicated for write operations in the background.
-    ///
-    public let writerDerivedStorage: StorageType
+    public var writerDerivedStorage: StorageType {
+        loadedStack.writer
+    }
 
-    public init() {
+    private typealias Stack = (container: NSPersistentContainer, writer: StorageType)
+    private let stack = Mutex<Stack?>(nil)
+
+    public init() {}
+
+    // Many tests construct a mock during discovery without ever using storage.
+    private var loadedStack: Stack {
+        stack.withLock { stack in
+            if let stack {
+                return stack
+            }
+            let created = Self.makeStack()
+            stack = created
+            return created
+        }
+    }
+
+    private static func makeStack() -> Stack {
         let container = NSPersistentContainer(name: Self.name, managedObjectModel: Self.managedModel)
         container.persistentStoreDescriptions = [Self.storeDescription]
 
@@ -33,8 +51,7 @@ public final class MockStorageManager: StorageManagerType, Sendable {
         childManagedObjectContext.parent = container.viewContext
         childManagedObjectContext.mergePolicy = NSMergePolicy.mergeByPropertyObjectTrump
 
-        self.persistentContainer = container
-        self.writerDerivedStorage = childManagedObjectContext
+        return (container, childManagedObjectContext)
     }
 
     /// Returns the Storage associated with the View Thread.
@@ -127,19 +144,17 @@ public final class MockStorageManager: StorageManagerType, Sendable {
 //
 extension MockStorageManager {
 
-    /// Returns the Application's ManagedObjectModel
-    ///
-    static var managedModel: NSManagedObjectModel {
+    // Core Data makes the model immutable on first use. Decode it once, but keep each coordinator and store private.
+    nonisolated(unsafe) private static let managedModel: NSManagedObjectModel = {
         guard let mom = NSManagedObjectModel(contentsOf: modelURL) else {
             fatalError("Could not load model")
         }
 
         return mom
-    }
+    }()
 
-    /// Returns the PersistentStore Descriptor
-    ///
-    static var storeDescription: NSPersistentStoreDescription {
+    // A file per store exhausts the test host's file descriptors when tests hold on to contexts across suites.
+    private static var storeDescription: NSPersistentStoreDescription {
         let description = NSPersistentStoreDescription()
         description.type = NSSQLiteStoreType
         description.url = URL(fileURLWithPath: "/dev/null")

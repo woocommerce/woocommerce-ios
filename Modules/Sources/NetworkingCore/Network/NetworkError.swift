@@ -50,7 +50,6 @@ public enum NetworkError: Error, Equatable {
         }
     }
 
-    /// The whole response as text if available
     public var responseText: String? {
         response.flatMap { String(data: $0, encoding: .utf8) }
     }
@@ -114,8 +113,7 @@ extension NetworkError {
 }
 
 extension NetworkError: CustomStringConvertible {
-    /// Includes the error code from the response if available, but no other text from it, because analytics events send this description.
-    /// `FailedResponseLogger` logs the error message.
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         [localizedMessage, errorCode.map { "[\($0)]" }].compactMap { $0 }.joined(separator: " ")
     }

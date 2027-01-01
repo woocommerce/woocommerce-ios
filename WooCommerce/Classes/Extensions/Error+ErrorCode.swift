@@ -58,7 +58,6 @@ extension Error {
 }
 
 private extension Error {
-    /// Whether the error is a response from the server, directly or inside another error.
     var isFromServer: Bool {
         switch self as Error {
         case let PaymentsError.otherError(error), let ProductUpdateError.generic(error), let ProductUpdateError.unknown(error):

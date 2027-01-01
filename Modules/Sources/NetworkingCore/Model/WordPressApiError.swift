@@ -33,8 +33,6 @@ public enum WordPressApiError: Error, Decodable, Equatable {
         }
     }
 
-    /// The message from the server, for the technical details on the merchant's own screen.
-    ///
     public var message: String? {
         switch self {
         case .unknown(_, let message), .transactionReasonInvalid(let message):
@@ -44,8 +42,6 @@ public enum WordPressApiError: Error, Decodable, Equatable {
         }
     }
 
-    /// Short, masked excerpt of `message`, for support.
-    ///
     public var messageExcerpt: String? {
         message.flatMap(UnexpectedResponseExcerpt.maskAndShorten)
     }
@@ -78,8 +74,7 @@ public enum WordPressApiError: Error, Decodable, Equatable {
 //
 extension WordPressApiError: CustomStringConvertible {
 
-    /// Does not include the message, because analytics events send this description. `errorDescription` has the message.
-    ///
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
         case .productPurchased:

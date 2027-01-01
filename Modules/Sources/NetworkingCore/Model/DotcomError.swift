@@ -170,8 +170,6 @@ public enum DotcomError: Error, Decodable, Equatable, GeneratedFakeable {
         }
     }
 
-    /// The message of an unmapped error, for the technical details on the merchant's own screen.
-    ///
     public var message: String? {
         guard case let .unknown(_, message, _) = self else {
             return nil
@@ -179,8 +177,6 @@ public enum DotcomError: Error, Decodable, Equatable, GeneratedFakeable {
         return message
     }
 
-    /// Short, masked excerpt of `message`, for logs and support.
-    ///
     public var messageExcerpt: String? {
         message.flatMap(UnexpectedResponseExcerpt.maskAndShorten)
     }
@@ -209,8 +205,7 @@ public enum DotcomError: Error, Decodable, Equatable, GeneratedFakeable {
 //
 extension DotcomError: CustomStringConvertible {
 
-    /// Does not include `message`, because analytics events send this description. `Remote` logs the message.
-    ///
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
         case .empty:

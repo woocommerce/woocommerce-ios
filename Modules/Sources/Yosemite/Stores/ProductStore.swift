@@ -1727,7 +1727,7 @@ public enum ProductUpdateError: Error, Equatable {
     case variationInvalidImageId
     case unexpected
     case unknown(error: AnyError)
-    /// Keeps the error instead of its message, because analytics events send the description of this case.
+    /// Sent to analytics, so it holds the error instead of the server message.
     case generic(error: AnyError)
 
     init(error: Error) {

@@ -83,7 +83,7 @@ public enum PaymentsError: Error, LocalizedError {
 }
 
 extension PaymentsError: CustomStringConvertible {
-    /// Omits the message from the store, because analytics events send this description. `errorDescription` has the message.
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
         case .noSuchChargeError:

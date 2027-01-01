@@ -61,7 +61,6 @@ enum SiteCredentialLoginError: LocalizedError {
     }
 
     /// `underlyingError` without the text of the login page, for analytics.
-    ///
     var analyticsError: NSError {
         guard case .loginFailed = self else {
             return underlyingError

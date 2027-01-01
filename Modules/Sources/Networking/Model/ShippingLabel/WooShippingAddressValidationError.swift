@@ -19,8 +19,7 @@ public struct WooShippingAddressValidationError: Error, Equatable {
 //
 extension WooShippingAddressValidationError: CustomStringConvertible {
 
-    /// Names the rejected fields without their messages, because analytics events send this description.
-    ///
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         let fields = [
             addressError.map { _ in "address" },

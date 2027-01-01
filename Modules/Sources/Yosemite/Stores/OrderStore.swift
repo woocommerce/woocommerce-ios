@@ -833,7 +833,7 @@ extension OrderStore.GiftCardError {
 }
 
 extension OrderStore.GiftCardError: CustomStringConvertible {
-    /// Omits the reason from the store, because analytics events send this description. `noticeMessage` has the reason.
+    /// Sent to analytics, so it omits the server message.
     public var description: String {
         switch self {
             case .cannotApply:

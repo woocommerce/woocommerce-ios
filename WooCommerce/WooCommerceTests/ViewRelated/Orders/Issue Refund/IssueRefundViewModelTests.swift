@@ -257,10 +257,6 @@ final class IssueRefundViewModelTests: XCTestCase {
             stores.whenReceivingAction(ofType: CardPresentPaymentAction.self) { action in
                 if case let .selectedPaymentGatewayAccount(completion) = action { completion(nil) }
             }
-            var submitted: Refund?
-            stores.whenReceivingAction(ofType: RefundAction.self) { action in
-                if case let .createRefund(_, _, refund, _) = action { submitted = refund }
-            }
             let sut = IssueRefundViewModel(order: order, refunds: [history], currencySettings: settings, stores: stores, storage: storageManager)
 
             // When
@@ -275,10 +271,23 @@ final class IssueRefundViewModelTests: XCTestCase {
             var confirmation: RefundConfirmationViewModel?
             sut.createRefundConfirmationViewModel { confirmation = $0 }
             XCTAssertEqual(confirmation?.refundAmount, positive)
-            confirmation?.submit(rootViewController: UIViewController(), showInProgressUI: {}, onCompletion: { _ in })
-            XCTAssertEqual(Decimal(string: submitted?.amount ?? ""), unit)
-            XCTAssertEqual(submitted?.items.map(\.quantity), [1, 1])
-            XCTAssertEqual(submitted?.items.map(\.total), ["0", "0"])
+            let submitted: Refund = waitFor { promise in
+                stores.whenReceivingAction(ofType: RefundAction.self) { action in
+                    switch action {
+                    case let .fetchRefunds(_, _, onCompletion):
+                        onCompletion(.success([]))
+                    case let .createRefund(_, _, refund, onCompletion):
+                        promise(refund)
+                        onCompletion(refund, nil)
+                    default:
+                        break
+                    }
+                }
+                confirmation?.submit(rootViewController: UIViewController(), showInProgressUI: {}, onCompletion: { _ in })
+            }
+            XCTAssertEqual(Decimal(string: submitted.amount), unit)
+            XCTAssertEqual(submitted.items.map(\.quantity), [1, 1])
+            XCTAssertEqual(submitted.items.map(\.total), ["0", "0"])
         }
     }
 

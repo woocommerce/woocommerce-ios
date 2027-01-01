@@ -272,6 +272,8 @@ public final class POSCatalogSyncRemote: Remote, POSCatalogSyncRemoteProtocol, @
 
     private func parseDownloadedCatalog(from fileURL: URL, siteID: Int64, statusCode: Int?, contentType: String?) async throws -> POSCatalogResponse {
         let data = try Data(contentsOf: fileURL)
+        // Parsing can run out of memory and abort, so the size has to reach the log before it starts.
+        DDLogInfo("🟣 Parsing POS catalog file of \(data.count) bytes for site \(siteID)")
 
         let mapper = ListMapper<POSCatalogItem>(siteID: siteID)
         let items: [POSCatalogItem]

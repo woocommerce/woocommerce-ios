@@ -10,7 +10,7 @@ import enum WooFoundation.BluetoothAuthorization
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct POSPrinterConnectionControllerTests {
-    @Test func test_startDiscovery_when_multiple_devices_found_then_state_is_foundMultiple() async {
+    @Test func test_startDiscovery_when_second_device_found_then_stays_on_the_first_one() async {
         // Given
         let device1 = PrinterDevice(id: "1", name: "Star TSP100")
         let device2 = PrinterDevice(id: "2", name: "Star mC-Print3")
@@ -20,10 +20,10 @@ struct POSPrinterConnectionControllerTests {
 
         // When
         sut.startDiscovery()
-        await wait(on: sut, until: { sut.discoveryState == .foundMultiple([device1, device2]) })
+        await wait(on: sut, until: { !sut.isDiscovering })
 
         // Then
-        #expect(sut.discoveryState == .foundMultiple([device1, device2]))
+        #expect(sut.discoveryState == .foundOne(device1))
     }
 
     @Test func test_startDiscovery_when_one_device_found_then_state_is_foundOne() async {
@@ -72,7 +72,29 @@ struct POSPrinterConnectionControllerTests {
         #expect(sut.discoveryState == .noPrintersFound)
     }
 
-    @Test func test_keepSearching_when_skipping_a_device_then_it_is_excluded_from_the_next_scan() async {
+    @Test func test_keepSearching_when_scan_is_running_then_lists_found_devices_without_restarting_it() async {
+        // Given
+        let device1 = PrinterDevice(id: "1", name: "Star TSP100")
+        let device2 = PrinterDevice(id: "2", name: "Star mC-Print3")
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device1]
+        service.keepsDiscoveryOpen = true
+        let sut = await makeSubscribedController(service: service)
+        sut.startDiscovery()
+        await wait(on: sut, until: { sut.discoveryState == .foundOne(device1) })
+
+        // When
+        sut.keepSearching()
+
+        // Then
+        #expect(sut.discoveryState == .foundMultiple([device1]))
+        #expect(sut.isDiscovering)
+        service.emitDiscoveredDevice(device2)
+        await wait(on: sut, until: { sut.discoveryState == .foundMultiple([device1, device2]) })
+        #expect(service.discoverCallCount == 1)
+    }
+
+    @Test func test_keepSearching_when_second_device_was_found_behind_the_first_then_lists_both() async {
         // Given
         let device1 = PrinterDevice(id: "1", name: "Star TSP100")
         let device2 = PrinterDevice(id: "2", name: "Star mC-Print3")
@@ -80,11 +102,90 @@ struct POSPrinterConnectionControllerTests {
         service.discoveredDevices = [device1, device2]
         let sut = await makeSubscribedController(service: service)
         sut.startDiscovery()
-        await wait(on: sut, until: { sut.discoveryState == .foundMultiple([device1, device2]) })
+        await wait(on: sut, until: { !sut.isDiscovering })
 
         // When
-        sut.keepSearching(skipping: device1)
-        await wait(on: sut, until: { sut.discoveryState == .foundOne(device2) })
+        sut.keepSearching()
+
+        // Then
+        #expect(sut.discoveryState == .foundMultiple([device1, device2]))
+    }
+
+    @Test func test_keepSearching_when_scan_has_ended_then_scans_again_and_keeps_found_devices() async {
+        // Given
+        let device1 = PrinterDevice(id: "1", name: "Star TSP100")
+        let device2 = PrinterDevice(id: "2", name: "Star mC-Print3")
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device1]
+        let sut = await makeSubscribedController(service: service)
+        sut.startDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
+        service.discoveredDevices = [device2]
+
+        // When
+        sut.keepSearching()
+
+        // Then
+        #expect(sut.discoveryState == .foundMultiple([device1]))
+        #expect(sut.isDiscovering)
+        await wait(on: sut, until: { !sut.isDiscovering })
+        #expect(sut.discoveryState == .foundMultiple([device1, device2]))
+        #expect(service.discoverCallCount == 2)
+    }
+
+    @Test func test_keepSearching_when_scan_ends_with_nothing_new_then_keeps_the_list() async {
+        // Given
+        let device = PrinterDevice(id: "1", name: "Star TSP100")
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device]
+        service.keepsDiscoveryOpen = true
+        let sut = await makeSubscribedController(service: service)
+        sut.startDiscovery()
+        await wait(on: sut, until: { sut.discoveryState == .foundOne(device) })
+
+        // When
+        sut.keepSearching()
+        service.finishOpenDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
+
+        // Then
+        #expect(sut.discoveryState == .foundMultiple([device]))
+    }
+
+    @Test func test_connect_when_picked_from_the_list_during_the_scan_then_connects_to_it() async {
+        // Given
+        let device = PrinterDevice(id: "1", name: "Star TSP100")
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device]
+        service.keepsDiscoveryOpen = true
+        let sut = await makeSubscribedController(service: service)
+        sut.startDiscovery()
+        await wait(on: sut, until: { sut.discoveryState == .foundOne(device) })
+        sut.keepSearching()
+
+        // When
+        sut.connect(to: device)
+        await wait(on: sut, until: { sut.isConnected })
+
+        // Then
+        #expect(service.connectedDevices == [device])
+        #expect(!sut.isDiscovering)
+    }
+
+    @Test func test_startDiscovery_when_devices_were_found_before_then_forgets_them() async {
+        // Given
+        let device1 = PrinterDevice(id: "1", name: "Star TSP100")
+        let device2 = PrinterDevice(id: "2", name: "Star mC-Print3")
+        let service = MockReceiptPrinterService()
+        service.discoveredDevices = [device1]
+        let sut = await makeSubscribedController(service: service)
+        sut.startDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
+        service.discoveredDevices = [device2]
+
+        // When
+        sut.startDiscovery()
+        await wait(on: sut, until: { !sut.isDiscovering })
 
         // Then
         #expect(sut.discoveryState == .foundOne(device2))

@@ -145,9 +145,10 @@ private struct POSPrinterSetupContent: View {
 
     private func deviceList(_ devices: [PrinterDevice]) -> some View {
         VStack(spacing: metrics.spacing.large) {
-            if controller.isDiscovering {
-                scanningIndicator
-            }
+            // Keeps its space once the scan ends, so the rows don't move under the merchant's finger.
+            scanningIndicator
+                .opacity(controller.isDiscovering ? 1 : 0)
+                .accessibilityHidden(!controller.isDiscovering)
 
             VStack(spacing: metrics.spacing.small) {
                 ForEach(devices) { device in
@@ -168,7 +169,14 @@ private struct POSPrinterSetupContent: View {
             .padding(metrics.padding.medium)
             .background(Color.posSurface)
         }
-        .posModalStepTitle(Localization.severalPrintersTitle)
+        .posModalStepTitle(deviceListTitle(devices))
+    }
+
+    private func deviceListTitle(_ devices: [PrinterDevice]) -> String {
+        guard devices.count == 1, let device = devices.first else {
+            return Localization.severalPrintersTitle
+        }
+        return String(format: Localization.foundPrinterFormat, device.name)
     }
 
     private var scanningIndicator: some View {
@@ -312,9 +320,15 @@ private extension POSPrinterSetupModal {
                     controller.connect(to: device)
                 }),
                 secondaryButton: .init(title: Localization.keepSearchingButton, action: {
-                    controller.keepSearching(skipping: device)
+                    controller.keepSearching()
                 }))
-        case .foundMultiple, .searching, .connecting:
+        case .foundMultiple:
+            return .init(
+                primaryButton: nil,
+                secondaryButton: .init(title: Localization.searchAgainButton, isEnabled: !controller.isDiscovering, action: {
+                    controller.keepSearching()
+                }))
+        case .searching, .connecting:
             return nil
         }
     }
@@ -385,7 +399,7 @@ private extension POSPrinterSetupModal {
         static let keepSearchingButton = NSLocalizedString(
             "pos.printerSetup.foundOne.keepSearchingButton",
             value: "Keep Searching",
-            comment: "Button to skip the discovered receipt printer and keep searching in POS settings.")
+            comment: "Button to keep searching for more receipt printers after the first one is found in POS settings.")
 
         static let searchAgainButton = NSLocalizedString(
             "pos.printerSetup.searchAgainButton",
@@ -457,6 +471,10 @@ private extension POSPrinterSetupModal {
         bluetoothAuthorizationProvider: PreviewBluetoothAuthorizationProvider(current: .allowed))
     return POSPrinterSetupModal(isPresented: .constant(true), controller: controller, source: .settings)
         .posPreviewModalParentSize()
+        .task {
+            try? await Task.sleep(for: .seconds(1))
+            controller.keepSearching()
+        }
 }
 
 private struct PreviewBluetoothAuthorizationProvider: BluetoothAuthorizationProviding {

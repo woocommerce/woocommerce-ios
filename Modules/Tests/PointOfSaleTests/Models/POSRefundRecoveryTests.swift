@@ -1,5 +1,6 @@
 import Testing
 import enum Yosemite.RefundAPIError
+import enum Yosemite.RefundOutcomeError
 @testable import PointOfSale
 
 struct POSRefundRecoveryTests {
@@ -17,6 +18,18 @@ struct POSRefundRecoveryTests {
         for (rejection, recovery) in expected {
             #expect(rejection.recovery == recovery, "recovery for \(rejection)")
         }
+    }
+
+    @Test(arguments: [
+        (RefundOutcomeError.refundsNotLoaded, POSRefundRecovery.retry),
+        (.orderOutdated, .refreshItems),
+        (.notRecorded, .retry),
+        (.checkFailed, .checkAgain),
+        (.notConfirmed, .checkAgain),
+        (.cardRefundedOrderNotUpdated, .dismiss)
+    ])
+    func test_recovery_when_outcome_is_not_confirmed_then_retry_is_offered_only_when_safe(error: RefundOutcomeError, recovery: POSRefundRecovery) {
+        #expect(error.recovery == recovery)
     }
 
     @Test func no_refund_rejection_offers_a_retry() {

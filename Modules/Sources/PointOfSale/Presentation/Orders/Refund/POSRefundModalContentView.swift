@@ -2,6 +2,7 @@ import CocoaLumberjackSwift
 import SwiftUI
 import struct WooFoundation.WooAnalyticsEvent
 import enum Yosemite.RefundAPIError
+import enum Yosemite.RefundOutcomeError
 import struct Yosemite.POSOrder
 
 // MARK: - Refund Modal State
@@ -105,10 +106,8 @@ struct POSRefundModalContentView: View {
     @State private var currentRefundReason: String?
     @State private var reasonInputReviewData: POSRefundReviewData?
     @State private var isDismissingAfterAmbiguousRefund = false
-    /// The store's rejection when the refund create failed with an actionable code (for example the
-    /// order changed since the screen was loaded). It carries the copy shown instead of the generic
-    /// create-error subtitle, and what the cashier is offered next.
-    @State private var refundRejection: RefundAPIError?
+    /// A failure with its own copy, shown instead of the generic create error, and what the cashier is offered next.
+    @State private var refundFailure: POSRefundFailure?
 
     var body: some View {
         ZStack {
@@ -243,7 +242,7 @@ struct POSRefundModalContentView: View {
             title: errorTitle,
             subtitle: errorSubtitle,
             onRetry: errorRecoveryAction(reviewData: reviewData),
-            retryButtonTitle: errorRecovery == .refreshItems ? Localization.reviewRemainingItemsButton : nil,
+            retryButtonTitle: errorRecoveryButtonTitle,
             cancelButtonTitle: errorRecovery == .retry ? nil : Localization.backToOrderButton,
             onCancel: dismissAfterError,
             onClose: dismissAfterError
@@ -251,9 +250,20 @@ struct POSRefundModalContentView: View {
         .posEdgeSwipeBackAction(onBack: dismissAfterError)
     }
 
+    private var errorRecoveryButtonTitle: String? {
+        switch errorRecovery {
+        case .refreshItems:
+            return Localization.reviewRemainingItemsButton
+        case .checkAgain:
+            return Localization.checkAgainButton
+        case .retry, .dismiss:
+            return nil
+        }
+    }
+
     /// `true` when the card-present refund itself failed, rather than the store rejecting the request.
     private var isCardPresentRefundError: Bool {
-        orderListModel.requiresCardPresentRefund
+        orderListModel.requiresCardPresentRefund && !(refundFailure is RefundOutcomeError)
     }
 
     /// A recognised rejection is a deterministic validation error, so resubmitting the same request
@@ -263,21 +273,21 @@ struct POSRefundModalContentView: View {
         guard !isCardPresentRefundError else {
             return .dismiss
         }
-        return refundRejection?.recovery ?? .retry
+        return refundFailure?.recovery ?? .retry
     }
 
     private var errorTitle: String {
         if isCardPresentRefundError {
             return Localization.cardPresentCreateErrorTitle
         }
-        return refundRejection?.title ?? errorStrings.createTitle
+        return refundFailure?.title ?? errorStrings.createTitle
     }
 
     private var errorSubtitle: String {
         guard !isCardPresentRefundError else {
             return Localization.cardPresentCreateErrorSubtitle
         }
-        return refundRejection?.localizedDescription ?? errorStrings.createSubtitle
+        return refundFailure?.errorDescription ?? errorStrings.createSubtitle
     }
 
     private func errorRecoveryAction(reviewData: POSRefundReviewData) -> (() -> Void)? {
@@ -286,13 +296,15 @@ struct POSRefundModalContentView: View {
             return { modalState = .confirmation(reviewData) }
         case .refreshItems:
             return onRefreshSelection
+        case .checkAgain:
+            return { submitRefund(reviewData: reviewData) }
         case .dismiss:
             return nil
         }
     }
 
     private func dismissAfterError() {
-        if isCardPresentRefundError || refundRejection == .refundSentOrderUpdateFailed {
+        if isCardPresentRefundError || refundFailure is RefundOutcomeError || refundFailure as? RefundAPIError == .refundSentOrderUpdateFailed {
             dismissRefundFlowAndRefreshOrder()
         } else {
             dismissRefundFlow()
@@ -434,15 +446,14 @@ struct POSRefundModalContentView: View {
             guard session.isCurrent(approvalScope) else { return }
             onRefundFailure?(error)
             refundSubmissionModel.reset()
-            let rejection = error as? RefundAPIError
-            guard rejection != .orderNotRefundable else {
+            guard error as? RefundAPIError != .orderNotRefundable else {
                 // Nothing on the order can be refunded any more, so there is no selection to go
                 // back to: end the flow on the terminal screen instead of an error with no way on.
-                refundRejection = nil
+                refundFailure = nil
                 onNothingToRefund()
                 return
             }
-            refundRejection = rejection
+            refundFailure = error as? POSRefundFailure
             modalState = .error(reviewData)
         }
     }
@@ -464,9 +475,15 @@ struct POSRefundModalContentView: View {
     @MainActor
     private func startProcessingRefund(reviewData: POSRefundReviewData) {
         guard session.isCurrent(approvalScope) else { return }
-        refundRejection = nil
-        modalState = .processing(reviewData)
         analytics.track(event: WooAnalyticsEvent.PointOfSale.refundProcessingStarted(flow: reviewData.calculationFlow))
+        submitRefund(reviewData: reviewData)
+    }
+
+    @MainActor
+    private func submitRefund(reviewData: POSRefundReviewData) {
+        guard session.isCurrent(approvalScope) else { return }
+        refundFailure = nil
+        modalState = .processing(reviewData)
         Task { @MainActor in
             await processRefund(reviewData: reviewData)
         }
@@ -537,6 +554,12 @@ private extension POSRefundModalContentView {
             "pos.refundModalContentView.reviewRemainingItemsButton",
             value: "Review remaining items",
             comment: "Button to reload the refundable items after the store rejected the refund because the order changed"
+        )
+
+        static let checkAgainButton = NSLocalizedString(
+            "pos.refundModalContentView.checkAgainButton",
+            value: "Check again",
+            comment: "Button that checks again whether the store made the refund. It doesn't send the refund."
         )
 
         static let cardPresentCreateErrorTitle = NSLocalizedString(

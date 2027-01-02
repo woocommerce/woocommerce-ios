@@ -432,6 +432,31 @@ struct POSRefundSubmissionAdaptorTests {
         }
     }
 
+    @Test func submitRefund_when_the_check_failed_then_next_submission_does_not_send_the_refund_again() async throws {
+        // Given
+        let sut = makeSUT(previewResult: .success(preview()))
+        sut.service.createRefundError = URLError(.timedOut)
+        sut.spy.fetchResults = [.success([]), .failure(URLError(.timedOut)), .failure(URLError(.timedOut))]
+        let preparation = try await sut.adaptor.prepareRefund(for: posOrder())
+        _ = try await sut.adaptor.prepareReviewData(for: posOrder(),
+                                                    preparation: preparation,
+                                                    selectedItems: preparation.selectableItems,
+                                                    reason: nil)
+
+        // When
+        for _ in 0..<2 {
+            await #expect(throws: RefundOutcomeError.checkFailed) {
+                try await sut.adaptor.submitRefund(for: posOrder(),
+                                                   preparation: preparation,
+                                                   selectedItems: preparation.selectableItems,
+                                                   reason: nil)
+            }
+        }
+
+        // Then
+        #expect(sut.service.createRefundCallCount == 1)
+    }
+
     @Test func prepareReviewData_when_rounded_tax_inclusive_line_sums_above_order_total_then_shows_order_total() async throws {
         // Given a tax-inclusive line whose rounded total and rounded tax sum to 10.00 on a 9.99 order
         let sut = makeSUT(previewResult: nil, serverFlowEligible: false, order: taxInclusiveRoundedUpOrder())
@@ -523,6 +548,7 @@ private extension POSRefundSubmissionAdaptorTests {
 
     final class RefundActionSpy {
         var dispatchedClassicCreate = false
+        var fetchResults: [Result<[Refund], Error>] = []
         var classicCreateAmount: String?
         var classicCreateAutomated: Bool?
         var classicCreateItems: [OrderItemRefund]?
@@ -543,6 +569,7 @@ private extension POSRefundSubmissionAdaptorTests {
         private(set) var pendingPreviewCompletions: [(Result<RefundPreview, Error>) -> Void] = []
         private(set) var createRefundLineItems: [ComputedRefundLineItem]?
         private(set) var createRefundReason: String?
+        private(set) var createRefundCallCount = 0
         private(set) var createRefundAutomaticRefund: Bool?
 
         func previewRefund(siteID: Int64,
@@ -568,6 +595,7 @@ private extension POSRefundSubmissionAdaptorTests {
                           restockItems: Bool,
                           amountOverride: String?,
                           lineItems: [ComputedRefundLineItem]) async throws -> Refund {
+            createRefundCallCount += 1
             createRefundLineItems = lineItems
             createRefundReason = reason
             createRefundAutomaticRefund = automaticRefund
@@ -615,6 +643,8 @@ private extension POSRefundSubmissionAdaptorTests {
                 spy.classicCreateAutomated = refund.createAutomated
                 spy.classicCreateItems = refund.items
                 onCompletion(refund, nil)
+            case .fetchRefunds(_, _, let onCompletion):
+                onCompletion(spy.fetchResults.isEmpty ? .success([]) : spy.fetchResults.removeFirst())
             case .retrieveRefund(_, _, _, let onCompletion):
                 onCompletion(.fake(), nil)
             default:

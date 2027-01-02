@@ -35,6 +35,7 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         onboardingPresenter = MockCardPresentPaymentsOnboardingPresenter()
         storageManager = MockStorageManager()
         refundService = MockRefundService()
+        mockServerSideRefund(refund: nil, error: nil)
     }
 
     override func tearDown() {
@@ -163,6 +164,37 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
             return true
         })
         XCTAssertFalse(dispatchedV3Create)
+    }
+
+    @MainActor
+    func test_submitRefund_when_lost_refund_is_found_on_store_then_succeeds_and_tracks_success() {
+        // Given
+        let useCase = createUseCase(details: .init(order: .fake().copy(total: "2.28"),
+                                                   charge: nil,
+                                                   amount: "2.28",
+                                                   paymentGatewayAccount: createPaymentGatewayAccount(siteID: Mocks.siteID)))
+        let refund = MockRefunds.sampleRefund(isAutomated: true).copy(items: [])
+        var storeRefunds: [Refund] = []
+        stores.whenReceivingAction(ofType: RefundAction.self) { action in
+            switch action {
+            case let .createRefund(_, _, _, completion):
+                storeRefunds = [refund]
+                completion(nil, URLError(.timedOut))
+            case let .fetchRefunds(_, _, completion):
+                completion(.success(storeRefunds))
+            default:
+                break
+            }
+        }
+
+        // When
+        let result: Result<Void, Error> = waitFor { promise in
+            useCase.submitRefund(refund, showInProgressUI: {}) { promise($0) }
+        }
+
+        // Then
+        XCTAssertTrue(result.isSuccess)
+        XCTAssertTrue(analyticsProvider.receivedEvents.contains(WooAnalyticsStat.refundCreateSuccess.rawValue))
     }
 
     // Regression test for WOOMOB-3522: the create response is sufficient, so submission must not
@@ -408,7 +440,7 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         }
 
         // Then
-        XCTAssertEqual(result.failure as? RefundSubmissionUseCaseSubmissionError, .missingCreatedRefund)
+        XCTAssertEqual(result.failure as? RefundOutcomeError, .notRecorded)
     }
 
     @MainActor
@@ -538,8 +570,7 @@ final class RefundSubmissionUseCaseTests: XCTestCase {
         }
 
         // Then
-        XCTAssertTrue(result.isFailure)
-        XCTAssertEqual(result.failure as? RefundSubmissionUseCaseSubmissionError, .cardReaderDisconnected)
+        XCTAssertEqual(result.failure as? RefundOutcomeError, .cardRefundedOrderNotUpdated)
 
         let indexOfEvent = try XCTUnwrap(analyticsProvider.receivedEvents.firstIndex(where: { $0 == "interac_refund_success"}))
         let eventProperties = try XCTUnwrap(analyticsProvider.receivedProperties[indexOfEvent])
@@ -893,8 +924,13 @@ private extension RefundSubmissionUseCaseTests {
 
     func mockServerSideRefund(refund: Refund?, error: Error?) {
         stores.whenReceivingAction(ofType: RefundAction.self) { action in
-            if case let .createRefund(_, _, _, completion) = action {
+            switch action {
+            case let .createRefund(_, _, _, completion):
                 completion(refund, error)
+            case let .fetchRefunds(_, _, completion):
+                completion(.success([]))
+            default:
+                break
             }
         }
     }
@@ -969,6 +1005,7 @@ private extension RefundSubmissionUseCaseTests {
             cardReaderConnectionAlerts: cardReaderConnectionAlerts,
             alertPresenter: MockCardPresentPaymentAlertsPresenter(),
             preservesRefundResultOnCancel: preservesRefundResultOnCancel,
+            outcomeVerifier: RefundOutcomeVerifier(stores: stores),
             dependencies: dependencies)
     }
 

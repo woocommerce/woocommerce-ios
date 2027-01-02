@@ -160,6 +160,11 @@ private extension IssueRefundViewModelServerRefundTests {
                 completion(nil)
             }
         }
+        stores.whenReceivingAction(ofType: RefundAction.self) { action in
+            if case let .fetchRefunds(_, _, completion) = action {
+                completion(.success([]))
+            }
+        }
         // The confirmation reloads the order after a successful refund.
         stores.whenReceivingAction(ofType: OrderAction.self) { action in
             if case let .refreshOrderIfModified(_, _, completion) = action {

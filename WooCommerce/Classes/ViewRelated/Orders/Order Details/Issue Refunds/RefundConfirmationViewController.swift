@@ -79,8 +79,8 @@ extension RefundConfirmationViewController {
                          showInProgressUI: { [weak self] in
             self?.onRefundCreationAction?()
         }, onCompletion: { [weak self] result in
-            if let error = result.failure, (error as? RefundAPIError) != .refundSentOrderUpdateFailed {
-                self?.displayNotice(with: error)
+            if let error = result.failure, let message = self?.viewModel.noticeMessage(for: error) {
+                self?.displayNotice(message)
             }
             self?.onRefundCompletion?(result.failure)
         })
@@ -212,8 +212,8 @@ extension RefundConfirmationViewController: UITableViewDataSource {
 private extension RefundConfirmationViewController {
     /// Displays a refund error notice.
     ///
-    func displayNotice(with error: Error) {
-        contextNoticePresenter.enqueue(notice: .init(title: (error as? RefundAPIError)?.errorDescription ?? Localization.refundError))
+    func displayNotice(_ message: String) {
+        contextNoticePresenter.enqueue(notice: .init(title: message))
     }
 }
 
@@ -223,14 +223,5 @@ extension RefundConfirmationViewController: IssueRefundInteractiveDismissDelegat
     ///
     func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
         false
-    }
-}
-
-// MARK: - Localization
-
-private extension RefundConfirmationViewController {
-    enum Localization {
-        static let refundError = NSLocalizedString("There was an error issuing the refund",
-                                                   comment: "Text of the notice that is displayed while the refund creation fails.")
     }
 }

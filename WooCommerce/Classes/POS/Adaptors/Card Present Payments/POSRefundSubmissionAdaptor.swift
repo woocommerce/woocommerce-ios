@@ -62,6 +62,7 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
     private var serverPreviewTotals: [SelectionKey: Decimal] = [:]
     private var submissionUseCase: RefundSubmissionUseCase<CardPresentPaymentBluetoothReaderConnectionAlertsProvider, POSRefundCardPresentPaymentAlertsPresenter>?
     private var onboardingSubscription: AnyCancellable?
+    private var outcomeVerifier: RefundOutcomeVerifier
 
     init(orderService: POSOrderServiceProtocol,
          refundService: RefundServiceProtocol,
@@ -82,6 +83,7 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
         self.analytics = analytics
         self.refundOptionsDeterminer = refundOptionsDeterminer
         self.serverRefundPreviewUseCase = serverRefundPreviewUseCase
+        self.outcomeVerifier = RefundOutcomeVerifier(stores: stores)
     }
 
     func preloadRefund(for order: POSOrder) async {
@@ -126,6 +128,7 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
         let snapshot = try await preparedRefundSnapshot(for: order)
         guard preparationRequest?.id == requestID else { throw CancellationError() }
         preparedContexts[snapshot.preparation.orderID] = snapshot.context
+        outcomeVerifier = RefundOutcomeVerifier(stores: stores)
 
         return snapshot.preparation
     }
@@ -264,6 +267,7 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
             cardReaderConnectionAlerts: CardPresentPaymentBluetoothReaderConnectionAlertsProvider(),
             alertPresenter: alertPresenter,
             preservesRefundResultOnCancel: true,
+            outcomeVerifier: outcomeVerifier,
             dependencies: .init(currencyFormatter: currencyFormatter,
                                 currencySettings: currencySettings,
                                 cardPresentPaymentsOnboardingPresenter: onboardingPresenter,
@@ -296,6 +300,8 @@ final class POSRefundSubmissionAdaptor: POSRefundSubmissionProcessing {
                     continuation = nil
                 })
             }
+        } catch RefundOutcomeError.cardRefundedOrderNotUpdated {
+            throw RefundOutcomeError.cardRefundedOrderNotUpdated
         } catch {
             let cancelledOutsideReader = cancellationState.wasCancelledByMerchant &&
                 !submissionUseCase.wasInterruptedByPOSLock && !submissionUseCase.hasRequestedReaderCancellation

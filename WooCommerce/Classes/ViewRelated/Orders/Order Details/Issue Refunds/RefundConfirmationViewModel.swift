@@ -43,6 +43,8 @@ final class RefundConfirmationViewModel {
 
     private let refundService: RefundServiceProtocol?
 
+    private let outcomeVerifier: RefundOutcomeVerifier
+
     /// Contains the current value of the Reason for Refund text field.
     ///
     private let reasonForRefundCellViewModel =
@@ -74,16 +76,20 @@ final class RefundConfirmationViewModel {
 
     private let analytics: Analytics
 
-    private let cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting = CardPresentPaymentsOnboardingPresenter()
+    private let cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting
 
     init(details: Details,
          actionProcessor: StoresManager = ServiceLocator.stores,
          currencySettings: CurrencySettings = ServiceLocator.currencySettings,
          analytics: Analytics = ServiceLocator.analytics,
-         refundService: RefundServiceProtocol? = nil) {
+         refundService: RefundServiceProtocol? = nil,
+         outcomeVerifier: RefundOutcomeVerifier? = nil,
+         cardPresentPaymentsOnboardingPresenter: CardPresentPaymentsOnboardingPresenting = CardPresentPaymentsOnboardingPresenter()) {
         self.details = details
         self.actionProcessor = actionProcessor
+        self.outcomeVerifier = outcomeVerifier ?? RefundOutcomeVerifier(stores: actionProcessor)
         self.refundService = refundService
+        self.cardPresentPaymentsOnboardingPresenter = cardPresentPaymentsOnboardingPresenter
         self.currencyFormatter = CurrencyFormatter(currencySettings: currencySettings)
         self.numberOfDecimals = currencySettings.fractionDigits
         self.analytics = analytics
@@ -99,6 +105,10 @@ final class RefundConfirmationViewModel {
     func submit(rootViewController: UIViewController,
                 showInProgressUI: @escaping (() -> Void),
                 onCompletion: @escaping (Result<Void, Error>) -> Void) {
+        // A card reader refund has no completion when the merchant leaves the card payments onboarding.
+        let canBeAbandoned = details.charge?.requiresCardReaderForRefund == true
+        guard submissionUseCase == nil || canBeAbandoned else { return }
+
         // Creates refund object.
         let shippingLines = details.refundsShipping ? details.shippingLines : []
         let fees = details.refundsFees ? details.fees : []
@@ -126,6 +136,7 @@ final class RefundConfirmationViewModel {
             cardPresentConfiguration: CardPresentConfigurationLoader().configuration,
             cardReaderConnectionAlerts: BluetoothReaderConnectionAlertsProvider(),
             alertPresenter: CardPresentPaymentAlertsPresenter(rootViewController: rootViewController),
+            outcomeVerifier: outcomeVerifier,
             dependencies: RefundSubmissionUseCase.Dependencies(
                 currencyFormatter: currencyFormatter,
                 cardPresentPaymentsOnboardingPresenter: cardPresentPaymentsOnboardingPresenter,
@@ -138,23 +149,40 @@ final class RefundConfirmationViewModel {
                                        showInProgressUI: showInProgressUI,
                                        onCompletion: { [weak self] result in
             guard let self else { return }
+            let complete = {
+                self.submissionUseCase = nil
+                onCompletion(result)
+            }
 
             switch result {
             case .success:
                 // We don't care if the "update order" fails. We return .success() as the refund creation already succeeded.
                 self.updateOrder { _ in
-                    onCompletion(.success(()))
+                    complete()
                 }
-            case .failure(RefundAPIError.refundSentOrderUpdateFailed):
-                // The store kept the refund, so the order details must show it before the merchant can act again.
-                self.updateOrderAndRefunds {
-                    onCompletion(result)
-                }
+            case .failure(RefundAPIError.refundSentOrderUpdateFailed), .failure(RefundOutcomeError.cardRefundedOrderNotUpdated),
+                .failure(RefundOutcomeError.orderOutdated):
+                // The store has a refund, so the order details must show it before the merchant can act again.
+                self.updateOrderAndRefunds(onCompletion: complete)
             default:
-                onCompletion(result)
+                complete()
             }
-            self.submissionUseCase = nil
         })
+    }
+
+    /// `nil` when the flow shows an alert for the error instead.
+    func noticeMessage(for error: Error) -> String? {
+        switch error {
+        case RefundAPIError.refundSentOrderUpdateFailed, RefundOutcomeError.cardRefundedOrderNotUpdated,
+            RefundOutcomeError.orderOutdated, RefundOutcomeError.checkFailed, RefundOutcomeError.notConfirmed:
+            return nil
+        case let error as RefundAPIError:
+            return error.errorDescription
+        case let error as RefundOutcomeError:
+            return error.errorDescription
+        default:
+            return Localization.refundError
+        }
     }
 
     /// Reloads the order and its refunds. The failed request returned no refund to store locally,
@@ -378,6 +406,8 @@ extension RefundConfirmationViewModel {
 
 private extension RefundConfirmationViewModel {
     enum Localization {
+        static let refundError = NSLocalizedString("There was an error issuing the refund",
+                                                   comment: "Text of the notice that is displayed while the refund creation fails.")
         static let refund = NSLocalizedString("Refund", comment: "The title of the button to confirm the refund.")
         static let recordRefund = NSLocalizedString("orderDetails.refundConfirmation.recordRefund",
                                                    value: "Record refund",

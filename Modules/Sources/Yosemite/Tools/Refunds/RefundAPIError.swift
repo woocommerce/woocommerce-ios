@@ -65,6 +65,30 @@ public enum RefundAPIError: Error, Equatable {
         }
     }
 
+    /// Whether the store refused the refund. For any other error it may have made the refund.
+    public static func isRefusal(_ error: Error) -> Bool {
+        // WooCommerce also answers 500 when the payment provider declines the refund.
+        if error is RefundAPIError || restErrorCode(from: error)?.hasPrefix("woocommerce_") == true {
+            return true
+        }
+        switch error {
+        case let error as NetworkError:
+            guard let status = error.responseCode else { return true }
+            return isRefusal(status: status)
+        case DotcomError.empty, DotcomError.requestFailed:
+            return false
+        case DotcomError.unknown(_, _, let data):
+            return isRefusal(status: data?["status"]?.value as? Int)
+        default:
+            return error is DotcomError
+        }
+    }
+
+    private static func isRefusal(status: Int?) -> Bool {
+        guard let status, status != 408 else { return false }
+        return 400..<500 ~= status
+    }
+
     private static let rejectionsByCode: [String: RefundAPIError] = [
         "woocommerce_rest_quantity_exceeds_refundable": .quantityExceedsRefundable,
         "woocommerce_rest_line_item_already_refunded": .lineItemAlreadyRefunded,

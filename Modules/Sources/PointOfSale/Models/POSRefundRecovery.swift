@@ -1,4 +1,6 @@
+import Foundation
 import enum Yosemite.RefundAPIError
+import enum Yosemite.RefundOutcomeError
 
 /// What the cashier can do about a failed refund.
 ///
@@ -11,6 +13,30 @@ enum POSRefundRecovery: Equatable {
     case retry
     case refreshItems
     case dismiss
+    /// Looks for the refund on the store again, without sending it.
+    case checkAgain
+}
+
+protocol POSRefundFailure: LocalizedError {
+    var title: String? { get }
+    var recovery: POSRefundRecovery { get }
+}
+
+extension RefundAPIError: POSRefundFailure {}
+
+extension RefundOutcomeError: POSRefundFailure {
+    var recovery: POSRefundRecovery {
+        switch self {
+        case .refundsNotLoaded, .notRecorded:
+            return .retry
+        case .orderOutdated:
+            return .refreshItems
+        case .checkFailed, .notConfirmed:
+            return .checkAgain
+        case .cardRefundedOrderNotUpdated:
+            return .dismiss
+        }
+    }
 }
 
 extension RefundAPIError {
